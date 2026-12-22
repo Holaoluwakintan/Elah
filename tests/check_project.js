@@ -232,6 +232,7 @@ check('strict locking: ?l= and ?dev= jumps are QA (?bot) only',
   && /if \(!BOT && !isOpen\(l\)\) return;/.test(gameJs));
 check('Samson finale: HOLD PUSH alone takes hold of pillars',
   /LEVEL === 2 && G\.fin && !G\.fin\.collapsing && pushHeld\(\) && nearSpot\(\)\) \{ startPush\(\); break; \}/.test(gameJs));
+check('level carousel does not centre-clip first cards', !/#title \.tsel\{justify-content:center\}/.test(read('style.css')));
 // 11b. Menu must scroll on short landscape viewports (buttons reachable).
 check('menu scrolls on short viewports', /#menu\{[^}]*overflow-y:auto/.test(read('style.css')));
 

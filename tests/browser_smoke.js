@@ -160,8 +160,12 @@ async function main() {
     };
     // Real mouse click, only after verifying the element is visible.
     const clickVisible = async (selector) => {
-      const rect = await evaluate(`(() => { const el = document.querySelector(${JSON.stringify(selector)}); if (!el) return null; el.scrollIntoView({ block: 'center' }); const r = el.getBoundingClientRect(); const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); if (hit !== el && !el.contains(hit)) return null; const cs = getComputedStyle(el); const vis = r.width > 0 && r.height > 0 && cs.display !== 'none' && cs.visibility !== 'hidden' && +cs.opacity > 0; return vis ? { x: r.x + r.width / 2, y: r.y + r.height / 2 } : null; })()`);
-      if (!rect) throw new Error(`refusing to click non-visible ${selector}`);
+      await evaluate(`(() => { const el = document.querySelector(${JSON.stringify(selector)}); if (el) el.scrollIntoView({ block: 'center', inline: 'center' }); return !!el; })()`);
+      await sleep(700); // let scroll-snap settle before hit-testing
+      await evaluate(`(() => { const el = document.querySelector(${JSON.stringify(selector)}); if (!el) return false; let a = el.parentElement; while (a) { if (a.scrollWidth > a.clientWidth + 4) { const r = el.getBoundingClientRect(); a.scrollLeft += (r.x + r.width / 2) - innerWidth / 2; break; } a = a.parentElement; } return true; })()`);
+      await sleep(400);
+      const rect = await evaluate(`(() => { const el = document.querySelector(${JSON.stringify(selector)}); if (!el) return null; const r = el.getBoundingClientRect(); const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); if (hit !== el && !el.contains(hit)) return { debug: { rect: [r.x,r.y,r.width,r.height], hit: hit ? hit.tagName + '.' + hit.className + '#' + hit.id : null, inner: [innerWidth, innerHeight] } }; const cs = getComputedStyle(el); const vis = r.width > 0 && r.height > 0 && cs.display !== 'none' && cs.visibility !== 'hidden' && +cs.opacity > 0; return vis ? { x: r.x + r.width / 2, y: r.y + r.height / 2 } : null; })()`);
+      if (!rect || rect.debug) throw new Error(`refusing to click non-visible ${selector} ${rect ? JSON.stringify(rect.debug) : ''}`);
       await S('Input.dispatchMouseEvent', { type: 'mousePressed', x: rect.x, y: rect.y, button: 'left', clickCount: 1 });
       await S('Input.dispatchMouseEvent', { type: 'mouseReleased', x: rect.x, y: rect.y, button: 'left', clickCount: 1 });
     };
@@ -178,6 +182,22 @@ async function main() {
     await waitFor(`document.getElementById('title').classList.contains('show')`, 10000, 'level select');
     report.menu.levelCards = await evaluate(`document.querySelectorAll('.lvc:not(.soon)').length`);
     await screenshot('level-select.png');
+    // Strict locking (delight, 2026-12-22): fresh save, click the locked
+    // Level 2 card (run 4) visibly; it must only explain + BACK, never start.
+    const levelBefore = await evaluate(`window.__elah.level`);
+    await clickVisible('.lvc[data-l="4"]');
+    await waitFor(`document.getElementById('card').classList.contains('show')`, 10000, 'locked card');
+    const lockedCard = await evaluate(`(() => ({ who: document.getElementById('card-who').textContent, text: document.getElementById('card-text').textContent, btn: document.getElementById('card-btn').textContent, btn2Visible: document.getElementById('card-btn2').style.display !== 'none' }))()`);
+    await screenshot('locked-card.png');
+    await clickVisible('#card-btn');
+    await waitFor(`document.getElementById('title').classList.contains('show')`, 10000, 'back to level select');
+    const levelAfter = await evaluate(`window.__elah.level`);
+    // ?l= without ?bot must not jump past locking.
+    await navigate(`${base}/?q=low&nomusic&l=7`);
+    await waitFor(`!!window.__elah && document.getElementById('menu').classList.contains('show')`, 60000, 'menu after ?l=7');
+    const levelAfterQuery = await evaluate(`window.__elah.level`);
+    report.menu.strictLocking = { levelBefore, lockedCard, levelAfter, levelAfterQueryNoBot: levelAfterQuery,
+      ok: levelBefore === 1 && /LOCKED/.test(lockedCard.who) && lockedCard.btn === 'BACK' && !lockedCard.btn2Visible && !/preview/i.test(lockedCard.text) && levelAfter === 1 && levelAfterQuery === 1 };
     console.log('menu:', JSON.stringify(report.menu));
     } else report.menu = { skipped: true };
 
@@ -260,7 +280,7 @@ async function main() {
   for (const e of [...seenErr.values()].slice(0, 5)) console.log(`  ERR x${e.n} first t=${e.t}s`, e.where, e.text);
   for (const f of report.failedRequests) console.log('  FAILREQ', f.where, f.status || f.error, f.url || '');
   console.log(`report: ${path.join(OUT, 'report.json')}`);
-  const menuOk = SKIP_MENU || (report.menu && report.menu.play && !report.menu.multiplayerVisible && !report.menu.leaderboardVisible);
+  const menuOk = SKIP_MENU || (report.menu && report.menu.play && !report.menu.multiplayerVisible && !report.menu.leaderboardVisible && report.menu.strictLocking && report.menu.strictLocking.ok);
   const levelsOk = report.levels.every(l => l.reachedPlay && !l.error);
   if (!menuOk || !levelsOk || report.consoleErrors.length || report.exceptions.length || report.failedRequests.length) process.exit(1);
 }

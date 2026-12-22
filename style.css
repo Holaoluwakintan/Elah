@@ -205,7 +205,10 @@ body.dark #vignette{background:radial-gradient(ellipse at center,rgba(0,0,0,0) 3
 .back{width:40px;height:40px;border-radius:50%;border:1px solid rgba(232,194,122,.55);background:rgba(20,10,2,.55);color:var(--gold);font:400 26px/1 Georgia,serif;padding-bottom:3px}
 #title .tsel{flex-wrap:nowrap;overflow-x:auto;justify-content:flex-start;max-width:100%;padding:4px 6px 8px;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch;scrollbar-width:none;margin:4px 0}
 #title .tsel::-webkit-scrollbar{display:none}
-@media (min-width:900px){#title .tsel{justify-content:center}}
+/* Never centre an overflowing carousel: justify-content:center clips the
+   first cards off the left edge where scrolling cannot reach them
+   (levels 1-3 unreachable at 1280px, found 2026-12-22). */
+@media (min-width:900px){#title .tsel{justify-content:flex-start}}
 .lvc{min-width:clamp(118px,15vw,190px);max-width:clamp(118px,15vw,190px);padding:0 0 8px;overflow:hidden;scroll-snap-align:center;flex:0 0 auto;transition:transform .2s ease,box-shadow .2s ease}
 .lvc .art{width:100%;aspect-ratio:16/10;background:#2a1a0c center/cover no-repeat;margin-bottom:6px;box-shadow:inset 0 -24px 24px -12px rgba(10,5,0,.85)}
 .lvc .soonart{background:repeating-linear-gradient(45deg,#2a1a0c,#2a1a0c 8px,#20140a 8px,#20140a 16px)}
