@@ -2841,8 +2841,11 @@ function updateStones(dt) {
     }
     if (!done && !s.hostile) for (const e of targets()) {
       if (e.isBoss) {
-        const hp = e.headPos(tmpV); if (p.distanceTo(hp) < 0.62) { bossHeadHit(e, s); done = true; break; }
-        const bx = p.x - e.pos.x, bz = p.z - e.pos.z; if (bx * bx + bz * bz < 0.75 * 0.75 && p.y > e.pos.y && p.y < e.pos.y + 3.8) { hurtEnemy(e, LEVEL >= 3 ? s.dmg : 6, s.v.clone().setY(0).normalize(), 'sling'); if (LEVEL !== 3) SFX.clang(); flashAt(p.clone(), 0.8, 0.15); done = true; break; }
+        const hp = e.headPos(tmpV); if (p.distanceTo(hp) < 0.75) { bossHeadHit(e, s); done = true; break; }
+        // Body cylinder must end below the head: at +3.8 it covered
+        // Goliath's forehead (head ~+3.76) and intercepted aimed stones
+        // as body chip before the head sphere could register.
+        const bx = p.x - e.pos.x, bz = p.z - e.pos.z; if (bx * bx + bz * bz < 0.75 * 0.75 && p.y > e.pos.y && p.y < e.pos.y + 1.45 * e.scale) { hurtEnemy(e, LEVEL >= 3 ? s.dmg : 6, s.v.clone().setY(0).normalize(), 'sling'); if (LEVEL !== 3) SFX.clang(); flashAt(p.clone(), 0.8, 0.15); done = true; break; }
       } else {
         const bx = p.x - e.pos.x, bz = p.z - e.pos.z; if (bx * bx + bz * bz < 0.5 * 0.5 && p.y > e.pos.y + 0.2 && p.y < e.pos.y + 2.0) {
           const head = p.y > e.pos.y + 1.55 * e.scale; hurtEnemy(e, s.dmg * (head ? 1.6 : 1), s.v.clone().setY(0).normalize(), 'sling', head); done = true; break;

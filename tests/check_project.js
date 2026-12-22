@@ -212,6 +212,8 @@ check('no giant circular colliders', !/COL\.push\(\{[^}]*r:\s*w \/ 2/.test(gameJ
 check('cineClear releases camera/action lock', /function cineClear\(\) \{[\s\S]*?G\.cine = null;[\s\S]*?\n\}/.test(gameJs));
 check('Goliath phase-2 catch is once only (forehead kill stays possible)',
   /stoneHolding/.test(gameJs) && !/stoneThrowCd <= 0\) \{\s*\n\s*b\.stoneCaught = false/.test(gameJs));
+check('boss body cylinder ends below head (forehead stone can land)',
+  /p\.y < e\.pos\.y \+ 1\.45 \* e\.scale/.test(gameJs));
 // 11b. Menu must scroll on short landscape viewports (buttons reachable).
 check('menu scrolls on short viewports', /#menu\{[^}]*overflow-y:auto/.test(read('style.css')));
 
