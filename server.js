@@ -2,6 +2,7 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const zlib = require('zlib');
 
 const root = __dirname;
 const port = process.env.PORT || 8791;
@@ -35,10 +36,34 @@ const server = http.createServer((req, res) => {
 
     const ext = path.extname(filePath).toLowerCase();
     const contentType = mime[ext] || 'application/octet-stream';
-    res.writeHead(200, {
+    const etag = `W/"${stats.size}-${Math.floor(stats.mtimeMs)}"`;
+    const noCache = ext === '.html' || reqPath === '/sw.js';
+    const headers = {
       'Content-Type': contentType,
-      'Access-Control-Allow-Origin': '*'
-    });
+      'Access-Control-Allow-Origin': '*',
+      'ETag': etag,
+      'Cache-Control': noCache ? 'no-cache' : 'public, max-age=3600, stale-while-revalidate=86400',
+      'Accept-Ranges': 'bytes',
+      'Vary': 'Accept-Encoding'
+    };
+    if (req.headers['if-none-match'] === etag) { res.writeHead(304, headers); res.end(); return; }
+    const range = req.headers.range && /^bytes=(\d*)-(\d*)$/.exec(req.headers.range);
+    if (range && (range[1] || range[2])) {
+      let start = range[1] ? parseInt(range[1], 10) : Math.max(0, stats.size - parseInt(range[2], 10));
+      let end = range[1] && range[2] ? Math.min(parseInt(range[2], 10), stats.size - 1) : stats.size - 1;
+      if (start > end || start >= stats.size) { res.writeHead(416, { ...headers, 'Content-Range': `bytes */${stats.size}` }); res.end(); return; }
+      res.writeHead(206, { ...headers, 'Content-Range': `bytes ${start}-${end}/${stats.size}`, 'Content-Length': end - start + 1 });
+      if (req.method === 'HEAD') return res.end();
+      fs.createReadStream(filePath, { start, end }).pipe(res); return;
+    }
+    const compressible = ['.html', '.js', '.css', '.json', '.webmanifest', '.svg'].includes(ext);
+    if (compressible && stats.size > 1024 && /\bgzip\b/.test(req.headers['accept-encoding'] || '')) {
+      res.writeHead(200, { ...headers, 'Content-Encoding': 'gzip' });
+      if (req.method === 'HEAD') return res.end();
+      fs.createReadStream(filePath).pipe(zlib.createGzip({ level: 6 })).pipe(res); return;
+    }
+    res.writeHead(200, { ...headers, 'Content-Length': stats.size });
+    if (req.method === 'HEAD') return res.end();
     fs.createReadStream(filePath).pipe(res);
   });
 });
