@@ -35,8 +35,17 @@ service-worker registration is deferred and its runtime cache bounded
 and API-free, duplicate manifest removed, static server gzips and
 serves ETag/cache/Range, world disposal frees material textures, and
 perf budgets are measured thresholds in `scripts/check_perf_budget.js`.
-Realism assets were not touched (Phase 6). No gameplay/balance/story/
+Realism assets were not touched in Phase 5. No gameplay/balance/story/
 art/music-uniqueness decision was made. Device FPS remains unproven.
+
+Phase 6 realism honest preview is implemented and measured (below):
+the preview is now a lazy, clearly-labelled optional standalone
+showcase (not the campaign, no progress carry-over), Low is genuinely
+low (DPR 0.75, resized textures, LOD models, no shadows/post/HDR),
+and the mobile bundle excludes the whole preview consistently
+(web-only). Nothing was deleted or integrated; delight's decision
+(keep preview / integrate / remove, menu prominence) is pending —
+see `docs/PHASE6-REALISM-DECISION.md`.
 
 Online/multiplayer/leaderboard remain **disabled by default** until
 Phase 7/8. Feature freeze remains in force.
@@ -438,8 +447,8 @@ Batch 3 (`9683f58`):
 - [ ] Phase 2 — 12-level campaign completable (all 12 bot-won fresh; async/Daniel/transitions closed; human balance + panel/art decisions remain)
 - [ ] Phase 3 — combat, story fidelity, accessibility, feel (wiring/truth, dialog/focus, reduced motion, touch/gamepad controls done; balance + story decisions remain)
 - [ ] Phase 4 — gradual architecture refactor (pure core/data slices + script archive + precache coverage done; game.js monolith debt in docs/ARCHITECTURE.md)
-- [ ] Phase 5 — main-game performance and assets
-- [ ] Phase 6 — realism honest preview or integration
+- [ ] Phase 5 — main-game performance and assets (safe slice done + measured; real-device FPS/target decision remain)
+- [ ] Phase 6 — realism honest preview or integration (honest lazy preview + evidence done; delight keep/integrate/remove decision + device test remain)
 - [ ] Phase 7 — server and security rebuild
 - [ ] Phase 8 — multiplayer correctness and fairness
 - [ ] Phase 9 — PWA, Android and release engineering
@@ -449,9 +458,11 @@ See `docs/ROADMAP.md` for gates and `docs/CODE-REVIEW-2026-12-22.md` for finding
 
 ## Exact next step
 
-Delight decisions: (1) approve/reject upgrade-panel insertion points
-and covenant/relic availability for runs 7–12, (2) level-card art and
-music reuse vs unique, (3) story-mechanic identity items above. Then
+Delight decisions: (1) realism keep web-only preview (recommended) /
+integrate / remove + menu prominence, (2) approve/reject upgrade-panel
+insertion points and covenant/relic availability for runs 7–12,
+(3) level-card art and music reuse vs unique, (4) story-mechanic
+identity items above. Then
 human playtest in strict-locking order recording difficulty/deaths/
 softlocks. Push everything at once only when delight says so; online
 stays disabled until Phase 7/8, realism stays an optional preview.
@@ -511,3 +522,53 @@ Phase 6 realism payload work. Hero GLB (1.71 MB) and Three.js+game
 code (~1.37 MB raw before gzip) remain the dominant first-load cost;
 showing the menu before the hero finishes would be a UX/flow change
 for delight to approve, not done here.
+
+## Phase 6 realism evidence (2026-12-22)
+
+Method: Chromium SwiftShader (software rendering; timings/FPS are
+**not device claims**), cache disabled, localhost, 960×540 @DSF 1.5,
+`tests/realism_browser.js` (`npm run test:realism-browser`). Texture
+GPU estimate = Σ(width×height×4×4/3) over renderer textures (no
+compression; estimate, not a driver measurement). Before = commit
+`d49d1f5` behaviour measured with the same harness.
+
+Before → after (requests / encoded bytes / draw calls / triangles /
+texture estimate):
+
+| Tier | Before | After |
+| --- | --- | --- |
+| Gate (no start) | auto-downloaded everything | 3 / 13,326 B / — |
+| Low | 94 / 11,203,779 / 116 / 817,123 / ~121 MiB | **65 / 5,244,728 / 93 / 436,074 / ~46 MiB** |
+| Medium | 94 / 11,203,779 / 173 / 1,059,487 / ~139 MiB | **84 / 7,603,788 / 179 / 1,032,205 / ~101 MiB** |
+| High | same 11.2 MB payload (1440p SwiftShader run stopped after ~13 min) | 94 / 11,215,760 / 210 / 1,539,107 / ~139 MiB |
+
+Final run: **zero console errors/exceptions/failed requests**; gate
+shows START PREVIEW + back link and no TAP TO BEGIN; each tier reached
+the walk phase after clicking visible TAP TO BEGIN and skipping the
+cinematic; main-menu link reads OPTIONAL REALISM PREVIEW.
+
+What changed: lazy start gate with honest labelling/navigation
+(gate/HUD/end back links, "not the 12-level campaign, no progress
+carry-over"); genuinely tiered quality (Low DPR 0.75, terrain 96,
+grass 1,500, shadows/post/HDR off, resized texture derivatives
+1.36 MB vs 4.05 MB originals, LOD models only, no distant-army GLB;
+Medium derivatives 2.79 MB, shadow 1024, bloom/bokeh off; High
+originals + HDR + bloom/bokeh/MSAA); post-processing and RGBELoader
+are dynamic imports only; all textures awaited before TAP TO BEGIN;
+`instanced()` instances every primitive with cloned materials;
+quality switching scales counts/shadows/terrain; music streams
+instead of full PCM decode; full disposal on pagehide/replay;
+mobile bundle excludes realism page/code/assets consistently
+(70 files / 7.92 MiB bundle; 132 realism files / 13.81 MiB kept out,
+verified by building then removing `www/`); realism link hidden in
+the native shell. Perf budgets enforce gate size, derivative sizes,
+Low ≤5.6 MB / Medium ≤8 MB estimated payload, Low no shadow/post/HDR.
+
+Recommendation (delight decides): keep as a web-only optional
+preview for v1; do not integrate (separate engine/scene/save, 11.2 MB
+High payload, ~139 MiB texture estimate, no device proof) and do not
+delete yet (it is the game's visual showcase). Full options, costs
+and risks in `docs/PHASE6-REALISM-DECISION.md`. Still needed:
+real-device test (low/mid Android + iPhone Safari) before any FPS or
+"runs on phones" claim; Medium's ~101 MiB texture estimate is the
+main remaining risk.

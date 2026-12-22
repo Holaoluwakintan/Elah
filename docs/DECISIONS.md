@@ -49,3 +49,11 @@ Not new design decisions; locked so future work does not regress them:
 - Daniel's den is radially clamped; square clamps must not be reintroduced for circular arenas.
 
 Pending delight decisions (not decided): upgrade-panel insertion points runs 7–12, covenant/relic availability by level, level-card art/music reuse, story-mechanic identity items, human balance targets. See `docs/STATUS.md`.
+
+## Phase 6 recommendation (pending delight approval, 2026-12-22)
+
+Kit recommends keeping realism as a **web-only optional preview**
+for v1 (lazy gate, genuinely low tier, excluded from the mobile
+bundle), not integrating it into the campaign and not deleting it
+yet. Evidence and options: `docs/PHASE6-REALISM-DECISION.md`. This
+is a recommendation, not a locked decision, until delight approves.

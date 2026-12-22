@@ -4,14 +4,8 @@ A 3D Bible combat game that runs in the browser, on phones and on desktop. You p
 
 **Play it live:** https://elah-warrior.vercel.app
 
-## Merged build notes (2026-11-27)
-This is now the canonical 12-level build (LEVEL_ORDER has 12 entries) with the 6-level live build's unique realistic-graphics pack merged in as a separate, linked preview:
-- `realism.html` + `js/realism.js` — the realism test from `elah-realism.vercel.app`, repointed to the merged asset locations.
-- `assets/real/` — real-sky HDR, MakeHuman bodies, scanned stone textures from `elah-warrior.vercel.app`.
-- `assets/models/`, `assets/tex/`, `assets/mh/` — remaining realism-pack models and textures from `elah-realism.vercel.app`.
-- `vendor/addons/loaders/RGBELoader.js`, `vendor/addons/libs/meshopt_decoder.module.js`, `BokehPass.js`, `BokehShader.js` — loaders required by the realism preview.
-- The main menu now links to the preview via a `REALISM PREVIEW` button.
-Verified: `npm test` passes boot and performance gates; all 52 concrete realism assets return 200; both pages load in a browser without a LOAD ERROR.
+## Optional realism preview (Phase 6, 2026-12-22)
+`realism.html` is an explicitly labelled **optional standalone preview** of the David & Goliath scene — not a main mode and not part of the 12-level campaign. Campaign progress, upgrades and settings do not carry over. Nothing heavy downloads until the player chooses a quality and presses START PREVIEW; Low downloads resized textures and LOD models only, with shadows/post/HDR off. The preview is web-only for now: the Capacitor mobile bundle excludes it consistently and the menu link is hidden in the native shell, pending delight's integrate / keep-preview / remove decision (see `docs/PHASE6-REALISM-DECISION.md`).
 
 It's plain HTML, CSS and JavaScript (ES modules) with [three.js](https://threejs.org) r160 vendored into the repo. There's no build step, no `npm install` and no `node_modules`.
 
@@ -32,7 +26,7 @@ Levels are listed in the order they appear on the title screen and unlock:
 11. **Hezekiah** — Jerusalem and Rabshakeh (2 Kings 18–19)
 12. **Jonah** — the deep (Jonah 1–2)
 
-Levels unlock strictly in this order: finish a level to open the next. There is no preview entry for locked levels. Multiplayer and the public leaderboard are disabled until the Phase 7/8 security and fairness rebuild; the realism page is an explicitly labelled optional preview, not a main mode.
+Levels unlock strictly in this order: finish a level to open the next. There is no preview entry for locked levels. Multiplayer and the public leaderboard are disabled until the Phase 7/8 security and fairness rebuild; the realism page is an explicitly labelled optional standalone preview, not a main mode.
 
 Progress (which levels are unlocked, spoils and upgrades) is saved in the browser's `localStorage`.
 
