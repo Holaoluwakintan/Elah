@@ -19,35 +19,22 @@ try {
   passed = false;
 }
 
-// 2. Check data modules ESM parse
+// 2. Check every runtime JS module ESM-parses (js/**, recursive)
 try {
-  const levelsCode = fs.readFileSync(path.join(__dirname, '../js/data/levels.js'), 'utf8');
-  new vm.SourceTextModule(levelsCode, { identifier: 'levels.js' });
-  const featsCode = fs.readFileSync(path.join(__dirname, '../js/data/feats.js'), 'utf8');
-  new vm.SourceTextModule(featsCode, { identifier: 'feats.js' });
-  console.log('✓ js/data/ modules ESM parse clean (levels.js, feats.js)');
+  const files = [];
+  (function walk(dir) {
+    for (const e of fs.readdirSync(path.join(__dirname, '..', dir), { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+      const rel = `${dir}/${e.name}`;
+      if (e.isDirectory()) walk(rel);
+      else if (e.name.endsWith('.js')) files.push(rel);
+    }
+  })('js');
+  for (const rel of files) {
+    new vm.SourceTextModule(fs.readFileSync(path.join(__dirname, '..', rel), 'utf8'), { identifier: rel });
+  }
+  console.log(`✓ ${files.length} js/ modules ESM parse clean (${files.join(', ')})`);
 } catch (e) {
-  console.error('✗ data modules ESM parse failed:', e.message);
-  passed = false;
-}
-
-// 3. Check js/net.js ESM parse
-try {
-  const netCode = fs.readFileSync(path.join(__dirname, '../js/net.js'), 'utf8');
-  new vm.SourceTextModule(netCode, { identifier: 'net.js' });
-  console.log('✓ js/net.js ESM parse clean');
-} catch (e) {
-  console.error('✗ js/net.js ESM parse failed:', e.message);
-  passed = false;
-}
-
-// 3. Check js/game.js ESM parse
-try {
-  const gameCode = fs.readFileSync(path.join(__dirname, '../js/game.js'), 'utf8');
-  new vm.SourceTextModule(gameCode, { identifier: 'game.js' });
-  console.log('✓ js/game.js ESM parse clean (Zero boot-blocking syntax errors)');
-} catch (e) {
-  console.error('✗ js/game.js ESM parse failed:', e.message);
+  console.error('✗ js/ modules ESM parse failed:', e.message);
   passed = false;
 }
 

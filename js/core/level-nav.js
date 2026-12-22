@@ -1,0 +1,16 @@
+// Pure campaign navigation over LEVEL_ORDER (Phase 4 extraction).
+// Strict locking (delight, 2026-12-22): finish a level to open the next.
+// SAVE.open is kept in the save shape for compatibility but never grants
+// access here; only the previous level being in `done` opens a level.
+export function createLevelNav(levelOrder) {
+  const PLAYABLE = levelOrder.filter(x => !x.soon);
+  const ORD = (run) => PLAYABLE.find(x => x.run === run);
+  const NUM = (run) => PLAYABLE.findIndex(x => x.run === run) + 1;   // the level number the player sees
+  const NEXT_RUN = (run) => { const i = PLAYABLE.findIndex(x => x.run === run); return PLAYABLE[i + 1] ? PLAYABLE[i + 1].run : 0; };
+  const PREV = (run) => { const i = PLAYABLE.findIndex(x => x.run === run); return i > 0 ? PLAYABLE[i - 1] : null; };
+  const isOpen = (done, run) => { const i = PLAYABLE.findIndex(x => x.run === run); return i <= 0 || !!(done && done[PLAYABLE[i - 1].run]); };
+  // QA direct level jump target (?bot&l=<display|key>); caller gates on ?bot.
+  const qaLevel = (l) => l ? (/^\d+$/.test(l) ? PLAYABLE[+l - 1] : PLAYABLE.find(x => x.key === l)) : null;
+  return { PLAYABLE, ORD, NUM, NEXT_RUN, PREV, isOpen, qaLevel };
+}
+export const WORLD_OF = (l) => l === 11 ? 'jerusalem' : l === 12 ? 'belly' : l === 10 ? 'carmel' : l === 9 ? 'den' : l === 8 ? 'moreh' : l === 7 ? 'jericho' : l === 6 ? 'beth' : l === 5 ? 'kishon' : l === 4 ? 'moab' : l === 3 ? 'dan' : l === 2 ? 'lehi' : 'elah';

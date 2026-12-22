@@ -1,0 +1,121 @@
+// Phase 4 unit tests for extracted pure modules (js/core/*).
+// Run: node --test tests/unit_core.mjs  (also wired into npm test)
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { normalizeSave, migrateSaveV1toV2, normalizeSettings, UP0, encodeSaveText, decodeSaveText } from '../js/core/save.js';
+import { createLevelNav, WORLD_OF } from '../js/core/level-nav.js';
+import { LEVEL_ORDER } from '../js/data/levels.js';
+import { hash, vnoise, fbm, angDiff, turnTo, clampArenaPoint } from '../js/core/math.js';
+import { stripTags, fnv, narrId } from '../js/core/text.js';
+import { isTypingTarget, createPressQueue } from '../js/core/input.js';
+import { createFlowTimers } from '../js/core/timers.js';
+import { QP, ARENA_BY, PITH, MUSIC_CFG } from '../js/data/config.js';
+
+test('normalizeSave coerces malformed saves to safe shape', () => {
+  const bad = normalizeSave({ _v: 99, open: 'yes', done: [1, 2], coins: NaN, armour: -5, up: { staff: 'x', bronze: 999 }, level: 999, unlocked: 'x', feats: null, relics: ['ok_id', 42, 'BAD ID!'], activeHero: '<script>' });
+  assert.equal(typeof bad.open, 'object'); assert.ok(!Array.isArray(bad.done));
+  assert.equal(bad.coins, 0); assert.equal(bad.armour, 0);
+  assert.equal(bad.up.staff, 0); assert.equal(bad.up.bronze, 5);
+  assert.equal(bad.level, 12); assert.equal(bad.unlocked, 1);
+  assert.deepEqual(bad.relics, ['ok_id']); assert.equal(bad.activeHero, 'david');
+  const empty = normalizeSave(null);
+  assert.equal(empty._v, 2); assert.equal(empty.level, 1); assert.deepEqual(empty.up, UP0());
+  assert.deepEqual(migrateSaveV1toV2({ coins: 7 }).coins, 7);
+});
+
+test('save text codec round-trips unicode', () => {
+  const save = normalizeSave({ coins: 42, activeHero: 'david' });
+  assert.deepEqual(decodeSaveText(encodeSaveText(save)), save);
+});
+
+test('normalizeSettings validates and clamps', () => {
+  const s = normalizeSettings({ q: 'ultra', music: 5, sfx: -1, vib: 'yes', auto: 'low', touchLayout: 'weird' }, { shake: true, reducedMotion: false });
+  assert.equal(s.q, 'auto'); assert.equal(s.music, 1); assert.equal(s.sfx, 0);
+  assert.equal(s.vib, true); assert.equal(s.auto, 'low'); assert.equal(s.touchLayout, 'standard');
+  assert.equal(normalizeSettings(null, { shake: false, reducedMotion: true }).reducedMotion, true);
+  assert.equal(normalizeSettings([], {}).q, 'auto');
+});
+
+test('strict locking: previous level done only, SAVE.open grants nothing', () => {
+  const nav = createLevelNav(LEVEL_ORDER);
+  assert.equal(nav.PLAYABLE.length, 12);
+  assert.equal(nav.NUM(1), 1); assert.equal(nav.ORD(1).key, LEVEL_ORDER[0].key);
+  assert.equal(nav.isOpen({}, nav.PLAYABLE[0].run), true);
+  assert.equal(nav.isOpen({}, nav.PLAYABLE[1].run), false);
+  assert.equal(nav.isOpen({ [nav.PLAYABLE[0].run]: true }, nav.PLAYABLE[1].run), true);
+  assert.equal(nav.isOpen({ open: true }, nav.PLAYABLE[5].run), false);
+  assert.equal(nav.NEXT_RUN(nav.PLAYABLE[11].run), 0);
+  assert.equal(nav.PREV(nav.PLAYABLE[0].run), null);
+  assert.equal(nav.qaLevel('7').run, nav.PLAYABLE[6].run);
+  assert.equal(nav.qaLevel('nope'), undefined);
+  assert.equal(WORLD_OF(12), 'belly'); assert.equal(WORLD_OF(99), 'elah');
+});
+
+test('noise/math are deterministic and arena clamp is radial in den', () => {
+  assert.equal(hash(3, 4), hash(3, 4)); assert.ok(hash(3, 4) >= 0 && hash(3, 4) < 1);
+  assert.equal(fbm(1.5, -2.5), fbm(1.5, -2.5)); assert.ok(Math.abs(vnoise(0, 0)) <= 1);
+  assert.ok(Math.abs(angDiff(3, -3) - (Math.PI * 2 - 6)) < 1e-9);
+  assert.equal(turnTo(0, 1, 5), 1);
+  const p = { x: 13.5, z: 13.5 };
+  clampArenaPoint(p, { x0: -14, x1: 14, z0: -14, z1: 14 }, 'den', 0.5);
+  assert.ok(Math.hypot(p.x, p.z) <= 12.5 + 1e-9);
+  const q = { x: 99, z: -99 };
+  clampArenaPoint(q, { x0: -30, x1: 30, z0: -16, z1: 17 }, 'elah', 1);
+  assert.deepEqual(q, { x: 29, z: -15 });
+});
+
+test('text helpers strip tags and make stable narration ids', () => {
+  assert.equal(stripTags('<b>“Hi”</b>  there'), 'Hi there');
+  assert.equal(fnv('elah'), fnv('elah')); assert.notEqual(fnv('elah'), fnv('lehi'));
+  assert.match(narrId('Moses!', 'Text', 'Verse'), /^moses_[a-z0-9]+$/);
+  assert.equal(narrId('Moses', 'Text', 'Verse'), narrId('Moses', 'Text', 'Verse'));
+});
+
+test('input helpers: typing targets and buffered press queue', () => {
+  assert.equal(isTypingTarget({ target: { isContentEditable: true } }), true);
+  assert.equal(isTypingTarget({ target: { closest: (s) => s.includes('input') ? {} : null } }), true);
+  assert.equal(isTypingTarget({ target: { closest: () => null } }), false);
+  assert.equal(isTypingTarget(null), false);
+  let t = 10;
+  const pq = createPressQueue(() => t);
+  pq.press('attack'); t = 10.2; assert.equal(pq.take('attack'), true);
+  assert.equal(pq.take('attack'), false);
+  pq.press('dodge'); t = 11; assert.equal(pq.take('dodge'), false);
+  assert.equal(pq.q.execute, -9);
+});
+
+test('flow timers: pause holds, flow bump cancels, after fires once', async () => {
+  let flow = 1, held = false, clock = 0;
+  const timers = createFlowTimers({
+    getFlow: () => flow,
+    isHeld: () => held,
+    nowMs: () => clock,
+    schedule: (fn, ms) => { clock += ms; queueMicrotask(fn); },
+    interval: (fn) => { queueMicrotask(fn); return 1; },
+    clearIntervalFn: () => {},
+  });
+  await timers.sleep(50);
+  let fired = 0;
+  timers.after(10, () => fired++);
+  await new Promise(r => setImmediate(r));
+  assert.equal(fired, 1);
+  // Cancelled sleep never resolves: race it against a sentinel.
+  const stale = timers.sleep(10).then(() => 'resolved');
+  flow = 2;
+  const winner = await Promise.race([stale, Promise.resolve('pending')]);
+  assert.equal(winner, 'pending');
+  // until() resolves when predicate turns true in the same flow.
+  let ready = false; queueMicrotask(() => { ready = true; });
+  await timers.until(() => ready);
+});
+
+test('config tables keep quality/arena/music shape', () => {
+  assert.deepEqual(Object.keys(QP), ['low', 'med', 'high']);
+  assert.equal(QP.low.post, false); assert.equal(QP.high.bloom, true);
+  for (const [name, a] of Object.entries(ARENA_BY)) {
+    assert.ok(a.x0 < a.x1 && a.z0 < a.z1, name);
+  }
+  assert.equal(ARENA_BY.pit.x1, PITH - 1.1);
+  assert.ok(ARENA_BY.den && ARENA_BY.carmel && ARENA_BY.belly && ARENA_BY.jerusalem);
+  for (const cfg of Object.values(MUSIC_CFG)) assert.ok(cfg.bpm > 0 && cfg.roots.length === 8);
+});

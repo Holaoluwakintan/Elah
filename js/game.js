@@ -5,18 +5,23 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { LEVEL_ORDER, STORY_L1, STORY_L2, STORY_L3, STORY_L4, STORY_L5, STORY_L6, STORY_L7, STORY_L8, STORY_L9, STORY_L10, STORY_L11, STORY_L12, STORY } from './data/levels.js';
 import { FEATS } from './data/feats.js';
 import { NET } from './net.js';
 import { FEATURES } from './features.js';
+import { SET_KEY, SAVE_KEY, SAVE_KEY_V1, UP0, normalizeSettings, normalizeSave, migrateSaveV1toV2, encodeSaveText, decodeSaveText } from './core/save.js';
+import { createLevelNav, WORLD_OF } from './core/level-nav.js';
+import { hash, vnoise, fbm, angDiff, turnTo, clampArenaPoint } from './core/math.js';
+import { stripTags, narrId } from './core/text.js';
+import { isTypingTarget, createPressQueue } from './core/input.js';
+import { createFlowTimers } from './core/timers.js';
+import { QP, PITH, PITD, ARENA_BY, MUSIC_CFG } from './data/config.js';
 
 // ------------------------------------------------------------------ setup
 const Q = new URLSearchParams(location.search);
 const BOT = Q.has('bot');
 // ---- settings (localStorage 'elah-settings'): graphics quality, music + sound volume, vibration
-const SET_KEY = 'elah-settings';
 function detectQuality() {
   // a quick guess from the GPU name, memory and screen; the in-game frame-rate watch corrects it later
   try {
@@ -30,21 +35,9 @@ function detectQuality() {
     return 'high';
   } catch (e) { return 'med'; }
 }
-const SETTINGS = (() => {
-  let s = {}; try { s = JSON.parse(localStorage.getItem(SET_KEY) || '{}') || {}; } catch (e) { }
-  if (!s || typeof s !== 'object' || Array.isArray(s)) s = {};
-  const vol = (v, d) => (typeof v === 'number' && Number.isFinite(v)) ? Math.min(1, Math.max(0, v)) : d;
-  const bool = (v, d) => typeof v === 'boolean' ? v : d;
-  return {
-    q: ['auto', 'low', 'med', 'high'].includes(s.q) ? s.q : 'auto',
-    music: vol(s.music, 0.7), sfx: vol(s.sfx, 0.9),
-    vib: bool(s.vib, true), narr: bool(s.narr, true),
-    auto: ['low', 'med', 'high'].includes(s.auto) ? s.auto : null,
-    shake: bool(s.shake, !(typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches)), gyro: bool(s.gyro, false), subs: bool(s.subs, true),
-    reducedMotion: bool(s.reducedMotion, typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches),
-    touchLayout: ['standard', 'large', 'left'].includes(s.touchLayout) ? s.touchLayout : 'standard',
-  };
-})();
+const _prefersReduced = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+const SETTINGS = normalizeSettings((() => { try { return JSON.parse(localStorage.getItem(SET_KEY) || '{}'); } catch (e) { return {}; } })(),
+  { shake: !_prefersReduced, reducedMotion: _prefersReduced });
 if (typeof document !== 'undefined' && document.body) { document.body.classList.toggle('subs-off', !SETTINGS.subs); document.body.classList.toggle('reduced-motion', SETTINGS.reducedMotion); }
 const reducedMotion = () => !!SETTINGS.reducedMotion;
 function applyReducedMotion() {
@@ -56,55 +49,9 @@ if (!SETTINGS.auto) { SETTINGS.auto = detectQuality(); saveSettings(); }
 const QQ = Q.get('q');
 let QUALITY = ['low', 'med', 'high'].includes(QQ) ? QQ : SETTINGS.q !== 'auto' ? SETTINGS.q : SETTINGS.auto;
 const LOWQ = QUALITY === 'low';
-const QP = { low: { dpr: 1, shadow: 0, bloom: false, post: false, sky: 0 }, med: { dpr: 1.25, shadow: 1024, bloom: false, post: true, sky: 1 }, high: { dpr: 1.75, shadow: 2048, bloom: true, post: true, sky: 1 } };
 const vibrate = (ms) => { if (!SETTINGS.vib) return; if (typeof GP !== 'undefined' && GP.rumble) GP.rumble(ms, 0.5, 0.85); if (navigator.vibrate && !BOT) try { navigator.vibrate(ms); } catch (e) { } };
 const HD = +(Q.get('hd') || 0);
-// ---- save system: versioned schema migration (v1 → v2) ----
-const SAVE_KEY    = 'elah-save-v2';  // bump on incompatible schema changes
-const SAVE_KEY_V1 = 'elah-save-v1';  // kept for one-time migration only
-const UP0 = () => ({ staff: 0, sling: 0, bronze: 0, jaw: 0, spirit: 0, sword: 0, bow: 0, men: 0 });
-
-function normalizeSave(raw) {
-  // Any stored/imported save is untrusted: coerce every field to a safe shape so
-  // malformed data can never crash isOpen()/winGame() or inject NaN stats.
-  const src = (raw && typeof raw === 'object' && !Array.isArray(raw)) ? raw : {};
-  const int = (v, d, min, max) => (typeof v === 'number' && Number.isFinite(v)) ? Math.min(max, Math.max(min, Math.floor(v))) : d;
-  const boolMap = (v) => {
-    const out = {};
-    if (v && typeof v === 'object' && !Array.isArray(v)) {
-      for (const [k, val] of Object.entries(v).slice(0, 64)) if (/^[a-zA-Z0-9_-]{1,32}$/.test(k) && val) out[k] = true;
-    }
-    return out;
-  };
-  const strList = (v) => Array.isArray(v) ? [...new Set(v.filter(x => typeof x === 'string' && /^[a-z0-9_-]{1,32}$/.test(x)))].slice(0, 32) : [];
-  const up = UP0();
-  if (src.up && typeof src.up === 'object' && !Array.isArray(src.up)) {
-    for (const k of Object.keys(up)) up[k] = int(src.up[k], 0, 0, k === 'bronze' ? 5 : 3); // panel caps; imported saves cannot exceed them
-  }
-  const unlocked = int(src.unlocked, 1, 1, 13);
-  const open = boolMap(src.open);
-  // Strict locking: no legacy shortcut opens later levels early. A level
-  // opens only when the previous level in LEVEL_ORDER is finished (done).
-  return {
-    _v: 2,
-    open,
-    unlocked,
-    coins: int(src.coins, 0, 0, 1000000),
-    armour: int(src.armour, 0, 0, 1000000),
-    up,
-    done: boolMap(src.done),
-    level: int(src.level, 1, 1, 12),
-    highKills: int(src.highKills, 0, 0, 1000000),
-    highWave: int(src.highWave, 0, 0, 100000),
-    feats: boolMap(src.feats),
-    activeHero: (typeof src.activeHero === 'string' && /^[a-z_]{1,24}$/.test(src.activeHero)) ? src.activeHero : 'david',
-    covenants: strList(src.covenants),
-    relics: strList(src.relics),
-  };
-}
-function migrateSaveV1toV2(v1) {
-  return normalizeSave(v1);
-}
+// ---- save system: versioned schema migration (v1 → v2); pure normalisation in js/core/save.js ----
 
 function loadSave() {
   // 1. Try current v2 save
@@ -131,8 +78,7 @@ function writeSave() { try { SAVE._v = 2; localStorage.setItem(SAVE_KEY, JSON.st
 // ── Save export/import utilities ──────────────────────────────
 function exportSave() {
   try {
-    const json = JSON.stringify(SAVE);
-    const b64  = btoa(unescape(encodeURIComponent(json)));
+    const b64  = encodeSaveText(SAVE);
     const blob = new Blob([b64], { type: 'text/plain' });
     const url  = URL.createObjectURL(blob);
     const a    = Object.assign(document.createElement('a'), { href: url, download: 'elah-warrior-save.txt' });
@@ -149,8 +95,7 @@ function importSave() {
     const reader = new FileReader();
     reader.onload = (re) => {
       try {
-        const json = decodeURIComponent(escape(atob(re.result.trim())));
-        const data = JSON.parse(json);
+        const data = decodeSaveText(re.result);
         if (!data || typeof data !== 'object') throw new Error('Invalid save file');
         // Run migration if needed
         const imported = normalizeSave(data); // v1 and v2 both normalised/validated
@@ -172,20 +117,11 @@ function importSave() {
 //    the jubilation, the escape tuning and the cave card. Every verse is KJV, word for word.
 // =====================================================================================================
 // Level and Story Data extracted to ./data/levels.js
-const PLAYABLE = LEVEL_ORDER.filter(x => !x.soon);
-const ORD = (run) => PLAYABLE.find(x => x.run === run);
-const NUM = (run) => PLAYABLE.findIndex(x => x.run === run) + 1;   // the level number the player sees
-const NEXT_RUN = (run) => { const i = PLAYABLE.findIndex(x => x.run === run); return PLAYABLE[i + 1] ? PLAYABLE[i + 1].run : 0; };
-const PREV = (run) => { const i = PLAYABLE.findIndex(x => x.run === run); return i > 0 ? PLAYABLE[i - 1] : null; };
-// Strict locking (delight, 2026-12-22): finish a level to open the next.
-// No PLAY PREVIEW for locked levels. SAVE.open is kept in the save shape for
-// compatibility but no longer grants access on its own.
-const isOpen = (run) => { const i = PLAYABLE.findIndex(x => x.run === run); return i <= 0 || !!SAVE.done[PLAYABLE[i - 1].run]; };
-// Direct level jump (?l=) is a QA/dev tool only, gated behind ?bot; it is
-// not a player-facing way past strict locking.
-const LQ = BOT ? Q.get('l') : null, LQO = LQ ? (/^\d+$/.test(LQ) ? PLAYABLE[+LQ - 1] : PLAYABLE.find(x => x.key === LQ)) : null;
+const NAV = createLevelNav(LEVEL_ORDER);
+const { PLAYABLE, ORD, NUM, NEXT_RUN, PREV, qaLevel } = NAV;
+const isOpen = (run) => NAV.isOpen(SAVE.done, run);
+const LQ = BOT ? Q.get('l') : null, LQO = qaLevel(LQ);
 let LEVEL = LQO ? LQO.run : (BOT ? 1 : (ORD(SAVE.level) && isOpen(SAVE.level) ? SAVE.level : 1));
-const WORLD_OF = (l) => l === 11 ? 'jerusalem' : l === 12 ? 'belly' : l === 10 ? 'carmel' : l === 9 ? 'den' : l === 8 ? 'moreh' : l === 7 ? 'jericho' : l === 6 ? 'beth' : l === 5 ? 'kishon' : l === 4 ? 'moab' : l === 3 ? 'dan' : l === 2 ? 'lehi' : 'elah';
 const $ = (id) => document.getElementById(id);
 const isTouch = matchMedia('(pointer:coarse)').matches || 'ontouchstart' in window;
 const canvas = $('c');
@@ -310,14 +246,7 @@ function onResize() {
 addEventListener('resize', onResize); onResize();
 
 // ------------------------------------------------------------------ noise / terrain
-function hash(x, y) { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s); }
-function vnoise(x, y) {
-  const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi;
-  const u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
-  const a = hash(xi, yi), b = hash(xi + 1, yi), c = hash(xi, yi + 1), d = hash(xi + 1, yi + 1);
-  return (a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v) * 2 - 1;
-}
-function fbm(x, y) { return vnoise(x, y) * 0.6 + vnoise(x * 2.1 + 5.3, y * 2.1 + 1.7) * 0.28 + vnoise(x * 4.3 + 9.1, y * 4.3 + 3.3) * 0.12; }
+// hash/vnoise/fbm: js/core/math.js (deterministic terrain noise)
 const brookZ = (x) => 5 + Math.sin(x * 0.07) * 3;
 let HGT = null;
 function hgt(x, z) { return HGT(x, z); }
@@ -332,8 +261,7 @@ function hgtElah(x, z) {
   return h;
 }
 const ARENA = { x0: -30, x1: 30, z0: -16, z1: 17 };
-const PITH = 10.5, PITD = 3.6;   // Benaiah's pit: half its width, and its depth
-const ARENA_BY = { adullam: { x0: -22, x1: 22, z0: -22, z1: 22 }, elah: { x0: -30, x1: 30, z0: -16, z1: 17 }, lehi: { x0: -26, x1: 26, z0: -20, z1: 18 }, temple: { x0: -8.4, x1: 8.4, z0: -9.5, z1: 10 }, jericho: { x0: -32, x1: 32, z0: -48, z1: 22 }, moreh: { x0: -38, x1: 38, z0: -50, z1: 26 }, dan: { x0: -24, x1: 24, z0: -21, z1: 18 }, wild: { x0: -70, x1: 70, z0: -156, z1: 24 }, moab: { x0: -26, x1: 26, z0: -19, z1: 18 }, kishon: { x0: -28, x1: 28, z0: -19, z1: 18 }, beth: { x0: -28, x1: 28, z0: -23, z1: 18 }, pit: { x0: -PITH + 1.1, x1: PITH - 1.1, z0: -PITH + 1.1, z1: PITH - 1.1 } };
+// PITH/PITD/ARENA_BY: js/data/config.js
 
 // ------------------------------------------------------------------ sky (also used for env map)
 const skyMat = new THREE.ShaderMaterial({
@@ -2233,24 +2161,7 @@ function audioInit() {
 
 // ------------------------------------------------------------------ battle music (generated live in the browser: war drums, low strings, a drone; no files, no voices)
 const MUSIC = { bus: null, timer: null, step: 0, next: 0, mode: '', want: 'elah', inten: 0 };
-const MUSIC_CFG = {
-  adullam: { bpm: 68, root: 65.41, roots: [0, 0, 1, 0, -2, -4, 1, -2], night: true },
-  elah: { bpm: 92, root: 73.42, roots: [0, 0, -4, -2, 0, 0, 1, -2] },   // D, Phrygian-dominant colour (the flat second)
-  lehi: { bpm: 100, root: 82.41, roots: [0, 0, 1, 0, -4, -2, 1, -1] },  // E
-  temple: { bpm: 112, root: 69.3, roots: [0, 1, 0, 1, -4, -2, 1, 0] },  // C#, darker and faster for the pillars
-  wild: { bpm: 120, root: 73.42, roots: [0, 1, 0, 1, -2, -4, -2, 1] },  // D again, faster: the flight from Saul
-  dan: { bpm: 86, root: 61.74, roots: [0, 0, 1, 0, -2, -4, -2, 1], night: true },
-  moab: { bpm: 104, root: 65.41, roots: [0, 0, -2, 1, 0, -4, -2, 1] },  // C, Benaiah: the border of Moab and the Egyptian
-  beth: { bpm: 112, root: 73.42, roots: [0, 0, -2, 1, 0, -4, -2, 1] },  // D, David's mighty men: the harvest battles
-  kishon: { bpm: 108, root: 77.78, roots: [0, 0, -2, 1, 0, 1, -4, -2] },  // D#, Deborah and Barak: the charge down from Tabor
-  pit: { bpm: 96, root: 58.27, roots: [0, 1, 0, 1, -2, -4, 1, 0], night: true },  // A#, the pit in time of snow: low and close
-  moreh: { bpm: 84, root: 55.00, roots: [0, 0, 1, 0, -2, -4, 1, -2], night: true }, // A, Gideon's night raid: low tension, sudden bursts
-  jericho: { bpm: 116, root: 65.41, roots: [0, 1, 0, 1, 2, 0, -2, 1] }, // C, Joshua: martial cadence of the seven circuits
-  carmel: { bpm: 106, root: 73.42, roots: [0, 0, -2, 1, 0, -4, 1, -2] }, // D, Elijah: prophetic confrontation, fiery drone
-  den: { bpm: 74, root: 51.91, roots: [0, 1, 0, 1, -2, -4, 1, 0], night: true }, // G#, Daniel: solemn subterranean acoustic echo
-  jerusalem: { bpm: 114, root: 82.41, roots: [0, 0, -2, 1, 0, -2, 1, -4] }, // E, Hezekiah: massive Assyrian siege war drums
-  belly: { bpm: 70, root: 43.65, roots: [0, 1, 0, -2, 1, 0, -4, -2], night: true }, // F, Jonah: deep sub-oceanic visceral pulse — enhanced
-};
+// MUSIC_CFG: js/data/config.js
 function musicMode(m) { MUSIC.want = m; if (MUSIC.bus) MUSIC.mode = m; }
 function musicStart() {
   if (!AU.ctx || MUSIC.bus) return; const c = AU.ctx;
@@ -2518,15 +2429,12 @@ let STATS = () => LEVEL === 11
   : ({ maxHp: 100 + 30 * G.up.bronze, staff: 24 * (1 + 0.3 * G.up.staff), sling: 30 * (1 + 0.4 * G.up.sling), slingCd: Math.max(0.45, 0.95 - 0.17 * G.up.sling), spiritGain: 0.7, wave: 38 });
 
 // ------------------------------------------------------------------ input
-const IN = { x: 0, y: 0, kx: 0, ky: 0, q: { attack: -9, sling: -9, dodge: -9, parry: -9, execute: -9 }, keys: {}, push: false };
+const IN = { x: 0, y: 0, kx: 0, ky: 0, q: null, keys: {}, push: false };
 const pushHeld = () => IN.push || !!IN.keys.KeyR || (BOT && BOTI.push);
 const now = () => performance.now() / 1000;
-function press(k) { IN.q[k] = now(); if (!BOT) audioInit(); }
-const isTypingTarget = (e) => {
-  const t = e && e.target;
-  return !!(t && (t.isContentEditable || (t.closest && t.closest('input, textarea, select, [contenteditable]'))));
-};
-function take(k, win = 0.32) { if (now() - IN.q[k] < win) { IN.q[k] = -9; return true; } return false; }
+const _pressQ = createPressQueue(now); IN.q = _pressQ.q;
+function press(k) { _pressQ.press(k); if (!BOT) audioInit(); }
+const take = _pressQ.take;
 
 function applyTouchLayout() {
   const t = $('touch');
@@ -2754,9 +2662,8 @@ function readKeys(dt = 1 / 60) {
 }
 
 // ------------------------------------------------------------------ helpers
-const angDiff = (a, b) => { let d = b - a; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; return d; };
-const turnTo = (a, b, k) => a + angDiff(a, b) * Math.min(1, k);
-function clampArena(p, m = 0) { if (WORLD === 'den') { const r = Math.hypot(p.x, p.z), max = 13 - m; if (r > max && r > 0) { p.x *= max / r; p.z *= max / r; } return; } p.x = THREE.MathUtils.clamp(p.x, ARENA.x0 + m, ARENA.x1 - m); p.z = THREE.MathUtils.clamp(p.z, ARENA.z0 + m, ARENA.z1 - m); } // den is circular (r14 wall): square clamp let Daniel stand at (±13.5,±13.5), 5u outside the wall
+// angDiff/turnTo/clampArenaPoint: js/core/math.js
+function clampArena(p, m = 0) { clampArenaPoint(p, ARENA, WORLD, m); }
 function ground(a) { a.pos.y = hgt(a.pos.x, a.pos.z); }
 function shake(v) { if (SETTINGS.shake && !reducedMotion()) G.shake = Math.max(G.shake, v); }
 // ---- Lightning strike (Kishon storm, Carmel fire from heaven)
@@ -3910,9 +3817,7 @@ function updateAngel(dt) {
 // audio/narration/manifest.json and Settings › Narrator is on. No voices ship yet: Michael records his own from narrator_script.txt.
 const NARR = { files: new Set(), el: null, cur: '', last: '', utterance: null, voices: [] };
 fetch('audio/narration/manifest.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : { files: [] }).then(j => { (j.files || []).forEach(f => NARR.files.add(String(f).replace(/\.mp3$/, ''))); }).catch(() => { });
-const stripTags = (s) => String(s || '').replace(/<[^>]*>/g, '').replace(/["“”]/g, '').replace(/\s+/g, ' ').trim();
-function fnv(s) { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return h >>> 0; }
-function narrId(who, text, verse) { const slug = stripTags(who).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 32); return slug + '_' + fnv(stripTags(text) + '|' + stripTags(verse)).toString(36).slice(0, 5); }
+// stripTags/narrId: js/core/text.js
 
 function getBestVoice(role = 'prophet') {
   if (typeof window === 'undefined' || !window.speechSynthesis) return null;
@@ -5996,20 +5901,7 @@ function goTitle() {
 // combo colour, audio cleanup, copy-button text) intentionally stay direct.
 function bumpFlow() { G.flowId = (G.flowId || 0) + 1; G.paused = false; show('paused', false); G.seqOn = false; G.seqTok = (G.seqTok || 0) + 1; promptHeld = false; return G.flowId; }
 const _timersHeld = () => G.paused || (!BOT && typeof document !== 'undefined' && document.hidden);
-const sleep = (ms) => new Promise(r => {
-  const flow = G.flowId || 0;
-  let left = Math.max(0, ms), last = performance.now();
-  const tick = () => {
-    if ((G.flowId || 0) !== flow) return; // cancelled: never resolves, flow stops here
-    const nowMs = performance.now();
-    if (_timersHeld()) { last = nowMs; setTimeout(tick, 100); return; }
-    left -= nowMs - last; last = nowMs; // real elapsed time, so a busy main thread cannot stretch story timers
-    if (left <= 0) r(); else setTimeout(tick, Math.min(left, 100));
-  };
-  tick();
-});
-const until = (fn) => new Promise(r => { const flow = G.flowId || 0; const t = setInterval(() => { if ((G.flowId || 0) !== flow) { clearInterval(t); return; } if (!_timersHeld() && fn()) { clearInterval(t); r(); } }, 100); });
-const after = (ms, fn) => { const flow = G.flowId || 0; sleep(ms).then(() => { if ((G.flowId || 0) === flow) fn(); }); };
+const { sleep, until, after } = createFlowTimers({ getFlow: () => G.flowId || 0, isHeld: _timersHeld });
 function togglePause(force) {
   if (G.phase !== 'play' && !G.paused) return;
   G.paused = force ?? !G.paused; show('paused', G.paused); LOG('pause_toggle', { paused: G.paused, hidden: document.hidden });
@@ -7600,7 +7492,6 @@ ENV.den = { fog: 0x1a1410, near: 2, far: 55, hemi: [0x2a2018, 0x0d0a06, 0.35], s
   zen: [0.04, 0.03, 0.06], hor: [0.08, 0.06, 0.05], low: [0.06, 0.04, 0.03], sunC: [0.12, 0.10, 0.06], warm: 0.7, stars: 0, cloud: 0.1,
   exp: 0.65, dust: 0x4a3a28, rim: 0x3a2a18 };
 GRADE.den = { sh: [0.88, 0.94, 1.1], hi: [1.14, 0.98, 0.82], sat: 0.95, con: 1.18, vig: 0.46 };
-ARENA_BY.den = { x0: -14, x1: 14, z0: -14, z1: 14 };
 
 function hgtDen(x, z) {
   const d = Math.hypot(x, z);
@@ -7755,7 +7646,6 @@ ENV.carmel_storm = { fog: 0x1a222e, near: 2, far: 55, hemi: [0x2a3848, 0x101820,
   exp: 0.75, dust: 0x2a3a4a, rim: 0x4a6a8a };
 GRADE.carmel_storm = { sh: [0.88, 0.95, 1.16], hi: [0.95, 1.0, 1.05], sat: 0.88, con: 1.22, vig: 0.48 };
 
-ARENA_BY.carmel = { x0: -24, x1: 24, z0: -32, z1: 28 };
 
 function hgtCarmel(x, z) {
   // Mountain ridge plateau with natural elevation
@@ -8072,7 +7962,6 @@ ENV.belly = { fog: 0x140612, near: 3, far: 50, hemi: [0x501838, 0x082020, 0.45],
   exp: 0.85, dust: 0x1a4a40, rim: 0x30e8a0 };
 GRADE.belly = { sh: [0.86, 0.92, 1.18], hi: [0.92, 1.15, 0.95], sat: 1.25, con: 1.2, vig: 0.5 };
 
-ARENA_BY.belly = { x0: -8, x1: 8, z0: -45, z1: 35 };
 
 function hgtBelly(x, z) {
   // Flat-bottomed intestine with curved walls on left and right, and gentle downward descent
@@ -8366,7 +8255,6 @@ ENV.jerusalem = { fog: 0x5a4430, near: 6, far: 95, hemi: [0xffeaae, 0x4a3220, 0.
   exp: 0.98, dust: 0x7a5a3c, rim: 0xffd280 };
 GRADE.jerusalem = { sh: [0.95, 0.98, 1.06], hi: [1.14, 1.02, 0.86], sat: 1.18, con: 1.14, vig: 0.34 };
 
-ARENA_BY.jerusalem = { x0: -22, x1: 22, z0: -30, z1: 26 };
 
 function hgtJerusalem(x, z) {
   // Elevated city ramparts and battlements

@@ -20,7 +20,14 @@ function read(rel) { return fs.readFileSync(path.join(ROOT, rel), 'utf8'); }
 function exists(rel) { return fs.existsSync(path.join(ROOT, rel)); }
 
 // 1. Parse every runtime JS file, including realism and feature gates.
-const moduleFiles = ['js/game.js', 'js/realism.js', 'js/net.js', 'js/features.js', 'js/data/levels.js', 'js/data/feats.js'];
+const moduleFiles = [];
+(function walk(dir) {
+  for (const e of fs.readdirSync(path.join(ROOT, dir), { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+    const rel = `${dir}/${e.name}`;
+    if (e.isDirectory()) walk(rel);
+    else if (e.name.endsWith('.js')) moduleFiles.push(rel);
+  }
+})('js');
 for (const rel of moduleFiles) {
   try { new vm.SourceTextModule(read(rel), { identifier: rel }); ok.push(`parse ${rel}`); }
   catch (e) { errors.push(`parse ${rel} — ${e.message}`); }
@@ -115,8 +122,9 @@ check('menu music exists', exists('audio/music_menu.mp3'));
 
 // 8. Arena schema is consistent (one format only).
 {
-  const usesOld = /\{\s*x0:/.test(gameJs);
-  const usesNew = /\{\s*minX:/.test(gameJs);
+  const arenaSrc = gameJs + read('js/data/config.js');
+  const usesOld = /\{\s*x0:/.test(arenaSrc);
+  const usesNew = /\{\s*minX:/.test(arenaSrc);
   check('arena bounds use one schema', !(usesOld && usesNew), 'both {x0,x1,z0,z1} and {minX,maxX,minZ,maxZ} found');
 }
 
@@ -171,16 +179,17 @@ check('menu music exists', exists('audio/music_menu.mp3'));
 // 14. Phase 2 batch 3: save/settings, controls, tokens, relic, skirmish, pause timers.
 {
   check('save normalisation exists and is used on load/import',
-    /function normalizeSave\(raw\)/.test(gameJs) && /return normalizeSave\(s\)/.test(gameJs) && /const imported = normalizeSave\(data\)/.test(gameJs));
+    /export function normalizeSave\(raw\)/.test(read('js/core/save.js')) && /from '.\/core\/save.js'/.test(gameJs)
+    && /return normalizeSave\(s\)/.test(gameJs) && /const imported = normalizeSave\(data\)/.test(gameJs));
   check('reset clears v1 and v2 saves', /removeItem\(SAVE_KEY\); localStorage\.removeItem\(SAVE_KEY_V1\)/.test(gameJs));
-  check('settings values are validated/clamped', /const vol =/.test(gameJs) && /\['auto', 'low', 'med', 'high'\]\.includes\(s\.q\)/.test(gameJs));
+  check('settings values are validated/clamped', /const vol =/.test(read('js/core/save.js')) && /\['auto', 'low', 'med', 'high'\]\.includes\(s\.q\)/.test(read('js/core/save.js')) && /normalizeSettings\(/.test(gameJs));
   // Functional: run normalizeSave against malformed saves.
-  const fnSrc = (gameJs.match(/function normalizeSave\(raw\) \{[\s\S]*?\n\}\nfunction migrateSaveV1toV2/) || [])[0] || '';
+  const fnSrc = (read('js/core/save.js').match(/export const UP0[\s\S]*?export function migrateSaveV1toV2/) || [])[0] || '';
   let normOk = false, normDetail = 'normalizeSave not extractable';
   try {
-    const ctx = { UP0: () => ({ staff: 0, sling: 0, bronze: 0, jaw: 0, spirit: 0, sword: 0, bow: 0, men: 0 }) };
+    const ctx = {};
     vm.createContext(ctx);
-    vm.runInContext(fnSrc.replace(/\nfunction migrateSaveV1toV2$/, '') + '\nthis.normalizeSave = normalizeSave;', ctx);
+    vm.runInContext(fnSrc.replace(/export /g, '').replace(/\nfunction migrateSaveV1toV2$/, '') + '\nthis.normalizeSave = normalizeSave;', ctx);
     const bad = ctx.normalizeSave({ _v: 99, open: 'yes', done: [1, 2], coins: NaN, armour: -5, up: { staff: 'x', bronze: 999 }, level: 999, unlocked: 'x', feats: null, relics: ['ok_id', 42, 'BAD ID!'], activeHero: '<script>' });
     const empty = ctx.normalizeSave(null);
     normOk = bad.open && typeof bad.open === 'object' && bad.done && !Array.isArray(bad.done)
@@ -194,13 +203,14 @@ check('menu music exists', exists('audio/music_menu.mp3'));
   check('Q/E are camera only (no parry/execute)', !/KeyQ'\) press\('parry'\)/.test(gameJs) && !/KeyE'\) press\('execute'\)/.test(gameJs)
     && /KeyF'\) press\('parry'\)/.test(gameJs) && /KeyX'\) press\('execute'\)/.test(gameJs));
   check('camera rotation is delta-time based', /CAM\.yaw \+= 1\.8 \* dt/.test(gameJs) && /CAM\.yaw -= rx \* 2\.7 \* dt/.test(gameJs) && !/CAM\.yaw \+= 0\.03/.test(gameJs));
-  check('game keys ignored while typing', /const isTypingTarget/.test(gameJs) && (gameJs.match(/isTypingTarget\(e\)/g) || []).length >= 3);
+  check('game keys ignored while typing', /export const isTypingTarget/.test(read('js/core/input.js')) && (gameJs.match(/isTypingTarget\(e\)/g) || []).length >= 3);
   check('attacker token release is centralised with safety net',
     /function releaseAttackToken\(e\)/.test(gameJs) && !/attackers--/.test(gameJs)
     && /if \(e\.state !== 'attack'\) releaseAttackToken\(e\)/.test(gameJs));
   check('Fire Chariot kills through hurtEnemy', !/e\.hp -= 40/.test(gameJs) && /hurtEnemy\(e, 40, dir\.normalize\(\), 'spirit', true\)/.test(gameJs));
   check('Level 1 skirmish spawner is capped per wave', /_skirmishCount \|\| 0\) < 2/.test(gameJs) && /G\._skirmishCount = 0/.test(gameJs));
-  check('sleep/until are pause-aware', /const _timersHeld/.test(gameJs) && /if \(_timersHeld\(\)\)/.test(gameJs)
+  check('sleep/until are pause-aware', /const _timersHeld/.test(gameJs) && /createFlowTimers\(\{ getFlow:/.test(gameJs)
+    && /if \(isHeld\(\)\)/.test(read('js/core/timers.js'))
     && !/const sleep = \(ms\) => new Promise\(r => setTimeout\(r, ms\)\)/.test(gameJs));
 }
 
@@ -224,7 +234,8 @@ check('strict locking: no PLAY PREVIEW entry for locked levels',
   !/btn: 'PLAY PREVIEW'/.test(gameJs) && !/try it now as a preview/.test(gameJs)
   && /LEVEL \$\{NUM\(l\)\} · LOCKED[\s\S]*?btn: 'BACK'/.test(gameJs));
 check('strict locking: isOpen requires previous level done only',
-  /const isOpen = \(run\) => \{ const i = PLAYABLE\.findIndex\(x => x\.run === run\); return i <= 0 \|\| !!SAVE\.done\[PLAYABLE\[i - 1\]\.run\]; \};/.test(gameJs)
+  /const isOpen = \(done, run\) => \{ const i = PLAYABLE\.findIndex\(x => x\.run === run\); return i <= 0 \|\| !!\(done && done\[PLAYABLE\[i - 1\]\.run\]\); \};/.test(read('js/core/level-nav.js'))
+  && /const isOpen = \(run\) => NAV\.isOpen\(SAVE\.done, run\);/.test(gameJs)
   && !/open\.abram = true; open\.samson = true/.test(gameJs));
 check('strict locking: ?l= and ?dev= jumps are QA (?bot) only',
   /const LQ = BOT \? Q\.get\('l'\) : null/.test(gameJs)
@@ -242,9 +253,10 @@ check('menu scrolls on short viewports', /#menu\{[^}]*overflow-y:auto/.test(read
 // truthfulness, accessibility basics. Each check guards a system that was
 // previously advertised but dead or unsafe.
 check('flow-scoped pause-aware timers (after/bumpFlow) exist and are used at transitions',
-  /function bumpFlow\(\)/.test(gameJs) && /const after = \(ms, fn\)/.test(gameJs)
+  /function bumpFlow\(\)/.test(gameJs) && /const after = \(ms, fn\)/.test(read('js/core/timers.js'))
+  && /const \{ sleep, until, after \} = createFlowTimers/.test(gameJs)
   && (gameJs.match(/bumpFlow\(\)/g) || []).length >= 7
-  && /if \(\(G\.flowId \|\| 0\) !== flow\) return; \/\/ cancelled/.test(gameJs));
+  && /if \(getFlow\(\) !== flow\) return; \/\/ cancelled/.test(read('js/core/timers.js')));
 check('direct setTimeout only for cosmetic/audio/UI wiring (allowlist budget)',
   (gameJs.match(/setTimeout/g) || []).length <= 15,
   `found ${(gameJs.match(/setTimeout/g) || []).length}`);
@@ -253,7 +265,8 @@ check('death/win/boss transitions use after(), not direct setTimeout',
   && /after\(600, \(\) => \{ show\('win'\)/.test(gameJs)
   && /after\(4400, async \(\) => \{ if \(G\.phase === 'lost'\) return; await upgradePanel/.test(gameJs));
 check('Daniel den is radially clamped inside the circular wall',
-  /WORLD === 'den'\) \{ const r = Math\.hypot\(p\.x, p\.z\), max = 13 - m/.test(gameJs));
+  /world === 'den'\) \{ const r = Math\.hypot\(p\.x, p\.z\), max = 13 - m/.test(read('js/core/math.js'))
+  && /clampArenaPoint\(p, ARENA, WORLD, m\)/.test(gameJs));
 check('parry deflects real damage inside its window',
   /P\.state === 'parry' && P\.st <= \(P\.parryWindow \|\| 0\.24\)\) \{ handlePerfectParry\(from\); return; \}/.test(gameJs)
   && /P\.parryWindow = \(STATS\(\)\.parryWindow \|\| 240\) \/ 1000/.test(gameJs));
@@ -301,7 +314,7 @@ check('dialog semantics + focus trap/restore on modal screens',
   && /e\.key === 'Tab'/.test(gameJs) && /_focusReturn\[id\]/.test(gameJs)
   && /aria-labelledby="card-who" aria-describedby="card-text"/.test(indexHtml));
 check('reduced motion setting governs hit-stop, slow-mo, flash and shake',
-  /reducedMotion: bool\(s\.reducedMotion/.test(gameJs) && /id="set-motion"/.test(indexHtml)
+  /reducedMotion: bool\(s\.reducedMotion/.test(read('js/core/save.js')) && /id="set-motion"/.test(indexHtml)
   && /SETTINGS\.shake && !reducedMotion\(\)/.test(gameJs)
   && /if \(reducedMotion\(\)\) t \*= 0\.25/.test(gameJs)
   && /Math\.max\(G\.slow, 0\.78\)/.test(gameJs)
@@ -324,7 +337,8 @@ check('live-ops and unavailable settings are honest (no fake global counter or c
   && /No vibration motor or controller detected/.test(gameJs));
 
 check('save upgrade tracks clamped to panel caps; stale execute press cannot fire later',
-  /k === 'bronze' \? 5 : 3/.test(gameJs) && !/IN\.q\.execute > 0/.test(gameJs) && /parry: -9, execute: -9/.test(gameJs));
+  /k === 'bronze' \? 5 : 3/.test(read('js/core/save.js')) && !/IN\.q\.execute > 0/.test(gameJs)
+  && /q\[a\] = -9/.test(read('js/core/input.js')) && /createPressQueue\(now\)/.test(gameJs));
 
 // 12. Warnings: known quality issues that should not silently grow.
 {
