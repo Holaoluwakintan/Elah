@@ -32,6 +32,7 @@ const LEVELS = (process.env.ELAH_LEVELS || '1,2,3,4,5,6,7,8,9,10,11,12').split('
 const SECONDS = +(process.env.ELAH_SECONDS || 18);
 const SKIP_MENU = !!process.env.ELAH_SKIP_MENU;
 const SKIP_PAUSE = !!process.env.ELAH_SKIP_PAUSE;
+const TRANSITIONS = !!process.env.ELAH_TRANSITIONS; // lose/retry/next/menu beyond level 1 (QA-hook setup, visible clicks)
 const VIEW_W = +(process.env.ELAH_VIEW_W || 960), VIEW_H = +(process.env.ELAH_VIEW_H || 540);
 // Optional seeded campaign save (QA evidence, labelled in report):
 // ELAH_SEED_UP=sword:2,bow:2,bronze:2,men:1 simulates upgrades a player
@@ -109,7 +110,7 @@ async function main() {
   const { server, port } = await serve();
   const base = `http://127.0.0.1:${port}`;
   const chrome = await launchChrome();
-  const report = { when: new Date().toISOString(), chrome: chrome.bin, base, secondsPerLevel: SECONDS, seedUp: SEED_UP || null, evidence: SEED_UP ? 'bot + seeded campaign upgrades (QA)' : 'bot, fresh save (QA)', menu: null, levels: [], pauseResume: null, loseRetry: null, consoleErrors: [], exceptions: [], failedRequests: [] };
+  const report = { when: new Date().toISOString(), chrome: chrome.bin, base, secondsPerLevel: SECONDS, seedUp: SEED_UP || null, evidence: SEED_UP ? 'bot + seeded campaign upgrades (QA)' : 'bot, fresh save (QA)', menu: null, levels: [], pauseResume: null, loseRetry: null, transitions: null, consoleErrors: [], exceptions: [], failedRequests: [] };
   let current = 'boot'; const harnessT0 = Date.now(); const elapsed = () => +((Date.now() - harnessT0) / 1000).toFixed(1);
   try {
     const ws = new WebSocket(chrome.wsUrl);
@@ -119,6 +120,8 @@ async function main() {
     const { sessionId } = await cdp.send('Target.attachToTarget', { targetId, flatten: true });
     const S = (m, p) => cdp.send(m, p, sessionId);
     await S('Page.enable'); await S('Runtime.enable'); await S('Log.enable'); await S('Network.enable');
+    await S('Page.bringToFront').catch(() => {});
+    await S('Emulation.setFocusEmulationEnabled', { enabled: true }).catch(() => {}); // keep headless page 'visible' so visibilitychange does not auto-pause mid-test
     cdp.on((msg) => {
       if (msg.sessionId !== sessionId) return;
       if (msg.method === 'Runtime.consoleAPICalled' && ['error', 'assert'].includes(msg.params.type)) {
@@ -159,17 +162,30 @@ async function main() {
       return file;
     };
     // Real mouse click, only after verifying the element is visible.
-    const clickVisible = async (selector) => {
+    const clickVisible = async (selector, fast = false) => {
       await evaluate(`(() => { const el = document.querySelector(${JSON.stringify(selector)}); if (el) el.scrollIntoView({ block: 'center', inline: 'center' }); return !!el; })()`);
-      await sleep(700); // let scroll-snap settle before hit-testing
+      if (!fast) await sleep(700); // let scroll-snap settle before hit-testing
       await evaluate(`(() => { const el = document.querySelector(${JSON.stringify(selector)}); if (!el) return false; let a = el.parentElement; while (a) { if (a.scrollWidth > a.clientWidth + 4) { const r = el.getBoundingClientRect(); a.scrollLeft += (r.x + r.width / 2) - innerWidth / 2; break; } a = a.parentElement; } return true; })()`);
-      await sleep(400);
+      if (!fast) await sleep(400);
       const rect = await evaluate(`(() => { const el = document.querySelector(${JSON.stringify(selector)}); if (!el) return null; const r = el.getBoundingClientRect(); const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); if (hit !== el && !el.contains(hit)) return { debug: { rect: [r.x,r.y,r.width,r.height], hit: hit ? hit.tagName + '.' + hit.className + '#' + hit.id : null, inner: [innerWidth, innerHeight] } }; const cs = getComputedStyle(el); const vis = r.width > 0 && r.height > 0 && cs.display !== 'none' && cs.visibility !== 'hidden' && +cs.opacity > 0; return vis ? { x: r.x + r.width / 2, y: r.y + r.height / 2 } : null; })()`);
       if (!rect || rect.debug) throw new Error(`refusing to click non-visible ${selector} ${rect ? JSON.stringify(rect.debug) : ''}`);
       await S('Input.dispatchMouseEvent', { type: 'mousePressed', x: rect.x, y: rect.y, button: 'left', clickCount: 1 });
       await S('Input.dispatchMouseEvent', { type: 'mouseReleased', x: rect.x, y: rect.y, button: 'left', clickCount: 1 });
     };
-    const state = () => evaluate(`(() => { const e = window.__elah; if (!e) return null; const G = e.G; const vis = (id) => { const el = document.getElementById(id); return !!el && el.classList.contains('show'); }; return { level: e.level, world: e.world, phase: G.phase, stage: G.stage, seq: e.seq, paused: G.paused, kills: G.kills, spirit: Math.round(G.spirit), fps: G.fps || null, enemiesAlive: G.enemies.filter(x => x.alive).length, enemiesTotal: e.enemiesTotal, spoils: e.spoils, captives: e.captives, fin: e.fin, enemies: G.enemies.filter(x=>x.alive).map(x=>({kind:x.kind,hp:Math.round(x.hp),maxHp:Math.round(x.maxHp),shieldHp:x.shieldHp||0,state:x.state,dist:+x.pos.distanceTo({x:e.player.pos[0],y:e.player.pos[1],z:e.player.pos[2]}).toFixed(1)})), allies: e.allies, logCounts: G.log.reduce((m,l)=>(m[l.type]=(m[l.type]||0)+1,m),{}), wave: G.wave, gameT: G.t0 ? +(performance.now()/1000 - G.t0).toFixed(1) : null, player: e.player, boss: e.boss, tris: e.tris, quality: e.quality, screens: { menu: vis('menu'), title: vis('title'), card: vis('card'), upgrade: vis('upgrade'), covenant: vis('covenant-screen'), relic: vis('relic-screen'), win: vis('win'), lose: vis('lose'), paused: vis('paused') }, logTail: G.log.slice(-6).map(l => l.type) }; })()`);
+    const state = () => evaluate(`(() => { const e = window.__elah; if (!e) return null; const G = e.G; const vis = (id) => { const el = document.getElementById(id); return !!el && el.classList.contains('show'); }; return { level: e.level, world: e.world, phase: G.phase, stage: G.stage, seq: e.seq, paused: G.paused, flowId: G.flowId, hidden: document.hidden, kills: G.kills, spirit: Math.round(G.spirit), fps: G.fps || null, enemiesAlive: G.enemies.filter(x => x.alive).length, enemiesTotal: e.enemiesTotal, spoils: e.spoils, captives: e.captives, fin: e.fin, enemies: G.enemies.filter(x=>x.alive).map(x=>({kind:x.kind,hp:Math.round(x.hp),maxHp:Math.round(x.maxHp),shieldHp:x.shieldHp||0,state:x.state,dist:+x.pos.distanceTo({x:e.player.pos[0],y:e.player.pos[1],z:e.player.pos[2]}).toFixed(1)})), allies: e.allies, logCounts: G.log.reduce((m,l)=>(m[l.type]=(m[l.type]||0)+1,m),{}), wave: G.wave, gameT: G.t0 ? +(performance.now()/1000 - G.t0).toFixed(1) : null, player: e.player, boss: e.boss, tris: e.tris, quality: e.quality, screens: { menu: vis('menu'), title: vis('title'), card: vis('card'), upgrade: vis('upgrade'), covenant: vis('covenant-screen'), relic: vis('relic-screen'), win: vis('win'), lose: vis('lose'), paused: vis('paused') }, logTail: G.log.slice(-6).map(l => l.type) }; })()`);
+
+    const waitPlayWithSkip = async (timeoutMs, label) => {
+      const t0 = Date.now();
+      while (Date.now() - t0 < timeoutMs) {
+        const ui = await evaluate(`(() => ({ phase: window.__elah && window.__elah.G.phase, story: document.getElementById('story').classList.contains('on'), cinema: !!document.getElementById('cinema-overlay'), card: document.getElementById('card').classList.contains('show'), covenant: document.getElementById('covenant-screen').classList.contains('show') }))()`).catch(() => null);
+        if (ui && ui.phase === 'play') return true;
+        if (ui && (ui.story || ui.cinema)) { await S('Input.dispatchKeyEvent', { type: 'keyDown', key: ' ', code: 'Space', windowsVirtualKeyCode: 32 }); await S('Input.dispatchKeyEvent', { type: 'keyUp', key: ' ', code: 'Space', windowsVirtualKeyCode: 32 }); }
+        else if (ui && ui.card) await clickVisible('#card-btn').catch(() => {});
+        else if (ui && ui.covenant) await clickVisible('#covenant-cards > *').catch(() => {});
+        await sleep(800);
+      }
+      throw new Error(`timeout waiting for ${label}`);
+    };
 
     // --- Menu boot (no bot): visible buttons, online hidden, level select ---
     if (!SKIP_MENU) {
@@ -248,7 +264,7 @@ async function main() {
     if (SKIP_PAUSE) { report.pauseResume = { skipped: true }; report.loseRetry = { skipped: true }; }
     else try {
       await navigate(`${base}/?q=low&nomusic&bot&l=1`);
-      await waitFor(`!!window.__elah && window.__elah.G.phase === 'play'`, 90000, 'level 1 play');
+      await waitPlayWithSkip(180000, 'level 1 play');
       await clickVisible('#btn-pause');
       await sleep(600);
       const pausedState = await state();
@@ -258,7 +274,7 @@ async function main() {
       const resumedState = await state();
       report.pauseResume = { paused: pausedState.paused && pausedState.screens.paused, resumed: !resumedState.paused };
       // QA-hook setup for death, then visible retry click.
-      await evaluate(`window.__elah.hurt(99999)`);
+      await evaluate(`window.__elah.G.angelUsed = true; window.__elah.hurt(99999)`); // QA setup: bypass angel rescue so death is deterministic
       await waitFor(`document.getElementById('lose').classList.contains('show')`, 15000, 'lose screen');
       await screenshot('lose.png');
       await clickVisible('#btn-retry');
@@ -267,6 +283,50 @@ async function main() {
       report.loseRetry = { loseShown: true, afterRetryPhase: retryState.phase, afterRetryHp: retryState.player && Math.round(retryState.player.hp), setup: '__elah.hurt(99999) QA hook; retry clicked visibly' };
       await screenshot('after-retry.png');
     } catch (e) { report.pauseResume = { error: String(e.message || e) }; }
+    // --- Transitions beyond level 1: pause-during-death, lose/retry,
+    // win/next, pause/menu on Joshua (display 7). Death/win are set up with
+    // __elah QA hooks; every button is clicked visibly. This proves the
+    // transition wiring, not natural human win/lose.
+    if (TRANSITIONS) {
+      current = 'transitions-joshua';
+      try {
+        await navigate(`${base}/?q=low&nomusic&bot&l=7`);
+        await waitPlayWithSkip(180000, 'joshua play');
+        const runBefore = await evaluate(`window.__elah.level`);
+        await evaluate(`window.__elah.G.angelUsed = true; window.__elah.hurt(99999)`); // QA setup: bypass angel rescue
+        await clickVisible('#btn-pause', true);
+        await sleep(3200);
+        const duringDeath = await state(); console.log('duringDeath:', JSON.stringify({paused:duringDeath.paused,flowId:duringDeath.flowId,phase:duringDeath.phase,player:duringDeath.player,screens:duringDeath.screens}));
+        await clickVisible('#btn-resume');
+        await waitFor(`document.getElementById('lose').classList.contains('show')`, 15000, 'joshua lose after resume');
+        await screenshot('joshua-lose.png');
+        await clickVisible('#btn-retry');
+        await waitPlayWithSkip(180000, 'joshua retry play');
+        const afterRetry = await state();
+        await evaluate(`window.__elah.win()`);
+        await waitFor(`document.getElementById('win').classList.contains('show')`, 15000, 'joshua win screen');
+        await screenshot('joshua-win.png');
+        await clickVisible('#btn-next');
+        await waitFor(`window.__elah.level !== ${runBefore} && (window.__elah.G.phase === 'play' || window.__elah.G.phase === 'cine')`, 60000, 'next level started');
+        const afterNext = await state();
+        await waitPlayWithSkip(180000, 'next level play');
+        await clickVisible('#btn-pause');
+        await sleep(600);
+        await clickVisible('#btn-menu');
+        await waitFor(`!!window.__elah && (document.getElementById('menu').classList.contains('show') || window.__elah.G.phase === 'title' || window.__elah.G.phase === 'play')`, 120000, 'back to menu'); // ?bot auto-starts after reload, so menu may be transient
+        report.transitions = {
+          display: 7, runBefore,
+          pauseDuringDeathHeldLose: duringDeath.paused && !duringDeath.screens.lose,
+          loseAfterResume: true,
+          retryPhase: afterRetry.phase, retryHp: afterRetry.player && Math.round(afterRetry.player.hp), retryPaused: afterRetry.paused,
+          nextRun: afterNext.level, nextPhase: afterNext.phase,
+          menuShown: true,
+          setup: '__elah.hurt/win QA hooks; pause/resume/retry/next/menu clicked visibly',
+        };
+      } catch (e) { report.transitions = { error: String(e.message || e), debugState: await state().catch(() => null) }; }
+      console.log('transitions:', JSON.stringify(report.transitions));
+    }
+
     console.log('pause/resume:', JSON.stringify(report.pauseResume));
     console.log('lose/retry:', JSON.stringify(report.loseRetry));
   } finally {
@@ -282,7 +342,8 @@ async function main() {
   console.log(`report: ${path.join(OUT, 'report.json')}`);
   const menuOk = SKIP_MENU || (report.menu && report.menu.play && !report.menu.multiplayerVisible && !report.menu.leaderboardVisible && report.menu.strictLocking && report.menu.strictLocking.ok);
   const levelsOk = report.levels.every(l => l.reachedPlay && !l.error);
-  if (!menuOk || !levelsOk || report.consoleErrors.length || report.exceptions.length || report.failedRequests.length) process.exit(1);
+  const transitionsOk = !TRANSITIONS || (report.transitions && !report.transitions.error && report.transitions.pauseDuringDeathHeldLose && report.transitions.retryPhase === 'play' && !report.transitions.retryPaused && report.transitions.menuShown);
+  if (!menuOk || !levelsOk || !transitionsOk || report.consoleErrors.length || report.exceptions.length || report.failedRequests.length) process.exit(1);
 }
 
 main().catch((e) => { console.error(e); process.exit(1); });

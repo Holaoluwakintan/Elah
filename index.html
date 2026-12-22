@@ -2,14 +2,14 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1a120b">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>ELAH WARRIOR · Bible combat in 3D · A Blossom game</title>
-<meta name="description" content="Level 1: David, from the Valley of Elah to the cave of Adullam. Level 2: Abram rescues Lot. Level 3: Benaiah, the lion in the pit. Level 4: Deborah and Barak at the river Kishon. Level 5: Samson. Level 6: David and his three mighty men. A story-driven 3D Bible combat demo by Blossom.">
+<meta name="description" content="ELAH WARRIOR: a 12-level 3D Bible combat saga by Blossom. David, Benaiah, the Mighty Men, Gideon, Deborah, Samson, Joshua, Abram, Elijah, Daniel, Hezekiah and Jonah.">
 <meta property="og:title" content="ELAH WARRIOR">
-<meta property="og:description" content="Playable 3D Bible story game. Level 1: David, from Elah to Adullam. Level 2: Abram rescues Lot. Level 3: Benaiah. Level 4: Deborah and Barak. Level 5: Samson. Level 6: David's mighty men.">
+<meta property="og:description" content="A 12-level 3D Bible combat saga: David, Benaiah, the Mighty Men, Gideon, Deborah, Samson, Joshua, Abram, Elijah, Daniel, Hezekiah and Jonah.">
 <meta property="og:image" content="og.jpg">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="manifest" href="manifest.webmanifest">
@@ -36,7 +36,7 @@
 <script type="importmap">{"imports":{"three":"./vendor/three.module.min.js","three/addons/":"./vendor/addons/"}}</script>
 </head>
 <body>
-<canvas id="c"></canvas>
+<canvas id="c" role="img" aria-label="ELAH WARRIOR 3D game view"></canvas>
 <!-- PWA Install Banner -->
 <div id="pwa-banner" class="pwa-banner hidden">
   <div class="pwa-banner-icon">⚔️</div>
@@ -66,7 +66,7 @@
   <div id="goal" class="hidden"><i id="goal-arrow">▲</i><span>CAVE OF ADULLAM</span><b id="goal-d"></b></div>
   <div id="boss-wrap" class="hidden"><div class="bname" id="bname">GOLIATH OF GATH</div><div class="hpbar boss"><div id="boss-fill"></div></div><div id="boss-badge" class="boss-badge">👑 PHASE 1 · ARMOURED</div></div>
   <div id="topbtns"><button id="btn-mute" aria-label="Sound">♪</button><button id="btn-pause" aria-label="Pause">❚❚</button></div>
-  <div id="prompt"></div>
+  <div id="prompt" aria-live="polite"></div>
   <div id="combo"><b>×2</b><span>COMBO</span></div>
 </div>
 
@@ -106,17 +106,17 @@
 <div id="settings" class="screen">
   <div class="setbox">
     <h3>SETTINGS</h3>
-    <div class="srow"><label>Graphics</label><div class="seg" id="set-q"><button data-q="auto">AUTO</button><button data-q="low">LOW</button><button data-q="med">MEDIUM</button><button data-q="high">HIGH</button></div></div>
+    <div class="srow"><label id="set-q-label">Graphics</label><div class="seg" id="set-q" role="group" aria-labelledby="set-q-label"><button data-q="auto">AUTO</button><button data-q="low">LOW</button><button data-q="med">MEDIUM</button><button data-q="high">HIGH</button></div></div>
     <div class="snote" id="set-qnote"></div>
-    <div class="srow"><label>Music</label><input type="range" id="set-music" min="0" max="100" step="5"></div>
-    <div class="srow"><label>Sound</label><input type="range" id="set-sfx" min="0" max="100" step="5"></div>
-    <div class="srow"><label>Vibration</label><button class="tog" id="set-vib"></button></div>
-    <div class="srow"><label>Narrator</label><button class="tog" id="set-narr"></button></div>
+    <div class="srow"><label for="set-music">Music</label><input type="range" id="set-music" aria-label="Music volume" min="0" max="100" step="5"></div>
+    <div class="srow"><label for="set-sfx">Sound</label><input type="range" id="set-sfx" aria-label="Sound volume" min="0" max="100" step="5"></div>
+    <div class="srow"><label for="set-vib">Vibration</label><button class="tog" id="set-vib" aria-label="Vibration" aria-pressed="false"></button></div>
+    <div class="srow"><label for="set-narr">Narrator</label><button class="tog" id="set-narr" aria-label="Narrator" aria-pressed="false"></button></div>
     <div class="snote" id="set-nnote"></div>
-    <div class="srow"><label>Camera Shake</label><button class="tog" id="set-shake"></button></div>
-    <div class="srow"><label>Gyro Aim</label><button class="tog" id="set-gyro"></button></div>
-    <div class="srow"><label>Subtitles</label><button class="tog" id="set-subs"></button></div>
-    <div class="srow"><label>Touch Controls</label><div class="seg" id="set-touch-layout"><button data-tl="standard">DEFAULT</button><button data-tl="large">LARGE</button><button data-tl="left">SOUTHPAW</button></div></div>
+    <div class="srow"><label for="set-shake">Camera Shake</label><button class="tog" id="set-shake" aria-label="Camera shake" aria-pressed="false"></button></div>
+    <div class="srow"><label for="set-gyro">Gyro Aim</label><button class="tog" id="set-gyro" aria-label="Gyro aim" aria-pressed="false"></button></div>
+    <div class="srow"><label for="set-subs">Subtitles</label><button class="tog" id="set-subs" aria-label="Subtitles" aria-pressed="false"></button></div>
+    <div class="srow"><label id="set-touch-label">Touch Controls</label><div class="seg" id="set-touch-layout" role="group" aria-labelledby="set-touch-label"><button data-tl="standard">DEFAULT</button><button data-tl="large">LARGE</button><button data-tl="left">SOUTHPAW</button></div></div>
     <div class="srow save-backup-row">
       <label>Save Backup</label>
       <div class="seg save-seg">
@@ -247,7 +247,7 @@
 <div id="story"><div class="sbox"><div id="s-head"></div><div id="s-text"></div><div id="s-ref"></div></div><div class="sskip">TAP TO SKIP ▸</div></div>
 <div id="seq"><div id="seq-n"></div><div id="seq-t"></div></div>
 <div id="vcard"></div>
-<div id="toast"></div>
+<div id="toast" aria-live="polite"></div>
 <div id="dmg-layer"></div>
 <noscript>This game needs JavaScript.</noscript>
 <script type="module" src="js/game.js"></script>

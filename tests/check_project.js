@@ -236,6 +236,59 @@ check('level carousel does not centre-clip first cards', !/#title \.tsel\{justif
 // 11b. Menu must scroll on short landscape viewports (buttons reachable).
 check('menu scrolls on short viewports', /#menu\{[^}]*overflow-y:auto/.test(read('style.css')));
 
+
+// Phase 2 remainder + Phase 3 wiring (2026-12-22): flow-scoped timers,
+// Daniel den geometry, parry/posture/execution/lock-on, covenant/relic
+// truthfulness, accessibility basics. Each check guards a system that was
+// previously advertised but dead or unsafe.
+check('flow-scoped pause-aware timers (after/bumpFlow) exist and are used at transitions',
+  /function bumpFlow\(\)/.test(gameJs) && /const after = \(ms, fn\)/.test(gameJs)
+  && (gameJs.match(/bumpFlow\(\)/g) || []).length >= 7
+  && /if \(\(G\.flowId \|\| 0\) !== flow\) return; \/\/ cancelled/.test(gameJs));
+check('direct setTimeout only for cosmetic/audio/UI wiring (allowlist budget)',
+  (gameJs.match(/setTimeout/g) || []).length <= 15,
+  `found ${(gameJs.match(/setTimeout/g) || []).length}`);
+check('death/win/boss transitions use after(), not direct setTimeout',
+  /after\(2200, \(\) => \{ if \(P\.state === 'dead'\)/.test(gameJs)
+  && /after\(600, \(\) => \{ show\('win'\)/.test(gameJs)
+  && /after\(4400, async \(\) => \{ if \(G\.phase === 'lost'\) return; await upgradePanel/.test(gameJs));
+check('Daniel den is radially clamped inside the circular wall',
+  /WORLD === 'den'\) \{ const r = Math\.hypot\(p\.x, p\.z\), max = 13 - m/.test(gameJs));
+check('parry deflects real damage inside its window',
+  /P\.state === 'parry' && P\.st <= \(P\.parryWindow \|\| 0\.24\)\) \{ handlePerfectParry\(from\); return; \}/.test(gameJs)
+  && /P\.parryWindow = \(STATS\(\)\.parryWindow \|\| 240\) \/ 1000/.test(gameJs));
+check('combat overhaul (lock reticle/vulnerable timers/execute button) runs in frame loop',
+  /updateCombatOverhaul\(dt\)/.test(gameJs.split('function frame()')[1].split('function boot')[0] || ''));
+check('lock-on target is preferred by pickTarget',
+  /LOCKED_TARGET\.alive && LOCKED_TARGET\.pos\.distanceTo\(P\.pos\) <= maxD\) return LOCKED_TARGET/.test(gameJs));
+check('execution kills through killEnemy and cannot target bosses',
+  /killEnemy\(e\);/.test(gameJs.split('async function triggerExecution')[1].split('function updateCombatOverhaul')[0] || '')
+  && /!e\.isBoss && e\.vulnerable/.test(gameJs)
+  && /function triggerPostureBreak\(e\) \{ if \(!e \|\| e\.isBoss\) return;/.test(gameJs));
+check('Mantle of Elijah spirit discount is real (85 cost, central spend)',
+  /function spiritCost\(\) \{ return G\.covenant === 'elijah' \? 85 : 100; \}/.test(gameJs)
+  && !/G\.spirit = 0; LOG\('spirit'/.test(gameJs));
+check('covenant/relic dead effects are wired (flee, ephod, harp, oil, shield block, rage no-flinch)',
+  /e\.fleeing = true; e\.state = 'flee'/.test(gameJs)
+  && /st\._ephod && \(e\.isBoss/.test(gameJs)
+  && /includes\('ten_strings'\) \? 1\.2 : 1/.test(gameJs)
+  && /includes\('samuels_oil'\) \? base \+ Math\.round\(base \* 0\.4\)/.test(gameJs)
+  && /G\.covenant === 'shield'\) dmg \*= 0\.7/.test(gameJs)
+  && /if \(!P\._rage &&/.test(gameJs));
+check('accessibility basics: zoom allowed, canvas labelled, live regions, focus, reduced motion, subtitles toggle works',
+  !/user-scalable=no/.test(indexHtml)
+  && /<canvas id="c" role="img" aria-label=/.test(indexHtml)
+  && /id="toast" aria-live="polite"/.test(indexHtml)
+  && /button:focus-visible/.test(read('style.css'))
+  && /prefers-reduced-motion: reduce/.test(read('style.css'))
+  && /body\.subs-off #toast/.test(read('style.css'))
+  && /classList\.toggle\('subs-off', !SETTINGS\.subs\)/.test(gameJs)
+  && /aria-pressed/.test(indexHtml) && /setAttribute\('aria-pressed'/.test(gameJs));
+check('page metadata describes the real 12-level campaign',
+  /12-level 3D Bible combat saga/.test(indexHtml) && !/combat demo/.test(indexHtml));
+check('controls onboarding names parry/execute/lock-on',
+  /F parry as the blow lands · X execute when vulnerable · Tab lock-on/.test(gameJs));
+
 // 12. Warnings: known quality issues that should not silently grow.
 {
   const artHashes = new Map();

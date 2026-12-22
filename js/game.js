@@ -40,10 +40,11 @@ const SETTINGS = (() => {
     music: vol(s.music, 0.7), sfx: vol(s.sfx, 0.9),
     vib: bool(s.vib, true), narr: bool(s.narr, true),
     auto: ['low', 'med', 'high'].includes(s.auto) ? s.auto : null,
-    shake: bool(s.shake, true), gyro: bool(s.gyro, false), subs: bool(s.subs, true),
+    shake: bool(s.shake, !(typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches)), gyro: bool(s.gyro, false), subs: bool(s.subs, true),
     touchLayout: ['standard', 'large', 'left'].includes(s.touchLayout) ? s.touchLayout : 'standard',
   };
 })();
+if (typeof document !== 'undefined' && document.body) document.body.classList.toggle('subs-off', !SETTINGS.subs);
 function saveSettings() { try { localStorage.setItem(SET_KEY, JSON.stringify(SETTINGS)); } catch (e) { } }
 if (!SETTINGS.auto) { SETTINGS.auto = detectQuality(); saveSettings(); }
 const QQ = Q.get('q');
@@ -2481,7 +2482,7 @@ const SFX = {
 };
 
 // ------------------------------------------------------------------ game state
-const G = { captives: [], divided: false, phase: 'loading', covenant: null, relics: [], wave: 0, coins: 0, armour: 0, kills: 0, t0: 0, angelUsed: false, up: UP0(), spirit: 0, fin: null, stage: null, jawItem: null, slow: 1, slowT: 0, hitstop: 0, shake: 0, paused: false, cine: null, boss: null, extraBosses: [], enemies: [], log: [], fpsLog: [] };
+const G = { flowId: 0, captives: [], divided: false, phase: 'loading', covenant: null, relics: [], wave: 0, coins: 0, armour: 0, kills: 0, t0: 0, angelUsed: false, up: UP0(), spirit: 0, fin: null, stage: null, jawItem: null, slow: 1, slowT: 0, hitstop: 0, shake: 0, paused: false, cine: null, boss: null, extraBosses: [], enemies: [], log: [], fpsLog: [] };
 const LOG = (type, data = {}) => { G.log.push({ t: +(performance.now() / 1000).toFixed(2), type, ...data }); if (G.log.length > 400) G.log.shift(); };
 let P, MOSES, ANGEL, MELCH;
 const CAM = { yaw: 0, pitch: 0.33, dist: 6.9, tgt: new THREE.Vector3(), lastDrag: -10, pos: new THREE.Vector3(0, 6, 14) };
@@ -2709,7 +2710,7 @@ function readKeys(dt = 1 / 60) {
 // ------------------------------------------------------------------ helpers
 const angDiff = (a, b) => { let d = b - a; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; return d; };
 const turnTo = (a, b, k) => a + angDiff(a, b) * Math.min(1, k);
-function clampArena(p, m = 0) { p.x = THREE.MathUtils.clamp(p.x, ARENA.x0 + m, ARENA.x1 - m); p.z = THREE.MathUtils.clamp(p.z, ARENA.z0 + m, ARENA.z1 - m); }
+function clampArena(p, m = 0) { if (WORLD === 'den') { const r = Math.hypot(p.x, p.z), max = 13 - m; if (r > max && r > 0) { p.x *= max / r; p.z *= max / r; } return; } p.x = THREE.MathUtils.clamp(p.x, ARENA.x0 + m, ARENA.x1 - m); p.z = THREE.MathUtils.clamp(p.z, ARENA.z0 + m, ARENA.z1 - m); } // den is circular (r14 wall): square clamp let Daniel stand at (±13.5,±13.5), 5u outside the wall
 function ground(a) { a.pos.y = hgt(a.pos.x, a.pos.z); }
 function shake(v) { if (SETTINGS.shake) G.shake = Math.max(G.shake, v); }
 // ---- Lightning strike (Kishon storm, Carmel fire from heaven)
@@ -2767,6 +2768,8 @@ function damagePlayer(dmg, from) {
   if (P.state === 'dead' || G.phase !== 'play') return;
   if (P.state === 'dodge' && P.st < 0.5) { dmgText(P.headPos(tmpV), 'DODGED', 'heal'); return; }
   if (P.bound || P.state === 'spirit' || (G.fin && G.fin.collapsing)) return;
+  if (P.state === 'parry' && P.st <= (P.parryWindow || 0.24)) { handlePerfectParry(from); return; }
+  if (P.state === 'parry' && G.covenant === 'shield') dmg *= 0.7; // Shield of Faith: late block still turns 30% of the blow
   if (P.state === 'push' && G.fin) { G.fin.prog = Math.max(0, G.fin.prog - 0.03); P.poseT = 0; LOG('torn'); if (!G.fin.tornTold) { G.fin.tornTold = true; toast('They tear you from the pillars! <b>Fight them off</b>, then take hold again.', 3000); } }
   if (G.angel && G.angel.t < 3.2) return;
   P.hp -= dmg; LOG('player_hit', { dmg, hp: Math.round(P.hp) }); SFX.hurt(); vibrate(dmg > 20 ? 90 : 45);
@@ -2776,8 +2779,8 @@ function damagePlayer(dmg, from) {
   dmgText(P.headPos(new THREE.Vector3()), '-' + Math.round(dmg));
   const st = STATS();
   if (P.hp <= st.maxHp * 0.25 && !G.angelUsed && P.hp > -999) { if (P.hp < 1) P.hp = 1; startAngel(); return; }
-  if (P.hp <= 0) { P.hp = 0; P.state = 'dead'; P.st = 0; P.play('Death01', { loop: false, fade: 0.1 }); LOG('player_dead'); setTimeout(() => { if (P.state === 'dead') { G.phase = 'lost'; $('lverse').innerHTML = LEVEL === 1 && G.stage === 'escape' ? '“…and David fled, and escaped that night.”<span>1 Samuel 19:10 (KJV) · Rise and run again</span>' : LEVEL === 6 ? '“For by thee I have run through a troop; and by my God have I leaped over a wall.”<span>Psalm 18:29 (KJV)</span>' : LEVEL === 5 ? '“…is not the LORD gone out before thee?”<span>Judges 4:14 (KJV)</span>' : LEVEL === 4 ? '“Be strong and of a good courage, fear not, nor be afraid of them: for the LORD thy God, he it is that doth go with thee…”<span>Deuteronomy 31:6 (KJV)</span>' : LEVEL === 9 ? '“When thou passest through the waters, I will be with thee.”<span>Isaiah 43:2 (KJV)</span>' : LEVEL === 8 ? '“The LORD is my light and my salvation; whom shall I fear?”<span>Psalm 27:1 (KJV)</span>' : LEVEL === 7 ? '“Be strong and of a good courage; be not afraid…for the LORD thy God is with thee whithersoever thou goest.”<span>Joshua 1:9 (KJV)</span>' : LEVEL === 3 ? '“But thou, O LORD, art a shield for me; my glory, and the lifter up of mine head.”<span>Psalm 3:3 (KJV)</span>' : LEVEL === 2 ? '“Not by might, nor by power, but by my spirit, saith the LORD of hosts.”<span>Zechariah 4:6 (KJV)</span>' : '“The LORD that delivered me out of the paw of the lion, and out of the paw of the bear, he will deliver me out of the hand of this Philistine.”<span>1 Samuel 17:37 (KJV)</span>'; show('lose'); } }, 2200); return; }
-  if (P.state !== 'attack' || dmg > 20) { P.state = 'hit'; P.st = 0; P.play('Hit_Chest', { loop: false, ts: 1.4, restart: true, fade: 0.08 }); }
+  if (P.hp <= 0) { P.hp = 0; P.state = 'dead'; P.st = 0; P.play('Death01', { loop: false, fade: 0.1 }); LOG('player_dead'); after(2200, () => { if (P.state === 'dead') { G.phase = 'lost'; $('lverse').innerHTML = LEVEL === 1 && G.stage === 'escape' ? '“…and David fled, and escaped that night.”<span>1 Samuel 19:10 (KJV) · Rise and run again</span>' : LEVEL === 6 ? '“For by thee I have run through a troop; and by my God have I leaped over a wall.”<span>Psalm 18:29 (KJV)</span>' : LEVEL === 5 ? '“…is not the LORD gone out before thee?”<span>Judges 4:14 (KJV)</span>' : LEVEL === 4 ? '“Be strong and of a good courage, fear not, nor be afraid of them: for the LORD thy God, he it is that doth go with thee…”<span>Deuteronomy 31:6 (KJV)</span>' : LEVEL === 9 ? '“When thou passest through the waters, I will be with thee.”<span>Isaiah 43:2 (KJV)</span>' : LEVEL === 8 ? '“The LORD is my light and my salvation; whom shall I fear?”<span>Psalm 27:1 (KJV)</span>' : LEVEL === 7 ? '“Be strong and of a good courage; be not afraid…for the LORD thy God is with thee whithersoever thou goest.”<span>Joshua 1:9 (KJV)</span>' : LEVEL === 3 ? '“But thou, O LORD, art a shield for me; my glory, and the lifter up of mine head.”<span>Psalm 3:3 (KJV)</span>' : LEVEL === 2 ? '“Not by might, nor by power, but by my spirit, saith the LORD of hosts.”<span>Zechariah 4:6 (KJV)</span>' : '“The LORD that delivered me out of the paw of the lion, and out of the paw of the bear, he will deliver me out of the hand of this Philistine.”<span>1 Samuel 17:37 (KJV)</span>'; show('lose'); } }); return; }
+  if (!P._rage && (P.state !== 'attack' || dmg > 20)) { P.state = 'hit'; P.st = 0; P.play('Hit_Chest', { loop: false, ts: 1.4, restart: true, fade: 0.08 }); }
 }
 function inputVec() {
   let ix = IN.x + IN.kx, iy = IN.y + IN.ky; if (BOT) { ix = BOTI.x; iy = BOTI.y; }
@@ -2788,6 +2791,7 @@ function inputVec() {
 }
 function targets() { const t = G.enemies.filter(e => e.alive); const bosses = [G.boss, ...(G.extraBosses || [])]; for (const b of bosses) if (b && b.alive && b.state !== 'intro' && !t.includes(b)) t.push(b); return t; }
 function pickTarget(maxD = 30, cone = 1.4) {
+  if (typeof LOCKED_TARGET !== 'undefined' && LOCKED_TARGET && LOCKED_TARGET.alive && LOCKED_TARGET.pos.distanceTo(P.pos) <= maxD) return LOCKED_TARGET;
   const fwd = P.yaw; let best = null, bs = 1e9;
   for (const e of targets()) { const dx = e.pos.x - P.pos.x, dz = e.pos.z - P.pos.z, d = Math.hypot(dx, dz); if (d > maxD) continue; const a = Math.abs(angDiff(fwd, Math.atan2(dx, dz))); const s = d * (1 + a * 1.5) + (a > cone ? 40 : 0); if (s < bs) { bs = s; best = e; } }
   return best;
@@ -2809,7 +2813,8 @@ function staffHit() {
     const critMult = (P.counterCrit ? P.counterCrit : 1.0);
     if (P.counterCrit) P.counterCrit = null;
     const isCrit = strong || critMult > 1.0;
-    const dmg = st.staff * (strong ? 1.5 : 1) * (0.9 + Math.random() * 0.2) * critMult;
+    const ephod = st._ephod && (e.isBoss || e.kind === 'captain' || e.kind === 'shield' || e.lionman) ? 1.3 : 1;
+    const dmg = st.staff * (strong ? 1.5 : 1) * (0.9 + Math.random() * 0.2) * critMult * ephod;
     hurtEnemy(e, dmg, new THREE.Vector3(dx, 0, dz).normalize(), 'staff', strong);
   }
   if (NET && NET.isMultiplayer) handleMultiplayerMelee(strong);
@@ -2885,7 +2890,7 @@ function updatePlayer(dt) {
       if (canAct && take('dodge', 0.35)) { startDodge(iv); break; }
       if (canAct && take('attack', 0.35)) { startAttack(); break; }
       if (canAct && take('sling', 0.35)) {
-        if (G.spirit >= 100 && trySpirit()) break;
+        if (G.spirit >= spiritCost() && trySpirit()) break;
         if (LEVEL === 2 && G.fin && !G.fin.collapsing && pushHeld() && nearSpot()) { startPush(); break; }
         if (LEVEL !== 2 && p.slingCd <= 0) { startSling(); break; }
       }
@@ -2964,6 +2969,7 @@ function updatePlayer(dt) {
   if (dt > 0) (p.mv || (p.mv = new THREE.Vector3())).set((p.pos.x - ox) / dt, 0, (p.pos.z - oz) / dt);
   // body collision with enemies
   for (const e of targets()) { const dx = p.pos.x - e.pos.x, dz = p.pos.z - e.pos.z, d = Math.hypot(dx, dz), r = 0.55 + (e.radius || 0.4); if (d < r && d > 0.001) { p.pos.x += dx / d * (r - d) * 0.6; p.pos.z += dz / d * (r - d) * 0.6; } }
+  clampArena(p.pos, 0.5); ground(p); // body push must not shove the player through the den wall
   if (p.stoneInHand) p.stoneInHand.visible = p.slingCd <= 0 || p.state === 'sling' && !p.released;
   if (G.jawItem) { const J = G.jawItem; J.t += dt; J.gl.material.opacity = 0.55 + 0.4 * Math.sin(J.t * 6); if (Math.hypot(p.pos.x - J.m.position.x, p.pos.z - J.m.position.z) < 1.2 && G.phase === 'play' && !p.bound) pickJaw(); }
   p.update(dt);
@@ -2979,16 +2985,18 @@ function startDodge(iv) {
 
 
 // ------------------------------------------------------------------ Samson: Spirit, cords, jawbone, pillars
-function gainSpirit(v) { if (G.spirit < 100 && G.spirit + v >= 100) cvOnSpirit(); if (!P || P.bound) return; const was = G.spirit; G.spirit = Math.min(100, G.spirit + v * STATS().spiritGain); if (was < 100 && G.spirit >= 100) { SFX.buy(); dmgText(P.headPos(new THREE.Vector3()), 'SPIRIT READY', 'heal'); LOG('spirit_ready'); } }
+function spiritCost() { return G.covenant === 'elijah' ? 85 : 100; } // Mantle of Elijah: spirit abilities cost 15% less
+function spendSpirit() { const c = spiritCost(); if (G.spirit < c) return false; G.spirit -= c; cvOnSpirit(); return true; }
+function gainSpirit(v) { if (!P || P.bound) return; const was = G.spirit; G.spirit = Math.min(100, G.spirit + v * STATS().spiritGain); if (was < spiritCost() && G.spirit >= spiritCost()) { SFX.buy(); dmgText(P.headPos(new THREE.Vector3()), 'SPIRIT READY', 'heal'); LOG('spirit_ready'); } }
 function tryJaelMilk() {
-  if (G.spirit < 100) {
+  if (G.spirit < spiritCost()) {
     if (now() - (G.spNag || 0) > 1.5) {
       G.spNag = now();
       dmgText(P.headPos(new THREE.Vector3()), 'MILK OF SLEEP ' + Math.floor(G.spirit) + '%', '');
     }
     return false;
   }
-  G.spirit = 0;
+  spendSpirit();
   P.state = 'spirit'; P.st = 0;
   const ts = 1.4;
   P.atkDur = P.dur('Jump_Start') / ts;
@@ -3014,7 +3022,8 @@ function tryJaelMilk() {
 
 function trySpirit() {
   if (P && P.look === 'jael') return tryJaelMilk();
-  if (G.spirit < 100) { if (now() - (G.spNag || 0) > 1.5) { G.spNag = now(); dmgText(P.headPos(new THREE.Vector3()), 'SPIRIT ' + Math.floor(G.spirit) + '%', ''); } return false; }
+  if (G.spirit < spiritCost()) { if (now() - (G.spNag || 0) > 1.5) { G.spNag = now(); dmgText(P.headPos(new THREE.Vector3()), 'SPIRIT ' + Math.floor(G.spirit) + '%', ''); } return false; }
+  spendSpirit();
   const p = P; p.heave = p.state === 'push'; p.state = 'spirit'; p.st = 0; p.blasted = false; p.poseT = 0;
   const ts = 1.6; p.atkDur = p.dur('Jump_Start') / ts; p.relT = p.atkDur * 0.5; p.play('Jump_Start', { loop: false, ts, restart: true, fade: 0.06 });
   flashAt(p.pos.clone().setY(p.pos.y + 1.2), 3, 0.5, 0xffd36a); SFX.spirit(); return true;
@@ -3035,7 +3044,7 @@ function spiritBlast() {
   else samsonSpiritBlast();
 }
 function samsonSpiritBlast() {
-  const st = STATS(); G.spirit = 0; LOG('spirit', { heave: !!P.heave, bound: !!P.bound });
+  const st = STATS(); LOG('spirit', { heave: !!P.heave, bound: !!P.bound });
   shake(0.9); hitstop(0.06); G.slow = 0.4; G.slowT = 0.45;
   FX.sring.visible = true; FX.sringT = 0; FX.sring.position.set(P.pos.x, P.pos.y + 0.08, P.pos.z);
   flashAt(P.pos.clone().setY(P.pos.y + 1.0), 7, 0.45, 0xffe08a);
@@ -3067,7 +3076,7 @@ function samsonSpiritBlast() {
   }
 }
 function spiritDavidRicochet() {
-  const st = STATS(); G.spirit = 0; LOG('spirit', { hero: 'david' });
+  const st = STATS(); LOG('spirit', { hero: 'david' });
   shake(0.5); hitstop(0.04); G.slow = 0.5; G.slowT = 0.35;
   flashAt(P.pos.clone().setY(P.pos.y + 1.2), 5, 0.4, 0xffd700);
   dmgText(P.headPos(new THREE.Vector3()), 'DIVINE STONE', 'crit'); SFX.spirit();
@@ -3085,7 +3094,7 @@ function spiritDavidRicochet() {
   }
 }
 function spiritAbramRally() {
-  G.spirit = 0; LOG('spirit', { hero: 'abram' });
+  LOG('spirit', { hero: 'abram' });
   shake(0.4); G.slow = 0.6; G.slowT = 0.3;
   flashAt(P.pos.clone().setY(P.pos.y + 1.5), 8, 0.5, 0xffd36a);
   dmgText(P.headPos(new THREE.Vector3()), 'RALLY THE SERVANTS', 'crit'); SFX.spirit(); SFX.shout();
@@ -3095,7 +3104,7 @@ function spiritAbramRally() {
   const R = 6; for (const e of G.enemies) { if (!e.alive || !e.obj.visible) continue; const d = Math.hypot(e.pos.x - P.pos.x, e.pos.z - P.pos.z); if (d > R) continue; e.stun = Math.max(e.stun || 0, 1.0); }
 }
 function spiritBenaiahSeize() {
-  const st = STATS(); G.spirit = 0; LOG('spirit', { hero: 'benaiah' });
+  const st = STATS(); LOG('spirit', { hero: 'benaiah' });
   shake(0.7); hitstop(0.08); G.slow = 0.35; G.slowT = 0.4;
   flashAt(P.pos.clone().setY(P.pos.y + 1.2), 6, 0.4, 0xff9a40);
   dmgText(P.headPos(new THREE.Vector3()), 'SPEAR SEIZE', 'crit'); SFX.spirit(); SFX.clang();
@@ -3110,7 +3119,7 @@ function spiritBenaiahSeize() {
   }
 }
 function spiritBarakStorm() {
-  const st = STATS(); G.spirit = 0; LOG('spirit', { hero: 'barak' });
+  const st = STATS(); LOG('spirit', { hero: 'barak' });
   shake(1.0); hitstop(0.06); G.slow = 0.3; G.slowT = 0.5; SFX.spirit();
   dmgText(P.headPos(new THREE.Vector3()), 'STORM OF KISHON', 'crit');
   let cx = 0, cz = 0, count = 0;
@@ -3127,7 +3136,7 @@ function spiritBarakStorm() {
   for (const a of arrows) if (a.life > 0 && a.m.position.distanceTo(new THREE.Vector3(cx, 0, cz)) < R) { a.life = 0; a.m.visible = false; }
 }
 function spiritMightyCharge() {
-  G.spirit = 0; LOG('spirit', { hero: 'mighty_men' });
+  LOG('spirit', { hero: 'mighty_men' });
   shake(0.6); G.slow = 0.5; G.slowT = 0.3;
   flashAt(P.pos.clone().setY(P.pos.y + 1.5), 6, 0.5, 0xffd700);
   dmgText(P.headPos(new THREE.Vector3()), 'MIGHTY CHARGE', 'crit'); SFX.spirit(); SFX.shout();
@@ -3140,7 +3149,7 @@ function spiritMightyCharge() {
   }
 }
 function spiritJoshuaShofar() {
-  G.spirit = 0; LOG('spirit', { hero: 'joshua' });
+  LOG('spirit', { hero: 'joshua' });
   shake(0.8); hitstop(0.05); G.slow = 0.4; G.slowT = 0.4; SFX.shofar(); SFX.spirit();
   dmgText(P.headPos(new THREE.Vector3()), 'SHOFAR BLAST', 'crit');
   FX.sring.visible = true; FX.sringT = 0; FX.sring.position.set(P.pos.x, P.pos.y + 0.08, P.pos.z);
@@ -3155,7 +3164,7 @@ function spiritJoshuaShofar() {
   for (const a of arrows) if (a.life > 0 && a.m.position.distanceTo(P.pos) < R) { a.life = 0; a.m.visible = false; }
 }
 function spiritGideonBlaze() {
-  G.spirit = 0; LOG('spirit', { hero: 'gideon' });
+  LOG('spirit', { hero: 'gideon' });
   shake(0.6); G.slow = 0.5; G.slowT = 0.35; SFX.spirit(); SFX.burn();
   dmgText(P.headPos(new THREE.Vector3()), 'TORCH BLAZE', 'crit');
   flashAt(P.pos.clone().setY(P.pos.y + 1.5), 12, 0.6, 0xff6a00); hurtFlash();
@@ -3168,7 +3177,7 @@ function spiritGideonBlaze() {
   }
 }
 function spiritDanielPrayer() {
-  G.spirit = 0; LOG('spirit', { hero: 'daniel' });
+  LOG('spirit', { hero: 'daniel' });
   shake(0.3); G.slow = 0.6; G.slowT = 0.3; SFX.spirit(); SFX.angel();
   dmgText(P.headPos(new THREE.Vector3()), 'PRAYER OF FAITH', 'crit');
   flashAt(P.pos.clone().setY(P.pos.y + 2.0), 10, 0.8, 0xffffff);
@@ -3191,7 +3200,7 @@ function spawnJaw() {
   const m = new THREE.Mesh(G_jaw(), MAT.bone); m.scale.setScalar(1.7); const x = P.pos.x + 2.2, z = P.pos.z - 1.6;
   m.position.set(x, hgt(x, z) + 0.1, z); m.rotation.set(0, 0.6, Math.PI / 2); m.castShadow = true; scene.add(m);
   const gl = new THREE.Sprite(new THREE.SpriteMaterial({ map: FX.flashTex, color: 0xffe08a, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); gl.scale.setScalar(1.8); gl.position.copy(m.position).setY(m.position.y + 0.25); scene.add(gl);
-  G.jawItem = { m, gl, t: 0 }; setTimeout(() => { if (G.jawItem) prompt('TAKE UP THE JAWBONE'); }, 1600);
+  G.jawItem = { m, gl, t: 0 }; after(1600, () => { if (G.jawItem) prompt('TAKE UP THE JAWBONE'); });
 }
 function pickJaw() {
   const J = G.jawItem; scene.remove(J.m); scene.remove(J.gl); J.m.geometry.dispose(); J.gl.material.dispose(); G.jawItem = null;
@@ -3273,7 +3282,7 @@ const sepV = new THREE.Vector3();
 function updateEnemy(e, dt) {
   if (e.state !== 'attack') releaseAttackToken(e); // token safety net: no path can leak a slot
   if (attackers < 0) attackers = 0;
-  if (e.stagger > 0) { e.stagger -= dt; if (e.stagger > 0) { e.update(dt); return; } }
+  if (e.stagger > 0) { e.stagger -= dt / ((G.relics || []).includes('ten_strings') ? 1.2 : 1); if (e.stagger > 0) { e.update(dt); return; } } // Ten-Stringed Harp: stagger lasts 20% longer
   if (e.poise < e.maxPoise) { e.poise = Math.min(e.maxPoise, e.poise + dt * 18); }
   e.st += dt; e.atkCd -= dt; e.vel.multiplyScalar(Math.pow(0.003, dt));
   let T = P;
@@ -3332,7 +3341,7 @@ function updateEnemy(e, dt) {
     }
     case 'aim': { e.yaw = turnTo(e.yaw, face, dt * 5); if (!e.fired && e.st >= e.relT) { e.fired = true; if (!playerDown) fireArrow(e, T); } if (e.st >= e.aimDur) { e.state = 'chase'; e.atkCd = 2.0 + Math.random() * 1.6; } break; }
     case 'dead': {
-      if (e.st > 0.7 && !e.dropped) { e.dropped = true; const big = e.kind === 'captain' || e.kind === 'shield'; const n = big ? 5 : 3; const p = e.pos.clone().setY(e.pos.y + 1); for (let i = 0; i < n; i++) dropSpoil('coin', p); if (big || Math.random() < 0.55 || G.wave === 1 && G.kills === 1) dropSpoil('armour', p); }
+      if (e.st > 0.7 && !e.dropped) { e.dropped = true; const big = e.kind === 'captain' || e.kind === 'shield'; const base = big ? 5 : 3; const n = (G.relics || []).includes('samuels_oil') ? base + Math.round(base * 0.4) : base; const p = e.pos.clone().setY(e.pos.y + 1); for (let i = 0; i < n; i++) dropSpoil('coin', p); if (big || Math.random() < 0.55 || G.wave === 1 && G.kills === 1) dropSpoil('armour', p); }
       if (e.st > 3.5) e.pos.y -= dt * 0.6; if (e.st > 5) { e.remove(); scene.remove(e.bar); e.gone = true; }
       e.update(dt); return;
     }
@@ -3462,7 +3471,7 @@ function freeCaptive(c) {
   const w = c.a.pos.clone().setY(c.a.pos.y + 1.1); flashAt(w, 2.4, 0.5, 0xffe0a0); for (let i = 0; i < 3; i++) puff(w.clone(), 0.6, 0.8, new THREE.Vector3((Math.random() - 0.5) * 2, 1.4, (Math.random() - 0.5) * 2));
   SFX.buy(); SFX.burn(); prompt(''); G.capPrompt = false; dmgText(c.a.pos.clone().setY(c.a.pos.y + 2.3), c.name === 'LOT' ? 'LOT IS FREE!' : 'SET FREE', 'heal');
   c.a.play('Idle_Talking_Loop', { fade: 0.3 }); c.home = new THREE.Vector3(-7 + G.captives.indexOf(c) * 2.2, 0, 15.5);
-  setTimeout(() => { if (c.freed) c.leave = true; }, 1200);
+  after(1200, () => { if (c.freed) c.leave = true; });
   const left = captivesLeft(); LOG('captive_freed', { name: c.name, left });
   $('wave').textContent = seqTag() + (left ? `FREE THE CAPTIVES · ${3 - left} / 3` : 'THE CAPTIVES ARE FREE');
   if (c.name === 'LOT') toast('<b>Lot is free.</b> Your brother’s son, taken from Sodom, stands up from the cords.', 3000);
@@ -3570,10 +3579,10 @@ function bossHeadHit(b, s) {
     bloomPulse(1.2, 0.5);
     dmgText(p.clone().setY(p.y + 0.8), 'CAUGHT!', 'crit');
     b.state = 'stalk'; b.st = 0;
-    setTimeout(() => {
+    after(400, () => {
       toast('"Is thy God a God of hills only? I shall return thy stone!"<i>Goliath — Phase 2</i>', 4000);
       prompt('HE HOLDS THE STONE — DODGE OR STRIKE WITH YOUR STAFF!');
-    }, 400);
+    });
     b.play('Idle_Talking_Loop', { ts: 0.5, fade: 0.2 });
     LOG('boss_phase2_catch');
     return;
@@ -3618,18 +3627,19 @@ function cinematicGoliathDefeat(b) {
   };
 
   // Sound the battle horns of Israel across the valley
-  setTimeout(() => {
+  after(1200, () => {
     SFX.shofar && SFX.shofar();
     SFX.shout && SFX.shout();
     toast('“THE STONE SUNK INTO HIS FOREHEAD · AND HE FELL UPON HIS FACE TO THE EARTH”<br><i>1 SAMUEL 17:49 (KJV)</i>', 5000);
-  }, 1200);
+  });
 
-  setTimeout(() => {
+  after(4800, () => {
     G.cine = null;
     document.body.classList.remove('cine');
+    if (G.phase === 'lost') return;
     G.phase = 'play';
-    if (G.phase !== 'lost') afterGoliath();
-  }, 4800);
+    afterGoliath();
+  });
 }
 
 function killBoss(b) {
@@ -3638,19 +3648,19 @@ function killBoss(b) {
     b.play('Death01', { loop: false, ts: 0.8, fade: 0.1, restart: true }); G.slow = 0.3; G.slowT = 1.6; shake(0.8);
     blood(b.headPos(new THREE.Vector3()), new THREE.Vector3(0, 0, -1), 26, 1.4); flashAt(b.headPos(new THREE.Vector3()), 3, 0.3, 0xffe0b0);
     if (b.isLion) {
-      SFX.roar(); setTimeout(() => { toast('“…also he went down and slew a lion in a pit in a snowy day.”<i>1 CHRONICLES 11:22 (KJV)</i>', 3800); }, 1200);
-      setTimeout(async () => { if (G.phase === 'lost') return; await upgradePanel('FACE THE EGYPTIAN'); egyptFight(); }, 4400);
+      SFX.roar(); after(1200, () => { toast('“…also he went down and slew a lion in a pit in a snowy day.”<i>1 CHRONICLES 11:22 (KJV)</i>', 3800); });
+      after(4400, async () => { if (G.phase === 'lost') return; await upgradePanel('FACE THE EGYPTIAN'); egyptFight(); });
     } else {
-      setTimeout(() => { toast('“…and plucked the spear out of the Egyptian’s hand, and slew him with his own spear.”<i>2 SAMUEL 23:21 (KJV)</i>', 4000); }, 1200);
-      setTimeout(() => { if (G.phase !== 'lost') endingL4(); }, 4600);
+      after(1200, () => { toast('“…and plucked the spear out of the Egyptian’s hand, and slew him with his own spear.”<i>2 SAMUEL 23:21 (KJV)</i>', 4000); });
+      after(4600, () => { if (G.phase !== 'lost') endingL4(); });
     }
     return;
   }
   if (LEVEL === 3) {
     b.play('Death01', { loop: false, ts: 0.8, fade: 0.1, restart: true }); SFX.roar(); G.slow = 0.3; G.slowT = 1.6; shake(0.8);
     blood(b.pos.clone().setY(b.pos.y + 1.6), new THREE.Vector3(0, 0, -1), 26, 1.4); flashAt(b.pos.clone().setY(b.pos.y + 1.6), 3, 0.3, 0xffe0b0);
-    setTimeout(() => { toast('“…the slaughter of Chedorlaomer, and of the kings that were with him…”<i>GENESIS 14:17 (KJV)</i>', 3800); }, 1200);
-    setTimeout(() => { if (G.phase !== 'lost') chaseToHobah(); }, 4200);
+    after(1200, () => { toast('“…the slaughter of Chedorlaomer, and of the kings that were with him…”<i>GENESIS 14:17 (KJV)</i>', 3800); });
+    after(4200, () => { if (G.phase !== 'lost') chaseToHobah(); });
     return;
   }
   if (LEVEL !== 1) {
@@ -3666,7 +3676,7 @@ function killBoss(b) {
     flashAt(head, 8.0, 0.8, 0xffffff);
     bloomPulse(3.0, 2.0);
     godRayPulse && godRayPulse(0.6);
-    setTimeout(() => toast('"David prevailed over the Philistine with a sling and with a stone… and THE BATTLE IS THE LORD\'S"<br><i>1 SAMUEL 17:50, 47</i>', 6000), 800);
+    after(800, () => toast('"David prevailed over the Philistine with a sling and with a stone… and THE BATTLE IS THE LORD\'S"<br><i>1 SAMUEL 17:50, 47</i>', 6000));
   }
   cinematicGoliathDefeat(b);
 }
@@ -3740,7 +3750,7 @@ function updateBoss(b, dt) {
     if (gradePass && gradePass.uniforms.uChroma) gradePass.uniforms.uChroma.value = 1.2;
     SFX.roar && SFX.roar(); SFX.shatter && SFX.shatter();
     flashAt(b.pos.clone().setY(b.pos.y + 2), 6.0, 0.6, 0xff2200);
-    setTimeout(() => { toast('"Thou art but a youth! Come to me, and I will give thy flesh unto the fowls of the air AND the beasts of the field!"<br><i>Goliath PHASE 2 — ENRAGED</i>', 4500); prompt('GOLIATH IS ENRAGED — DODGE HIS THROWS!'); }, 500);
+    after(500, () => { toast('"Thou art but a youth! Come to me, and I will give thy flesh unto the fowls of the air AND the beasts of the field!"<br><i>Goliath PHASE 2 — ENRAGED</i>', 4500); prompt('GOLIATH IS ENRAGED — DODGE HIS THROWS!'); });
     LOG('boss_phase2_start');
   }
 
@@ -3917,14 +3927,15 @@ function narrPlay(who, text, verse) {
   }
 }
 function card({ who, text = '', verse = '', ref = '', tips = '', btn = 'CONTINUE', btn2 = '' }) {
+  const flow = G.flowId || 0;
   return new Promise((res) => {
     $('card-who').textContent = who; $('card-text').innerHTML = text; $('card-verse').innerHTML = verse; $('card-ref').textContent = ref; $('card-tips').innerHTML = tips;
     $('card-verse').style.display = verse ? '' : 'none'; $('card-ref').style.display = ref ? '' : 'none';
     $('card-btn').textContent = btn; show('card'); const b2 = $('card-btn2'); b2.style.display = btn2 ? '' : 'none'; b2.textContent = btn2 || '';
     const story = !/^(COMING SOON|LEVEL )/.test(who); if (story) narrPlay(who, text, verse);
-    const done = (v = true) => { show('card', false); $('card-btn').onclick = null; b2.onclick = null; if (story) narrStop(); res(v); };
+    const done = (v = true) => { if ((G.flowId || 0) !== flow) return; show('card', false); $('card-btn').onclick = null; b2.onclick = null; if (story) narrStop(); res(v); };
     $('card-btn').onclick = () => { audioInit(); done(true); }; b2.onclick = () => done(false);
-    if (BOT) setTimeout(done, 900);
+    if (BOT) after(900, done);
   });
 }
 const UPG1 = [
@@ -3953,14 +3964,14 @@ const UPG7 = [
   { k: 'sword', ic: '⚔️', nm: 'JOSHUA\'S SWORD', ds: '+30% sword damage', cost: { coin: 6 }, max: 3 },
   { k: 'bow', ic: '🏹', nm: 'THE BOW', ds: '+40% arrow damage, faster draw', cost: { coin: 6 }, max: 3 },
   { k: 'men', ic: '🛡️', nm: 'MEN OF ISRAEL', ds: 'Your men hit harder and stand longer', cost: { coin: 7 }, max: 3 },
-  { k: 'spirit', ic: '🔥', nm: 'THE ARK\'S POWER', ds: 'Spirit fills faster, shofar stun lasts longer', cost: { coin: 8 }, max: 3 },
+  { k: 'spirit', ic: '🔥', nm: 'THE ARK\'S POWER', ds: 'Spirit fills 25% faster per level', cost: { coin: 8 }, max: 3 },
   { k: 'bronze', ic: '🛡️', nm: 'BRONZE OF CANAAN', ds: '+30 max health, full heal', cost: { armour: 3 }, max: 5 },
 ];
 const UPG8 = [
   { k: 'sword', ic: '⚔️', nm: 'GIDEON\'S SWORD', ds: '+30% sword damage', cost: { coin: 6 }, max: 3 },
   { k: 'bow', ic: '🏹', nm: 'THE BOW', ds: '+40% arrow damage, faster draw', cost: { coin: 6 }, max: 3 },
   { k: 'men', ic: '🛡️', nm: 'THE THREE HUNDRED', ds: 'Your men hit harder and stand longer', cost: { coin: 7 }, max: 3 },
-  { k: 'spirit', ic: '🔥', nm: 'TORCH OF THE LORD', ds: 'Spirit fills faster, torch blaze panic lasts longer', cost: { coin: 8 }, max: 3 },
+  { k: 'spirit', ic: '🔥', nm: 'TORCH OF THE LORD', ds: 'Spirit fills 25% faster per level', cost: { coin: 8 }, max: 3 },
   { k: 'bronze', ic: '🛡️', nm: 'BRONZE OF MIDIAN', ds: '+30 max health, full heal', cost: { armour: 3 }, max: 5 },
 ];
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -3973,7 +3984,7 @@ const COVENANTS = [
     ref: 'Genesis 22:17 (KJV)',
     desc: 'Faith strikes true. Sling +50% dmg. Enemies below 20% HP sometimes flee in terror.',
     apply(S) { S.sling = Math.round(S.sling * 1.5); },
-    onKill() { if (Math.random() < 0.25) { for (const e of G.enemies) if (e.alive && e.hp / e.maxHp < 0.25) e.flee = true; } },
+    onKill() { if (Math.random() < 0.25) { for (const e of G.enemies) if (e.alive && e.hp / e.maxHp < 0.20 && e.state !== 'flee') { e.fleeing = true; e.state = 'flee'; e.fleeX = e.pos.x; releaseAttackToken(e); } } },
   },
   {
     id: 'elijah', ic: '🌪️', name: 'MANTLE OF ELIJAH',
@@ -4036,7 +4047,7 @@ const RELIC_DEFS = [
     ref: 'Judges 15:16 (KJV)',
     onKill(e, pos) {
       G._jawKills = (G._jawKills || 0) + 1;
-      if (G._jawKills % 8 === 0) { SFX.spirit && SFX.spirit(); dustRing(pos, 14, 6, 5); shake(0.6); bloomPulse(0.8, 0.4); for (const en of G.enemies) if (en.alive && en.pos.distanceTo(pos) < 7) { en.stagger = 2.0; } }
+      if (G._jawKills % 8 === 0) { SFX.spirit && SFX.spirit(); dustRing(pos, 14, 6, 5); shake(0.6); bloomPulse(0.8, 0.4); for (const en of G.enemies) if (en.alive && en.pos.distanceTo(pos) < 7) { en.stagger = 2.0; en.state = 'hit'; en.st = 0; en.stun = 2.0; releaseAttackToken(en); } }
     },
   },
   {
@@ -4056,7 +4067,7 @@ const RELIC_DEFS = [
   },
   {
     id: 'samuels_oil', ic: '🫙', name: "SAMUEL'S OIL",
-    desc: 'Coins drop 40% more often. Execution meter fills 25% faster.',
+    desc: 'Coins drop 40% more. Spirit fills 25% faster.',
     ref: '1 Samuel 16:13 (KJV)',
     apply(S) { S.spiritGain = (S.spiritGain || 1) * 1.25; },
   },
@@ -4092,6 +4103,7 @@ function activeCovenant() { return COVENANTS.find(c => c.id === G.covenant) || n
 
 // Apply covenant + relic passive modifiers to a STATS() result object
 function applyCovenantStats(S) {
+  if (LEVEL !== 2 && G.up && G.up.spirit) S.spiritGain = (S.spiritGain || 1) * (1 + 0.25 * G.up.spirit);
   const cv = activeCovenant(); if (cv && cv.apply) cv.apply(S);
   for (const r of activeRelics()) if (r.apply) r.apply(S);
 }
@@ -4115,6 +4127,7 @@ function cvOnWaveStart() { const cv = activeCovenant(); if (cv && cv.onWaveStart
 // COVENANT SELECTION PANEL
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 function covenantPanel() {
+  const flow = G.flowId || 0;
   return new Promise(res => {
     // Pick 3 unique covenants at random (or fewer if already has one — show upgrade/swap)
     const pool = COVENANTS.filter(c => c.id !== G.covenant);
@@ -4133,6 +4146,7 @@ function covenantPanel() {
         <div class="cvc-ds">${cv.desc}</div>
         ${cv.id === G.covenant ? '<div class="cvc-keep">KEEP (CURRENT)</div>' : ''}`;
       btn.onclick = () => {
+        if ((G.flowId || 0) !== flow) return;
         G.covenant = cv.id;
         if (cv.id === 'joshua' && !G._joshuaCoins) { G.coins += 30; G._joshuaCoins = true; }
         show('covenant-screen', false);
@@ -4143,7 +4157,7 @@ function covenantPanel() {
       cards.appendChild(btn);
     });
     show('covenant-screen');
-    if (BOT) setTimeout(() => picks[0] && picks[0].ic && $('covenant-cards').firstChild && $('covenant-cards').firstChild.click(), 800);
+    if (BOT) after(800, () => picks[0] && picks[0].ic && $('covenant-cards').firstChild && $('covenant-cards').firstChild.click());
   });
 }
 
@@ -4151,6 +4165,7 @@ function covenantPanel() {
 // RELIC REWARD PANEL (after boss / final wave)
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 function relicPanel() {
+  const flow = G.flowId || 0;
   return new Promise(res => {
     const owned = G.relics || [];
     const pool = RELIC_DEFS.filter(r => !owned.includes(r.id));
@@ -4168,6 +4183,7 @@ function relicPanel() {
         <div class="rlc-ref">${r.ref}</div>
         <div class="rlc-ds">${r.desc}</div>`;
       btn.onclick = () => {
+        if ((G.flowId || 0) !== flow) return;
         G.relics.push(r.id);
         show('relic-screen', false);
         toast(`Relic acquired: ${r.ic} ${r.name}`, 2800);
@@ -4178,9 +4194,9 @@ function relicPanel() {
       cards.appendChild(btn);
     });
     // Skip button
-    $('relic-skip').onclick = () => { show('relic-screen', false); res(); };
+    $('relic-skip').onclick = () => { if ((G.flowId || 0) !== flow) return; show('relic-screen', false); res(); };
     show('relic-screen');
-    if (BOT) setTimeout(() => $('relic-cards').firstChild && $('relic-cards').firstChild.click(), 900);
+    if (BOT) after(900, () => $('relic-cards').firstChild && $('relic-cards').firstChild.click());
   });
 }
 
@@ -4248,6 +4264,7 @@ function updateHeroArmorVisuals() {
 
 function buy(u) { if (!canBuy(u)) return false; G.coins -= u.cost.coin || 0; G.armour -= u.cost.armour || 0; G.up[u.k]++; if (u.k === 'bronze') { P.hp = STATS().maxHp; updateHeroArmorVisuals(); } if (u.k === 'men') for (const a of ALLIES) { const r = a.hp / a.maxHp; a.maxHp = STATS().allyHp; a.hp = a.maxHp * Math.max(r, 0.6); } SFX.buy(); LOG('upgrade', { k: u.k, lvl: G.up[u.k] }); return true; }
 function upgradePanel(nextLabel) {
+  const flow = G.flowId || 0;
   return new Promise((res) => {
     const box = $('upcards');
     const render = () => {
@@ -4256,14 +4273,14 @@ function upgradePanel(nextLabel) {
         const c = document.createElement('button'); c.className = 'upc' + (canBuy(u) ? '' : ' cant');
         const cost = u.cost.coin ? `<span class="coin"></span>${u.cost.coin}` : `<span class="armour"></span>${u.cost.armour}`;
         c.innerHTML = `<div class="ic">${u.ic}</div><div class="nm">${u.nm}</div><div class="ds">${u.ds}</div><div class="lv">Level ${G.up[u.k]} / ${u.max || 3}</div><div class="cost">${G.up[u.k] >= (u.max || 3) ? 'MAX' : cost}</div>`;
-        c.onclick = () => { if (buy(u)) { render(); box.children[UPG.indexOf(u)].classList.add('bought'); } };
+        c.onclick = () => { if ((G.flowId || 0) !== flow) return; if (buy(u)) { render(); box.children[UPG.indexOf(u)].classList.add('bought'); } };
         box.appendChild(c);
       }
     };
     render(); $('up-go').textContent = nextLabel; show('upgrade'); G.phase = 'upgrade';
-    const go = () => { show('upgrade', false); $('up-go').onclick = null; saveProgress(); res(); };
+    const go = () => { if ((G.flowId || 0) !== flow) return; show('upgrade', false); $('up-go').onclick = null; saveProgress(); res(); };
     $('up-go').onclick = go;
-    if (BOT) { let n = 0; const tick = () => { const u = UPG.find(canBuy); if (u && n++ < 6) { buy(u); render(); setTimeout(tick, 250); } else setTimeout(go, 500); }; setTimeout(tick, 400); }
+    if (BOT) { let n = 0; const tick = () => { const u = UPG.find(canBuy); if (u && n++ < 6) { buy(u); render(); after(250, tick); } else after(500, go); }; after(400, tick); }
   });
 }
 const WAVES = [
@@ -4303,9 +4320,9 @@ const WAVES5 = [
 const curWaves = () => LEVEL === 6 ? WAVES6 : LEVEL === 5 ? WAVES5 : LEVEL === 4 ? WAVES4 : LEVEL === 3 ? WAVES3 : LEVEL === 2 ? WAVES2 : LEVEL === 1 ? WAVES : []; // runs 7-12 are flow-driven, never David waves
 function startWave(i) { G._skirmishCount = 0; window._skirmishT = 0; cvOnWaveStart();
   G.wave = i + 1; G.phase = 'play'; const w = curWaves()[i]; const SQW = STORY[LEVEL] && STORY[LEVEL].waveSeq; if (SQW && SQW[i] !== G.seq) seqBanner(SQW[i]); $('wave').textContent = seqTag() + w.name; toast(`<b>${w.name}</b>`, 2200); SFX.horn();
-  if (w.captives && DAN) { spawnCaptives(); setTimeout(() => toast('Lot and the people are bound at the stakes. <b>Stand by a captive</b> to cut his cords.', 3600), 2300); }
-  if (w.divided) { G.divided = true; setTimeout(() => toast('“And he divided himself against them, he and his servants, by night, and smote them…”<i>GENESIS 14:15 (KJV)</i>', 4200), 2200); }
-  G.horde = !!w.horde; if (w.horde && LEVEL === 6) { if (i === 0 || L6.k0 == null) { L6.k0 = G.kills; L6.total = WAVES6.reduce((s, v) => s + v.list.length, 0); } if (i === 0) setTimeout(() => toast(STORY_L6.horde.verse + `<i>${STORY_L6.horde.ref} (KJV)</i>`, 4600), 2300); }
+  if (w.captives && DAN) { spawnCaptives(); after(2300, () => toast('Lot and the people are bound at the stakes. <b>Stand by a captive</b> to cut his cords.', 3600)); }
+  if (w.divided) { G.divided = true; after(2200, () => toast('“And he divided himself against them, he and his servants, by night, and smote them…”<i>GENESIS 14:15 (KJV)</i>', 4200)); }
+  G.horde = !!w.horde; if (w.horde && LEVEL === 6) { if (i === 0 || L6.k0 == null) { L6.k0 = G.kills; L6.total = WAVES6.reduce((s, v) => s + v.list.length, 0); } if (i === 0) after(2300, () => toast(STORY_L6.horde.verse + `<i>${STORY_L6.horde.ref} (KJV)</i>`, 4600)); }
   G.waveSpawned = w.list.length;
   w.list.forEach(([k, x, z], j) => spawnEnemy(k, x, z, j * (w.horde ? 0.45 : 0.7)));
   LOG('wave_start', { wave: G.wave, count: w.list.length });
@@ -4476,8 +4493,8 @@ function winGame() {
       bAdullam.textContent = '🏛️ ENTER CAVE OF ADULLAM';
     }
   }
-  setTimeout(() => { show('win'); $('hud').classList.add('hidden'); $('touch').classList.add('hidden'); $('toast').classList.remove('on'); toastT = 0; }, 600);
-  if (BOT && Q.has('chain') && NX) setTimeout(() => $('btn-next').click(), 3500);
+  after(600, () => { show('win'); $('hud').classList.add('hidden'); $('touch').classList.add('hidden'); $('toast').classList.remove('on'); toastT = 0; });
+  if (BOT && Q.has('chain') && NX) after(3500, () => $('btn-next').click());
 
   // ── Submit score to Hall of Valor leaderboard ─────────────
   submitScore();
@@ -4493,7 +4510,7 @@ function submitScore() {
       .then(r => r.json())
       .then(d => {
         if (d.rank && d.rank <= 10) {
-          setTimeout(() => toast(`🏆 YOU RANKED #${d.rank} IN THE HALL OF VALOR!`, 5000), 1200);
+          after(1200, () => toast(`🏆 YOU RANKED #${d.rank} IN THE HALL OF VALOR!`, 5000));
           if (d.rank === 1) { bloomPulse && bloomPulse(2.0, 1.0); SFX.shofar && SFX.shofar(); }
         }
       })
@@ -4505,7 +4522,7 @@ function resetRun(full) {
   for (const s of spoils) { s.live = false; s.m.visible = false; } for (const a of arrows) { a.life = 0; a.m.visible = false; } prompt('');
   if (G.jawItem) { scene.remove(G.jawItem.m); scene.remove(G.jawItem.gl); G.jawItem = null; }
   if (full) { G.coins = SAVE.coins; G.armour = SAVE.armour; G.up = Object.assign(UP0(), SAVE.up); updateHeroArmorVisuals(); G.kills = 0; G.covenant = null; G.relics = []; G._joshuaCoins = false; updateRelicHUD && updateRelicHUD(); }
-  G.angelUsed = false; $('angel-ico').classList.remove('used'); if (G.angel) { G.angel = null; if (ANGEL) ANGEL.obj.visible = false; FX.pillar.visible = false; } G.fin = null; G.stage = null; G.spirit = LEVEL === 2 ? 0 : 0;
+  G.angelUsed = false; $('angel-ico').classList.remove('used'); if (G.angel) { G.angel = null; if (ANGEL) ANGEL.obj.visible = false; FX.pillar.visible = false; } G.fin = null; G.stage = null; G.wave = 0; G.spirit = 0; if (typeof LOCKED_TARGET !== 'undefined') LOCKED_TARGET = null;
   if (LEVEL === 2 && WORLD !== 'lehi' && full) buildWorld('lehi');
   if (LEVEL === 3 && WORLD !== 'dan') buildWorld('dan');
   if (LEVEL === 4 && WORLD !== 'moab') buildWorld('moab'); if (LEVEL === 4) benaiahWeapon(false);
@@ -4546,7 +4563,7 @@ function cineClear() {
 function seqBanner(n) {
   const SQ = (STORY[LEVEL] || STORY_L1).sequences; const el = $('seq'); $('seq-n').textContent = `SEQUENCE ${n} OF ${SQ.length}`; $('seq-t').textContent = SQ[n - 1];
   el.classList.remove('on'); void el.offsetWidth; el.classList.add('on'); G.seq = n; LOG('sequence', { n });
-  G.seqOn = true; if ($('prompt').classList.contains('on')) prompt(promptWant); el.onanimationend = seqBannerDone; clearTimeout(G.seqT); G.seqT = setTimeout(seqBannerDone, 4000);
+  G.seqOn = true; if ($('prompt').classList.contains('on')) prompt(promptWant); const seqTok = G.seqTok = (G.seqTok || 0) + 1; el.onanimationend = () => { if (G.seqTok === seqTok) seqBannerDone(); }; after(4000, () => { if (G.seqTok === seqTok) seqBannerDone(); });
 }
 const seqTag = () => G.seq && STORY[LEVEL] ? `SEQ ${G.seq}/${STORY[LEVEL].sequences.length} · ` : '';
 // plays a list of shots (from STORY_L1) using the camera set-ups below; a tap or the SKIP button skips the rest
@@ -4560,7 +4577,7 @@ async function playShots(list, setups) {
     $('s-head').textContent = s.head || ''; $('s-text').textContent = s.text || ''; $('s-ref').textContent = s.ref ? s.ref.toUpperCase() + ' (KJV)' : '';
     await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));   // let a new set-up compile and draw before its clock starts (no shot is eaten by a first-frame hitch)
     el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop'); LOG('shot', { id: s.shot });
-    const t0 = performance.now(); await until(() => skip || performance.now() - t0 >= s.sec * 1000 * SHOT_X);
+    await Promise.race([sleep(s.sec * 1000 * SHOT_X), until(() => skip)]);
   }
   el.classList.remove('on', 'pop'); document.body.classList.remove('vision', 'dark'); G.skipStory = null; G.storyTick = null;
   if (skip) LOG('story_skip');
@@ -4819,7 +4836,7 @@ const INTRO2_SHOTS = {
     for (const a of CINE.actors) a.obj.visible = false;
     P.obj.visible = true; P.pos.set(0, 0, 6); ground(P); P.yaw = Math.PI; P.cineAnim = 'Idle_Loop'; if (P.cords) P.cords.forEach(c => c.visible = true); if (P.weapon) P.weapon.visible = false;
     for (let i = 0; i < 5; i++) { const ang = -0.9 + i * 0.45; cineActor('phil', 'phil', Math.sin(ang) * 5.5, 6 - Math.cos(ang) * 5.5, ang + Math.PI, 'Sword_Idle', 1, 0.9 + i * 0.06); }
-    camAt(3.4, P.pos.y + 1.6, 11.2, 0, P.pos.y + 1.7, 5.6); SFX.shout(); setTimeout(() => SFX.spirit(), 500);
+    camAt(3.4, P.pos.y + 1.6, 11.2, 0, P.pos.y + 1.7, 5.6); SFX.shout(); after(500, () => SFX.spirit());
     let t = 0, pt = 0, ft = 0; G.storyTick = (dt) => { t += dt; pt -= dt; G.cine.pos.z -= dt * 0.6; ft -= dt; if (t > 0.4 && ft <= 0) { ft = 0.22; flashAt(P.pos.clone().setY(P.pos.y + 1.2 + Math.random() * 0.4), 1.6 + Math.min(1.4, t), 0.45, 0xffd27a); }
       if (t > 0.6) shake(0.12); if (pt <= 0) { pt = 0.08; puff(new THREE.Vector3(P.pos.x + (Math.random() - 0.5) * 1.2, P.pos.y + 0.4 + Math.random() * 1.6, P.pos.z + (Math.random() - 0.5) * 1.2), 0.9, 0.9, new THREE.Vector3(0, 1.6, 0), 0xffd27a); } };
   },
@@ -5591,7 +5608,7 @@ function fieldLost() {
   // the troop trampled the lentiles: the battle is lost, retry restarts Sequence 3
   G.phase = 'cine'; LOG('field_lost'); prompt(''); toast('<b>The lentiles are trampled.</b> Stand in the midst of the ground and defend it.', 3000);
   for (const e of G.enemies) if (e.alive) { e.state = 'chase'; }
-  setTimeout(() => { G.phase = 'lost'; $('lverse').innerHTML = '“But he stood in the midst of the ground, and defended it, and slew the Philistines…”<span>2 Samuel 23:12 (KJV)</span>'; show('lose'); }, 2200);
+  after(2200, () => { G.phase = 'lost'; $('lverse').innerHTML = '“But he stood in the midst of the ground, and defended it, and slew the Philistines…”<span>2 Samuel 23:12 (KJV)</span>'; show('lose'); });
 }
 function goalUI(on, label) { const g = $('goal'); g.querySelector('span').textContent = on ? label : 'CAVE OF ADULLAM'; g.classList.toggle('hidden', !on); }
 async function wellSeq() {
@@ -5615,7 +5632,7 @@ async function wellSeq() {
   await until(() => L6.run !== 'to' || G.phase === 'lost'); if (G.phase === 'lost') return;
   if (BETH) BETH.beam.material.opacity = 0; prompt(''); goalUI(true, 'DAVID IN THE HOLD'); $('wave').textContent = seqTag() + 'BRING IT TO DAVID';
   toast(S.drawn + `<i>${S.drawnRef} (KJV)</i>`, 5000); SFX.angel(); LOG('water_drawn');
-  setTimeout(() => { if (G.stage === 'well' && G.phase === 'play') { for (const [k, x, z] of S.pursuers) spawnEnemy(k, x, z, Math.random()); SFX.horn(); } }, 1500);
+  after(1500, () => { if (G.stage === 'well' && G.phase === 'play') { for (const [k, x, z] of S.pursuers) spawnEnemy(k, x, z, Math.random()); SFX.horn(); } });
   await until(() => L6.run === 'home' || G.phase === 'lost'); if (G.phase === 'lost') return;
   goalUI(false); LOG('water_home');
   await pourOut();
@@ -5830,7 +5847,7 @@ async function finale(retry = false) {
   spawnEnemy('phil', -6, -6, 0.6); spawnEnemy('shield', 6, -6, 1.2); spawnEnemy('phil', 5, 8, 2.0);
   $('bname').textContent = 'THE HOUSE OF DAGON'; $('boss-wrap').classList.remove('hidden'); $('boss-wrap').classList.add('house'); $('wave').textContent = '';
   G.phase = 'play'; LOG('finale_start'); SFX.shout();
-  setTimeout(() => { if (G.fin && !G.fin.collapsing && G.phase === 'play') prompt(isTouch || BOT ? 'GO BETWEEN THE PILLARS · HOLD PUSH' : 'GO BETWEEN THE PILLARS · HOLD R'); }, 2700); setTimeout(() => { if (G.fin && G.fin.prog < 0.05) prompt(''); }, 7200);   // after the sequence banner
+  after(2700, () => { if (G.fin && !G.fin.collapsing && G.phase === 'play') prompt(isTouch || BOT ? 'GO BETWEEN THE PILLARS · HOLD PUSH' : 'GO BETWEEN THE PILLARS · HOLD R'); }); after(7200, () => { if (G.fin && G.fin.prog < 0.05) prompt(''); });   // after the sequence banner
   await until(() => (G.fin && G.fin.prog >= 1) || G.phase === 'lost');
   if (G.phase === 'lost') return;
   await collapse();
@@ -5854,7 +5871,7 @@ async function collapse() {
   // shot 1: low, beside Samson, looking up at the pillars as they split
   G.cine = { pos: new THREE.Vector3(2.3, 0.9, 1.6), look: new THREE.Vector3(0, 5.6, -3.2), snap: true };
   const C = TEMPLE.collapse = { t: 0, puffT: 0 }; SFX.collapse(); shake(1.4); hurtFlash(); toastT = 0.01;
-  const iv = setInterval(() => shake(0.9), 200);
+  const iv = setInterval(() => { if (!_timersHeld()) shake(0.9); }, 200);
   const at = (t, cap) => Promise.race([until(() => C.t >= t), sleep(cap)]);
   await at(0.42, 1500);
   // the slow-motion beat as the roof gives way, while the camera sweeps out to the doorway
@@ -5872,26 +5889,34 @@ async function collapse() {
   winGame();
 }
 function goTitle() {
+  bumpFlow();
   show('win', false); show('lose', false); show('paused', false); G.paused = false; $('hud').classList.add('hidden'); $('touch').classList.add('hidden');
   G.cine = null; document.body.classList.remove('cine'); G.phase = 'title'; resetRun(true); buildWorld(WORLD_OF(LEVEL)); MOSES.obj.visible = true; P.obj.visible = true; renderTitle(); show('title');
 }
-// Pause-aware story timers: sleep/until do not advance while paused (or while the
-// tab is hidden, except for the QA bot). Direct setTimeout calls elsewhere are
-// not covered yet — see docs/STATUS.md.
+// Pause-aware, flow-scoped story timers. sleep/until/after do not advance while
+// paused (or while the tab is hidden, except for the QA bot), and a flow bump
+// (start/retry/next/menu/level switch) cancels them: a stale callback from the
+// previous run can never fire into the new one. Purely cosmetic timers (flash,
+// combo colour, audio cleanup, copy-button text) intentionally stay direct.
+function bumpFlow() { G.flowId = (G.flowId || 0) + 1; G.paused = false; show('paused', false); G.seqOn = false; G.seqTok = (G.seqTok || 0) + 1; promptHeld = false; return G.flowId; }
 const _timersHeld = () => G.paused || (!BOT && typeof document !== 'undefined' && document.hidden);
 const sleep = (ms) => new Promise(r => {
-  let left = Math.max(0, ms);
+  const flow = G.flowId || 0;
+  let left = Math.max(0, ms), last = performance.now();
   const tick = () => {
-    if (_timersHeld()) { setTimeout(tick, 100); return; }
-    const step = Math.min(left, 100); left -= step;
-    if (left <= 0) r(); else setTimeout(tick, step);
+    if ((G.flowId || 0) !== flow) return; // cancelled: never resolves, flow stops here
+    const nowMs = performance.now();
+    if (_timersHeld()) { last = nowMs; setTimeout(tick, 100); return; }
+    left -= nowMs - last; last = nowMs; // real elapsed time, so a busy main thread cannot stretch story timers
+    if (left <= 0) r(); else setTimeout(tick, Math.min(left, 100));
   };
   tick();
 });
-const until = (fn) => new Promise(r => { const t = setInterval(() => { if (!_timersHeld() && fn()) { clearInterval(t); r(); } }, 100); });
+const until = (fn) => new Promise(r => { const flow = G.flowId || 0; const t = setInterval(() => { if ((G.flowId || 0) !== flow) { clearInterval(t); return; } if (!_timersHeld() && fn()) { clearInterval(t); r(); } }, 100); });
+const after = (ms, fn) => { const flow = G.flowId || 0; sleep(ms).then(() => { if ((G.flowId || 0) === flow) fn(); }); };
 function togglePause(force) {
   if (G.phase !== 'play' && !G.paused) return;
-  G.paused = force ?? !G.paused; show('paused', G.paused);
+  G.paused = force ?? !G.paused; show('paused', G.paused); LOG('pause_toggle', { paused: G.paused, hidden: document.hidden });
 }
 
 // ------------------------------------------------------------------ camera
@@ -6028,7 +6053,7 @@ function bot(dt) {
   if (LEVEL === 9 && G.stage === 'survival') { // "Dodge their attacks until the angel comes" — kite, do not brawl lions
     let near = null, nd = 1e9; for (const e of G.enemies) { if (!e.alive) continue; const d = e.pos.distanceTo(P.pos); if (d < nd) { nd = d; near = e; } }
     if (G.spirit >= 100 && near && nd < 8) { press('sling'); return; }
-    if (near && nd < 5) { const dx = P.pos.x - near.pos.x, dz = P.pos.z - near.pos.z; toInput(dx - dz * 0.4, dz + dx * 0.4); if (near.state === 'attack' && nd < 2.6 && near.st > near.hitT * 0.4) press('dodge'); }
+    if (near && nd < 5) { const dx = P.pos.x - near.pos.x, dz = P.pos.z - near.pos.z; toInput(dx - dz * 0.4 - P.pos.x * 0.35, dz + dx * 0.4 + (2 - P.pos.z) * 0.35); if (near.state === 'attack' && nd < 2.6 && near.st > near.hitT * 0.4) press('dodge'); }
     else toInput(-P.pos.x, 2 - P.pos.z);
     return;
   }
@@ -6187,7 +6212,7 @@ function updateHud() {
       bossBadge.className = 'boss-badge';
     }
   }
-  { $('sp-fill').style.width = G.spirit.toFixed(0) + '%'; $('b-sling').classList.toggle('ready', G.spirit >= 100); $('sp-wrap').classList.toggle('ready', G.spirit >= 100); }
+  { $('sp-fill').style.width = G.spirit.toFixed(0) + '%'; $('b-sling').classList.toggle('ready', G.spirit >= spiritCost()); $('sp-wrap').classList.toggle('ready', G.spirit >= spiritCost()); }
   $('b-push').classList.toggle('on', pushOn);
 }
 
@@ -6329,7 +6354,7 @@ function frame() {
     for (const b of (G.extraBosses || [])) if (b !== G.boss) updateBoss(b, dt);
     if (MOSES) MOSES.update(dt);
     for (const a of CINE.actors) a.update(dt); if (G.storyTick) G.storyTick(dt); if (ESC) updateEscape(dt);
-    if (G.phase === 'play') tickPassives(dt); // gameplay, independent of post-processing/quality
+    if (G.phase === 'play') { tickPassives(dt); updateCombatOverhaul(dt); } // gameplay, independent of post-processing/quality
     updateAngel(dt); updateStones(dt); updateArrows(dt); updateSpoils(dt); updateFX(dt); updatePuffs(dt); updateWorld(dt); updateFinale(dt);
     // sun + shadow follow player
     sun.position.copy(P.pos).addScaledVector(SUN_DIR, 40); sun.target.position.copy(P.pos);
@@ -6472,6 +6497,7 @@ function generateEndlessWave(waveNum) {
 }
 
 async function startEndlessHorde() {
+  bumpFlow();
   audioInit();
   show('menu', false);
   show('title', false);
@@ -6667,7 +6693,7 @@ async function boot() {
   show('loading', false); show(LQO || BOT ? 'title' : 'menu'); G.phase = 'title';
   setLevelUI(); renderTitle(); renderMenu();
   requestAnimationFrame(frame);
-  if (BOT) setTimeout(() => $('btn-start').click(), 600);
+  if (BOT) after(600, () => $('btn-start').click());
 }
 // ============================================================
 // CINEMATIC SCRIPTURE INTRO
@@ -6751,8 +6777,8 @@ async function cinemaIntro() {
     panel.classList.add('cinema-panel-visible');
 
     // Hold for duration
-    const t0 = performance.now();
-    while (performance.now() - t0 < cp.duration && !_cinemaSkipped) {
+    let held = 0;
+    while (held < cp.duration && !_cinemaSkipped) { held += 60;
       await sleep(60);
       // Animate camera
       if (G.cine) {
@@ -6787,6 +6813,7 @@ async function cinemaIntro() {
 }
 
 function startLevel() {
+  bumpFlow();
   show('title', false); show('win', false); $('hud').classList.remove('hidden'); if (isTouch || BOT) $('touch').classList.remove('hidden');
   SAVE.level = LEVEL; writeSave(); G.cine = null;
   resetRun(true); MOSES.play('Idle_Loop'); MOSES.obj.visible = true; LOG('level_start', { level: LEVEL });
@@ -6799,7 +6826,7 @@ $('btn-start').onclick = async () => {
 };
 $('btn-again').onclick = () => { buildWorld(WORLD_OF(LEVEL)); startLevel(); };
 $('btn-next').onclick = () => { const nx = NEXT_RUN(LEVEL); if (nx) { switchLevel(nx); startLevel(); } else goTitle(); };
-$('btn-retry').onclick = () => { const esc = LEVEL === 1 && G.stage === 'escape'; show('lose', false); resetRun(false); if (esc) { runEscape(true); return; } G.phase = 'play'; if (LEVEL <= 6 && (G.resumeWave ?? 0) < curWaves().length) runWaves(G.resumeWave ?? 0); else if (LEVEL === 4) { if (G.resumeWave >= 4) egyptFight(); else pitFight(); } else if (LEVEL === 5) { if (G.resumeWave >= 4) pursueSisera(); else if (G.resumeWave >= 3) riverSeq(); else chariotSeq(); } else if (LEVEL === 6) { if (G.resumeWave >= 4) wellSeq(); else if (G.resumeWave >= 3) lentilSeq(); else barleySeq(); } else if (LEVEL === 11) { flow11(); return; } else if (LEVEL === 12) { flow12(); return; } else if (LEVEL === 10) { flow10(); return; } else if (LEVEL === 9) { flow9(); return; } else if (LEVEL === 8) { flow8(); return; } else if (LEVEL === 7) { flow7(); return; } else if (LEVEL === 2) finale(true); else if (LEVEL === 3) { if (G.resumeWave >= 4) chaseToHobah(); else kingFight(); } else { G.bossRetrying = true; bossFight(true); } };
+$('btn-retry').onclick = () => { bumpFlow(); const esc = LEVEL === 1 && G.stage === 'escape'; show('lose', false); resetRun(false); if (esc) { runEscape(true); return; } G.phase = 'play'; if (LEVEL <= 6 && (G.resumeWave ?? 0) < curWaves().length) runWaves(G.resumeWave ?? 0); else if (LEVEL === 4) { if (G.resumeWave >= 4) egyptFight(); else pitFight(); } else if (LEVEL === 5) { if (G.resumeWave >= 4) pursueSisera(); else if (G.resumeWave >= 3) riverSeq(); else chariotSeq(); } else if (LEVEL === 6) { if (G.resumeWave >= 4) wellSeq(); else if (G.resumeWave >= 3) lentilSeq(); else barleySeq(); } else if (LEVEL === 11) { flow11(); return; } else if (LEVEL === 12) { flow12(); return; } else if (LEVEL === 10) { flow10(); return; } else if (LEVEL === 9) { flow9(); return; } else if (LEVEL === 8) { flow8(); return; } else if (LEVEL === 7) { flow7(); return; } else if (LEVEL === 2) finale(true); else if (LEVEL === 3) { if (G.resumeWave >= 4) chaseToHobah(); else kingFight(); } else { G.bossRetrying = true; bossFight(true); } };
 $('btn-pause').onclick = () => togglePause();
 $('btn-resume').onclick = () => togglePause(false);
 $('btn-restart').onclick = () => { location.reload(); };
@@ -6859,6 +6886,7 @@ function renderTitle() {
     : LEVEL === 2
     ? (isTouch ? 'Left thumb: move · Right: <b>JAWBONE</b>, <b>SPIRIT</b>, <b>DODGE</b> · <b>PUSH</b> at the pillars' : 'WASD move · Click / J jawbone · Right-click / K Spirit · Space dodge · Hold R to push the pillars')
     : (isTouch ? 'Left thumb: move · Right: <b>STAFF</b>, <b>SLING</b>, <b>DODGE</b> · In the escape: <b>SPRINT</b>, <b>HIDE</b>, <b>ROLL</b>' : 'WASD move · Click / J staff · Right-click / K sling · Space dodge · Escape: Shift sprint, C hide · Q/E camera');
+  $('tcontrols').innerHTML += isTouch ? ' · <b>PARRY</b> as the blow lands · <b>LOCK</b> a target · <b>EXECUTE</b> when vulnerable' : ' · F parry as the blow lands · X execute when vulnerable · Tab lock-on · Esc pause';
 }
 function makeHero() {
   if (P) P.remove();
@@ -6871,6 +6899,7 @@ function makeHero() {
   if (LEVEL === 3 || LEVEL === 6) MOSES.pos.set(-4.5, 0, 15.5); else if (LEVEL === 2) { MOSES.pos.set(-4.5, 0, 14.5); } else MOSES.pos.set(-5, 0, 19.5); ground(MOSES);
 }
 function switchLevel(l) {
+  bumpFlow();
   if (!BOT && !isOpen(l)) return;   // strict locking; ?bot is QA-only
   if (l === LEVEL && WORLD === WORLD_OF(l)) return;
   LEVEL = l; SAVE.level = l; writeSave(); buildWorld(WORLD_OF(l)); makeHero(); setLevelUI(); renderTitle(); LOG('switch_level', { l });
@@ -6914,17 +6943,17 @@ $('btn-back').onclick = () => { show('title', false); renderMenu(); show('menu')
 let setFrom = 'menu';
 const Q_NAME = { low: 'Low', med: 'Medium', high: 'High' };
 function renderSettings() {
-  document.querySelectorAll('#set-q button').forEach(b => b.classList.toggle('on', b.dataset.q === SETTINGS.q));
+  document.querySelectorAll('#set-q button').forEach(b => { b.classList.toggle('on', b.dataset.q === SETTINGS.q); b.setAttribute('aria-pressed', String(b.dataset.q === SETTINGS.q)); }); document.body.classList.toggle('subs-off', !SETTINGS.subs);
   const eff = SETTINGS.q === 'auto' ? SETTINGS.auto : SETTINGS.q, changed = eff !== QUALITY && !['low', 'med', 'high'].includes(QQ);
   $('set-qnote').innerHTML = (SETTINGS.q === 'auto' ? `Auto picked <b>${Q_NAME[SETTINGS.auto]}</b> for this device. ` : '') + `Now running: <b>${Q_NAME[QUALITY]}</b>` + (QUALITY === 'low' ? ' · smoothest on phones' : QUALITY === 'high' ? ' · bloom, soft shadows, sharpest' : ' · colour grade and shadows');
   $('set-apply').style.display = changed ? '' : 'none';
   $('set-music').value = Math.round(SETTINGS.music * 100); $('set-sfx').value = Math.round(SETTINGS.sfx * 100);
-  $('set-vib').textContent = SETTINGS.vib ? 'ON' : 'OFF'; $('set-vib').classList.toggle('on', SETTINGS.vib);
-  $('set-narr').textContent = SETTINGS.narr ? 'ON' : 'OFF'; $('set-narr').classList.toggle('on', SETTINGS.narr); $('set-nnote').textContent = 'Spoken KJV scripture, advisor counsel, and hero battle cries are voiced aloud.';
-  const sShake = $('set-shake'); if (sShake) { sShake.textContent = SETTINGS.shake ? 'ON' : 'OFF'; sShake.classList.toggle('on', SETTINGS.shake); }
-  const sGyro = $('set-gyro'); if (sGyro) { sGyro.textContent = SETTINGS.gyro ? 'ON' : 'OFF'; sGyro.classList.toggle('on', SETTINGS.gyro); }
-  const sSubs = $('set-subs'); if (sSubs) { sSubs.textContent = SETTINGS.subs ? 'ON' : 'OFF'; sSubs.classList.toggle('on', SETTINGS.subs); }
-  document.querySelectorAll('#set-touch-layout button').forEach(b => b.classList.toggle('on', b.dataset.tl === (SETTINGS.touchLayout || 'standard')));
+  $('set-vib').textContent = SETTINGS.vib ? 'ON' : 'OFF'; $('set-vib').classList.toggle('on', SETTINGS.vib); $('set-vib').setAttribute('aria-pressed', String(SETTINGS.vib));
+  $('set-narr').textContent = SETTINGS.narr ? 'ON' : 'OFF'; $('set-narr').classList.toggle('on', SETTINGS.narr); $('set-narr').setAttribute('aria-pressed', String(SETTINGS.narr)); $('set-nnote').textContent = 'Spoken KJV scripture, advisor counsel, and hero battle cries are voiced aloud.';
+  const sShake = $('set-shake'); if (sShake) { sShake.textContent = SETTINGS.shake ? 'ON' : 'OFF'; sShake.classList.toggle('on', SETTINGS.shake); sShake.setAttribute('aria-pressed', String(SETTINGS.shake)); }
+  const sGyro = $('set-gyro'); if (sGyro) { sGyro.textContent = SETTINGS.gyro ? 'ON' : 'OFF'; sGyro.classList.toggle('on', SETTINGS.gyro); sGyro.setAttribute('aria-pressed', String(SETTINGS.gyro)); }
+  const sSubs = $('set-subs'); if (sSubs) { sSubs.textContent = SETTINGS.subs ? 'ON' : 'OFF'; sSubs.classList.toggle('on', SETTINGS.subs); sSubs.setAttribute('aria-pressed', String(SETTINGS.subs)); }
+  document.querySelectorAll('#set-touch-layout button').forEach(b => { b.classList.toggle('on', b.dataset.tl === (SETTINGS.touchLayout || 'standard')); b.setAttribute('aria-pressed', String(b.dataset.tl === (SETTINGS.touchLayout || 'standard'))); });
   // Show/hide export+import buttons (always visible in settings)
   const expBtn = $('set-export-save'); if (expBtn) expBtn.style.display = '';
   const impBtn = $('set-import-save'); if (impBtn) impBtn.style.display = '';
@@ -6956,7 +6985,7 @@ $('btn-reset').onclick = () => { if (!confirm('Reset all saved progress?')) retu
 window.__elah = { G, camera, scene, get calls() { G.wantCalls = true; return G.calls || null; }, get quality() { return QUALITY; }, bindStats() { let a = null; BASE.traverse(o => { if (o.isSkinnedMesh && o.name === 'SuperHero_Male') a = o.geometry.attributes.aBind; }); const rows = {}; for (let i = 0; i < a.count; i++) { const y = a.getY(i), z = a.getZ(i), x = a.getX(i); if (y < 1.45 || Math.abs(x) > 0.12) continue; const k = y.toFixed(2); const r = rows[k] || (rows[k] = { zmax: -9, zmin: 9, xmax: 0, n: 0 }); r.zmax = Math.max(r.zmax, z); r.zmin = Math.min(r.zmin, z); r.xmax = Math.max(r.xmax, Math.abs(x)); r.n++; } return rows; }, faceshot(kind, look, sc) {
     // QA: one character, close on the face, in this world's light
     if (window._fs) window._fs.remove(); const a = new Actor(kind, sc || 1, look); window._fs = a; a.pos.set(P.pos.x + 30, 0, P.pos.z); ground(a); a.yaw = 0; a.play('Idle_Loop'); a.update(0.01);
-    const h = a.headPos(new THREE.Vector3()); G.phase = 'cine'; const d = (window._fsd || 0.5) * (sc || 1); G.cine = { pos: new THREE.Vector3(h.x + d * 0.3, h.y + (window._fsy || 0) * (sc || 1), h.z + d), look: h.clone().add(new THREE.Vector3(0, -0.07 * (sc || 1) + (window._fsy || 0) * 0.5 * (sc || 1), 0)), snap: true }; return h.toArray(); }, get audio() { return { ctx: AU.ctx && AU.ctx.state, track: TRACK.cur, playing: !!(TRACK.el && !TRACK.el.paused), t: TRACK.el ? +TRACK.el.currentTime.toFixed(1) : 0, failed: Object.keys(TRACK.failed), smp: Object.keys(SMP.buf) }; }, get tris() { return renderer.info.render.triangles; }, get chariots() { return CH.list.map(c => c.state + ':' + Math.round(c.d || 0) + '/' + Math.round(c.stuckAt < 1e8 ? c.stuckAt : -1)); }, get moses() { return MOSES && MOSES.pos.toArray(); }, get player() { return P && { hp: P.hp, state: P.state, pos: P.pos.toArray().map(v => +v.toFixed(2)) }; }, get boss() { return G.boss && { hp: G.boss.hp, state: G.boss.state, dist: +G.boss.pos.distanceTo(P.pos).toFixed(1) }; }, hurt(n) { damagePlayer(n, P.pos.clone().add(new THREE.Vector3(0, 0, 1))); }, get angel() { return !!G.angel; }, get dpr() { return DPR; }, renderer, get level() { return LEVEL; }, get fin() { return G.fin && { prog: +G.fin.prog.toFixed(3), collapsing: G.fin.collapsing }; }, get spirit() { return G.spirit; }, get world() { return WORLD; }, get allies() { return ALLIES.map(a => ({ hp: Math.round(a.hp), down: a.down, st: a.state })); }, get captives() { return (G.captives || []).map(c => ({ n: c.name, freed: c.freed, prog: +c.prog.toFixed(2) })); }, get spoils() { return spoils.filter(x => x.live).map(x => ({ type: x.type, t: +(x.t || 0).toFixed(1), pos: x.m.position.toArray().map(v => +v.toFixed(1)) })); }, get enemiesTotal() { return G.enemies.length; }, get stage() { return G.stage; }, get esc() { return ESC && { stamina: Math.round(ESC.stamina), hidden: ESC.hidden, hiding: ESC.hiding, near: +ESC.near.toFixed(1), hunters: ESC.hunters.length, chasing: ESC.hunters.filter(h => h.state === 'chase' || h.state === 'grab').length, caught: ESC.caught, toCave: WILD ? +Math.hypot(WILD.cave.x - P.pos.x, WILD.cave.z - P.pos.z).toFixed(1) : null, won: ESC.won }; }, get seq() { return G.seq; }, get l6() { return LEVEL === 6 ? { hold: +L6.hold.toFixed(1), field: Math.round(L6.field), run: L6.run, drawn: +L6.drawn.toFixed(1), hero: P.look, horde: G.horde } : null; }, dbgHide() { const r = WILD.rocks[3]; P.pos.set(r.x + r.s + 0.9, 0, r.z); ground(P); BOTI.x = BOTI.y = 0; ESC.hiding = true; return [r.x, r.z]; }, dbgH() { return ESC && { esc: this.esc, p: P.pos.toArray().map(v => +v.toFixed(1)), pst: P.state, hp: Math.round(P.hp), hs: ESC.hunters.map(h => [h.state, +h.pos.distanceTo(P.pos).toFixed(2), +h.cd.toFixed(1)]).sort((a, b) => a[1] - b[1]).slice(0, 4), log: G.log.slice(-4).map(l => l.type) }; }, devFin(p) { if (G.fin) G.fin.prog = p; }, lineup(kinds, close) { show('title', false); kinds = kinds || ['david', 'phil', 'archer', 'captain', 'shield', 'samson', 'moses']; const base = P.pos.clone(); const out = kinds.map((k, i) => { const a = new Actor(k, k === 'goliath' ? 2.25 : 1); a.pos.set(base.x + (i - (kinds.length - 1) / 2) * 0.9, 0, base.z - 3); ground(a); a.yaw = 0; a.play('Idle_Loop'); a.update(0.6); a.obj.updateMatrixWorld(true); return a; }); const c = out[0].pos; G.cine = close ? { pos: new THREE.Vector3(c.x + 0.25, c.y + close, c.z + 0.75), look: new THREE.Vector3(c.x, c.y + close - 0.05, c.z), snap: true } : { pos: new THREE.Vector3(base.x, base.y + 1.5, base.z + 1.2), look: new THREE.Vector3(base.x, base.y + 1.1, base.z - 3), snap: true }; P.obj.visible = false; MOSES.obj.visible = false; return kinds.length; }, get tdbg() { const T = TEMPLE; return T && T.collapse && { t: +T.collapse.t.toFixed(2), f: T.falling.slice(0, 6).map(f => +f.m.position.y.toFixed(2)), c0: T.crowdBase[0][4].p.y.toFixed(2), slow: G.slow, hs: G.hitstop }; }, bindDump() { const out = {}; BASE.updateMatrixWorld(true); BASE.traverse(o => { if (!o.isSkinnedMesh) return; const pa = o.geometry.attributes.position, v = new THREE.Vector3(), arr = []; for (let i = 0; i < pa.count; i++) { v.fromBufferAttribute(pa, i); o.applyBoneTransform(i, v); v.applyMatrix4(o.matrixWorld); if (v.y > (window._bdy ?? 1.45)) arr.push([+v.x.toFixed(4), +v.y.toFixed(4), +v.z.toFixed(4)]); } out[o.name] = { n: pa.count, head: arr, mw: o.matrixWorld.elements.map(x => +x.toFixed(5)), norm: pa.normalized, type: pa.array.constructor.name }; }); return out; }, sceneStats() { const res = {}; let n = 0, inst = 0; scene.traverse(o => { if (!(o.isMesh || o.isSprite || o.isPoints || o.isLine) || !o.visible) return; let p = o, vis = true; while (p) { if (!p.visible) vis = false; p = p.parent; } if (!vis) return; let a = o; while (a.parent && a.parent !== scene) a = a.parent; const isActor = !!a.children.find(c => c.isBone || (c.children && c.children.find && c.children.find(cc => cc.isBone))) || a.userData.actor; const key = (a.userData.actor ? 'ACTOR ' : isActor ? 'ACT? ' : '') + (o.isInstancedMesh ? 'I:' : '') + o.type + ' ' + (o.material && (o.material.name || o.material.type)) + ' ' + (o.geometry && o.geometry.type) + ' p=' + (a.name || a.type); res[key] = (res[key] || 0) + 1; n++; }); return { n, res: Object.entries(res).sort((x, y) => y[1] - x[1]).slice(0, 40) }; }, narr: () => ({ files: [...NARR.files], last: NARR.last, on: SETTINGS.narr }), narrScript: () => ({ L1: STORY_L1, L3: STORY_L3, L4: STORY_L4, L5: STORY_L5, L6: STORY_L6, L2: typeof STORY_L2 !== 'undefined' ? STORY_L2 : null }), narrId, save: () => SAVE, musicRenderTest, get music() { return { step: MUSIC.step, mode: MUSIC.mode, inten: +MUSIC.inten.toFixed(2), ctx: AU.ctx && AU.ctx.state }; } };
+    const h = a.headPos(new THREE.Vector3()); G.phase = 'cine'; const d = (window._fsd || 0.5) * (sc || 1); G.cine = { pos: new THREE.Vector3(h.x + d * 0.3, h.y + (window._fsy || 0) * (sc || 1), h.z + d), look: h.clone().add(new THREE.Vector3(0, -0.07 * (sc || 1) + (window._fsy || 0) * 0.5 * (sc || 1), 0)), snap: true }; return h.toArray(); }, get audio() { return { ctx: AU.ctx && AU.ctx.state, track: TRACK.cur, playing: !!(TRACK.el && !TRACK.el.paused), t: TRACK.el ? +TRACK.el.currentTime.toFixed(1) : 0, failed: Object.keys(TRACK.failed), smp: Object.keys(SMP.buf) }; }, get tris() { return renderer.info.render.triangles; }, get chariots() { return CH.list.map(c => c.state + ':' + Math.round(c.d || 0) + '/' + Math.round(c.stuckAt < 1e8 ? c.stuckAt : -1)); }, get moses() { return MOSES && MOSES.pos.toArray(); }, get player() { return P && { hp: P.hp, state: P.state, pos: P.pos.toArray().map(v => +v.toFixed(2)) }; }, get boss() { return G.boss && { hp: G.boss.hp, state: G.boss.state, dist: +G.boss.pos.distanceTo(P.pos).toFixed(1) }; }, hurt(n) { G.angel = null; G.angelUsed = true; if (P.state === 'dodge' || P.state === 'spirit' || P.state === 'parry') P.state = 'idle'; damagePlayer(n, P.pos.clone().add(new THREE.Vector3(0, 0, 1))); }, win() { winGame(); }, get angel() { return !!G.angel; }, get dpr() { return DPR; }, renderer, get level() { return LEVEL; }, get fin() { return G.fin && { prog: +G.fin.prog.toFixed(3), collapsing: G.fin.collapsing }; }, get spirit() { return G.spirit; }, get world() { return WORLD; }, get allies() { return ALLIES.map(a => ({ hp: Math.round(a.hp), down: a.down, st: a.state })); }, get captives() { return (G.captives || []).map(c => ({ n: c.name, freed: c.freed, prog: +c.prog.toFixed(2) })); }, get spoils() { return spoils.filter(x => x.live).map(x => ({ type: x.type, t: +(x.t || 0).toFixed(1), pos: x.m.position.toArray().map(v => +v.toFixed(1)) })); }, get enemiesTotal() { return G.enemies.length; }, get stage() { return G.stage; }, get esc() { return ESC && { stamina: Math.round(ESC.stamina), hidden: ESC.hidden, hiding: ESC.hiding, near: +ESC.near.toFixed(1), hunters: ESC.hunters.length, chasing: ESC.hunters.filter(h => h.state === 'chase' || h.state === 'grab').length, caught: ESC.caught, toCave: WILD ? +Math.hypot(WILD.cave.x - P.pos.x, WILD.cave.z - P.pos.z).toFixed(1) : null, won: ESC.won }; }, get seq() { return G.seq; }, get l6() { return LEVEL === 6 ? { hold: +L6.hold.toFixed(1), field: Math.round(L6.field), run: L6.run, drawn: +L6.drawn.toFixed(1), hero: P.look, horde: G.horde } : null; }, dbgHide() { const r = WILD.rocks[3]; P.pos.set(r.x + r.s + 0.9, 0, r.z); ground(P); BOTI.x = BOTI.y = 0; ESC.hiding = true; return [r.x, r.z]; }, dbgH() { return ESC && { esc: this.esc, p: P.pos.toArray().map(v => +v.toFixed(1)), pst: P.state, hp: Math.round(P.hp), hs: ESC.hunters.map(h => [h.state, +h.pos.distanceTo(P.pos).toFixed(2), +h.cd.toFixed(1)]).sort((a, b) => a[1] - b[1]).slice(0, 4), log: G.log.slice(-4).map(l => l.type) }; }, devFin(p) { if (G.fin) G.fin.prog = p; }, lineup(kinds, close) { show('title', false); kinds = kinds || ['david', 'phil', 'archer', 'captain', 'shield', 'samson', 'moses']; const base = P.pos.clone(); const out = kinds.map((k, i) => { const a = new Actor(k, k === 'goliath' ? 2.25 : 1); a.pos.set(base.x + (i - (kinds.length - 1) / 2) * 0.9, 0, base.z - 3); ground(a); a.yaw = 0; a.play('Idle_Loop'); a.update(0.6); a.obj.updateMatrixWorld(true); return a; }); const c = out[0].pos; G.cine = close ? { pos: new THREE.Vector3(c.x + 0.25, c.y + close, c.z + 0.75), look: new THREE.Vector3(c.x, c.y + close - 0.05, c.z), snap: true } : { pos: new THREE.Vector3(base.x, base.y + 1.5, base.z + 1.2), look: new THREE.Vector3(base.x, base.y + 1.1, base.z - 3), snap: true }; P.obj.visible = false; MOSES.obj.visible = false; return kinds.length; }, get tdbg() { const T = TEMPLE; return T && T.collapse && { t: +T.collapse.t.toFixed(2), f: T.falling.slice(0, 6).map(f => +f.m.position.y.toFixed(2)), c0: T.crowdBase[0][4].p.y.toFixed(2), slow: G.slow, hs: G.hitstop }; }, bindDump() { const out = {}; BASE.updateMatrixWorld(true); BASE.traverse(o => { if (!o.isSkinnedMesh) return; const pa = o.geometry.attributes.position, v = new THREE.Vector3(), arr = []; for (let i = 0; i < pa.count; i++) { v.fromBufferAttribute(pa, i); o.applyBoneTransform(i, v); v.applyMatrix4(o.matrixWorld); if (v.y > (window._bdy ?? 1.45)) arr.push([+v.x.toFixed(4), +v.y.toFixed(4), +v.z.toFixed(4)]); } out[o.name] = { n: pa.count, head: arr, mw: o.matrixWorld.elements.map(x => +x.toFixed(5)), norm: pa.normalized, type: pa.array.constructor.name }; }); return out; }, sceneStats() { const res = {}; let n = 0, inst = 0; scene.traverse(o => { if (!(o.isMesh || o.isSprite || o.isPoints || o.isLine) || !o.visible) return; let p = o, vis = true; while (p) { if (!p.visible) vis = false; p = p.parent; } if (!vis) return; let a = o; while (a.parent && a.parent !== scene) a = a.parent; const isActor = !!a.children.find(c => c.isBone || (c.children && c.children.find && c.children.find(cc => cc.isBone))) || a.userData.actor; const key = (a.userData.actor ? 'ACTOR ' : isActor ? 'ACT? ' : '') + (o.isInstancedMesh ? 'I:' : '') + o.type + ' ' + (o.material && (o.material.name || o.material.type)) + ' ' + (o.geometry && o.geometry.type) + ' p=' + (a.name || a.type); res[key] = (res[key] || 0) + 1; n++; }); return { n, res: Object.entries(res).sort((x, y) => y[1] - x[1]).slice(0, 40) }; }, narr: () => ({ files: [...NARR.files], last: NARR.last, on: SETTINGS.narr }), narrScript: () => ({ L1: STORY_L1, L3: STORY_L3, L4: STORY_L4, L5: STORY_L5, L6: STORY_L6, L2: typeof STORY_L2 !== 'undefined' ? STORY_L2 : null }), narrId, save: () => SAVE, musicRenderTest, get music() { return { step: MUSIC.step, mode: MUSIC.mode, inten: +MUSIC.inten.toFixed(2), ctx: AU.ctx && AU.ctx.state }; } };
 
 // =====================================================================================================
 // LEVEL 7: JOSHUA AT JERICHO (Joshua 5-6)
@@ -7523,7 +7552,7 @@ function updateDen(dt) {
 }
 
 const UPG9 = [
-  { k: 'spirit', ic: '🙏', nm: 'PRAYER OF DANIEL', ds: 'Spirit fills faster, prayer shield stronger', cost: { coin: 6 }, max: 3 },
+  { k: 'spirit', ic: '🙏', nm: 'PRAYER OF DANIEL', ds: 'Spirit fills 25% faster per level', cost: { coin: 6 }, max: 3 },
   { k: 'bronze', ic: '🛡️', nm: 'FAITH OF DANIEL', ds: '+30 max health, full heal', cost: { armour: 2 }, max: 5 },
 ];
 
@@ -7742,7 +7771,7 @@ function updateCarmel(dt) {
 
 // UPG10 — Upgrades for Elijah
 const UPG10 = [
-  { k: 'spirit', ic: '🔥', nm: 'MANTLE OF THE TISHBITE', ds: 'Spirit fills faster, celestial fire radius increased', cost: { coin: 7 }, max: 3 },
+  { k: 'spirit', ic: '🔥', nm: 'MANTLE OF THE TISHBITE', ds: 'Spirit fills 25% faster per level', cost: { coin: 7 }, max: 3 },
   { k: 'staff', ic: '🪵', nm: 'PROPHETIC STAFF', ds: '+30% staff strike damage', cost: { coin: 6 }, max: 3 },
   { k: 'bronze', ic: '🛡️', nm: 'FAITH OF CARMEL', ds: '+30 max health, full heal', cost: { armour: 3 }, max: 5 },
 ];
@@ -7768,7 +7797,7 @@ const INTRO10_SHOTS = {
 
 // Spirit Ability: Fire of Heaven
 function spiritElijahFire() {
-  G.spirit = 0; LOG('spirit', { hero: 'elijah' });
+  LOG('spirit', { hero: 'elijah' });
   shake(1.5); hitstop(0.08); G.slow = 0.3; G.slowT = 0.6;
   SFX.spirit(); SFX.burn(); SFX.shofar();
   dmgText(P.headPos(new THREE.Vector3()), 'FIRE FROM HEAVEN', 'crit');
@@ -8068,7 +8097,7 @@ function updateBelly(dt) {
 // UPG12 — Upgrades for Jonah
 const UPG12 = [
   { k: 'staff', ic: '🗡️', nm: 'LEVIATHAN BONE BLADE', ds: '+30% bone blade slash damage', cost: { coin: 6 }, max: 3 },
-  { k: 'spirit', ic: '🙏', nm: 'CRY FROM THE DEEP', ds: 'Spirit fills faster, divine prayer shockwave expands wider', cost: { coin: 7 }, max: 3 },
+  { k: 'spirit', ic: '🙏', nm: 'CRY FROM THE DEEP', ds: 'Spirit fills 25% faster per level', cost: { coin: 7 }, max: 3 },
   { k: 'bronze', ic: '🛡️', nm: 'FAITH IN AFFLICTION', ds: '+30 max health, full heal', cost: { armour: 2 }, max: 5 },
 ];
 
@@ -8093,7 +8122,7 @@ const INTRO12_SHOTS = {
 
 // Spirit Ability: Cry from the Deep (divine deliverance wave)
 function spiritJonahPrayer() {
-  G.spirit = 0; LOG('spirit', { hero: 'jonah' });
+  LOG('spirit', { hero: 'jonah' });
   shake(0.9); hitstop(0.06); G.slow = 0.4; G.slowT = 0.5;
   SFX.spirit(); SFX.angel();
   dmgText(P.headPos(new THREE.Vector3()), 'OUT OF THE BELLY OF HELL', 'crit');
@@ -8342,7 +8371,7 @@ const UPG11 = [
   { k: 'sword', ic: '⚔️', nm: 'SWORD OF THE HOUSE OF DAVID', ds: '+30% sword strike damage', cost: { coin: 6 }, max: 3 },
   { k: 'bow', ic: '🏹', nm: 'BOWMEN OF JUDAH', ds: '+40% arrow damage, faster draw', cost: { coin: 6 }, max: 3 },
   { k: 'men', ic: '🛡️', nm: 'ROYAL GUARD OF ZION', ds: 'Your royal guard hits harder and stands longer', cost: { coin: 7 }, max: 3 },
-  { k: 'spirit', ic: '✨', nm: 'ZEAL OF THE LORD OF HOSTS', ds: 'Spirit fills faster, angelic wrath strikes wider', cost: { coin: 8 }, max: 3 },
+  { k: 'spirit', ic: '✨', nm: 'ZEAL OF THE LORD OF HOSTS', ds: 'Spirit fills 25% faster per level', cost: { coin: 8 }, max: 3 },
   { k: 'bronze', ic: '🛡️', nm: 'BRONZE OF THE TEMPLE', ds: '+30 max health, full heal', cost: { armour: 3 }, max: 5 },
 ];
 
@@ -8367,7 +8396,7 @@ const INTRO11_SHOTS = {
 
 // Spirit Ability: Angelic Wrath of the LORD
 function spiritHezekiahAngel() {
-  G.spirit = 0; LOG('spirit', { hero: 'hezekiah' });
+  LOG('spirit', { hero: 'hezekiah' });
   shake(1.6); hitstop(0.08); G.slow = 0.3; G.slowT = 0.6;
   SFX.angel(); SFX.shofar(); SFX.rumble();
   dmgText(P.headPos(new THREE.Vector3()), 'THE ZEAL OF THE LORD', 'crit');
@@ -8888,14 +8917,14 @@ function initMultiplayerUI() {
     toast('🏆 COVENANT VICTORY — ALL WARRIORS STAND!', 5000);
     SFX.win && SFX.win();
     bloomPulse(2.5, 1.5);
-    setTimeout(() => { G.phase = 'win'; show('win', true); }, 2200);
+    after(2200, () => { G.phase = 'won'; show('win', true); });
   });
 
   NET.on('coop_defeat', msg => {
     if (G.phase !== 'play') return;
     toast('⚔ THE HOST HAS FALLEN — THE BATTLE IS LOST!', 5000);
     SFX.lose && SFX.lose();
-    setTimeout(() => { show('menu', true); show('hud', false); NET.leaveRoom(); clearRemotePeers(); }, 4000);
+    after(4000, () => { show('menu', true); show('hud', false); NET.leaveRoom(); clearRemotePeers(); });
   });
 
   NET.on('chat', msg => {
@@ -8914,7 +8943,7 @@ function initMultiplayerUI() {
   if (hashJoin) {
     // Clear the hash so reloads don't re-join
     history.replaceState(null, '', location.pathname + location.search);
-    setTimeout(async () => {
+    after(1200, async () => {
       audioInit();
       show('menu', false);
       if (mpModal) mpModal.classList.remove('hidden');
@@ -8930,7 +8959,7 @@ function initMultiplayerUI() {
       } catch (e) {
         toast('Could not connect to multiplayer server', 3000);
       }
-    }, 1200); // slight delay so the game finishes loading
+    }); // slight delay so the game finishes loading
   }
 }
 
@@ -9220,6 +9249,7 @@ function handleMultiplayerMelee(strong) {
 }
 
 function startMultiplayerMatch(room) {
+  bumpFlow();
   $('mp-modal').classList.add('hidden');
   clearRemotePeers();
 
@@ -9549,7 +9579,7 @@ function toggleLockOn() {
 function startParry() {
   P.state = 'parry';
   P.st = 0;
-  P.parryWindow = 0.24; // 240ms active window
+  P.parryWindow = (STATS().parryWindow || 240) / 1000; // 240ms base; Shield of Faith widens to 280ms
   P.atkDur = 0.44;
   P.play('Sword_Idle', { loop: false, ts: 2.2, restart: true, fade: 0.04 });
   SFX.swoosh();
@@ -9575,7 +9605,7 @@ function handlePerfectParry(from) { cvOnParry();
   gainSpirit(22); // rewarding deflect
 
   // Find attacking enemy in radius and shatter their poise!
-  const attacker = targets().find(e => e.alive && e.pos.distanceTo(P.pos) < 3.5);
+  const attacker = targets().filter(e => e.alive && !e.isBoss && e.pos.distanceTo(P.pos) < 3.5).sort((a, b) => a.pos.distanceTo(P.pos) - b.pos.distanceTo(P.pos))[0];
   if (attacker) {
     attacker.poise = Math.max(0, (attacker.poise ?? attacker.maxPoise) - 55);
     const pushDir = attacker.pos.clone().sub(P.pos).setY(0).normalize();
@@ -9595,7 +9625,7 @@ function handlePerfectParry(from) { cvOnParry();
   P.state = 'idle'; // instant recovery for immediate counter-attack
 }
 
-function triggerPostureBreak(e) { bloomPulse(0.9, 0.5); godRayPulse(0.08);
+function triggerPostureBreak(e) { if (!e || e.isBoss) return; bloomPulse(0.9, 0.5); godRayPulse(0.08);
   releaseAttackToken(e);
   e.poise = 0;
   e.vulnerable = true;
@@ -9611,7 +9641,7 @@ function triggerPostureBreak(e) { bloomPulse(0.9, 0.5); godRayPulse(0.08);
 }
 
 function tryExecute() {
-  const vulnEnemy = targets().find(e => e.alive && e.vulnerable && e.pos.distanceTo(P.pos) < 3.4);
+  const vulnEnemy = targets().find(e => e.alive && !e.isBoss && e.vulnerable && e.pos.distanceTo(P.pos) < 3.4);
   if (vulnEnemy) {
     triggerExecution(vulnEnemy);
     return true;
@@ -9682,15 +9712,14 @@ async function triggerExecution(e) { bloomPulse(1.6, 1.2); godRayPulse(0.22);
   speakVoice(execText, 'hero');
   dmgText(e.headPos(new THREE.Vector3()), 'CRITICAL EXECUTION', 'execute');
 
-  // Kill enemy and drop spoils
+  // Kill through the normal path: kill count, covenant/relic onKill,
+  // attack-token release, spoil drops and Lehi hook all fire.
   e.vulnerable = false;
   e.hp = 0;
-  e.alive = false;
-  e.state = 'dead';
-  e.play('Death01', { loop: false, restart: true, ts: 1.0 });
+  killEnemy(e);
 
   comboHit();
-  gainSpirit(35);
+  gainSpirit(25); // + killEnemy's 10 = 35 total
 
   // Execute button on touch
   const bExec = $('b-exec');
@@ -10095,6 +10124,7 @@ function updateAdullam(dt) {
 
 // Function to enter the Cave of Adullam Hub directly
 async function enterAdullam(fromWin = false) {
+  bumpFlow();
   audioInit();
   show('menu', false);
   show('title', false);
@@ -10124,7 +10154,7 @@ async function enterAdullam(fromWin = false) {
     writeSave();
 
     // Brief pause for scene to settle, then cinematic pan to altar
-    await new Promise(r => setTimeout(r, 900));
+    await sleep(900);
     P.state = 'cine';
     // Altar is at (0, 0, -9.5) — pull camera from behind player toward it
     G.cine = {
