@@ -53,8 +53,16 @@ CORS, HttpOnly guest sessions, signed single-use run tokens, atomic
 storage outside the web root, rate/size limits, allowlisted WebSocket
 protocol with no generic relay, and XSS-safe client rendering.
 Online/multiplayer/leaderboard remain **disabled by default** and not
-approved for public launch until Phase 8 fairness passes and delight
-decides hosting/accounts/moderation. Feature freeze remains in force.
+approved for public launch until delight decides
+hosting/accounts/moderation/launch scope. Feature freeze remains in force.
+
+Phase 8 multiplayer correctness/fairness is implemented locally (below):
+sequenced client intents only (no client damage/HP claims), server
+damage/cooldown/range/facing/movement-budget validation, server co-op
+enemy/boss simulation with wave/victory/defeat/respawn authority,
+honest co-op scope (David/Elah only), reconnect/resume snapshots with
+host migration, report/block basics and slow-client protection.
+Online stays disabled by default; see `docs/PHASE8-MULTIPLAYER.md`.
 
 ## Commits
 
@@ -90,6 +98,13 @@ decides hosting/accounts/moderation. Feature freeze remains in force.
 - `d49d1f5` Docs: Phase 5 performance evidence and remaining device-testing needs
 - `f325c29` Phase 6: honest lazy realism preview, genuinely low tier, web-only mobile exclusion
 - `9fe75e3` Docs: Phase 6 realism evidence, decision brief, status
+- `a0b0139` Phase 7: secure server foundation (allowlist static, sessions, single-use run tokens, atomic store, WS allowlist)
+- `78c83a8` Phase 7: client session/run-token wiring and XSS-safe user-content rendering
+- `f49d19d` Docs: Phase 7 security evidence, threat model and pending hosting/account decisions
+- `af62f08` Phase 8: server-authoritative multiplayer (intents, sim, resume, host migration)
+- `c3c722a` Phase 8: client sequenced intents, server-event outcomes, honest coop scope
+- `d293b96` Phase 8: fairness abuse tests, load measurement, regression checks
+- `412887d` Phase 8: CSP blob connect for GLTF textures, two-client browser harness
 
 ## Test evidence (2026-12-22, after Phase 4 refactor slices)
 
@@ -459,7 +474,7 @@ Batch 3 (`9683f58`):
 - [ ] Phase 5 — main-game performance and assets (safe slice done + measured; real-device FPS/target decision remain)
 - [ ] Phase 6 — realism honest preview or integration (honest lazy preview + evidence done; delight keep/integrate/remove decision + device test remain)
 - [ ] Phase 7 — server and security rebuild (foundation + abuse tests done locally; hosting/account/privacy/moderation decisions + Phase 8 still gate public online)
-- [ ] Phase 8 — multiplayer correctness and fairness
+- [ ] Phase 8 — multiplayer correctness and fairness (server authority + abuse/load/two-client browser evidence done locally; hosting/account/moderation/launch decisions + real-network/device playtest remain)
 - [ ] Phase 9 — PWA, Android and release engineering
 - [ ] Phase 10 — beta, polish and launch gate
 
@@ -636,3 +651,54 @@ identity policy, privacy/retention/moderation (name/chat filtering,
 block/report) and store UGC compliance, plus a staging deployment
 test on the chosen host. CSP still allows inline script/style until
 the HTML inline boot code is extracted (Phase 9).
+
+
+## Phase 8 multiplayer evidence (2026-12-22)
+
+Implemented locally from `f49d19d`; nothing pushed or deployed, online
+disabled by default. Full audit, design, limits and delight decisions:
+`docs/PHASE8-MULTIPLAYER.md`.
+
+What changed: clients send sequenced intents only — the protocol has no
+client `dmg`/`hp` fields and strict schemas reject forged ones;
+duplicates/replays drop. Server tables decide damage, range, facing
+and cooldowns (shared swing/projectile cooldowns); movement is
+arena-bounded with a refillable speed budget and correction snap-back.
+Co-op enemies/boss are server-simulated at 10 Hz (movement, attacks,
+HP, wave-clear, victory, total-wipe defeat, death/respawn); host
+`sync_enemies` snapshots were removed. Co-op scope is honestly
+David/Valley of Elah only, enforced server-side and in the UI; match
+start no longer double-spawns via the local campaign flow. Disconnect
+holds the slot for 60 s; same-session `resume_room` restores playerId
+plus a full snapshot mid-match; host migration is explicit and not
+stolen back. Private/public room choice, reserved staff names,
+repeated-chat rejection, report recording and client `/block` +
+`/report` commands, and slow-client buffer protection landed. A CSP
+gap found by the two-client run (`connect-src` blocking GLTF blob
+textures on the real server) was fixed.
+
+Evidence: `tests/multiplayer.test.mjs` in `npm test` — 8 tests
+(movement budget, attack rules, enemy tick, co-op forged
+damage/teleport/duplicate/rapid rejection with server damage numbers,
+resume/host migration, kill/respawn/wipe defeat, PvP
+damage/cooldown/duplicate/victory, report/reserved names).
+`npm run test:mp-load` (local, raised same-IP caps): 16 rooms × 4 =
+64 clients, setup ~0.66 s, 1,600 state intents, 32-client disconnect
+storm all resumed, heap ~17.7 MB — localhost measurement, not a
+production capacity claim. Browser: single-player smoke (level 1,
+strict locking, pause/resume, lose/retry, multiplayer/leaderboard
+hidden) zero console errors/exceptions/failed requests;
+`npm run test:mp-browser` two isolated contexts with visible clicks
+(create → join by code → host start) both reached play with 3 server
+wave enemies, guest HP 141 after server enemy damage, zero console
+errors/exceptions. Artifacts `/tmp/elah-phase8-single/` and
+`/tmp/elah-phase8-mp/` (report.json + screenshots).
+
+Still needed before any public online claim: delight's
+hosting/database/account-ownership, guest-vs-account, privacy/
+moderation and launch-scope decisions; real-network latency and
+device playtests; balance tuning of server damage/cooldown/respawn
+values; co-op beyond David needs per-level server wave/boss data.
+Known fairness limits: simple enemy steering (no navmesh/LOS/boss
+phases), ranged intents check range/cooldown not LOS, and position is
+client-reported within speed/arena sanity (no server physics).

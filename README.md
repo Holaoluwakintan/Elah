@@ -76,8 +76,10 @@ ELAH_ONLINE=1 ELAH_HMAC_SECRET='<at least 32 random characters>' node server.js
 
 Without `ELAH_ONLINE=1`, or without a valid secret, the API and
 WebSocket fail closed (503) while single-player keeps working. See
-`docs/PHASE7-SECURITY.md` for the threat model, environment variables
-and the hosting/account/moderation decisions still to make.
+`docs/PHASE7-SECURITY.md` for the threat model and environment
+variables, and `docs/PHASE8-MULTIPLAYER.md` for server-authoritative
+multiplayer fairness (co-op is David/Valley of Elah only for now) and
+the hosting/account/moderation decisions still to make.
 
 These URL flags are useful while testing:
 

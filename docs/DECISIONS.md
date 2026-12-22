@@ -73,3 +73,18 @@ ownership, guest vs real accounts for ranked play, privacy/moderation
 policy, and whether/when leaderboard or multiplayer go public. Until
 Phase 8 fairness passes and those are decided, `ELAH_ONLINE=1` +
 `?online=1` remain local-development only, never a launch switch.
+
+
+## Phase 8 fairness (2026-12-22, pending public-launch decisions)
+
+Implemented locally, online still disabled by default: sequenced
+client intents only, server-authoritative damage/cooldown/range/
+facing/movement, server co-op simulation and outcomes, honest co-op
+scope (David/Elah only until other levels get server wave data),
+reconnect/resume snapshots, explicit host migration, report/block
+basics. Evidence and remaining limits: `docs/PHASE8-MULTIPLAYER.md`.
+
+Not decided (delight): hosting/accounts/privacy/moderation as in
+Phase 7, launch scope (co-op and/or PvP public vs invite-only vs
+hidden, co-op expansion beyond David), and multiplayer balance feel.
+`ELAH_ONLINE=1` + `?online=1` remain local-development only.

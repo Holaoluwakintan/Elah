@@ -25,6 +25,8 @@ in Node without a browser.
 | `js/net.js` | Multiplayer/leaderboard client (disabled by default) | server |
 | `js/realism.js` | Optional realism preview page | three |
 | `server.js` | Static/API/WebSocket server (online fail-closed) | Node |
+| `server/multiplayer.js` | Phase 8 fairness rules: damage/cooldown/range/movement tables, enemy sim tick | nothing |
+| `server/security.js` / `server/store.js` | Phase 7 validation/sessions/tokens; atomic leaderboard store | Node crypto/fs |
 
 Rules that keep this safe:
 
@@ -51,8 +53,8 @@ Rules that keep this safe:
    split per world only with screenshot/state evidence per level.
 6. Level flows: the biggest win and the biggest risk. One flow at a time,
    each proven by a fresh-save bot win before/after.
-7. Multiplayer client inside `game.js` (~900 lines): Phase 7/8 territory;
-   do not refactor ahead of the server security rebuild.
+7. Multiplayer client inside `game.js`: Phase 7/8 protocol is now
+   server-authoritative; extract only behind the fairness tests.
 8. Global mutable state (`G`, `P`, `LEVEL`, `WORLD`, `SAVE`, `SETTINGS`,
    `CAM`, `IN`) and inconsistent `G.phase` names: introduce a state module
    incrementally; renaming phases is behaviour-adjacent and needs the full
