@@ -60,47 +60,12 @@ Music files: music_l1.mp3, music_l2.mp3, music_l3.mp3, music_l4.mp3, music_l5.mp
 
 Level art files: l1.jpg, l10.jpg, l11.jpg, l12.jpg, l2.jpg, l3.jpg, l4.jpg, l5.jpg, l6.jpg, l7.jpg, l8.jpg, l9.jpg
 
-## Scripts (39)
+## Scripts
 
-- `scripts/build_mobile.js`
-- `scripts/check_lehi.js`
-- `scripts/check_perf_budget.js`
-- `scripts/find_odd_quotes.js`
-- `scripts/fix_parse_apostrophes.js`
-- `scripts/patch_aaa_combat_kinesthetics.js`
-- `scripts/patch_accessibility_signals.js`
-- `scripts/patch_adullam_forge_flow.js`
-- `scripts/patch_cinema_intro.js`
-- `scripts/patch_coop_invite_links.js`
-- `scripts/patch_gamepad_and_ghpages.js`
-- `scripts/patch_gate1_accessibility.js`
-- `scripts/patch_gate1_camera.js`
-- `scripts/patch_gate1_input_buffering.js`
-- `scripts/patch_gate1_pacing_and_checkpoint.js`
-- `scripts/patch_gate1_telegraphs.js`
-- `scripts/patch_gate1_touch_ergonomics.js`
-- `scripts/patch_goliath_fix.js`
-- `scripts/patch_goliath_inject.js`
-- `scripts/patch_goliath_phase2.js`
-- `scripts/patch_hero_jael.js`
-- `scripts/patch_jael_adullam.js`
-- `scripts/patch_jael_complete.js`
-- `scripts/patch_jael_final.js`
-- `scripts/patch_jael_ui.js`
-- `scripts/patch_jericho_and_belly.js`
-- `scripts/patch_leaderboard.js`
-- `scripts/patch_lehi_got.js`
-- `scripts/patch_levels_3_4_5_got.js`
-- `scripts/patch_levels_6_to_12_got.js`
-- `scripts/patch_mobile_haptics_complete.js`
-- `scripts/patch_mobile_pwa.js`
-- `scripts/patch_pillar3_coop.js`
-- `scripts/patch_pillar_2_3_adullam_and_sandbox.js`
-- `scripts/patch_pillars_4_and_5.js`
-- `scripts/patch_save_migration_v2.js`
-- `scripts/patch_step1_adaptive_quality.js`
-- `scripts/patch_step3_step4_server_auth.js`
-- `scripts/verify_boot.js`
+Supported (reproducible): `scripts/build_mobile.js`,
+`scripts/check_perf_budget.js`, `scripts/verify_boot.js`.
+The 36 one-off patch/fix scripts are archived history in
+`scripts/archive/` (see its README; do not run them).
 
 ## Advertised systems status at Phase 0
 

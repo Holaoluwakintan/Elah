@@ -1,9 +1,23 @@
 // ELAH WARRIOR Service Worker — offline caching (supports root and /Elah/ sub-path)
-const CACHE = 'elah-v2';
+// PRECACHE must list every runtime module game.js imports (checked in
+// tests/check_project.js); realism.js is an optional preview page and is
+// runtime-cached on first visit instead of precached.
+const CACHE = 'elah-v3';
 const PRECACHE = [
   './',
   './index.html',
   './style.css',
+  './js/core/input.js',
+  './js/core/level-nav.js',
+  './js/core/math.js',
+  './js/core/save.js',
+  './js/core/text.js',
+  './js/core/timers.js',
+  './js/data/config.js',
+  './js/data/feats.js',
+  './js/data/levels.js',
+  './js/data/tables.js',
+  './js/features.js',
   './js/game.js',
   './js/net.js',
   './vendor/three.module.min.js',

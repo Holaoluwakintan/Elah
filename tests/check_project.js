@@ -340,6 +340,14 @@ check('save upgrade tracks clamped to panel caps; stale execute press cannot fir
   /k === 'bronze' \? 5 : 3/.test(read('js/core/save.js')) && !/IN\.q\.execute > 0/.test(gameJs)
   && /q\[a\] = -9/.test(read('js/core/input.js')) && /createPressQueue\(now\)/.test(gameJs));
 
+// Phase 4: service-worker precache covers every runtime module except the
+// optional realism preview, so extracted modules work offline too.
+{
+  const sw = read('sw.js');
+  const missing = moduleFiles.filter(rel => rel !== 'js/realism.js' && !sw.includes(`'./${rel}'`));
+  check('sw precache covers all runtime js modules', missing.length === 0, `missing: ${missing.join(', ')}`);
+}
+
 // 12. Warnings: known quality issues that should not silently grow.
 {
   const artHashes = new Map();

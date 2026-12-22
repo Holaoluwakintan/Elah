@@ -19,6 +19,15 @@ touch-layout mirroring and gamepad menu navigation. Phase 2 gate is still **not 
 passed**: human playthrough/balance, later-level upgrade-panel and
 covenant/relic availability decisions, and level-card art reuse remain.
 
+Phase 4 gradual refactor has begun (pure-module slices only, no
+gameplay/balance/story change): save/settings, level navigation, math/
+noise, text, input queue, flow timers and config/upgrade/wave tables
+extracted to `js/core/*` + `js/data/*` with Node unit tests; one-off
+patch scripts archived; service-worker precache now covers every
+runtime module. See `docs/ARCHITECTURE.md` for the map and remaining
+refactor debt. Phase 4 gate is partial: `game.js` (~10,087 lines) is
+still the gameplay monolith.
+
 Online/multiplayer/leaderboard remain **disabled by default** until
 Phase 7/8. Feature freeze remains in force.
 
@@ -44,12 +53,19 @@ Phase 7/8. Feature freeze remains in force.
 - `846728b` Docs: Phase 2 win-gate evidence, strict locking decision, remaining gate items
 - `58303da` Phase 2 remainder + Phase 3 wiring: flow-scoped timers, Daniel radial clamp, parry/execution/lock-on, covenant/relic truth, accessibility basics
 - `92a00ab` Phase 3 audit fixes: settings honesty, horde/Adullam save safety, wave-start hooks, input expiry
-- Phase 3 independent accessibility/controls batch (this change): dialog focus trap/semantics, reduced 3D motion, touch PUSH/EXECUTE mirroring, gamepad menu navigation, live-ops/settings honesty
+- `47452f4` Phase 3: dialog focus, reduced 3D motion, touch mirroring, gamepad menus, honesty fixes
+- `ad25402` Docs: Phase 3 independent accessibility/controls evidence
+- `84cb2c2` Phase 4: extract pure core modules (save/settings, level nav, math, text, input, timers, config) with unit tests
+- `7ae89b6` Phase 4: extract upgrade/wave data tables with run-mapping unit tests
+- Phase 4 (this change): archive one-off patch scripts, sw precache covers all runtime modules, architecture map
 
-## Test evidence (2026-12-22, after Phase 3 independent batch)
+## Test evidence (2026-12-22, after Phase 4 refactor slices)
 
-- `npm test` passes: parse checks, perf-budget heuristic, and
-  **125 honest project checks**, 2 warnings:
+- `npm test` passes: parse checks (every `js/**` module), perf-budget
+  heuristic, **10 Node unit tests** (`tests/unit_core.mjs`: save/settings
+  normalisation, strict locking, noise/arena clamp, text/input helpers,
+  flow timers, config and upgrade/wave tables), and
+  **141 honest project checks**, 2 warnings:
   - level art shared between runs (1/7, 4/9, 6/11, 8/3/12, 5/10)
   - duplicate `manifest.json` + `manifest.webmanifest`
 - Local HTTP smoke (server on 127.0.0.1, then stopped):
@@ -386,7 +402,7 @@ Batch 3 (`9683f58`):
 ## Later-phase known issues (not Phase 2)
 
 - Phase 3 continued: human combat balance and story-mechanic decisions above.
-- `js/game.js` monolith refactor: Phase 4, gradual only.
+- `js/game.js` monolith refactor: Phase 4 in progress, gradual only (see docs/ARCHITECTURE.md).
 - Performance/asset budgets and device testing: Phase 5.
 - Realism preview load/GPU cost and integration decision: Phase 6.
 - Server security rebuild; online stays off: Phase 7.
@@ -407,7 +423,7 @@ Batch 3 (`9683f58`):
 - [x] Phase 1 — honest test gates (browser harness + local CI workflow; CI unrun until push)
 - [ ] Phase 2 — 12-level campaign completable (all 12 bot-won fresh; async/Daniel/transitions closed; human balance + panel/art decisions remain)
 - [ ] Phase 3 — combat, story fidelity, accessibility, feel (wiring/truth, dialog/focus, reduced motion, touch/gamepad controls done; balance + story decisions remain)
-- [ ] Phase 4 — gradual architecture refactor
+- [ ] Phase 4 — gradual architecture refactor (pure core/data slices + script archive + precache coverage done; game.js monolith debt in docs/ARCHITECTURE.md)
 - [ ] Phase 5 — main-game performance and assets
 - [ ] Phase 6 — realism honest preview or integration
 - [ ] Phase 7 — server and security rebuild
