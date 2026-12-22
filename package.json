@@ -14,7 +14,8 @@
     "test:realism-browser": "node tests/realism_browser.js",
     "test:server": "node --test tests/server_security.test.mjs",
     "test:mp": "node --test tests/multiplayer.test.mjs",
-    "test:mp-load": "node tests/multiplayer_load.mjs"
+    "test:mp-load": "node tests/multiplayer_load.mjs",
+    "test:mp-browser": "node tests/multiplayer_browser.js"
   },
   "keywords": [
     "threejs",
