@@ -1,0 +1,103 @@
+// ELAH PWA boot: service-worker registration with an explicit update
+// prompt, and the install prompt. Extracted from an inline <script> in
+// index.html (Phase 9) so the CSP can drop script 'unsafe-inline', and so
+// the deferred install event actually reaches the button handler (the old
+// inline script kept it in a page-local variable while game.js read
+// window._deferredInstall, so INSTALL silently did nothing).
+(function () {
+  'use strict';
+  var native = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+  var standalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+
+  // ---- install prompt -------------------------------------------------
+  var deferredInstall = null;
+  var installBanner = document.getElementById('pwa-banner');
+  var installBtn = document.getElementById('pwa-install-btn');
+  var dismissBtn = document.getElementById('pwa-dismiss-btn');
+  function dismissedRecently() {
+    try {
+      var at = Number(localStorage.getItem('elah-pwa-dismissed-at') || 0);
+      if (at && Date.now() - at < 30 * 24 * 60 * 60 * 1000) return true;
+      // Legacy permanent-dismiss flag from earlier builds: honour it once,
+      // then let the 30-day rule above take over.
+      return localStorage.getItem('elah-pwa-dismissed') === '1' && !at;
+    } catch (e) { return false; }
+  }
+  window.addEventListener('beforeinstallprompt', function (e) {
+    e.preventDefault();
+    deferredInstall = e;
+    if (!native && !standalone && !dismissedRecently() && installBanner) installBanner.classList.remove('hidden');
+  });
+  window.addEventListener('appinstalled', function () {
+    deferredInstall = null;
+    if (installBanner) installBanner.classList.add('hidden');
+  });
+  if (installBtn) installBtn.addEventListener('click', function () {
+    if (!deferredInstall) { if (installBanner) installBanner.classList.add('hidden'); return; }
+    var promptEvent = deferredInstall;
+    deferredInstall = null;
+    promptEvent.prompt();
+    promptEvent.userChoice.then(function (choice) {
+      if (installBanner) installBanner.classList.add('hidden');
+      if (choice && choice.outcome === 'accepted') {
+        document.dispatchEvent(new CustomEvent('elah:installed'));
+      }
+    }).catch(function () { if (installBanner) installBanner.classList.add('hidden'); });
+  });
+  if (dismissBtn) dismissBtn.addEventListener('click', function () {
+    if (installBanner) installBanner.classList.add('hidden');
+    try {
+      localStorage.setItem('elah-pwa-dismissed-at', String(Date.now()));
+      localStorage.removeItem('elah-pwa-dismissed');
+    } catch (e) { /* private mode */ }
+  });
+
+  // ---- service worker + update prompt ---------------------------------
+  // Native shell: assets are already local and versioned with the app;
+  // a service worker there can only trap players on a stale bundle.
+  if (native || !('serviceWorker' in navigator)) return;
+  var updateBanner = document.getElementById('update-banner');
+  var updateBtn = document.getElementById('update-reload-btn');
+  var updateDismiss = document.getElementById('update-dismiss-btn');
+  var waitingWorker = null;
+  var reloading = false;
+  function offerUpdate(worker) {
+    waitingWorker = worker;
+    if (updateBanner) updateBanner.classList.remove('hidden');
+  }
+  if (updateBtn) updateBtn.addEventListener('click', function () {
+    if (!waitingWorker) { location.reload(); return; }
+    // Reload only after the new worker takes control, and only once.
+    navigator.serviceWorker.addEventListener('controllerchange', function () {
+      if (reloading) return;
+      reloading = true;
+      location.reload();
+    });
+    waitingWorker.postMessage({ type: 'SKIP_WAITING' });
+  });
+  if (updateDismiss) updateDismiss.addEventListener('click', function () {
+    // Dismissing keeps playing this version; the update applies on the
+    // next full restart (all tabs closed), never mid-battle.
+    if (updateBanner) updateBanner.classList.add('hidden');
+  });
+  function register() {
+    navigator.serviceWorker.register('./sw.js').then(function (reg) {
+      if (reg.waiting && navigator.serviceWorker.controller) offerUpdate(reg.waiting);
+      reg.addEventListener('updatefound', function () {
+        var installing = reg.installing;
+        if (!installing) return;
+        installing.addEventListener('statechange', function () {
+          if (installing.state === 'installed' && navigator.serviceWorker.controller) offerUpdate(installing);
+        });
+      });
+      // Long sessions (installed PWA left open) still learn about updates.
+      setInterval(function () { reg.update().catch(function () {}); }, 60 * 60 * 1000);
+    }).catch(function () { /* offline support is progressive enhancement */ });
+  }
+  // Deferred until after load + idle so precaching never competes with
+  // first paint / hero download.
+  window.addEventListener('load', function () {
+    if (window.requestIdleCallback) requestIdleCallback(register, { timeout: 5000 });
+    else setTimeout(register, 1500);
+  });
+})();

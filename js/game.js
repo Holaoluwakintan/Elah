@@ -6812,7 +6812,31 @@ $('btn-restart').onclick = () => { location.reload(); };
 $('btn-menu').onclick = () => { location.href = location.pathname + (BOT ? '?bot' : ''); };
 $('btn-mute').onclick = () => { AU.on = !AU.on; $('btn-mute').classList.toggle('off', !AU.on); if (AU.wind) AU.wind.g.gain.value = AU.on ? 0.05 : 0; musicMute(AU.on); try { localStorage.setItem('elah-mute', AU.on ? '0' : '1'); } catch (e) { } };
 $('btn-mute').classList.toggle('off', !AU.on);
-document.addEventListener('visibilitychange', () => { if (document.hidden && G.phase === 'play') togglePause(true); });
+// Lifecycle (Phase 9): hiding the app pauses play and silences audio so
+// music never plays over another app; returning resumes the audio clock
+// but leaves the game paused for the player to resume deliberately.
+function lifecycleHide() {
+  if (G.phase === 'play') togglePause(true);
+  if (TRACK.el && !TRACK.el.paused) TRACK.el.pause();
+  if (AU.ctx && AU.ctx.state === 'running') AU.ctx.suspend().catch(() => {});
+}
+function lifecycleShow() {
+  if (AU.ctx && AU.ctx.state === 'suspended' && AU.on) AU.ctx.resume().catch(() => {});
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden) lifecycleHide(); else lifecycleShow(); });
+addEventListener('pagehide', lifecycleHide);
+// Android back button (Capacitor WebView has no @capacitor/app plugin):
+// keep a history sentinel so Back pauses/closes instead of exiting the
+// app mid-battle. At the title screen Back is left to exit normally.
+if (window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()) {
+  history.pushState({ elah: 'back-sentinel' }, '');
+  addEventListener('popstate', () => {
+    if (G.phase === 'play' || G.paused) {
+      history.pushState({ elah: 'back-sentinel' }, '');
+      if (!G.paused) togglePause(true);
+    }
+  });
+}
 // ---- level select (title screen)
 const ICONS = {
   tentpeg: '<svg viewBox="0 0 64 64"><path d="M28 8 L36 8 L34 46 L32 58 L30 46 Z" fill="#e8e4dc"/><rect x="24" y="6" width="16" height="5" rx="2" fill="#d6a650"/></svg><span>TENT PEG</span>',
@@ -9438,39 +9462,8 @@ function applyGyroAim(dt) {
 
 initGyro();
 
-// ── PWA Install Prompt ───────────────────────────────────────
-setTimeout(() => {
-  const installBtn  = document.getElementById('pwa-install-btn');
-  const dismissBtn  = document.getElementById('pwa-dismiss-btn');
-  const pwaBanner   = document.getElementById('pwa-banner');
-
-  if (installBtn) {
-    installBtn.onclick = async () => {
-      if (!window._deferredInstall) return;
-      window._deferredInstall.prompt();
-      const { outcome } = await window._deferredInstall.userChoice;
-      if (outcome === 'accepted') {
-        pwaBanner && pwaBanner.classList.add('hidden');
-        toast('⚔️ ELAH WARRIOR installed! Find it on your home screen.', 4000);
-      }
-      window._deferredInstall = null;
-    };
-  }
-  if (dismissBtn) {
-    dismissBtn.onclick = () => {
-      pwaBanner && pwaBanner.classList.add('hidden');
-      try { localStorage.setItem('elah-pwa-dismissed', '1'); } catch {}
-    };
-  }
-
-  // Auto-dismiss if previously dismissed
-  try {
-    if (localStorage.getItem('elah-pwa-dismissed') === '1' && pwaBanner) {
-      pwaBanner.classList.add('hidden');
-    }
-  } catch {}
-}, 400);
-
+// ── PWA install/update: owned by js/pwa.js (Phase 9) ─────────
+document.addEventListener('elah:installed', () => toast('⚔️ ELAH WARRIOR installed! Find it on your home screen.', 4000));
 // Initialize UI when document is ready
 setTimeout(initMultiplayerUI, 300);
 

@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1a120b">
+<meta name="apple-mobile-web-app-title" content="ELAH">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>ELAH WARRIOR · Bible combat in 3D · A Blossom game</title>
@@ -12,31 +14,11 @@
 <meta property="og:description" content="A 12-level 3D Bible combat saga: David, Benaiah, the Mighty Men, Gideon, Deborah, Samson, Joshua, Abram, Elijah, Daniel, Hezekiah and Jonah.">
 <meta property="og:image" content="og.jpg">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="assets/icon-192.png">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="preload" href="assets/hero2.glb" as="fetch" crossorigin>
 <link rel="stylesheet" href="style.css">
-<script>
-  // Service Worker registration is deferred until after load + idle so
-  // precaching never competes with first paint / hero download.
-  if ('serviceWorker' in navigator) {
-    window.addEventListener('load', () => {
-      const register = () => navigator.serviceWorker.register('./sw.js').catch(() => {});
-      if (window.requestIdleCallback) requestIdleCallback(register, { timeout: 5000 }); else setTimeout(register, 1500);
-    });
-  }
-  // PWA install prompt
-  let _deferredInstall = null;
-  window.addEventListener('beforeinstallprompt', e => {
-    e.preventDefault();
-    _deferredInstall = e;
-    const banner = document.getElementById('pwa-banner');
-    if (banner) banner.classList.remove('hidden');
-  });
-  window.addEventListener('appinstalled', () => {
-    const banner = document.getElementById('pwa-banner');
-    if (banner) banner.classList.add('hidden');
-  });
-</script>
+<script src="js/pwa.js" defer></script>
 <script type="importmap">{"imports":{"three":"./vendor/three.module.min.js","three/addons/":"./vendor/addons/"}}</script>
 </head>
 <body>
@@ -46,10 +28,20 @@
   <div class="pwa-banner-icon">⚔️</div>
   <div class="pwa-banner-text">
     <b>ELAH WARRIOR</b>
-    <span>Add to Home Screen for the best battle experience</span>
+    <span>Install for offline play and a home-screen icon</span>
   </div>
   <button id="pwa-install-btn" class="pwa-install-btn">INSTALL</button>
-  <button id="pwa-dismiss-btn" class="pwa-dismiss-btn">✕</button>
+  <button id="pwa-dismiss-btn" class="pwa-dismiss-btn" aria-label="Dismiss install prompt">✕</button>
+</div>
+<!-- Update Banner: shown only when a new service worker is waiting -->
+<div id="update-banner" class="pwa-banner hidden" role="status">
+  <div class="pwa-banner-icon">✦</div>
+  <div class="pwa-banner-text">
+    <b>A NEW VERSION IS READY</b>
+    <span>Reload to update now, or keep playing and it applies next launch</span>
+  </div>
+  <button id="update-reload-btn" class="pwa-install-btn">UPDATE</button>
+  <button id="update-dismiss-btn" class="pwa-dismiss-btn" aria-label="Dismiss update prompt">✕</button>
 </div>
 <div id="vignette"></div>
 <div id="flash"></div>

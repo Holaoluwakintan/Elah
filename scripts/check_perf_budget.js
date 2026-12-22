@@ -177,9 +177,19 @@ const music = fs.readdirSync(path.join(ROOT, 'audio')).filter(f => f.startsWith(
 budget('music total (streamed per track, not initial)', music.reduce((n, f) => n + fileBytes('audio/' + f), 0), 4800000);
 budget('music largest track', Math.max(...music.map(f => fileBytes('audio/' + f))), 950000);
 const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
-const precache = [...sw.matchAll(/'\.\/([^']+)'/g)].map(m => m[1]).filter(f => f && fs.existsSync(path.join(ROOT, f)));
-budget('service-worker precache raw', [...new Set(precache)].reduce((n, f) => n + fileBytes(f), 0), 1650000);
-budget('service-worker precache files', new Set(precache).size, 18, 'files');
+// Phase 9: critical shell precache vs best-effort optional (hero/icons).
+// Optional downloads happen after load+idle and never block first paint
+// or the update itself, so they carry their own measured ceiling.
+function swList(name) {
+  const block = sw.match(new RegExp('const ' + name + ' = \\[([\\s\\S]*?)\\];'));
+  return block ? [...block[1].matchAll(/'\.\/([^']+)'/g)].map(m => m[1]).filter(f => fs.existsSync(path.join(ROOT, f))) : [];
+}
+const precache = swList('PRECACHE');
+budget('service-worker critical precache raw', precache.reduce((n, f) => n + fileBytes(f), 0), 1650000);
+budget('service-worker critical precache files', precache.length, 19, 'files');
+const precacheOptional = swList('PRECACHE_OPTIONAL');
+budget('service-worker optional precache raw (hero/icons, post-load)', precacheOptional.reduce((n, f) => n + fileBytes(f), 0), 1850000);
+budget('service-worker optional precache files', precacheOptional.length, 6, 'files');
 if (fs.existsSync(path.join(ROOT, 'manifest.json'))) { console.error('  ✗ duplicate manifest.json returned'); errors++; }
 else console.log('  ✓ single manifest (manifest.webmanifest)');
 if (/assets\/(tex|mh|models|real)\//.test(src)) { console.error('  ✗ main game references realism-only asset dirs'); errors++; }

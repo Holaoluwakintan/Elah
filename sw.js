@@ -1,12 +1,22 @@
-// ELAH WARRIOR Service Worker — offline caching (supports root and /Elah/ sub-path)
+// ELAH WARRIOR Service Worker — offline shell + safe updates (Phase 9).
 // PRECACHE must list every runtime module game.js imports (checked in
 // tests/check_project.js); realism.js is an optional preview page and is
 // runtime-cached on first visit instead of precached.
-const CACHE = 'elah-v4';
+//
+// Update contract: a new worker does NOT skipWaiting on install. It waits
+// until the player accepts the in-game update prompt (js/pwa.js posts
+// SKIP_WAITING) or every tab is closed, so a battle is never swapped
+// mid-run and players are never trapped on a stale build either.
+// CACHE embeds the app version; tests/check_project.js asserts it matches
+// package.json, so a release cannot ship with the old cache name.
+const CACHE = 'elah-v5-2.0.0';
 const MAX_RUNTIME_ENTRIES = 140;
+// Critical shell: install fails (and the old worker keeps serving) if any
+// of these cannot be fetched, rather than activating a half-broken build.
 const PRECACHE = [
   './index.html',
   './style.css',
+  './js/pwa.js',
   './js/core/input.js',
   './js/core/level-nav.js',
   './js/core/math.js',
@@ -23,23 +33,61 @@ const PRECACHE = [
   './vendor/three.module.min.js',
   './manifest.webmanifest'
 ];
+// Best-effort: the menu needs the hero model and icons, but a failed
+// optional fetch must not block the whole update. Runtime caching fills
+// any gap on first online play; level art/music cache as they are used.
+const PRECACHE_OPTIONAL = [
+  './assets/hero2.glb',
+  './assets/icon-192.png',
+  './assets/icon-512.png',
+  './icon.svg',
+  './credits.html'
+];
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(PRECACHE)).catch(() => {}));
-  self.skipWaiting();
+  e.waitUntil((async () => {
+    const cache = await caches.open(CACHE);
+    await cache.addAll(PRECACHE);
+    await Promise.all(PRECACHE_OPTIONAL.map(path => cache.add(path).catch(() => {})));
+  })());
+  // No skipWaiting here: see the update contract above. First install
+  // still activates immediately because there is no previous worker.
+});
+self.addEventListener('message', e => {
+  if (e.data && e.data.type === 'SKIP_WAITING') self.skipWaiting();
 });
 self.addEventListener('activate', e => {
-  e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k)))));
-  self.clients.claim();
+  e.waitUntil((async () => {
+    const keys = await caches.keys();
+    await Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k)));
+    await self.clients.claim();
+  })());
 });
 async function trimRuntimeCache(cache) {
   const keys = await cache.keys();
-  const runtime = keys.filter(req => !PRECACHE.some(path => new URL(req.url).pathname.endsWith(path.replace('./', '/'))));
+  const pinned = [...PRECACHE, ...PRECACHE_OPTIONAL];
+  const runtime = keys.filter(req => !pinned.some(path => new URL(req.url).pathname.endsWith(path.replace('./', '/'))));
   for (const req of runtime.slice(0, Math.max(0, runtime.length - MAX_RUNTIME_ENTRIES))) await cache.delete(req);
 }
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET') return;
   const url = new URL(e.request.url);
   if (url.origin !== self.location.origin || url.pathname.includes('/api/')) return; // never cache API/online responses
+  if (e.request.mode === 'navigate') {
+    // Network-first for pages so a fresh deploy is seen immediately when
+    // online; the precached shell is the offline fallback.
+    e.respondWith(
+      fetch(e.request).then(res => {
+        if (res.status === 200 && (url.pathname.endsWith('/index.html') || url.pathname.endsWith('/'))) {
+          const copy = res.clone();
+          caches.open(CACHE).then(c => c.put('./index.html', copy)).catch(() => {});
+        }
+        return res;
+      }).catch(() => caches.match('./index.html'))
+    );
+    return;
+  }
+  // Stale-while-revalidate for static assets: instant repeat loads, and
+  // the cache refreshes in the background for the next visit.
   e.respondWith(
     caches.match(e.request).then(cached => {
       const net = fetch(e.request).then(res => {
@@ -48,7 +96,7 @@ self.addEventListener('fetch', e => {
           caches.open(CACHE).then(async c => { await c.put(e.request, copy); await trimRuntimeCache(c); }).catch(() => {});
         }
         return res;
-      }).catch(() => cached || (e.request.mode === 'navigate' ? caches.match('./index.html') : undefined));
+      }).catch(() => cached);
       return cached || net;
     })
   );

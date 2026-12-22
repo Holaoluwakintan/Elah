@@ -1,26 +1,48 @@
 {
-  "name": "ELAH WARRIOR · A Bible Combat Saga",
+  "name": "ELAH WARRIOR \u00b7 A Bible Combat Saga",
   "short_name": "ELAH",
-  "description": "Epic 3D biblical combat game featuring David, Samson, Gideon, Elijah, and the Mighty Men.",
+  "id": "./index.html",
+  "description": "ELAH WARRIOR: a 12-level 3D Bible combat saga. David, Benaiah, the Mighty Men, Gideon, Deborah, Samson, Joshua, Abram, Elijah, Daniel, Hezekiah and Jonah. Levels unlock in order; progress saves on this device.",
+  "lang": "en",
+  "dir": "ltr",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
+  "display_override": [
+    "fullscreen",
+    "standalone"
+  ],
   "orientation": "landscape",
   "background_color": "#0c0602",
-  "theme_color": "#d4af37",
-  "categories": ["games", "action"],
+  "theme_color": "#1a120b",
+  "categories": [
+    "games",
+    "action"
+  ],
   "icons": [
     {
       "src": "assets/icon-192.png",
       "sizes": "192x192",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
+    },
+    {
+      "src": "assets/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
     },
     {
       "src": "assets/icon-512.png",
       "sizes": "512x512",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
+    },
+    {
+      "src": "assets/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ]
 }

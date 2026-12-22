@@ -42,21 +42,5 @@
 <div id="title"><div class="tt"></div><div class="ts"></div></div>
 <div id="qmenu" hidden><div class="qh">GRAPHICS</div><button data-q="low">LOW</button><button data-q="med">MEDIUM</button><button data-q="high">HIGH</button><button data-q="auto">AUTO</button><div class="qn">Resolution, shadows and post apply instantly. Texture/model detail applies on reload.</div></div>
 <div id="end" hidden><div class="et">THE GIANT HAS FALLEN</div><div class="ev">“And he fell upon his face to the earth.” <b>1 Samuel 17:49</b></div><div class="en">End of the optional standalone realism preview. This was not a campaign level and no campaign progress was changed.</div><button id="again">PLAY PREVIEW AGAIN</button><a class="backlink" href="index.html">← BACK TO FULL GAME</a></div>
-<script>
-  // Lazy gate (Phase 6): the heavy preview module/assets load only after an
-  // explicit start (or a QA flag), never merely by opening this page.
-  (() => {
-    const qs = new URLSearchParams(location.search);
-    const start = () => { const s = document.createElement('script'); s.type = 'module'; s.src = 'js/realism.js'; document.body.appendChild(s); };
-    if (qs.has('start') || qs.has('auto') || qs.has('bot') || qs.has('inspect') || qs.get('view')) { start(); return; }
-    let q = qs.get('q') || localStorage.getItem('elah-rt-q') || 'low';
-    if (!['low', 'med', 'high'].includes(q)) q = 'low';
-    const mark = () => document.querySelectorAll('#gate-q button').forEach(b => b.classList.toggle('sel', b.dataset.gateQ === q));
-    document.querySelectorAll('#gate-q button').forEach(b => b.onclick = () => { q = b.dataset.gateQ; mark(); });
-    mark();
-    document.getElementById('start-preview').onclick = () => {
-      const u = new URL(location.href); u.searchParams.set('q', q); u.searchParams.set('start', '1'); location.href = u.href;
-    };
-  })();
-</script>
+<script src="js/realism-gate.js"></script>
 </body></html>

@@ -108,9 +108,12 @@ function createElahServer(options = {}) {
     const h = {
       'Content-Security-Policy': [
         "default-src 'self'",
-        // Inline boot/importmap scripts still exist in index/realism HTML;
-        // removing them is Phase 9 work. Everything else is locked down.
-        "script-src 'self' 'unsafe-inline'",
+        // Phase 9: boot/gate scripts are external files; the only inline
+        // script left is the import map, allowed by exact SHA-256 hash
+        // (asserted against index/realism HTML in tests/check_project.js).
+        // style 'unsafe-inline' remains: menu buttons and JS-set cssText
+        // still use inline styles; removing those is tracked in STATUS.
+        "script-src 'self' 'sha256-ysRZfogXlxawiIWfKBuUvk70uo71lbSjpW3k4AQhWl8='",
         "style-src 'self' 'unsafe-inline'",
         "img-src 'self' data: blob:",
         "media-src 'self' blob:",
