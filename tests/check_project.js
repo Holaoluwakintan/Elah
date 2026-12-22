@@ -215,6 +215,21 @@ check('Goliath phase-2 catch is once only (forehead kill stays possible)',
 check('Goliath phase-2 emissive only on standard materials (basic has no emissive uniform)', /isMeshStandardMaterial\) \{ c\.material\.emissive/.test(gameJs) && !/c\.material\.color\) \{ c\.material\.emissive/.test(gameJs));
 check('boss body cylinder ends below head (forehead stone can land)',
   /p\.y < e\.pos\.y \+ 1\.45 \* e\.scale/.test(gameJs));
+check('waveCleared cannot softlock on emptied enemy array (Mighty Men wave 2)',
+  /G\.waveSpawned = w\.list\.length/.test(gameJs)
+  && /return \(G\.waveSpawned \|\| 0\) > 0 && G\.enemies\.every/.test(gameJs)
+  && !/function waveCleared\(\) \{ return G\.enemies\.length > 0/.test(gameJs));
+// Strict locking (delight, 2026-12-22): finish a level to open the next.
+check('strict locking: no PLAY PREVIEW entry for locked levels',
+  !/btn: 'PLAY PREVIEW'/.test(gameJs) && !/try it now as a preview/.test(gameJs)
+  && /LEVEL \$\{NUM\(l\)\} · LOCKED[\s\S]*?btn: 'BACK'/.test(gameJs));
+check('strict locking: isOpen requires previous level done only',
+  /const isOpen = \(run\) => \{ const i = PLAYABLE\.findIndex\(x => x\.run === run\); return i <= 0 \|\| !!SAVE\.done\[PLAYABLE\[i - 1\]\.run\]; \};/.test(gameJs)
+  && !/open\.abram = true; open\.samson = true/.test(gameJs));
+check('strict locking: ?l= and ?dev= jumps are QA (?bot) only',
+  /const LQ = BOT \? Q\.get\('l'\) : null/.test(gameJs)
+  && !/[^&]Q\.get\('dev'\) ===/.test(gameJs.replace(/BOT && Q\.get\('dev'\) ===/g, ''))
+  && /if \(!BOT && !isOpen\(l\)\) return;/.test(gameJs));
 // 11b. Menu must scroll on short landscape viewports (buttons reachable).
 check('menu scrolls on short viewports', /#menu\{[^}]*overflow-y:auto/.test(read('style.css')));
 
