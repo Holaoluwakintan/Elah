@@ -16,9 +16,13 @@
 <link rel="preload" href="assets/hero2.glb" as="fetch" crossorigin>
 <link rel="stylesheet" href="style.css">
 <script>
-  // Service Worker registration
+  // Service Worker registration is deferred until after load + idle so
+  // precaching never competes with first paint / hero download.
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('./sw.js').catch(() => {});
+    window.addEventListener('load', () => {
+      const register = () => navigator.serviceWorker.register('./sw.js').catch(() => {});
+      if (window.requestIdleCallback) requestIdleCallback(register, { timeout: 5000 }); else setTimeout(register, 1500);
+    });
   }
   // PWA install prompt
   let _deferredInstall = null;
@@ -346,14 +350,6 @@
   <span class="hp-text" id="hp-text">INTERACT</span>
 </div>
 
-
-<script>
-if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js').catch(() => {});
-  });
-}
-</script>
 
 <!-- Hall of Valor Leaderboard Modal -->
 <div id="lb-modal" class="hidden" style="position:fixed;inset:0;z-index:1200;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,0.88);backdrop-filter:blur(6px);">

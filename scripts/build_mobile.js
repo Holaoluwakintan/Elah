@@ -40,7 +40,6 @@ const ROOT_FILES = [
   'credits.html',
   'sw.js',
   'manifest.webmanifest',
-  'manifest.json',
   'icon.svg',
   'og.jpg'
 ];

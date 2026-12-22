@@ -2,10 +2,8 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+// Post-processing modules are dynamically imported in initComposer() only
+// on Medium/High, so Low never downloads them (Phase 5).
 import { LEVEL_ORDER, STORY_L1, STORY_L2, STORY_L3, STORY_L4, STORY_L5, STORY_L6, STORY_L7, STORY_L8, STORY_L9, STORY_L10, STORY_L11, STORY_L12, STORY } from './data/levels.js';
 import { FEATS } from './data/feats.js';
 import { NET } from './net.js';
@@ -145,7 +143,7 @@ const camera = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 0.2, 60
 camera.position.set(0, 6, 14);
 // post: Medium = cinematic grade (ACES, split-tone, contrast, vignette, grain) in one pass; High adds bloom and 4x MSAA.
 // Low renders straight to the screen (no extra passes) and keeps the CSS vignette.
-let POST = QP[QUALITY].post && !Q.has('nopost'), BLOOM = QP[QUALITY].bloom && !Q.has('nobloom'), composer = null, bloomPass = null, gradePass = null;
+let POST = QP[QUALITY].post && !Q.has('nopost'), BLOOM = QP[QUALITY].bloom && !Q.has('nobloom'), composer = null, bloomPass = null, gradePass = null, ShaderPass = null, _gradeName = 'def', _composerLoading = false;
 const BLM = { base: 0.36, cur: 0.36, target: 0.36 };
 function bloomPulse(str = 1.4, dur = 0.6) { BLM.target = Math.max(BLM.target, str); BLM._decay = dur; }
 function updateBloom(dt) {
@@ -177,17 +175,30 @@ const GradeShader = {
     gl_FragColor = vec4(clamp(c,0.0,1.0), 1.0);
   }`,
 };
-function initComposer() {
-  if (!POST || composer) return;
+async function initComposer() {
+  if (!POST || composer || _composerLoading) return;
+  _composerLoading = true;
   try {
+    const [{ EffectComposer }, { RenderPass }, { UnrealBloomPass }, shaderPassMod] = await Promise.all([
+      import('three/addons/postprocessing/EffectComposer.js'),
+      import('three/addons/postprocessing/RenderPass.js'),
+      import('three/addons/postprocessing/UnrealBloomPass.js'),
+      import('three/addons/postprocessing/ShaderPass.js'),
+    ]);
+    ShaderPass = shaderPassMod.ShaderPass;
+    if (!POST || composer) return; // adaptive quality may have turned post off while loading
     const gl2 = renderer.capabilities.isWebGL2;
     const rt = new THREE.WebGLRenderTarget(innerWidth * DPR, innerHeight * DPR, { type: THREE.HalfFloatType, samples: QUALITY === 'high' && gl2 ? 4 : 0 });
-    composer = new EffectComposer(renderer, rt); composer.setPixelRatio(DPR); composer.setSize(innerWidth, innerHeight);
-    composer.addPass(new RenderPass(scene, camera));
-    if (BLOOM) { bloomPass = new UnrealBloomPass(new THREE.Vector2(innerWidth / 2, innerHeight / 2), 0.36, 0.55, 0.8); composer.addPass(bloomPass); }
-    gradePass = new ShaderPass(GradeShader); composer.addPass(gradePass);
+    const c = new EffectComposer(renderer, rt); c.setPixelRatio(DPR); c.setSize(innerWidth, innerHeight);
+    c.addPass(new RenderPass(scene, camera));
+    if (BLOOM) { bloomPass = new UnrealBloomPass(new THREE.Vector2(innerWidth / 2, innerHeight / 2), 0.36, 0.55, 0.8); c.addPass(bloomPass); }
+    gradePass = new ShaderPass(GradeShader); c.addPass(gradePass);
+    composer = c;
+    setGrade(_gradeName);
     document.body.classList.add('post');
+    if (AU.ctx) initGodRay();
   } catch (e) { console.warn('post off', e); POST = BLOOM = false; composer = null; }
+  finally { _composerLoading = false; }
 }
 initComposer();
 // ---- God Ray pass (radial light shaft blur toward sun position on screen)
@@ -205,7 +216,7 @@ const GodRayShader = {
 };
 let godRayPass = null;
 function initGodRay() {
-  if (!composer || !POST || godRayPass) return;
+  if (!composer || !POST || godRayPass || !ShaderPass) return;
   try {
     godRayPass = new ShaderPass(GodRayShader);
     // Insert before gradePass (second-to-last)
@@ -1019,7 +1030,7 @@ const GRADE = {
   beth:    { sh: [0.86, 0.92, 1.10], hi: [1.16, 1.02, 0.82], sat: 1.20, con: 1.18, vig: 0.42 }, // Golden Wheat GoT Pas-dammim
   kishon:  { sh: [0.84, 0.90, 1.08], hi: [0.96, 0.98, 1.08],  sat: 0.88, con: 1.22, vig: 0.48 }, // Stormy GoT Kishon
 };
-function setGrade(name) { if (!gradePass) return; const g = GRADE[name] || GRADE.def, u = gradePass.uniforms; u.uShadow.value.set(...g.sh); u.uHigh.value.set(...g.hi); u.uSat.value = g.sat; u.uCon.value = g.con; u.uVig.value = g.vig; }
+function setGrade(name) { _gradeName = name; if (!gradePass) return; const g = GRADE[name] || GRADE.def, u = gradePass.uniforms; u.uShadow.value.set(...g.sh); u.uHigh.value.set(...g.hi); u.uSat.value = g.sat; u.uCon.value = g.con; u.uVig.value = g.vig; }
 function setEnv(name) {
   const E = ENV[name]; setGrade(name);
   scene.fog.color.set(E.fog); scene.fog.near = E.near; scene.fog.far = E.far; FOG.set(E.fog);
@@ -1032,7 +1043,8 @@ function setEnv(name) {
 }
 function buildWorld(name) {
   if (WORLD === name) return;
-  scene.remove(W); W.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) { (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => m.dispose()); } });
+  scene.remove(W); const sharedTex = new Set([DETAIL, FIRETEX, SCALE_TEX, _BM && _BM.map].filter(Boolean));
+  W.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) { (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => { for (const k of ['map','normalMap','roughnessMap','metalnessMap','emissiveMap','alphaMap','aoMap','bumpMap']) if (m[k] && m[k].isTexture && !sharedTex.has(m[k])) m[k].dispose(); m.dispose(); }); } });
   W = new THREE.Group(); scene.add(W); COL.length = 0; FIRES.length = 0; ADULLAM = null; SNOW = null; KISHON = null; TEMPLE = null; DAN = null; WILD = null; JERICHO = null; MOREH = null; DEN = null; CARMEL = null; BELLY = null; HEZEKIAH = null; LEHI_HORDE = null; WORLD = name; musicMode(name);
   Object.assign(ARENA, ARENA_BY[name]); HGT = name === 'elah' ? hgtElah : name === 'lehi' ? hgtLehi : name === 'dan' ? hgtDan : name === 'wild' ? hgtWild : name === 'moab' ? hgtMoab : name === 'pit' ? hgtPit : name === 'kishon' ? hgtKishon : name === 'beth' ? hgtBeth : name === 'moreh' ? hgtMoreh : name === 'jericho' ? hgtJericho : name === 'den' ? hgtDen : name === 'carmel' ? hgtCarmel : name === 'belly' ? hgtBelly : name === 'adullam' ? hgtAdullam : name === 'jerusalem' ? hgtJerusalem : () => 0;
   RS = name === 'elah' ? 1234567 : name === 'lehi' ? 7654321 : name === 'dan' ? 3141592 : name === 'wild' ? 2718281 : 424242;
@@ -2146,7 +2158,7 @@ const AU = { ctx: null, on: (() => { try { return localStorage.getItem('elah-mut
 function audioInit() {
   if (AU.ctx || (BOT && !Q.has('sound'))) return; try { AU.ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return; }
   const c = AU.ctx; AU.master = c.createGain(); AU.master.gain.value = 0.6 * SETTINGS.sfx; AU.master.connect(c.destination);
-  AU.musicOut = c.createGain(); AU.musicOut.gain.value = SETTINGS.music; AU.musicOut.connect(c.destination); loadSamples();
+  AU.musicOut = c.createGain(); AU.musicOut.gain.value = SETTINGS.music; AU.musicOut.connect(c.destination); ensureNarrationManifest(); if (window.requestIdleCallback) requestIdleCallback(loadSamples, { timeout: 2000 }); else setTimeout(loadSamples, 800);
   const len = c.sampleRate * 2, buf = c.createBuffer(1, len, c.sampleRate), d = buf.getChannelData(0); for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1; AU.noise = buf;
   // ambient wind
   const w = c.createBufferSource(); w.buffer = buf; w.loop = true; const f = c.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 400; f.Q.value = 0.6; const g = c.createGain(); g.gain.value = AU.on ? 0.05 : 0;
@@ -2254,7 +2266,7 @@ function trackTick() {
   if (TRACK.failed[want]) { if (TRACK.g) TRACK.g.gain.setTargetAtTime(0, c.currentTime, 0.3); MUSIC.bus.gain.setTargetAtTime(AU.on ? 0.58 : 0, c.currentTime, 0.4); return false; }
   if (TRACK.cur !== want) {
     if (TRACK.el) { const oel = TRACK.el, og = TRACK.g; oel.dataset.dead = '1'; og.gain.setTargetAtTime(0, c.currentTime, 0.45); setTimeout(() => { try { oel.pause(); oel.removeAttribute('src'); oel.load(); } catch (e) { } }, 2500); }
-    const el = new Audio(); el.loop = true; el.preload = 'auto'; el.crossOrigin = 'anonymous'; el.src = 'audio/music_' + want + '.mp3';
+    const el = new Audio(); el.loop = true; el.preload = 'metadata'; el.crossOrigin = 'anonymous'; el.src = 'audio/music_' + want + '.mp3';
     const g = c.createGain(); g.gain.value = 0; try { c.createMediaElementSource(el).connect(g); g.connect(AU.musicOut); } catch (e) { TRACK.failed[want] = true; return false; }
     el.addEventListener('error', () => { if (el.dataset.dead) return; TRACK.failed[want] = true; LOG('track_fail', { want }); });
     el.play().catch(() => { });
@@ -3816,8 +3828,8 @@ function updateAngel(dt) {
 
 // ------------------------------------------------------------------ phase 2: the narrator. A story card plays audio/narration/<id>.mp3 when that file is listed in
 // audio/narration/manifest.json and Settings › Narrator is on. No voices ship yet: Michael records his own from narrator_script.txt.
-const NARR = { files: new Set(), el: null, cur: '', last: '', utterance: null, voices: [] };
-fetch('audio/narration/manifest.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : { files: [] }).then(j => { (j.files || []).forEach(f => NARR.files.add(String(f).replace(/\.mp3$/, ''))); }).catch(() => { });
+const NARR = { files: new Set(), el: null, cur: '', last: '', utterance: null, voices: [], manifestLoaded: false };
+function ensureNarrationManifest() { if (NARR.manifestLoaded || !SETTINGS.narr) return; NARR.manifestLoaded = true; fetch('audio/narration/manifest.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : { files: [] }).then(j => { (j.files || []).forEach(f => NARR.files.add(String(f).replace(/\.mp3$/, ''))); }).catch(() => { }); }
 // stripTags/narrId: js/core/text.js
 
 function getBestVoice(role = 'prophet') {
@@ -3911,7 +3923,7 @@ function narrPlay(who, text, verse) {
   const id = narrId(who, text, verse);
   NARR.last = id;
   if (!SETTINGS.narr || BOT) return;
-
+  ensureNarrationManifest();
   if (NARR.files.has(id)) {
     narrStop();
     const a = new Audio('audio/narration/' + id + '.mp3');
@@ -6838,7 +6850,7 @@ function switchLevel(l) {
       };
     } else {
       const prev = PREV(o.run); b.dataset.l = o.run;
-      b.innerHTML = `<div class="art" style="background-image:url(assets/art/l${o.run}.jpg)"></div><small class="lvc-arc">${o.arcShort || 'CAMPAIGN'}</small><b>LEVEL ${NUM(o.run)}</b><span>${o.name}</span><i>${o.place}</i>${prev ? `<em>🔒 Finish Level ${NUM(prev.run)}</em>` : ''}`;
+      b.innerHTML = `<div class="art" data-art="assets/art/l${o.run}.jpg"></div><small class="lvc-arc">${o.arcShort || 'CAMPAIGN'}</small><b>LEVEL ${NUM(o.run)}</b><span>${o.name}</span><i>${o.place}</i>${prev ? `<em>🔒 Finish Level ${NUM(prev.run)}</em>` : ''}`;
       b.onclick = async () => {
         const l = o.run; audioInit();
         if (!isOpen(l)) {
@@ -6852,6 +6864,13 @@ function switchLevel(l) {
     }
     box.appendChild(b);
   }
+  // Lazy level-card art: only fetch a card image when it nears the
+  // carousel viewport, not all 12 on first level-select open.
+  const loadArt = (el) => { if (el.dataset.art) { el.style.backgroundImage = `url(${el.dataset.art})`; delete el.dataset.art; } };
+  if (window.IntersectionObserver) {
+    const io = new IntersectionObserver((entries) => { for (const en of entries) if (en.isIntersecting) { loadArt(en.target); io.unobserve(en.target); } }, { root: box, rootMargin: '240px' });
+    box.querySelectorAll('.art[data-art]').forEach(el => io.observe(el));
+  } else box.querySelectorAll('.art[data-art]').forEach(loadArt);
 })();
 // ---- main menu, settings, loading tip
 function renderMenu() {
