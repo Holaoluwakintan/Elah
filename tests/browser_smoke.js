@@ -30,6 +30,13 @@ const ROOT = path.join(__dirname, '..');
 const OUT = process.env.ELAH_OUT || '/tmp/elah-browser-smoke';
 const LEVELS = (process.env.ELAH_LEVELS || '1,2,3,4,5,6,7,8,9,10,11,12').split(',').map(Number).filter(Boolean);
 const SECONDS = +(process.env.ELAH_SECONDS || 18);
+const SKIP_MENU = !!process.env.ELAH_SKIP_MENU;
+const SKIP_PAUSE = !!process.env.ELAH_SKIP_PAUSE;
+const VIEW_W = +(process.env.ELAH_VIEW_W || 960), VIEW_H = +(process.env.ELAH_VIEW_H || 540);
+// Optional seeded campaign save (QA evidence, labelled in report):
+// ELAH_SEED_UP=sword:2,bow:2,bronze:2,men:1 simulates upgrades a player
+// would carry into a later level from earlier campaign levels.
+const SEED_UP = process.env.ELAH_SEED_UP || '';
 const CHROME_CANDIDATES = [process.env.ELAH_CHROME, '/opt/meta-chromium/chrome', 'chromium', 'chromium-browser', 'google-chrome', 'google-chrome-stable'].filter(Boolean);
 
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml', '.jpg': 'image/jpeg', '.png': 'image/png', '.glb': 'model/gltf-binary', '.mp3': 'audio/mpeg', '.hdr': 'application/octet-stream' };
@@ -54,7 +61,7 @@ async function launchChrome() {
   for (const bin of CHROME_CANDIDATES) {
     const proc = spawn(bin, [
       '--headless=new', '--no-sandbox', '--disable-dev-shm-usage',
-      '--use-gl=swiftshader', '--enable-unsafe-swiftshader',
+      '--use-gl=swiftshader', '--enable-unsafe-swiftshader', ...(process.env.ELAH_CHROME_FLAGS ? process.env.ELAH_CHROME_FLAGS.split(' ') : []),
       '--autoplay-policy=no-user-gesture-required', '--mute-audio',
       `--window-size=${process.env.ELAH_MENU_W || 1280},${process.env.ELAH_MENU_H || 800}`, '--remote-debugging-port=0',
       `--user-data-dir=${userData}`, 'about:blank',
@@ -102,7 +109,7 @@ async function main() {
   const { server, port } = await serve();
   const base = `http://127.0.0.1:${port}`;
   const chrome = await launchChrome();
-  const report = { when: new Date().toISOString(), chrome: chrome.bin, base, secondsPerLevel: SECONDS, menu: null, levels: [], pauseResume: null, loseRetry: null, consoleErrors: [], exceptions: [], failedRequests: [] };
+  const report = { when: new Date().toISOString(), chrome: chrome.bin, base, secondsPerLevel: SECONDS, seedUp: SEED_UP || null, evidence: SEED_UP ? 'bot + seeded campaign upgrades (QA)' : 'bot, fresh save (QA)', menu: null, levels: [], pauseResume: null, loseRetry: null, consoleErrors: [], exceptions: [], failedRequests: [] };
   let current = 'boot';
   try {
     const ws = new WebSocket(chrome.wsUrl);
@@ -158,9 +165,10 @@ async function main() {
       await S('Input.dispatchMouseEvent', { type: 'mousePressed', x: rect.x, y: rect.y, button: 'left', clickCount: 1 });
       await S('Input.dispatchMouseEvent', { type: 'mouseReleased', x: rect.x, y: rect.y, button: 'left', clickCount: 1 });
     };
-    const state = () => evaluate(`(() => { const e = window.__elah; if (!e) return null; const G = e.G; const vis = (id) => { const el = document.getElementById(id); return !!el && el.classList.contains('show'); }; return { level: e.level, world: e.world, phase: G.phase, stage: G.stage, seq: e.seq, paused: G.paused, kills: G.kills, spirit: Math.round(G.spirit), fps: G.fps || null, enemiesAlive: G.enemies.filter(x => x.alive).length, player: e.player, boss: e.boss, tris: e.tris, quality: e.quality, screens: { menu: vis('menu'), title: vis('title'), card: vis('card'), upgrade: vis('upgrade'), covenant: vis('covenant-screen'), relic: vis('relic-screen'), win: vis('win'), lose: vis('lose'), paused: vis('paused') }, logTail: G.log.slice(-6).map(l => l.type) }; })()`);
+    const state = () => evaluate(`(() => { const e = window.__elah; if (!e) return null; const G = e.G; const vis = (id) => { const el = document.getElementById(id); return !!el && el.classList.contains('show'); }; return { level: e.level, world: e.world, phase: G.phase, stage: G.stage, seq: e.seq, paused: G.paused, kills: G.kills, spirit: Math.round(G.spirit), fps: G.fps || null, enemiesAlive: G.enemies.filter(x => x.alive).length, enemies: G.enemies.filter(x=>x.alive).map(x=>({kind:x.kind,hp:Math.round(x.hp),maxHp:Math.round(x.maxHp),shieldHp:x.shieldHp||0,state:x.state,dist:+x.pos.distanceTo({x:e.player.pos[0],y:e.player.pos[1],z:e.player.pos[2]}).toFixed(1)})), allies: e.allies, logCounts: G.log.reduce((m,l)=>(m[l.type]=(m[l.type]||0)+1,m),{}), wave: G.wave, gameT: G.t0 ? +(performance.now()/1000 - G.t0).toFixed(1) : null, player: e.player, boss: e.boss, tris: e.tris, quality: e.quality, screens: { menu: vis('menu'), title: vis('title'), card: vis('card'), upgrade: vis('upgrade'), covenant: vis('covenant-screen'), relic: vis('relic-screen'), win: vis('win'), lose: vis('lose'), paused: vis('paused') }, logTail: G.log.slice(-6).map(l => l.type) }; })()`);
 
     // --- Menu boot (no bot): visible buttons, online hidden, level select ---
+    if (!SKIP_MENU) {
     current = 'menu';
     await navigate(`${base}/?q=low&nomusic`);
     await waitFor(`!!window.__elah && document.getElementById('menu').classList.contains('show')`, 60000, 'menu');
@@ -171,14 +179,19 @@ async function main() {
     report.menu.levelCards = await evaluate(`document.querySelectorAll('.lvc:not(.soon)').length`);
     await screenshot('level-select.png');
     console.log('menu:', JSON.stringify(report.menu));
+    } else report.menu = { skipped: true };
 
     // Smaller viewport for level sampling (SwiftShader speed); menu needs 1280x800 to fit.
-    await S('Emulation.setDeviceMetricsOverride', { width: 960, height: 540, deviceScaleFactor: 1, mobile: false });
+    await S('Emulation.setDeviceMetricsOverride', { width: VIEW_W, height: VIEW_H, deviceScaleFactor: +(process.env.ELAH_SCALE || 1), mobile: false });
     // --- Per-level bot start sampling ---
     for (const display of LEVELS) {
       current = `level-${display}`;
       const entry = { display, reachedPlay: false, won: false, lost: false, samples: [], error: null };
       try {
+        if (SEED_UP) {
+          await navigate(`${base}/?q=low&nomusic`);
+          await evaluate(`(() => { const up = {}; for (const part of ${JSON.stringify(SEED_UP)}.split(',')) { const [k, v] = part.split(':'); if (k) up[k.trim()] = +v || 0; } localStorage.setItem('elah-save-v2', JSON.stringify({ _v: 2, open: {}, unlocked: 13, coins: 0, armour: 0, up, done: {}, level: 1, feats: {} })); return true; })()`);
+        }
         await navigate(`${base}/?q=low&nomusic&bot&l=${display}`);
         const bootT0 = Date.now(); await waitFor(`!!window.__elah && (document.getElementById('title').classList.contains('show') || document.getElementById('menu').classList.contains('show'))`, 120000, `level ${display} boot`); entry.bootMs = Date.now() - bootT0;
         const t0 = Date.now();
@@ -195,7 +208,8 @@ async function main() {
           } catch {}
           last = await state();
           if (last) {
-            entry.samples.push({ t: +((Date.now() - t0) / 1000).toFixed(1), phase: last.phase, stage: last.stage, seq: last.seq, kills: last.kills, enemiesAlive: last.enemiesAlive, hp: last.player && Math.round(last.player.hp), bossHp: last.boss && Math.round(last.boss.hp), fps: last.fps });
+            entry.samples.push({ t: +((Date.now() - t0) / 1000).toFixed(1), phase: last.phase, stage: last.stage, seq: last.seq, wave: last.wave, kills: last.kills, enemiesAlive: last.enemiesAlive, enemies: last.enemies, allies: last.allies, spirit: last.spirit, logCounts: last.logCounts, hp: last.player && Math.round(last.player.hp), playerState: last.player && last.player.state, playerPos: last.player && last.player.pos, bossHp: last.boss && Math.round(last.boss.hp), bossState: last.boss && last.boss.state, fps: last.fps, gameT: last.gameT, tris: last.tris });
+            if (entry.samples.length % 5 === 1) console.log(`  [${display}] t=${entry.samples[entry.samples.length-1].t}s phase=${last.phase} stage=${last.stage} kills=${last.kills} enemies=${last.enemiesAlive} hp=${last.player&&Math.round(last.player.hp)} spirit=${last.spirit} boss=${last.boss?Math.round(last.boss.hp)+'/'+last.boss.state+'@'+last.boss.dist:'-'} pos=${JSON.stringify(last.player&&last.player.pos)} pst=${last.player&&last.player.state} near=${last.enemies&&last.enemies.length?Math.min(...last.enemies.map(e=>e.dist)):'-'} log=${JSON.stringify(last.logCounts)}`);
             if (last.phase === 'play') entry.reachedPlay = true;
             if (last.phase === 'won' || last.screens.win) { entry.won = true; break; }
             if (last.phase === 'lost' || last.screens.lose) { entry.lost = true; break; }
@@ -211,7 +225,8 @@ async function main() {
 
     // --- Pause/resume + lose/retry on level 1 (visible clicks) ---
     current = 'pause-lose-retry';
-    try {
+    if (SKIP_PAUSE) { report.pauseResume = { skipped: true }; report.loseRetry = { skipped: true }; }
+    else try {
       await navigate(`${base}/?q=low&nomusic&bot&l=1`);
       await waitFor(`!!window.__elah && window.__elah.G.phase === 'play'`, 90000, 'level 1 play');
       await clickVisible('#btn-pause');
@@ -243,7 +258,7 @@ async function main() {
   for (const e of [...report.exceptions, ...report.consoleErrors]) console.log('  ERR', e.where, e.text);
   for (const f of report.failedRequests) console.log('  FAILREQ', f.where, f.status || f.error, f.url || '');
   console.log(`report: ${path.join(OUT, 'report.json')}`);
-  const menuOk = report.menu && report.menu.play && !report.menu.multiplayerVisible && !report.menu.leaderboardVisible;
+  const menuOk = SKIP_MENU || (report.menu && report.menu.play && !report.menu.multiplayerVisible && !report.menu.leaderboardVisible);
   const levelsOk = report.levels.every(l => l.reachedPlay && !l.error);
   if (!menuOk || !levelsOk || report.consoleErrors.length || report.exceptions.length || report.failedRequests.length) process.exit(1);
 }

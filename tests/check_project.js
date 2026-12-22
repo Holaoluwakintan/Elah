@@ -204,6 +204,12 @@ check('menu music exists', exists('audio/music_menu.mp3'));
     && !/const sleep = \(ms\) => new Promise\(r => setTimeout\(r, ms\)\)/.test(gameJs));
 }
 
+// 11a2. No giant circular colliders: a wall segment must not become a
+// circle covering the fighting ground (Jericho inner wall was r=16).
+check('no giant circular colliders', !/COL\.push\(\{[^}]*r:\s*w \/ 2/.test(gameJs)
+  && !/COL\.push\(\{[^}]*r:\s*(?:[3-9]|[0-9]{2,})(?:\.\d+)?\s*\}\)/.test(gameJs));
+
+check('cineClear releases camera/action lock', /function cineClear\(\) \{[\s\S]*?G\.cine = null;[\s\S]*?\n\}/.test(gameJs));
 // 11b. Menu must scroll on short landscape viewports (buttons reachable).
 check('menu scrolls on short viewports', /#menu\{[^}]*overflow-y:auto/.test(read('style.css')));
 

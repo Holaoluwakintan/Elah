@@ -4506,6 +4506,11 @@ function cineClear() {
   for (const a of CINE.actors) a.remove(); CINE.actors.length = 0;
   for (const o of CINE.objs) { if (o.parent) o.parent.remove(o); if (o.geometry && !o.isSprite) o.geometry.dispose(); }
   CINE.objs.length = 0; for (const f of CINE.fires) { const i = FIRES.indexOf(f); if (i >= 0) FIRES.splice(i, 1); } CINE.fires.length = 0;
+  // Release the cinematic camera/action lock too: sequences that end with
+  // cineClear() then return to play (Jericho breach, Gideon raid, Kishon
+  // pursuit...) otherwise leave G.cine set, and updatePlayer's canAct stays
+  // false — the player can move but can never attack, sling or dodge.
+  G.cine = null;
   G.storyTick = null; document.body.classList.remove('vision', 'dark');
 }
 function seqBanner(n) {
@@ -5988,6 +5993,21 @@ function bot(dt) {
     BOTI.x = wx * rx + wz * rz; BOTI.y = -(wx * fx + wz * fz);
   };
   if (G.stage === 'escape' && ESC) return botEscape(toInput);
+  // Stage objectives a player is told on screen:
+  if (LEVEL === 10 && G.stage === 'trench' && G.spirit >= 100) { press('sling'); return; } // "ACTIVATE SPIRIT TO CALL DOWN FIRE"
+  if (LEVEL === 9 && G.stage === 'survival') { // "Dodge their attacks until the angel comes" — kite, do not brawl lions
+    let near = null, nd = 1e9; for (const e of G.enemies) { if (!e.alive) continue; const d = e.pos.distanceTo(P.pos); if (d < nd) { nd = d; near = e; } }
+    if (G.spirit >= 100 && near && nd < 8) { press('sling'); return; }
+    if (near && nd < 5) { const dx = P.pos.x - near.pos.x, dz = P.pos.z - near.pos.z; toInput(dx - dz * 0.4, dz + dx * 0.4); if (near.state === 'attack' && nd < 2.6 && near.st > near.hitT * 0.4) press('dodge'); }
+    else toInput(-P.pos.x, 2 - P.pos.z);
+    return;
+  }
+  if (LEVEL === 12 && (G.stage === 'gullet' || G.stage === 'ambush')) { // push south down the tract, fighting what blocks the way
+    let near = null, nd = 1e9; for (const e of G.enemies) { if (!e.alive || e.state === 'spawn' && e.st < 0) continue; const d = e.pos.distanceTo(P.pos); if (d < nd) { nd = d; near = e; } }
+    if (G.spirit >= 100 && near && nd < 8) { press('sling'); return; }
+    if (near && nd <= 2.45) { P.yaw = Math.atan2(near.pos.x - P.pos.x, near.pos.z - P.pos.z); press('attack'); if (near.state === 'attack' && near.st > near.hitT * 0.55 && near.st < near.hitT) press('dodge'); return; }
+    toInput(-P.pos.x * 0.6, 10); return;
+  }
   if (LEVEL === 2) return bot2(toInput);
   if (LEVEL === 5 && CH.list.length) for (const c of CH.list) {
     if (c.state !== 'warn' && c.state !== 'run') continue; const rel = P.pos.clone().sub(c.pos), along = rel.dot(c.dir), lat = rel.x * c.dir.z - rel.z * c.dir.x;
@@ -6003,19 +6023,37 @@ function bot(dt) {
     if (b.state === 'slamWind') { toInput(-dx, -dz); if (d < 5.5 && b.st > b.slamT * 0.55) press('dodge'); return; }
     if (b.state === 'charge') { const side = new THREE.Vector3(-b.cdir.z, 0, b.cdir.x); const rel = P.pos.clone().sub(b.pos); const s = Math.sign(side.dot(rel)) || 1; toInput(side.x * s, side.z * s); if (d < 6) press('dodge'); return; }
     if (b.state === 'chargeWind') { toInput(-dz, dx); return; }
-    if (d < 7) toInput(-dx, -dz); else if (d > 11) toInput(dx, dz); else toInput(-dz, dx);
+    if (LEVEL === 1) { if (d < 7) toInput(-dx, -dz); else if (d > 11) toInput(dx, dz); else toInput(-dz, dx); return; }
+    // Later bosses take real damage outside their window (hurtBoss), so the
+    // QA bot fights them like a player: bow on approach, sword in reach,
+    // dodge handled above for slam/charge.
+    if (G.spirit >= 100 && d < 9) { press('sling'); return; }
+    if (d > 2.6) { toInput(dx, dz); if (d > 6 && P.slingCd <= 0 && P.state !== 'sling' && G.spirit < 100) press('sling'); }
+    else { P.yaw = Math.atan2(dx, dz); press('attack'); }
     return;
   }
-  // nearest enemy / spoil
-  let best = null, bd = 1e9; for (const e of G.enemies) { if (!e.alive || e.state === 'spawn' && e.st < 0) continue; const d = e.pos.distanceTo(P.pos); if (d < bd) { bd = d; best = e; } }
+  // Target choice like a player: nearby, low-HP and unshielded first, and
+  // stick with a target instead of swapping to whoever strafes closest.
+  let best = null, bd = 1e9, bs = 1e9;
+  for (const e of G.enemies) { if (!e.alive || e.state === 'spawn' && e.st < 0) continue; const d = e.pos.distanceTo(P.pos); const score = d + e.hp / 60 + (e.shieldHp > 0 ? 2 : 0) - (BOTI.target === e ? 2.5 : 0); if (score < bs) { bs = score; bd = d; best = e; } }
+  BOTI.target = best;
   if (LEVEL === 6 && bot6(toInput, best, bd)) return;
   const cap = LEVEL === 3 && (G.captives || []).find(c => !c.freed);
   if (cap && !(best && bd < 2.6)) { const cx = cap.a.pos.x - P.pos.x, cz = cap.a.pos.z - P.pos.z; if (Math.hypot(cx, cz) > 0.8) toInput(cx, cz); return; }
   if (best) {
     const dx = best.pos.x - P.pos.x, dz = best.pos.z - P.pos.z;
-    if (bd > 9 && P.slingCd <= 0 && Math.random() < (best.state === 'flee' ? 0.3 : 0.05)) { P.yaw = Math.atan2(dx, dz); press('sling'); }
-    if (bd > 1.9) toInput(dx, dz); else { P.yaw = Math.atan2(dx, dz); press('attack'); }
-    if (best.state === 'attack' && bd < 2.3 && best.st > best.hitT * 0.5 && best.st < best.hitT && Math.random() < 0.15) press('dodge');
+    // Loose the Spirit when full and foes are in range (the toast teaches
+    // this for shield walls); a human would not sit on a full meter.
+    if (G.spirit >= 100 && bd < 8.5) { press('sling'); return; }
+    if (bd > 5 && P.slingCd <= 0 && G.spirit < 100 && STATS().sling > 0) { P.yaw = Math.atan2(dx, dz); press('sling'); }
+    if (bd > 2.45) {
+      // Flank shield bearers: run to their side, as the in-game toast says,
+      // instead of feeding frontal BLOCKs forever.
+      const frontal = best.shieldHp > 0 && Math.abs(angDiff(best.yaw, Math.atan2(P.pos.x - best.pos.x, P.pos.z - best.pos.z))) < 1.2;
+      if (frontal) { const side = Math.sign(Math.sin(best.yaw) * dz - Math.cos(best.yaw) * dx) || 1; toInput(dx + Math.cos(best.yaw) * side * 2.4, dz - Math.sin(best.yaw) * side * 2.4); }
+      else toInput(dx, dz);
+    } else { P.yaw = Math.atan2(dx, dz); press('attack'); }
+    if (best.state === 'attack' && bd < 2.3 && best.st > best.hitT * 0.55 && best.st < best.hitT) press('dodge');
   } else {
     const s = spoils.find(s => s.live); if (s) toInput(s.m.position.x - P.pos.x, s.m.position.z - P.pos.z);
     else if (LEVEL === 5 && G.stage === 'pursue') { const T = STORY_L5.tent; toInput(T.x - P.pos.x, T.z + 2.4 - P.pos.z); }
@@ -6933,7 +6971,10 @@ function buildJericho() {
     const w = x1 - x0, m = new THREE.Mesh(new THREE.BoxGeometry(w, 8, 2.5), darkWallMat);
     m.position.set((x0 + x1) / 2, hgt((x0 + x1) / 2, -44) + 4, -44);
     m.castShadow = true; W.add(m);
-    COL.push({ x: (x0 + x1) / 2, z: -44, r: w / 2 });
+    // Segment colliders along the wall line. A single circle of radius w/2
+    // covered most of the breach fighting ground and shoved the garrison,
+    // boss and player around invisibly.
+    for (let cx = x0 + 1.25; cx < x1; cx += 2.5) COL.push({ x: cx, z: -44, r: 1.4 });
   }
 
   // 2. Outer Wall (z = -28): 12 fracture chunks that collapse flat
