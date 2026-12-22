@@ -184,7 +184,7 @@ check('menu music exists', exists('audio/music_menu.mp3'));
     const bad = ctx.normalizeSave({ _v: 99, open: 'yes', done: [1, 2], coins: NaN, armour: -5, up: { staff: 'x', bronze: 999 }, level: 999, unlocked: 'x', feats: null, relics: ['ok_id', 42, 'BAD ID!'], activeHero: '<script>' });
     const empty = ctx.normalizeSave(null);
     normOk = bad.open && typeof bad.open === 'object' && bad.done && !Array.isArray(bad.done)
-      && bad.coins === 0 && bad.armour === 0 && bad.up.staff === 0 && bad.up.bronze === 10
+      && bad.coins === 0 && bad.armour === 0 && bad.up.staff === 0 && bad.up.bronze === 5
       && bad.level === 12 && bad.unlocked === 1 && JSON.stringify(bad.relics) === '["ok_id"]'
       && bad.activeHero === 'david' && empty._v === 2 && empty.level === 1 && empty.done && empty.open;
     normDetail = JSON.stringify(bad);
@@ -288,6 +288,15 @@ check('page metadata describes the real 12-level campaign',
   /12-level 3D Bible combat saga/.test(indexHtml) && !/combat demo/.test(indexHtml));
 check('controls onboarding names parry/execute/lock-on',
   /F parry as the blow lands · X execute when vulnerable · Tab lock-on/.test(gameJs));
+
+check('settings honesty: Tab free outside play, gyro/vibration respect OFF',
+  /Tab' && G\.phase === 'play'/.test(gameJs) && /!SETTINGS\.gyro \|\| !isTouch/.test(gameJs)
+  && /if \(!SETTINGS\.vib\) return/.test(gameJs) && /!isTouch \|\| !SETTINGS\.vib/.test(gameJs));
+check('horde/Adullam cannot wipe campaign save; wave-start hooks fire per horde wave',
+  /UPG = UPG1; G\.coins = SAVE\.coins/.test(gameJs) && /cvOnWaveStart\(\); \/\/ Helmet\/Brook/.test(gameJs)
+  && /prevPhase/.test(gameJs));
+check('save upgrade tracks clamped to panel caps; stale execute press cannot fire later',
+  /k === 'bronze' \? 5 : 3/.test(gameJs) && !/IN\.q\.execute > 0/.test(gameJs) && /parry: -9, execute: -9/.test(gameJs));
 
 // 12. Warnings: known quality issues that should not silently grow.
 {

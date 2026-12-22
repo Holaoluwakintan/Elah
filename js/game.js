@@ -51,7 +51,7 @@ const QQ = Q.get('q');
 let QUALITY = ['low', 'med', 'high'].includes(QQ) ? QQ : SETTINGS.q !== 'auto' ? SETTINGS.q : SETTINGS.auto;
 const LOWQ = QUALITY === 'low';
 const QP = { low: { dpr: 1, shadow: 0, bloom: false, post: false, sky: 0 }, med: { dpr: 1.25, shadow: 1024, bloom: false, post: true, sky: 1 }, high: { dpr: 1.75, shadow: 2048, bloom: true, post: true, sky: 1 } };
-const vibrate = (ms) => { if (typeof GP !== 'undefined' && GP.rumble) GP.rumble(ms, 0.5, 0.85); if (SETTINGS.vib && navigator.vibrate && !BOT) try { navigator.vibrate(ms); } catch (e) { } };
+const vibrate = (ms) => { if (!SETTINGS.vib) return; if (typeof GP !== 'undefined' && GP.rumble) GP.rumble(ms, 0.5, 0.85); if (navigator.vibrate && !BOT) try { navigator.vibrate(ms); } catch (e) { } };
 const HD = +(Q.get('hd') || 0);
 // ---- save system: versioned schema migration (v1 → v2) ----
 const SAVE_KEY    = 'elah-save-v2';  // bump on incompatible schema changes
@@ -73,7 +73,7 @@ function normalizeSave(raw) {
   const strList = (v) => Array.isArray(v) ? [...new Set(v.filter(x => typeof x === 'string' && /^[a-z0-9_-]{1,32}$/.test(x)))].slice(0, 32) : [];
   const up = UP0();
   if (src.up && typeof src.up === 'object' && !Array.isArray(src.up)) {
-    for (const k of Object.keys(up)) up[k] = int(src.up[k], 0, 0, 10);
+    for (const k of Object.keys(up)) up[k] = int(src.up[k], 0, 0, k === 'bronze' ? 5 : 3); // panel caps; imported saves cannot exceed them
   }
   const unlocked = int(src.unlocked, 1, 1, 13);
   const open = boolMap(src.open);
@@ -2487,7 +2487,7 @@ const LOG = (type, data = {}) => { G.log.push({ t: +(performance.now() / 1000).t
 let P, MOSES, ANGEL, MELCH;
 const CAM = { yaw: 0, pitch: 0.33, dist: 6.9, tgt: new THREE.Vector3(), lastDrag: -10, pos: new THREE.Vector3(0, 6, 14) };
 let STATS = () => LEVEL === 11
-  ? ({ maxHp: 150 + 30 * G.up.bronze, staff: 32 * (1 + 0.3 * (G.up.sword || 0)), sling: 28 * (1 + 0.4 * (G.up.bow || 0)), slingCd: 0.75, spiritGain: 1.15, wave: 55, ally: 16 * (1 + 0.3 * (G.up.men || 0)), allyHp: 160 * (1 + 0.3 * (G.up.men || 0)) })
+  ? ({ maxHp: 150 + 30 * G.up.bronze, staff: 32 * (1 + 0.3 * (G.up.sword || 0)), sling: 28 * (1 + 0.4 * (G.up.bow || 0)), slingCd: Math.max(0.4, 0.75 - 0.1 * (G.up.bow || 0)), spiritGain: 1.15, wave: 55, ally: 16 * (1 + 0.3 * (G.up.men || 0)), allyHp: 160 * (1 + 0.3 * (G.up.men || 0)) })
   : LEVEL === 12
   ? ({ maxHp: 120 + 30 * G.up.bronze, staff: 28 * (1 + 0.3 * (G.up.staff || 0)), sling: 0, slingCd: 1, spiritGain: 1.3, wave: 45 })
   : LEVEL === 10
@@ -2511,7 +2511,7 @@ let STATS = () => LEVEL === 11
   : ({ maxHp: 100 + 30 * G.up.bronze, staff: 24 * (1 + 0.3 * G.up.staff), sling: 30 * (1 + 0.4 * G.up.sling), slingCd: Math.max(0.45, 0.95 - 0.17 * G.up.sling), spiritGain: 0.7, wave: 38 });
 
 // ------------------------------------------------------------------ input
-const IN = { x: 0, y: 0, kx: 0, ky: 0, q: { attack: -9, sling: -9, dodge: -9 }, keys: {}, push: false };
+const IN = { x: 0, y: 0, kx: 0, ky: 0, q: { attack: -9, sling: -9, dodge: -9, parry: -9, execute: -9 }, keys: {}, push: false };
 const pushHeld = () => IN.push || !!IN.keys.KeyR || (BOT && BOTI.push);
 const now = () => performance.now() / 1000;
 function press(k) { IN.q[k] = now(); if (!BOT) audioInit(); }
@@ -2570,7 +2570,7 @@ const up = () => b.classList.remove('down'); b.addEventListener('pointerup', up)
     if (e.code === 'KeyK' || e.code === 'KeyC') press('sling');
     if (e.code === 'KeyF') press('parry'); // Q/E are camera only
     if (e.code === 'KeyX') press('execute'); // E is camera only
-    if (e.code === 'Tab') { e.preventDefault(); toggleLockOn(); }
+    if (e.code === 'Tab' && G.phase === 'play' && !G.paused) { e.preventDefault(); toggleLockOn(); } // Tab stays free for menu/dialog keyboard navigation outside play
     if (e.code === 'Space' || (e.code === 'ShiftLeft' && G.stage !== 'escape') || e.code === 'KeyL') { press('dodge'); e.preventDefault(); }
     if (e.code === 'Escape' || e.code === 'KeyP') togglePause();
   });
@@ -2649,7 +2649,7 @@ function pollGamepad(dt = 1 / 60) {
   if (isPress(0)) {
     audioInit();
     if (G.phase === 'title' || G.phase === 'upgrade') {
-      const go = $('up-go') || $('btn-start');
+      const up = $('up-go'), go = (up && up.offsetParent !== null && $('upgrade').classList.contains('show')) ? up : $('btn-start');
       if (go && go.offsetParent !== null) go.click();
     } else {
       press('attack');
@@ -2877,7 +2877,7 @@ function updatePlayer(dt) {
   switch (p.state) {
     case 'idle': case 'move': {
       if (G.stage === 'escape' && ESC) { escapeControl(p, iv, dt, canAct); break; }
-      if (canAct && (take('execute') || (IN.q && IN.q.execute > 0))) {
+      if (canAct && take('execute')) {
         IN.q.execute = -9;
         if (typeof tryExecute === 'function' && tryExecute()) break;
       }
@@ -4277,8 +4277,8 @@ function upgradePanel(nextLabel) {
         box.appendChild(c);
       }
     };
-    render(); $('up-go').textContent = nextLabel; show('upgrade'); G.phase = 'upgrade';
-    const go = () => { if ((G.flowId || 0) !== flow) return; show('upgrade', false); $('up-go').onclick = null; saveProgress(); res(); };
+    render(); $('up-go').textContent = nextLabel; show('upgrade'); const prevPhase = G.phase; G.phase = 'upgrade';
+    const go = () => { if ((G.flowId || 0) !== flow) return; show('upgrade', false); $('up-go').onclick = null; if (G.phase === 'upgrade') G.phase = prevPhase === 'upgrade' ? 'play' : prevPhase; saveProgress(); res(); };
     $('up-go').onclick = go;
     if (BOT) { let n = 0; const tick = () => { const u = UPG.find(canBuy); if (u && n++ < 6) { buy(u); render(); after(250, tick); } else after(500, go); }; after(400, tick); }
   });
@@ -4521,7 +4521,7 @@ function resetRun(full) {
   clearDead(); if (G.boss) { G.boss.remove(); if (G.boss.marker) scene.remove(G.boss.marker); G.boss = null; } for (const b of (G.extraBosses || [])) { b.remove(); if (b.marker) scene.remove(b.marker); } G.extraBosses = []; $('boss-wrap').classList.add('hidden'); FX.ring.visible = FX.ringFill.visible = false;
   for (const s of spoils) { s.live = false; s.m.visible = false; } for (const a of arrows) { a.life = 0; a.m.visible = false; } prompt('');
   if (G.jawItem) { scene.remove(G.jawItem.m); scene.remove(G.jawItem.gl); G.jawItem = null; }
-  if (full) { G.coins = SAVE.coins; G.armour = SAVE.armour; G.up = Object.assign(UP0(), SAVE.up); updateHeroArmorVisuals(); G.kills = 0; G.covenant = null; G.relics = []; G._joshuaCoins = false; updateRelicHUD && updateRelicHUD(); }
+  if (full) { G.coins = SAVE.coins; G.armour = SAVE.armour; G.up = Object.assign(UP0(), SAVE.up); updateHeroArmorVisuals(); G.kills = 0; G.covenant = null; G.relics = []; G._joshuaCoins = false; G._jawKills = 0; G._chariotT = 0; G._brookStoneReady = false; updateRelicHUD && updateRelicHUD(); }
   G.angelUsed = false; $('angel-ico').classList.remove('used'); if (G.angel) { G.angel = null; if (ANGEL) ANGEL.obj.visible = false; FX.pillar.visible = false; } G.fin = null; G.stage = null; G.wave = 0; G.spirit = 0; if (typeof LOCKED_TARGET !== 'undefined') LOCKED_TARGET = null;
   if (LEVEL === 2 && WORLD !== 'lehi' && full) buildWorld('lehi');
   if (LEVEL === 3 && WORLD !== 'dan') buildWorld('dan');
@@ -6506,6 +6506,7 @@ async function startEndlessHorde() {
   show('horde-over-screen', false);
 
   LEVEL = 1; // Play on the Valley of Elah battlefield
+  UPG = UPG1; G.coins = SAVE.coins; G.armour = SAVE.armour; G.up = Object.assign(UP0(), SAVE.up); G._joshuaCoins = false; G._jawKills = 0; G._chariotT = 0; G._brookStoneReady = false;
   G.isEndless = true;
   G.hordeWave = 1;
   G.kills = 0;
@@ -6520,7 +6521,6 @@ async function startEndlessHorde() {
   await covenantPanel();
   unlockFeat('covenant_vow');
 
-  cvOnWaveStart();
   runEndlessLoop();
 }
 
@@ -6530,6 +6530,7 @@ async function runEndlessLoop() {
     G.wave = G.hordeWave;
     G.phase = 'play';
 
+    cvOnWaveStart(); // Helmet/Brook re-arm every horde wave
     const rank = getHordeRank(G.kills);
     $('wave').textContent = `HORDE WAVE ${G.hordeWave} · KILLS: ${G.kills} / 10,000 (${rank.title})`;
     toast(`<b>${w.name}</b><br>Rank: <i>${rank.title}</i>`, 2800);
@@ -9362,7 +9363,7 @@ document.addEventListener('elah:dodge',  () => HX.dodge());
 document.addEventListener('elah:win',    () => HX.win());
 
 function haptic(type) {
-  if (!isTouch) return;
+  if (!isTouch || !SETTINGS.vib) return;
   document.dispatchEvent(new Event('elah:' + type));
 }
 
@@ -9370,7 +9371,7 @@ function haptic(type) {
 let GYRO = { active: false, beta: 0, gamma: 0, baseGamma: null };
 
 function initGyro() {
-  if (!isTouch || !window.DeviceOrientationEvent) return;
+  if (!SETTINGS.gyro || !isTouch || !window.DeviceOrientationEvent) return;
 
   const tryListen = () => {
     window.addEventListener('deviceorientation', e => {
@@ -9398,7 +9399,7 @@ function initGyro() {
 }
 
 function applyGyroAim(dt) {
-  if (!GYRO.active || !P || G.phase !== 'play') return;
+  if (!SETTINGS.gyro || !GYRO.active || !P || G.phase !== 'play') return;
   if (GYRO.baseGamma === null) return;
   const tilt = (GYRO.gamma - GYRO.baseGamma) * 0.014; // sensitivity
   CAM.yaw += tilt * dt * 60;
@@ -10134,6 +10135,7 @@ async function enterAdullam(fromWin = false) {
   show('card', false);
 
   LEVEL = 1;
+  UPG = UPG1; if (!fromWin && G.coins === 0 && G.armour === 0 && !Object.values(G.up).some(v => v > 0)) { G.coins = SAVE.coins; G.armour = SAVE.armour; G.up = Object.assign(UP0(), SAVE.up); }
   buildWorld('adullam');
   makeHero();
   P.pos.set(0, 0, 4);

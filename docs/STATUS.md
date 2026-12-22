@@ -46,7 +46,7 @@ Phase 7/8. Feature freeze remains in force.
 ## Test evidence (2026-12-22, after 58303da)
 
 - `npm test` passes: parse checks, perf-budget heuristic, and
-  **117 honest project checks**, 2 warnings:
+  **120 honest project checks**, 2 warnings:
   - level art shared between runs (1/7, 4/9, 6/11, 8/3/12, 5/10)
   - duplicate `manifest.json` + `manifest.webmanifest`
 - Local HTTP smoke (server on 127.0.0.1, then stopped):
@@ -233,6 +233,20 @@ level 1. Zero console errors/exceptions/failed requests.
   Abram (run 3) started, pause → MAIN MENU returned to menu/title.
   Death/win setup used `__elah` QA hooks; every button clicked
   visibly. This proves transition wiring, not natural human win/lose.
+- Audit follow-ups: Tab free for menu/dialog keyboard navigation
+  outside play; gyro and vibration (incl. HX haptics/gamepad rumble)
+  respect OFF; horde/Adullam load campaign save + UPG1 so their
+  panels cannot wipe saved coins/upgrades; wave-start hooks fire
+  every horde wave (Helmet/Brook reachable there); upgrade panel
+  restores prior phase; covenant counters reset; save upgrade tracks
+  clamped to panel caps; stale execute press expires; gamepad A
+  confirm picks visible panel; Hezekiah bow draw speed scales.
+  Remaining audit items: Goliath's Helmet still unreachable in
+  campaign (relic chosen after last wave), Adullam shrine covenant
+  wiped on level start, covenant/relic not saved, Benaiah UPG4
+  fallback names, shared upgrade tracks mostly MAX by run 7,
+  dialog focus trap, Daniel/Jonah weapon identity, Moses advisor
+  staging, sequence banner alignment — Phase 3/design decisions.
 - CI: `.github/workflows/ci.yml` added locally (npm test + Chromium
   browser smoke for levels 1/7/10 with transitions, artifacts
   uploaded). Not yet run on GitHub — nothing pushed, per delight.
