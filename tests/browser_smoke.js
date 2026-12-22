@@ -110,7 +110,16 @@ async function main() {
   const { server, port } = await serve();
   const base = `http://127.0.0.1:${port}`;
   const chrome = await launchChrome();
-  const report = { when: new Date().toISOString(), chrome: chrome.bin, base, secondsPerLevel: SECONDS, seedUp: SEED_UP || null, evidence: SEED_UP ? 'bot + seeded campaign upgrades (QA)' : 'bot, fresh save (QA)', menu: null, levels: [], pauseResume: null, loseRetry: null, transitions: null, consoleErrors: [], exceptions: [], failedRequests: [] };
+  const report = { when: new Date().toISOString(), chrome: chrome.bin, base, secondsPerLevel: SECONDS, seedUp: SEED_UP || null, evidence: SEED_UP ? 'bot + seeded campaign upgrades (QA)' : 'bot, fresh save (QA)', menu: null, levels: [], pauseResume: null, loseRetry: null, transitions: null, consoleErrors: [], exceptions: [], failedRequests: [], perf: { note: 'Chromium SwiftShader software rendering; timings/FPS are not device claims', network: [], snapshots: {} } };
+  const netById = new Map();
+  const netSnapshot = (label) => {
+    const rows = [...netById.values()].filter(r => r.finished);
+    const byType = {};
+    for (const r of rows) { const t = r.type || 'Other'; byType[t] = byType[t] || { requests: 0, encodedBytes: 0 }; byType[t].requests++; byType[t].encodedBytes += r.encodedBytes || 0; }
+    report.perf.snapshots[label] = { requests: rows.length, encodedBytes: rows.reduce((n, r) => n + (r.encodedBytes || 0), 0), byType,
+      largest: rows.slice().sort((a, b) => (b.encodedBytes || 0) - (a.encodedBytes || 0)).slice(0, 12).map(r => ({ url: r.url.replace(base, ''), type: r.type, status: r.status, encodedBytes: r.encodedBytes || 0, fromCache: !!r.fromCache })) };
+    return report.perf.snapshots[label];
+  };
   let current = 'boot'; const harnessT0 = Date.now(); const elapsed = () => +((Date.now() - harnessT0) / 1000).toFixed(1);
   try {
     const ws = new WebSocket(chrome.wsUrl);
@@ -120,6 +129,7 @@ async function main() {
     const { sessionId } = await cdp.send('Target.attachToTarget', { targetId, flatten: true });
     const S = (m, p) => cdp.send(m, p, sessionId);
     await S('Page.enable'); await S('Runtime.enable'); await S('Log.enable'); await S('Network.enable');
+    if (process.env.ELAH_BYPASS_SW) await S('Network.setBypassServiceWorker', { bypass: true }).catch(() => {}); // perf runs: count real asset bytes, not SW-cache 0s
     await S('Page.bringToFront').catch(() => {});
     await S('Emulation.setFocusEmulationEnabled', { enabled: true }).catch(() => {}); // keep headless page 'visible' so visibilitychange does not auto-pause mid-test
     cdp.on((msg) => {
@@ -134,11 +144,22 @@ async function main() {
       if (msg.method === 'Log.entryAdded' && msg.params.entry.level === 'error') {
         report.consoleErrors.push({ where: current, t: elapsed(), text: String(msg.params.entry.text).slice(0, 500) });
       }
+      if (msg.method === 'Network.requestWillBeSent') {
+        netById.set(msg.params.requestId, { where: current, t: elapsed(), url: msg.params.request.url, type: msg.params.type, finished: false });
+      }
+      if (msg.method === 'Network.responseReceived') {
+        const r = netById.get(msg.params.requestId) || { url: msg.params.response.url, type: msg.params.type };
+        Object.assign(r, { status: msg.params.response.status, fromCache: !!msg.params.response.fromDiskCache, mimeType: msg.params.response.mimeType });
+        netById.set(msg.params.requestId, r);
+        if (msg.params.response.status >= 400) {
+          report.failedRequests.push({ where: current, t: elapsed(), url: msg.params.response.url, status: msg.params.response.status });
+        }
+      }
+      if (msg.method === 'Network.loadingFinished') {
+        const r = netById.get(msg.params.requestId); if (r) { r.finished = true; r.encodedBytes = msg.params.encodedDataLength || 0; }
+      }
       if (msg.method === 'Network.loadingFailed') {
         report.failedRequests.push({ where: current, t: elapsed(), error: msg.params.errorText, type: msg.params.type });
-      }
-      if (msg.method === 'Network.responseReceived' && msg.params.response.status >= 400) {
-        report.failedRequests.push({ where: current, t: elapsed(), url: msg.params.response.url, status: msg.params.response.status });
       }
     });
     const evaluate = async (expr) => {
@@ -172,7 +193,7 @@ async function main() {
       await S('Input.dispatchMouseEvent', { type: 'mousePressed', x: rect.x, y: rect.y, button: 'left', clickCount: 1 });
       await S('Input.dispatchMouseEvent', { type: 'mouseReleased', x: rect.x, y: rect.y, button: 'left', clickCount: 1 });
     };
-    const state = () => evaluate(`(() => { const e = window.__elah; if (!e) return null; const G = e.G; const vis = (id) => { const el = document.getElementById(id); return !!el && el.classList.contains('show'); }; return { level: e.level, world: e.world, phase: G.phase, stage: G.stage, seq: e.seq, paused: G.paused, flowId: G.flowId, hidden: document.hidden, kills: G.kills, spirit: Math.round(G.spirit), fps: G.fps || null, enemiesAlive: G.enemies.filter(x => x.alive).length, enemiesTotal: e.enemiesTotal, spoils: e.spoils, captives: e.captives, fin: e.fin, enemies: G.enemies.filter(x=>x.alive).map(x=>({kind:x.kind,hp:Math.round(x.hp),maxHp:Math.round(x.maxHp),shieldHp:x.shieldHp||0,state:x.state,dist:+x.pos.distanceTo({x:e.player.pos[0],y:e.player.pos[1],z:e.player.pos[2]}).toFixed(1)})), allies: e.allies, logCounts: G.log.reduce((m,l)=>(m[l.type]=(m[l.type]||0)+1,m),{}), wave: G.wave, gameT: G.t0 ? +(performance.now()/1000 - G.t0).toFixed(1) : null, player: e.player, boss: e.boss, tris: e.tris, quality: e.quality, screens: { menu: vis('menu'), title: vis('title'), card: vis('card'), upgrade: vis('upgrade'), covenant: vis('covenant-screen'), relic: vis('relic-screen'), win: vis('win'), lose: vis('lose'), paused: vis('paused') }, logTail: G.log.slice(-6).map(l => l.type) }; })()`);
+    const state = () => evaluate(`(() => { const e = window.__elah; if (!e) return null; const G = e.G; const vis = (id) => { const el = document.getElementById(id); return !!el && el.classList.contains('show'); }; return { level: e.level, world: e.world, phase: G.phase, stage: G.stage, seq: e.seq, paused: G.paused, flowId: G.flowId, hidden: document.hidden, kills: G.kills, spirit: Math.round(G.spirit), fps: G.fps || null, enemiesAlive: G.enemies.filter(x => x.alive).length, enemiesTotal: e.enemiesTotal, spoils: e.spoils, captives: e.captives, fin: e.fin, enemies: G.enemies.filter(x=>x.alive).map(x=>({kind:x.kind,hp:Math.round(x.hp),maxHp:Math.round(x.maxHp),shieldHp:x.shieldHp||0,state:x.state,dist:+x.pos.distanceTo({x:e.player.pos[0],y:e.player.pos[1],z:e.player.pos[2]}).toFixed(1)})), allies: e.allies, logCounts: G.log.reduce((m,l)=>(m[l.type]=(m[l.type]||0)+1,m),{}), wave: G.wave, gameT: G.t0 ? +(performance.now()/1000 - G.t0).toFixed(1) : null, player: e.player, boss: e.boss, tris: e.tris, drawCalls: e.renderer ? e.renderer.info.render.calls : null, rendererInfo: e.renderer ? { calls: e.renderer.info.render.calls, triangles: e.renderer.info.render.triangles, geometries: e.renderer.info.memory.geometries, textures: e.renderer.info.memory.textures, programs: e.renderer.info.programs ? e.renderer.info.programs.length : null } : null, sceneObjects: e.sceneStats ? e.sceneStats().n : null, quality: e.quality, dpr: e.dpr, screens: { menu: vis('menu'), title: vis('title'), card: vis('card'), upgrade: vis('upgrade'), covenant: vis('covenant-screen'), relic: vis('relic-screen'), win: vis('win'), lose: vis('lose'), paused: vis('paused') }, logTail: G.log.slice(-6).map(l => l.type) }; })()`);
 
     const waitPlayWithSkip = async (timeoutMs, label) => {
       const t0 = Date.now();
@@ -193,10 +214,12 @@ async function main() {
     await navigate(`${base}/?q=low&nomusic`);
     await waitFor(`!!window.__elah && document.getElementById('menu').classList.contains('show')`, 60000, 'menu');
     report.menu = await evaluate(`(() => { const vis = (id) => { const el = document.getElementById(id); if (!el) return 'missing'; const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(el).display !== 'none'; }; return { play: vis('btn-play'), levels: vis('btn-levels'), multiplayerVisible: vis('btn-mp'), leaderboardVisible: vis('btn-leaderboard'), realismLink: !!document.querySelector('a[href="realism.html"]') }; })()`);
+    await sleep(1500); report.menu.perf = netSnapshot('menuReady'); report.menu.state = await state();
     await screenshot('menu.png');
     await clickVisible('#btn-levels');
     await waitFor(`document.getElementById('title').classList.contains('show')`, 10000, 'level select');
     report.menu.levelCards = await evaluate(`document.querySelectorAll('.lvc:not(.soon)').length`);
+    await sleep(1500); report.menu.levelSelectPerf = netSnapshot('levelSelect');
     await screenshot('level-select.png');
     // Strict locking (delight, 2026-12-22): fresh save, click the locked
     // Level 2 card (run 4) visibly; it must only explain + BACK, never start.
@@ -285,7 +308,7 @@ async function main() {
           } catch {}
           last = await state();
           if (last) {
-            entry.samples.push({ t: +((Date.now() - t0) / 1000).toFixed(1), phase: last.phase, stage: last.stage, seq: last.seq, wave: last.wave, kills: last.kills, enemiesAlive: last.enemiesAlive, enemiesTotal: last.enemiesTotal, spoils: last.spoils, captives: last.captives, fin: last.fin, enemies: last.enemies, allies: last.allies, spirit: last.spirit, logCounts: last.logCounts, hp: last.player && Math.round(last.player.hp), playerState: last.player && last.player.state, playerPos: last.player && last.player.pos, bossHp: last.boss && Math.round(last.boss.hp), bossState: last.boss && last.boss.state, fps: last.fps, gameT: last.gameT, tris: last.tris });
+            entry.samples.push({ t: +((Date.now() - t0) / 1000).toFixed(1), phase: last.phase, stage: last.stage, seq: last.seq, wave: last.wave, kills: last.kills, enemiesAlive: last.enemiesAlive, enemiesTotal: last.enemiesTotal, spoils: last.spoils, captives: last.captives, fin: last.fin, enemies: last.enemies, allies: last.allies, spirit: last.spirit, logCounts: last.logCounts, hp: last.player && Math.round(last.player.hp), playerState: last.player && last.player.state, playerPos: last.player && last.player.pos, bossHp: last.boss && Math.round(last.boss.hp), bossState: last.boss && last.boss.state, fps: last.fps, gameT: last.gameT, tris: last.tris, drawCalls: last.drawCalls, rendererInfo: last.rendererInfo, sceneObjects: last.sceneObjects });
             if (entry.samples.length % 5 === 1) console.log(`  [${display}] t=${entry.samples[entry.samples.length-1].t}s phase=${last.phase} stage=${last.stage} kills=${last.kills} enemies=${last.enemiesAlive}/${last.enemiesTotal} spoils=${JSON.stringify(last.spoils)} hp=${last.player&&Math.round(last.player.hp)} spirit=${last.spirit} fin=${last.fin?last.fin.prog:'-'} boss=${last.boss?Math.round(last.boss.hp)+'/'+last.boss.state+'@'+last.boss.dist:'-'} pos=${JSON.stringify(last.player&&last.player.pos)} pst=${last.player&&last.player.state} near=${last.enemies&&last.enemies.length?Math.min(...last.enemies.map(e=>e.dist)):'-'} log=${JSON.stringify(last.logCounts)}`);
             if (last.phase === 'play') entry.reachedPlay = true;
             if (last.phase === 'won' || last.screens.win) { entry.won = true; break; }
@@ -371,6 +394,7 @@ async function main() {
     console.log('pause/resume:', JSON.stringify(report.pauseResume));
     console.log('lose/retry:', JSON.stringify(report.loseRetry));
   } finally {
+    netSnapshot('final'); report.perf.network = [...netById.values()].map(r => ({ where: r.where, url: r.url.replace(base, ''), type: r.type, status: r.status, encodedBytes: r.encodedBytes || 0, fromCache: !!r.fromCache }));
     fs.writeFileSync(path.join(OUT, 'report.json'), JSON.stringify(report, null, 2));
     try { chrome.proc.kill('SIGKILL'); } catch {}
     server.close();
