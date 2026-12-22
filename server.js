@@ -58,13 +58,6 @@ const STATIC_ROOT_FILES = new Set([
 ]);
 const STATIC_DIRS = new Set(['js', 'assets', 'audio', 'vendor']);
 
-const COOP_WAVES = {
-  1: [
-    { name: 'WAVE 1 · PHILISTINE ADVANCE SCOUTS', list: [['phil', -3, -12], ['phil', 3, -14], ['phil', 0, -20]] },
-    { name: 'WAVE 2 · THE VANGUARD & CAPTAIN', list: [['phil', -8, -24], ['phil', 8, -24], ['captain', 0, -28], ['phil', -20, -10], ['phil', 20, -10]] },
-    { name: 'WAVE 3 · THE HOST OF GATH', list: [['phil', -8, -30], ['phil', 8, -30], ['captain', -14, -32], ['captain', 14, -32], ['phil', -26, 2], ['phil', 26, 4], ['phil', 0, -36]] },
-  ],
-};
 
 function envConfig(env = process.env) {
   const secret = env.ELAH_HMAC_SECRET || '';
@@ -238,7 +231,7 @@ function createElahServer(options = {}) {
     if (!config.online) return sendError(req, res, 503, 'Online features are disabled');
     if (!config.secretOk) return sendError(req, res, 503, 'Online features are not configured');
     if (!store.healthy) return sendError(req, res, 503, 'Online storage unavailable');
-    if (rateLimited(req, res, `api:${ip}`, 180, 60_000)) return;
+    if (rateLimited(req, res, `api:${ip}`, config.apiRateLimit ?? 180, 60_000)) return;
 
     const route = `${req.method} ${url.pathname}`;
     const stateChanging = req.method !== 'GET' && req.method !== 'HEAD';
@@ -251,7 +244,7 @@ function createElahServer(options = {}) {
 
     try {
       if (route === 'POST /api/session') {
-        if (rateLimited(req, res, `session:${ip}`, 30, 60_000)) return;
+        if (rateLimited(req, res, `session:${ip}`, config.sessionRateLimit ?? 30, 60_000)) return;
         await readJsonBody(req).catch(e => { if (e.status !== 415) throw e; });
         const existing = sessionFromRequest(req);
         const session = existing || issueSessionCookie(req, res);
@@ -435,9 +428,24 @@ function createElahServer(options = {}) {
     header[0] = 0x80 | opcode;
     return Buffer.concat([header, payload]);
   }
-  function sendWS(client, data) {
-    if (client.socket.destroyed || !client.socket.writable) return;
+  const MP = require('./server/multiplayer');
+  const reconnectGraceMs = config.reconnectGraceMs ?? MP.RECONNECT_GRACE_MS;
+  const respawnMs = config.respawnMs ?? MP.RESPAWN_MS;
+  const waveDelayMs = config.waveDelayMs ?? 1500;
+  const MAX_WS_BUFFERED = 256 * 1024;
+
+  function sendWS(client, data, { droppable = false } = {}) {
+    if (!client || client.closed || client.socket.destroyed || !client.socket.writable) return false;
+    // Slow-client protection: never buffer unboundedly for one socket.
+    // Droppable snapshots are skipped; critical traffic closes the socket
+    // (the player slot survives for reconnect within the grace window).
+    if (client.socket.writableLength > MAX_WS_BUFFERED) {
+      if (droppable) return false;
+      closeWS(client, 1013);
+      return false;
+    }
     client.socket.write(wsFrame(1, Buffer.from(JSON.stringify(data))));
+    return true;
   }
   function closeWS(client, code = 1000) {
     if (client.closed) return;
@@ -450,33 +458,102 @@ function createElahServer(options = {}) {
     client.socket.end();
     cleanupClient(client);
   }
+  function publicPlayer(p, room) {
+    return {
+      id: p.id, name: p.name, hero: p.hero, isHost: room && p.id === room.hostId,
+      ready: p.ready, connected: p.connected, alive: p.alive,
+      hp: p.hp, maxHp: p.maxHp, pos: p.pos, yaw: p.yaw,
+    };
+  }
   function roomSnapshot(room) {
     return {
       code: room.code, mode: room.mode, level: room.level, hostId: room.hostId,
       state: room.state, visibility: room.visibility,
-      players: [...room.players.values()].map(p => ({
-        id: p.id, name: p.name, hero: p.hero, isHost: p.id === room.hostId, ready: p.ready,
-      })),
+      players: [...room.players.values()].map(p => publicPlayer(p, room)),
     };
   }
-  function broadcast(room, data, except = null) {
-    for (const p of room.players.values()) if (p.client !== except) sendWS(p.client, data);
+  function gameSnapshot(room, player) {
+    return {
+      room: roomSnapshot(room), playerId: player.id,
+      waveIndex: room.waveIndex, waveState: room.waveState, kills: room.kills,
+      enemies: (room.enemies || []).map(e => MP.publicEnemy(e)),
+      boss: room.boss ? { id: 'boss', kind: room.boss.kind, x: +room.boss.x.toFixed(2), z: +room.boss.z.toFixed(2), hp: room.boss.hp, maxHp: room.boss.maxHp, alive: room.boss.alive } : null,
+    };
+  }
+  function broadcast(room, data, except = null, opts = {}) {
+    for (const p of room.players.values()) {
+      if (p.connected && p.client && p.client !== except) sendWS(p.client, data, opts);
+    }
+  }
+  function clearRoomTimer(room) {
+    if (room.timer) { clearTimeout(room.timer); room.timer = null; }
+  }
+  function migrateHost(room) {
+    if (room.players.has(room.hostId) && room.players.get(room.hostId).connected) return false;
+    const next = [...room.players.values()].find(p => p.connected) || room.players.values().next().value;
+    if (!next || next.id === room.hostId) return false;
+    room.hostId = next.id;
+    broadcast(room, { type: 'host_changed', hostId: room.hostId, room: roomSnapshot(room) });
+    return true;
+  }
+  function removePlayer(room, player, reason = 'left') {
+    if (player.disconnectTimer) { clearTimeout(player.disconnectTimer); player.disconnectTimer = null; }
+    if (player.respawnTimer) { clearTimeout(player.respawnTimer); player.respawnTimer = null; }
+    room.players.delete(player.id);
+    if (room.players.size === 0) {
+      clearRoomTimer(room);
+      room.generation += 1;
+      rooms.delete(room.code);
+      return;
+    }
+    const wasHost = room.hostId === player.id;
+    if (wasHost) {
+      const next = [...room.players.values()].find(p => p.connected) || room.players.values().next().value;
+      room.hostId = next.id;
+    }
+    broadcast(room, { type: 'player_left', playerId: player.id, reason, room: roomSnapshot(room) });
+    if (wasHost) broadcast(room, { type: 'host_changed', hostId: room.hostId, room: roomSnapshot(room) });
+    // Co-op defeat can become true when the last living player leaves.
+    if (room.mode === 'coop' && room.state === 'playing' &&
+        [...room.players.values()].every(p => !p.alive)) finishCoop(room, false);
   }
   function leaveRoom(client, notify = true) {
     if (!client.roomCode) return;
     const room = rooms.get(client.roomCode);
     client.roomCode = null;
     if (!room) return;
-    room.players.delete(client.playerId);
-    if (room.players.size === 0) { rooms.delete(room.code); return; }
-    if (room.hostId === client.playerId) room.hostId = room.players.keys().next().value;
-    if (notify) broadcast(room, { type: 'player_left', playerId: client.playerId, room: roomSnapshot(room) });
+    const player = room.players.get(client.playerId);
+    if (player && player.client === client) removePlayer(room, player, 'left');
+    void notify;
+  }
+  function disconnectFromRoom(client) {
+    if (!client.roomCode) return;
+    const room = rooms.get(client.roomCode);
+    client.roomCode = null;
+    if (!room) return;
+    const player = room.players.get(client.playerId);
+    if (!player || player.client !== client) return;
+    // Slot, HP, position, cooldowns and sequence survive for the grace
+    // window so the same guest session can resume with a snapshot.
+    player.connected = false;
+    player.client = null;
+    player.disconnectedAt = now();
+    broadcast(room, { type: 'player_disconnected', playerId: player.id, graceMs: reconnectGraceMs, room: roomSnapshot(room) });
+    migrateHost(room);
+    if (player.disconnectTimer) clearTimeout(player.disconnectTimer);
+    player.disconnectTimer = setTimeout(() => {
+      player.disconnectTimer = null;
+      if (!player.connected && rooms.get(room.code) === room && room.players.get(player.id) === player) {
+        removePlayer(room, player, 'timeout');
+      }
+    }, reconnectGraceMs);
+    player.disconnectTimer.unref();
   }
   function cleanupClient(client) {
     if (client.cleaned) return;
     client.cleaned = true;
     clearInterval(client.heartbeat);
-    leaveRoom(client);
+    disconnectFromRoom(client);
     wsClients.delete(client);
   }
   function makeRoomCode() {
@@ -489,24 +566,132 @@ function createElahServer(options = {}) {
     }
     return null;
   }
+  function findSessionPlayer(sessionId) {
+    for (const room of rooms.values()) {
+      for (const p of room.players.values()) if (p.sessionId === sessionId) return { room, player: p };
+    }
+    return null;
+  }
+  function newPlayer(client, name, hero, ready) {
+    return {
+      id: client.playerId, sessionId: client.sessionId, name, hero, ready,
+      client, connected: true, alive: true, hp: MP.PLAYER_MAX_HP, maxHp: MP.PLAYER_MAX_HP,
+      pos: null, yaw: Math.PI, anim: 'Idle_Loop', posAt: 0, spawnIndex: 0,
+      cooldowns: {}, lastSeq: -1, disconnectTimer: null, respawnTimer: null,
+      lastChat: '', lastChatAt: 0,
+    };
+  }
+  function scheduleWave(room, waveIndex, delayMs) {
+    clearRoomTimer(room);
+    const generation = room.generation;
+    room.timer = setTimeout(() => {
+      room.timer = null;
+      if (rooms.get(room.code) === room && room.state === 'playing' && room.generation === generation) {
+        spawnWave(room, waveIndex);
+      }
+    }, delayMs);
+    room.timer.unref();
+  }
   function spawnWave(room, waveIndex) {
-    const waves = COOP_WAVES[room.level] || COOP_WAVES[1];
+    if (room.state !== 'playing' || room.waveState === 'active' || room.waveState === 'boss') return;
+    const waves = MP.COOP_WAVES[room.level];
+    if (!waves) return;
     if (waveIndex >= waves.length) {
       room.waveState = 'boss';
-      room.boss = { hp: 500, maxHp: 500, alive: true };
-      broadcast(room, { type: 'server_boss_spawn', boss: { kind: 'goliath', hp: 500, maxHp: 500 } });
+      room.boss = { id: 'boss', kind: MP.BOSS.kind, x: MP.BOSS.x, z: MP.BOSS.z, hp: MP.BOSS.hp, maxHp: MP.BOSS.hp, alive: true, atkReadyAt: 0, targetId: null };
+      broadcast(room, { type: 'server_boss_spawn', boss: gameSnapshot(room, room.players.values().next().value).boss });
       return;
     }
     const w = waves[waveIndex];
     room.waveIndex = waveIndex;
     room.waveState = 'active';
-    room.enemies = w.list.map((def, idx) => ({
-      id: `e_${waveIndex}_${idx}`, kind: def[0], x: def[1], z: def[2],
-      hp: def[0] === 'captain' ? 130 : 66,
-      maxHp: def[0] === 'captain' ? 130 : 66, alive: true,
-    }));
-    broadcast(room, { type: 'server_wave_spawn', waveIndex, name: w.name, enemies: room.enemies });
+    room.enemies = w.list.map((def, idx) => MP.makeEnemy(waveIndex, idx, def));
+    broadcast(room, { type: 'server_wave_spawn', waveIndex, name: w.name, enemies: room.enemies.map(e => MP.publicEnemy(e)) });
   }
+  function finishCoop(room, victory) {
+    if (room.state !== 'playing') return;
+    room.state = 'finished';
+    room.waveState = victory ? 'won' : 'lost';
+    room.generation += 1;
+    clearRoomTimer(room);
+    broadcast(room, { type: victory ? 'coop_victory' : 'coop_defeat', kills: room.kills });
+  }
+  function damageEnemy(room, enemy, dmg, attackerId) {
+    if (!enemy.alive || room.state !== 'playing') return;
+    enemy.hp = Math.max(0, enemy.hp - dmg);
+    const isBoss = enemy === room.boss;
+    if (enemy.hp > 0) {
+      broadcast(room, isBoss
+        ? { type: 'boss_damaged', hp: enemy.hp, maxHp: enemy.maxHp, dmg, attackerId }
+        : { type: 'enemy_damaged', enemyId: enemy.id, hp: enemy.hp, maxHp: enemy.maxHp, dmg, attackerId });
+      return;
+    }
+    enemy.alive = false;
+    room.kills += 1;
+    if (isBoss) { finishCoop(room, true); return; }
+    broadcast(room, { type: 'enemy_died', enemyId: enemy.id, killerId: attackerId, kills: room.kills });
+    if (room.enemies.every(e => !e.alive) && room.waveState === 'active') {
+      room.waveState = 'cleared';
+      broadcast(room, { type: 'wave_cleared', waveIndex: room.waveIndex });
+      scheduleWave(room, room.waveIndex + 1, config.nextWaveDelayMs ?? 3200);
+    }
+  }
+  function damagePlayerServer(room, player, dmg, sourceId, atkType = 'enemy') {
+    if (!player.alive || room.state !== 'playing') return;
+    player.hp = Math.max(0, player.hp - Math.round(dmg));
+    if (player.hp > 0) {
+      broadcast(room, { type: 'player_damaged', playerId: player.id, hp: player.hp, maxHp: player.maxHp, dmg: Math.round(dmg), sourceId, atkType, alive: true });
+      return;
+    }
+    player.alive = false;
+    broadcast(room, { type: 'player_damaged', playerId: player.id, hp: 0, maxHp: player.maxHp, dmg: Math.round(dmg), sourceId, atkType, alive: false });
+    broadcast(room, { type: 'player_died', playerId: player.id, sourceId });
+    if (room.mode === 'pvp') {
+      room.state = 'finished';
+      room.generation += 1;
+      clearRoomTimer(room);
+      broadcast(room, { type: 'pvp_victory', winnerId: sourceId, loserId: player.id });
+      return;
+    }
+    if ([...room.players.values()].every(p => !p.alive)) { finishCoop(room, false); return; }
+    if (player.respawnTimer) clearTimeout(player.respawnTimer);
+    player.respawnTimer = setTimeout(() => {
+      player.respawnTimer = null;
+      if (rooms.get(room.code) !== room || room.state !== 'playing' || room.players.get(player.id) !== player || player.alive) return;
+      player.alive = true;
+      player.hp = MP.RESPAWN_HP;
+      player.pos = MP.spawnSlot(room.mode, player.spawnIndex);
+      player.posAt = now();
+      player.moveBudget = MP.MOVE_SLACK;
+      broadcast(room, { type: 'player_respawned', playerId: player.id, hp: player.hp, maxHp: player.maxHp, pos: player.pos });
+      if (player.connected && player.client) sendWS(player.client, { type: 'correction', pos: player.pos, yaw: player.yaw, hp: player.hp, reason: 'respawn' });
+    }, respawnMs);
+    player.respawnTimer.unref();
+  }
+  // Server simulation tick: enemy/boss movement + attacks, 10 Hz snapshots.
+  const simTimer = setInterval(() => {
+    const t = now();
+    for (const room of rooms.values()) {
+      if (room.mode !== 'coop' || room.state !== 'playing') continue;
+      const dtMs = room.lastTickAt ? t - room.lastTickAt : 100;
+      room.lastTickAt = t;
+      const events = MP.tickEnemies(room, t, dtMs);
+      for (const ev of events) {
+        const target = room.players.get(ev.targetId);
+        if (target) damagePlayerServer(room, target, ev.dmg, ev.enemyId, 'enemy');
+        if (room.state !== 'playing') break;
+      }
+      if (room.state === 'playing' && ((room.enemies && room.enemies.some(e => e.alive)) || (room.boss && room.boss.alive))) {
+        broadcast(room, {
+          type: 'enemy_state',
+          enemies: (room.enemies || []).map(e => MP.publicEnemy(e)),
+          boss: room.boss ? { id: 'boss', kind: room.boss.kind, x: +room.boss.x.toFixed(2), z: +room.boss.z.toFixed(2), hp: room.boss.hp, maxHp: room.boss.maxHp, alive: room.boss.alive } : null,
+        }, null, { droppable: true });
+      }
+    }
+  }, 100);
+  simTimer.unref();
+
 
   function wsError(client, message) {
     client.strikes += 1;
@@ -536,17 +721,26 @@ function createElahServer(options = {}) {
       const hero = HEROES.has(msg.hero) ? msg.hero : null;
       const visibility = msg.visibility === undefined ? 'private' : msg.visibility;
       if (!name || !mode || level === null || !hero || !['public', 'private'].includes(visibility)) return wsError(client, 'Invalid room request');
-      if (rooms.size >= MAX_ROOMS) return wsError(client, 'Room capacity reached');
+      if (mode === 'coop' && !MP.COOP_SUPPORTED_LEVELS.has(level)) return wsError(client, 'Co-op currently supports David (Level 1) only');
+      const existing = findSessionPlayer(client.sessionId);
+      if (existing && existing.player.connected) return wsError(client, 'Already in a room');
+      if (rooms.size >= (config.maxRooms ?? MAX_ROOMS)) return wsError(client, 'Room capacity reached');
       const code = makeRoomCode();
       if (!code) return wsError(client, 'Could not create room');
+      if (existing) removePlayer(existing.room, existing.player, 'left');
       leaveRoom(client);
-      const room = { code, mode, level, visibility, hostId: client.playerId, state: 'lobby', players: new Map(), kills: 0, waveIndex: 0, enemies: null, boss: null };
-      room.players.set(client.playerId, { id: client.playerId, name, hero, ready: true, client });
+      const room = {
+        code, mode, level, visibility, hostId: client.playerId, state: 'lobby',
+        players: new Map(), kills: 0, waveIndex: -1, waveState: 'waiting',
+        enemies: [], boss: null, timer: null, generation: 0, lastTickAt: 0, reports: [],
+      };
+      const player = newPlayer(client, name, hero, true);
+      room.players.set(client.playerId, player);
       rooms.set(code, room);
       client.roomCode = code;
       return sendWS(client, { type: 'room_joined', playerId: client.playerId, room: roomSnapshot(room) });
     }
-    if (msg.type === 'join_room') {
+    if (msg.type === 'join_room' || msg.type === 'resume_room') {
       if (!hasOnlyKeys(msg, ['type', 'code', 'name', 'hero']) || limited('room', 20, 60_000)) return wsError(client, 'Invalid join request');
       const code = typeof msg.code === 'string' ? msg.code.trim().toUpperCase() : '';
       const name = cleanDisplayName(msg.name);
@@ -554,10 +748,28 @@ function createElahServer(options = {}) {
       if (!/^[A-Z2-9]{8}$/.test(code) || !name || !hero) return wsError(client, 'Invalid join request');
       const room = rooms.get(code);
       if (!room) return wsError(client, 'Room not found');
+      // Reconnect/resume: the same guest session rebinds to its slot,
+      // even mid-match, and receives a full authoritative snapshot.
+      const existing = [...room.players.values()].find(p => p.sessionId === client.sessionId);
+      if (existing) {
+        if (existing.connected && existing.client !== client) return wsError(client, 'Already connected to this room');
+        leaveRoom(client);
+        if (existing.disconnectTimer) { clearTimeout(existing.disconnectTimer); existing.disconnectTimer = null; }
+        existing.connected = true;
+        existing.client = client;
+        client.playerId = existing.id;
+        client.roomCode = code;
+        sendWS(client, { type: 'room_resumed', playerId: existing.id, snapshot: gameSnapshot(room, existing), room: roomSnapshot(room) });
+        return broadcast(room, { type: 'player_reconnected', playerId: existing.id, room: roomSnapshot(room) }, client);
+      }
+      const elsewhere = findSessionPlayer(client.sessionId);
+      if (elsewhere && elsewhere.player.connected) return wsError(client, 'Already in a room');
       if (room.state !== 'lobby') return wsError(client, 'Match already started');
       if (room.players.size >= (room.mode === 'pvp' ? 2 : 4)) return wsError(client, 'Room is full');
+      if (elsewhere) removePlayer(elsewhere.room, elsewhere.player, 'left');
       leaveRoom(client);
-      room.players.set(client.playerId, { id: client.playerId, name, hero, ready: false, client });
+      const player = newPlayer(client, name, hero, false);
+      room.players.set(client.playerId, player);
       client.roomCode = code;
       sendWS(client, { type: 'room_joined', playerId: client.playerId, room: roomSnapshot(room) });
       return broadcast(room, {
@@ -575,6 +787,17 @@ function createElahServer(options = {}) {
     const room = client.roomCode ? rooms.get(client.roomCode) : null;
     if (!room || !room.players.has(client.playerId)) return wsError(client, 'Join a room first');
     const player = room.players.get(client.playerId);
+    if (player.client !== client) return wsError(client, 'Stale connection');
+
+    // Sequenced gameplay intents: duplicates/replays are dropped without
+    // applying twice. Sequence is checked after schema validation so a
+    // malformed high-seq message cannot lock a player out.
+    const acceptSeq = (seq) => {
+      if (!Number.isInteger(seq) || seq < 0 || seq > 2_000_000_000) return 'invalid';
+      if (seq <= player.lastSeq) return 'duplicate';
+      player.lastSeq = seq;
+      return 'ok';
+    };
 
     switch (msg.type) {
       case 'update_lobby': {
@@ -583,10 +806,13 @@ function createElahServer(options = {}) {
         if (msg.ready !== undefined) { if (typeof msg.ready !== 'boolean') return wsError(client, 'Invalid ready state'); player.ready = msg.ready; }
         if (msg.level !== undefined) {
           if (room.hostId !== client.playerId || intIn(msg.level, 1, 12) === null) return wsError(client, 'Invalid level');
+          if (room.mode === 'coop' && !MP.COOP_SUPPORTED_LEVELS.has(msg.level)) return wsError(client, 'Co-op currently supports David (Level 1) only');
           room.level = msg.level;
         }
         if (msg.mode !== undefined) {
           if (room.hostId !== client.playerId || !MODES.has(msg.mode)) return wsError(client, 'Invalid mode');
+          if (msg.mode === 'coop' && !MP.COOP_SUPPORTED_LEVELS.has(room.level)) room.level = 1;
+          if (msg.mode === 'pvp' && room.players.size > 2) return wsError(client, 'PvP rooms hold two players');
           room.mode = msg.mode;
         }
         return broadcast(room, { type: 'lobby_updated', room: roomSnapshot(room) });
@@ -594,119 +820,155 @@ function createElahServer(options = {}) {
       case 'start_game': {
         if (!hasOnlyKeys(msg, ['type']) || room.hostId !== client.playerId || room.state !== 'lobby') return wsError(client, 'Cannot start match');
         if (room.mode === 'pvp' && room.players.size < 2) return wsError(client, 'PvP needs two players');
+        if ([...room.players.values()].some(p => !p.connected)) return wsError(client, 'A player is disconnected');
+        if (room.mode === 'coop' && !MP.COOP_SUPPORTED_LEVELS.has(room.level)) return wsError(client, 'Co-op currently supports David (Level 1) only');
         room.state = 'playing';
         room.kills = 0;
-        broadcast(room, { type: 'game_started', room: roomSnapshot(room) });
-        if (room.mode === 'coop') {
-          setTimeout(() => { if (rooms.get(room.code) === room && room.state === 'playing') spawnWave(room, 0); }, 1500).unref();
+        room.waveIndex = -1;
+        room.waveState = 'waiting';
+        room.enemies = [];
+        room.boss = null;
+        room.generation += 1;
+        room.lastTickAt = now();
+        let idx = 0;
+        for (const p of room.players.values()) {
+          p.spawnIndex = idx++;
+          p.alive = true;
+          p.hp = p.maxHp = MP.PLAYER_MAX_HP;
+          p.pos = MP.spawnSlot(room.mode, p.spawnIndex);
+          p.yaw = room.mode === 'pvp' && p.spawnIndex === 1 ? 0 : Math.PI;
+          p.posAt = now();
+          p.moveBudget = MP.MOVE_SLACK;
+          p.cooldowns = {};
+          if (p.respawnTimer) { clearTimeout(p.respawnTimer); p.respawnTimer = null; }
         }
+        for (const p of room.players.values()) {
+          if (p.connected && p.client) sendWS(p.client, { type: 'game_started', room: roomSnapshot(room), snapshot: gameSnapshot(room, p) });
+        }
+        if (room.mode === 'coop') scheduleWave(room, 0, waveDelayMs);
         return;
       }
       case 'chat': {
         if (!hasOnlyKeys(msg, ['type', 'text']) || limited('chat', 10, 30_000)) return wsError(client, 'Chat rate limit');
         const text = cleanChatText(msg.text);
         if (!text) return wsError(client, 'Invalid chat message');
-        // Name comes from the server-side player record, never the client.
+        if (text === player.lastChat && now() - player.lastChatAt < 10_000) return wsError(client, 'Repeated chat message');
+        player.lastChat = text;
+        player.lastChatAt = now();
         return broadcast(room, { type: 'chat', senderId: client.playerId, name: player.name, text });
       }
+      case 'report_player': {
+        if (!hasOnlyKeys(msg, ['type', 'targetId', 'reason']) || limited('report', 5, 60_000)) return wsError(client, 'Invalid report');
+        const target = typeof msg.targetId === 'string' ? room.players.get(msg.targetId) : null;
+        if (!target || target.id === player.id || !['chat', 'name', 'griefing', 'cheating'].includes(msg.reason)) return wsError(client, 'Invalid report');
+        room.reports.push({ reporterId: player.id, targetId: target.id, reason: msg.reason, at: now() });
+        if (room.reports.length > 50) room.reports.splice(0, room.reports.length - 50);
+        log.warn && log.warn(`ELAH report room=${room.code} target=${target.id} reason=${msg.reason}`);
+        return sendWS(client, { type: 'report_received' });
+      }
       case 'state': {
-        if (room.state !== 'playing' || !hasOnlyKeys(msg, ['type', 'pos', 'yaw', 'anim', 'hp']) || limited('state', 400, 10_000)) return;
+        if (room.state !== 'playing' || !hasOnlyKeys(msg, ['type', 'seq', 'pos', 'yaw', 'anim']) || limited('state', 400, 10_000)) return;
         const pos = vec3(msg.pos, 150);
         const yaw = numIn(msg.yaw, -Math.PI * 4, Math.PI * 4);
-        const hp = intIn(msg.hp, 0, 1000);
-        if (!pos || pos[1] < -10 || pos[1] > 30 || yaw === null || hp === null ||
-            typeof msg.anim !== 'string' || !/^[A-Za-z0-9_ -]{1,40}$/.test(msg.anim)) return wsError(client, 'Invalid state');
-        return broadcast(room, { type: 'state', senderId: client.playerId, pos, yaw, anim: msg.anim, hp }, client);
+        if (!pos || yaw === null || !MP.ANIM_ALLOWLIST.has(msg.anim)) return wsError(client, 'Invalid state');
+        const seq = acceptSeq(msg.seq);
+        if (seq === 'invalid') return wsError(client, 'Invalid sequence');
+        if (seq === 'duplicate') return;
+        const verdict = MP.validateMove(player, pos, now());
+        if (!verdict.ok) {
+          if (!limited('correction', 10, 10_000)) {
+            sendWS(client, { type: 'correction', pos: verdict.pos, yaw: player.yaw, hp: player.hp, reason: verdict.reason });
+          }
+          return;
+        }
+        player.pos = verdict.pos;
+        player.yaw = yaw;
+        player.anim = msg.anim;
+        player.posAt = now();
+        return broadcast(room, {
+          type: 'state', senderId: client.playerId, seq: msg.seq,
+          pos: player.pos, yaw, anim: msg.anim, hp: player.hp, maxHp: player.maxHp, alive: player.alive,
+        }, client, { droppable: true });
       }
       case 'attack': {
-        if (room.state !== 'playing' || !hasOnlyKeys(msg, ['type', 'atkType', 'dir']) || limited('attack', 120, 10_000)) return wsError(client, 'Invalid attack');
-        const dir = direction(msg.dir);
-        if (!dir || !['staff', 'sword', 'jaw', 'tentpeg', 'sling', 'bow'].includes(msg.atkType)) return wsError(client, 'Invalid attack');
-        return broadcast(room, { type: 'attack', senderId: client.playerId, atkType: msg.atkType, dir }, client);
+        // Visual swing only; outcomes come from hit intents below.
+        if (room.state !== 'playing' || !hasOnlyKeys(msg, ['type', 'seq', 'atkType']) || limited('attack', 120, 10_000)) return wsError(client, 'Invalid attack');
+        if (!MP.ATTACKS[msg.atkType] || !player.pos) return wsError(client, 'Invalid attack');
+        const seq = acceptSeq(msg.seq);
+        if (seq === 'invalid') return wsError(client, 'Invalid sequence');
+        if (seq === 'duplicate') return;
+        return broadcast(room, { type: 'attack', senderId: client.playerId, atkType: msg.atkType, pos: player.pos, yaw: player.yaw }, client, { droppable: true });
       }
       case 'shoot_projectile': {
-        if (room.state !== 'playing' || !hasOnlyKeys(msg, ['type', 'kind', 'pos', 'dir', 'speed']) || limited('projectile', 120, 10_000)) return wsError(client, 'Invalid projectile');
-        const pos = vec3(msg.pos, 150);
+        if (room.state !== 'playing' || !hasOnlyKeys(msg, ['type', 'seq', 'kind', 'dir']) || limited('projectile', 120, 10_000)) return wsError(client, 'Invalid projectile');
         const dir = direction(msg.dir);
-        const speed = numIn(msg.speed, 1, 90);
-        if (!pos || !dir || speed === null || !['arrow', 'stone'].includes(msg.kind)) return wsError(client, 'Invalid projectile');
-        return broadcast(room, { type: 'shoot_projectile', senderId: client.playerId, kind: msg.kind, pos, dir, speed }, client);
+        if (!dir || !['arrow', 'stone'].includes(msg.kind) || !player.pos) return wsError(client, 'Invalid projectile');
+        const seq = acceptSeq(msg.seq);
+        if (seq === 'invalid') return wsError(client, 'Invalid sequence');
+        if (seq === 'duplicate') return;
+        // Origin and speed are server-set; the client only aims.
+        const pos = [player.pos[0], player.pos[1] + 1.3, player.pos[2]];
+        return broadcast(room, { type: 'shoot_projectile', senderId: client.playerId, kind: msg.kind, pos, dir, speed: 36 }, client, { droppable: true });
       }
       case 'spirit': {
-        if (room.state !== 'playing' || !hasOnlyKeys(msg, ['type', 'hero', 'pos']) || limited('spirit', 20, 10_000)) return wsError(client, 'Invalid spirit event');
-        const pos = vec3(msg.pos, 150);
-        if (!pos || !HEROES.has(msg.hero)) return wsError(client, 'Invalid spirit event');
-        return broadcast(room, { type: 'spirit', senderId: client.playerId, hero: msg.hero, pos }, client);
+        if (room.state !== 'playing' || !hasOnlyKeys(msg, ['type', 'seq']) || limited('spirit', 20, 10_000)) return wsError(client, 'Invalid spirit event');
+        if (!player.pos) return wsError(client, 'Invalid spirit event');
+        const seq = acceptSeq(msg.seq);
+        if (seq === 'invalid') return wsError(client, 'Invalid sequence');
+        if (seq === 'duplicate') return;
+        const verdict = MP.resolveAttack(player, 'spirit', player.pos, now());
+        if (!verdict.ok) return wsError(client, 'Spirit not ready');
+        MP.stampCooldown(player, 'spirit', now());
+        broadcast(room, { type: 'spirit', senderId: client.playerId, hero: player.hero, pos: player.pos });
+        if (room.mode === 'coop') {
+          for (const e of [...(room.enemies || [])]) {
+            if (e.alive && MP.dist2d(player.pos, e) <= MP.ATTACKS.spirit.range) damageEnemy(room, e, verdict.dmg, player.id);
+          }
+          if (room.boss && room.boss.alive && MP.dist2d(player.pos, room.boss) <= MP.ATTACKS.spirit.range) {
+            damageEnemy(room, room.boss, verdict.dmg, player.id);
+          }
+        } else {
+          for (const other of room.players.values()) {
+            if (other.id !== player.id && other.alive && other.pos && MP.dist2d(player.pos, other.pos) <= MP.ATTACKS.spirit.range) {
+              damagePlayerServer(room, other, verdict.dmg * MP.PVP_DAMAGE_SCALE, player.id, 'spirit');
+            }
+          }
+        }
+        return;
+      }
+      case 'hit_enemy':
+      case 'hit_boss': {
+        const isBossHit = msg.type === 'hit_boss';
+        const keys = isBossHit ? ['type', 'seq', 'atkType'] : ['type', 'seq', 'enemyId', 'atkType'];
+        if (room.mode !== 'coop' || room.state !== 'playing' || !hasOnlyKeys(msg, keys) || limited('hit', 120, 10_000)) return wsError(client, 'Invalid hit');
+        if (!['melee', 'melee_strong', 'stone', 'arrow'].includes(msg.atkType)) return wsError(client, 'Invalid hit');
+        const enemy = isBossHit ? room.boss : (room.enemies || []).find(e => e.id === msg.enemyId);
+        if (!enemy || !enemy.alive) return;
+        const seq = acceptSeq(msg.seq);
+        if (seq === 'invalid') return wsError(client, 'Invalid sequence');
+        if (seq === 'duplicate') return;
+        const verdict = MP.resolveAttack(player, msg.atkType, enemy, now());
+        if (!verdict.ok) return; // out of range / cooldown / facing: no outcome, no strike
+        MP.stampCooldown(player, msg.atkType, now());
+        return damageEnemy(room, enemy, verdict.dmg, player.id);
       }
       case 'hit_player': {
         if (room.mode !== 'pvp' || room.state !== 'playing' ||
-            !hasOnlyKeys(msg, ['type', 'targetId', 'dmg', 'dir']) || limited('hit', 80, 10_000)) return wsError(client, 'Invalid hit');
-        const dmg = intIn(msg.dmg, 1, 80);
-        const dir = direction(msg.dir);
+            !hasOnlyKeys(msg, ['type', 'seq', 'targetId', 'atkType']) || limited('hit', 120, 10_000)) return wsError(client, 'Invalid hit');
+        if (!['melee', 'melee_strong', 'stone', 'arrow'].includes(msg.atkType)) return wsError(client, 'Invalid hit');
         const target = typeof msg.targetId === 'string' ? room.players.get(msg.targetId) : null;
-        if (!target || target.id === client.playerId || dmg === null || !dir) return wsError(client, 'Invalid hit');
-        return sendWS(target.client, { type: 'hit_player', senderId: client.playerId, targetId: target.id, dmg, dir });
-      }
-      case 'hit_enemy': {
-        if (room.mode !== 'coop' || room.state !== 'playing' || !room.enemies ||
-            !hasOnlyKeys(msg, ['type', 'enemyIdx', 'enemyId', 'dmg', 'dir']) || limited('hit', 120, 10_000)) return wsError(client, 'Invalid hit');
-        const dmg = intIn(msg.dmg, 1, 120);
-        const dir = direction(msg.dir);
-        const enemy = room.enemies.find(e => e.id === msg.enemyId) ||
-          (Number.isInteger(msg.enemyIdx) ? room.enemies[msg.enemyIdx] : null);
-        if (!enemy || !enemy.alive || dmg === null || !dir) return;
-        enemy.hp = Math.max(0, enemy.hp - dmg);
-        if (enemy.hp <= 0) {
-          enemy.alive = false;
-          room.kills += 1;
-          broadcast(room, { type: 'enemy_died', enemyId: enemy.id, killerId: client.playerId, kills: room.kills });
-          if (room.enemies.every(e => !e.alive)) {
-            room.waveState = 'cleared';
-            broadcast(room, { type: 'wave_cleared', waveIndex: room.waveIndex });
-            setTimeout(() => { if (rooms.get(room.code) === room && room.state === 'playing') spawnWave(room, room.waveIndex + 1); }, 3200).unref();
-          }
-        } else {
-          broadcast(room, { type: 'enemy_damaged', enemyId: enemy.id, hp: enemy.hp, dmg, dir });
-        }
-        return;
-      }
-      case 'hit_boss': {
-        if (room.mode !== 'coop' || room.state !== 'playing' || !room.boss || !room.boss.alive ||
-            !hasOnlyKeys(msg, ['type', 'dmg', 'dir']) || limited('hit', 120, 10_000)) return wsError(client, 'Invalid hit');
-        const dmg = intIn(msg.dmg, 1, 120);
-        if (dmg === null || !direction(msg.dir)) return wsError(client, 'Invalid hit');
-        room.boss.hp = Math.max(0, room.boss.hp - dmg);
-        if (room.boss.hp <= 0) {
-          room.boss.alive = false;
-          room.kills += 1;
-          room.state = 'finished';
-          broadcast(room, { type: 'coop_victory', kills: room.kills });
-        } else {
-          broadcast(room, { type: 'boss_damaged', hp: room.boss.hp, dmg });
-        }
-        return;
-      }
-      case 'sync_enemies': {
-        // Host snapshots are a Phase 8 fairness problem; Phase 7 only
-        // bounds and validates them and restricts them to the host.
-        if (room.mode !== 'coop' || room.state !== 'playing' || room.hostId !== client.playerId ||
-            !hasOnlyKeys(msg, ['type', 'enemies']) || limited('sync', 160, 10_000)) return wsError(client, 'Invalid sync');
-        if (!Array.isArray(msg.enemies) || msg.enemies.length > 32) return wsError(client, 'Invalid sync');
-        const enemies = [];
-        for (const e of msg.enemies) {
-          if (!isPlainObject(e) || !hasOnlyKeys(e, ['i', 'hp', 'px', 'pz', 'alive'])) return wsError(client, 'Invalid sync');
-          const i = intIn(e.i, 0, 127);
-          const hp = intIn(e.hp, 0, 5000);
-          const px = numIn(e.px, -150, 150);
-          const pz = numIn(e.pz, -150, 150);
-          if (i === null || hp === null || px === null || pz === null || typeof e.alive !== 'boolean') return wsError(client, 'Invalid sync');
-          enemies.push({ i, hp, px, pz, alive: e.alive });
-        }
-        return broadcast(room, { type: 'sync_enemies', senderId: client.playerId, enemies }, client);
+        if (!target || target.id === player.id || !target.alive || !target.pos) return;
+        const seq = acceptSeq(msg.seq);
+        if (seq === 'invalid') return wsError(client, 'Invalid sequence');
+        if (seq === 'duplicate') return;
+        const verdict = MP.resolveAttack(player, msg.atkType, target.pos, now());
+        if (!verdict.ok) return;
+        MP.stampCooldown(player, msg.atkType, now());
+        return damagePlayerServer(room, target, verdict.dmg * MP.PVP_DAMAGE_SCALE, player.id, msg.atkType);
       }
       default:
-        // No generic relay: forged victory/defeat/spawn/death events and
-        // every other unlisted type are rejected here.
+        // No generic relay and no host snapshots: forged victory/defeat/
+        // spawn/death, sync_enemies and every other unlisted type die here.
         return wsError(client, 'Unknown message type');
     }
   }
@@ -725,9 +987,9 @@ function createElahServer(options = {}) {
     const session = sessionFromRequest(req);
     if (!session) return reject(401, 'Unauthorized');
     const ip = clientIp(req);
-    if (!limiter.hit(`ws-connect:${ip}`, 30, 60_000).ok) return reject(429, 'Too Many Requests');
-    if (wsClients.size >= MAX_WS_CLIENTS) return reject(503, 'Service Unavailable');
-    if ([...wsClients].filter(c => c.ip === ip).length >= MAX_WS_PER_IP) return reject(429, 'Too Many Requests');
+    if (!limiter.hit(`ws-connect:${ip}`, config.wsConnectLimit ?? 30, 60_000).ok) return reject(429, 'Too Many Requests');
+    if (wsClients.size >= (config.maxWsClients ?? MAX_WS_CLIENTS)) return reject(503, 'Service Unavailable');
+    if ([...wsClients].filter(c => c.ip === ip).length >= (config.maxWsPerIp ?? MAX_WS_PER_IP)) return reject(429, 'Too Many Requests');
     const key = req.headers['sec-websocket-key'];
     if (typeof key !== 'string' || !/^[A-Za-z0-9+/]{22}==$/.test(key)) return reject(400, 'Bad Request');
     if (String(req.headers['sec-websocket-version']) !== '13') return reject(426, 'Upgrade Required');
@@ -838,6 +1100,15 @@ function createElahServer(options = {}) {
   });
 
   function shutdown() {
+    clearInterval(simTimer);
+    for (const room of rooms.values()) {
+      clearRoomTimer(room);
+      for (const p of room.players.values()) {
+        if (p.disconnectTimer) clearTimeout(p.disconnectTimer);
+        if (p.respawnTimer) clearTimeout(p.respawnTimer);
+      }
+    }
+    rooms.clear();
     for (const client of [...wsClients]) closeWS(client, 1001);
     if (server.closeAllConnections) server.closeAllConnections();
     return new Promise(resolve => server.close(() => resolve()));

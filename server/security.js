@@ -21,6 +21,8 @@ function cleanDisplayName(value, fallback = 'Warrior') {
   // at the boundary; clients also render with textContent (defence in depth).
   if (/[<>\u0000-\u001f\u007f]/.test(name)) return null;
   if (!/^[\p{L}\p{N}][\p{L}\p{N} _.'-]*$/u.test(name)) return null;
+  // Impersonation guard: staff/system-sounding names are reserved.
+  if (/^(admin|administrator|moderator|mod|system|official|elah|elah staff|support|server)$/i.test(name)) return null;
   return name;
 }
 function cleanChatText(value) {
