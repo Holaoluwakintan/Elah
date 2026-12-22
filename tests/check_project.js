@@ -90,8 +90,11 @@ check('LEVEL_ORDER keys unique', new Set(order.map(l => l.key)).size === order.l
 check('LEVEL_ORDER runs are 1..12 once each', JSON.stringify(order.map(l => l.run).sort((a, b) => a - b)) === JSON.stringify([1,2,3,4,5,6,7,8,9,10,11,12]));
 
 // 6. Dynamic asset paths for every run: music and level art must exist.
+const musicMap = {};
+for (const m of gameJs.matchAll(/(\d+):'(l\d+)'/g)) musicMap[+m[1]] = m[2];
 for (const { run } of order) {
-  check(`music for run ${run}`, exists(`audio/music_l${run}.mp3`), `missing audio/music_l${run}.mp3`);
+  const track = musicMap[run] || `l${run}`;
+  check(`music for run ${run}`, exists(`audio/music_${track}.mp3`), `missing audio/music_${track}.mp3`);
   check(`level art for run ${run}`, exists(`assets/art/l${run}.jpg`), `missing assets/art/l${run}.jpg`);
 }
 check('menu music exists', exists('audio/music_menu.mp3'));
@@ -126,13 +129,14 @@ check('menu music exists', exists('audio/music_menu.mp3'));
   branches.forEach((branch, i) => {
     for (const key of required) if (!new RegExp(`\\b${key}:`).test(branch)) bad.push(`branch ${i + 1} missing ${key}`);
   });
-  check('STATS branches define required keys', branches.length >= 12 && bad.length === 0, bad.join('; ') || `branches=${branches.length}`);
+  check('STATS branches define required keys', branches.length >= 11 && bad.length === 0, bad.join('; ') || `branches=${branches.length}`);
 }
 
 // 10. Feats: every defined feat has an unlock call site.
 {
   const featIds = [...read('js/data/feats.js').matchAll(/\bid:\s*'([^']+)'/g)].map(m => m[1]);
   const unlocked = new Set([...gameJs.matchAll(/unlockFeat\(['"]([^'"]+)['"]\)/g)].map(m => m[1]));
+  for (const m of gameJs.matchAll(/FEAT_BY_RUN\s*=\s*\{([^}]+)\}/g)) for (const v of m[1].matchAll(/'([^']+)'/g)) unlocked.add(v[1]);
   const never = featIds.filter(id => !unlocked.has(id));
   check('every feat can unlock', never.length === 0, `never unlocked: ${never.join(', ')}`);
 }

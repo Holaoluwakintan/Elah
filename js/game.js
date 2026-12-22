@@ -2290,7 +2290,7 @@ function musicTick() {
 const TRACK = { el: null, g: null, cur: '', failed: {} };
 function trackTick() {
   if (Q.has('nosong')) return false;
-  const c = AU.ctx, want = (G.phase === 'title' || G.phase === 'loading') ? 'menu' : 'l' + LEVEL;
+  const MUSIC_BY_RUN = { 1:'l1', 2:'l2', 3:'l3', 4:'l4', 5:'l5', 6:'l6', 7:'l1', 8:'l2', 9:'l4', 10:'l3', 11:'l6', 12:'l5' }; const c = AU.ctx, want = (G.phase === 'title' || G.phase === 'loading') ? 'menu' : (MUSIC_BY_RUN[LEVEL] || 'l1');
   if (TRACK.failed[want]) { if (TRACK.g) TRACK.g.gain.setTargetAtTime(0, c.currentTime, 0.3); MUSIC.bus.gain.setTargetAtTime(AU.on ? 0.58 : 0, c.currentTime, 0.4); return false; }
   if (TRACK.cur !== want) {
     if (TRACK.el) { const oel = TRACK.el, og = TRACK.g; oel.dataset.dead = '1'; og.gain.setTargetAtTime(0, c.currentTime, 0.45); setTimeout(() => { try { oel.pause(); oel.removeAttribute('src'); oel.load(); } catch (e) { } }, 2500); }
@@ -2458,7 +2458,7 @@ let STATS = () => LEVEL === 11
   : LEVEL === 7
   ? ({ maxHp: 135 + 30 * G.up.bronze, staff: 29 * (1 + 0.3 * G.up.sword), sling: 26 * (1 + 0.4 * G.up.bow), slingCd: Math.max(0.4, 0.85 - 0.14 * G.up.bow), spiritGain: 0.8, wave: 44, ally: 13 * (1 + 0.3 * G.up.men), allyHp: 120 * (1 + 0.3 * G.up.men) })
   : LEVEL === 6
-  ? ({ maxHp: 160 + 30 * G.up.bronze, staff: 32 * (1 + 0.3 * G.up.sword), sling: 28 * (1 + 0.4 * G.up.bow), slingCd: Math.max(0.4, 0.85 - 0.14 * G.up.bow), ally: 16 * (1 + 0.3 * G.up.men), allyHp: 170 * (1 + 0.3 * G.up.men) })
+  ? ({ maxHp: 160 + 30 * G.up.bronze, staff: 32 * (1 + 0.3 * G.up.sword), sling: 28 * (1 + 0.4 * G.up.bow), slingCd: Math.max(0.4, 0.85 - 0.14 * G.up.bow), ally: 16 * (1 + 0.3 * G.up.men), allyHp: 170 * (1 + 0.3 * G.up.men), spiritGain: 0.9, wave: 50 })
   : LEVEL === 5
   ? ({ maxHp: 140 + 30 * G.up.bronze, staff: 30 * (1 + 0.3 * G.up.sword), sling: 27 * (1 + 0.4 * G.up.bow), slingCd: Math.max(0.4, 0.85 - 0.14 * G.up.bow), ally: 14 * (1 + 0.3 * G.up.men), allyHp: 130 * (1 + 0.3 * G.up.men), spiritGain: 0.75, wave: 42 })
   : LEVEL === 4
@@ -4363,6 +4363,9 @@ const WIN_TXT = {
 function winGame() {
   haptic && haptic('win');
   G.phase = 'won'; $('boss-wrap').classList.add('hidden'); SFX.win(); LOG('win', { level: LEVEL });
+  const FEAT_BY_RUN = { 1:'goliath', 4:'lion_snow', 5:'kishon_flood', 6:'barley_stand', 7:'jericho_shofar', 8:'gideon_torch', 9:'daniel_den', 10:'carmel_fire', 11:'hezekiah_angel', 12:'jonah_deep' };
+  if (FEAT_BY_RUN[LEVEL]) unlockFeat(FEAT_BY_RUN[LEVEL]);
+  if (LEVEL === 2 && G.kills >= 30) unlockFeat('lehi_heaps');
   SAVE.done[LEVEL] = true; const NX = NEXT_RUN(LEVEL); if (NX) SAVE.open[ORD(NX).key] = true; SAVE.unlocked = Math.max(SAVE.unlocked, LEVEL + 1); saveProgress();
   const t = Math.round(now() - G.t0), ups = UPG.reduce((s, u) => s + G.up[u.k], 0);
   $('wstats').innerHTML = `<span>Time <b>${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}</b></span><span>${LEVEL >= 3 ? 'Enemies' : 'Philistines'} <b>${G.kills}</b></span>${LEVEL === 3 ? `<span>Captives freed <b>${(G.captives || []).filter(c => c.freed).length}</b></span>` : ''}${LEVEL === 1 && ESC ? `<span>Caught <b>${ESC.caught}×</b></span>` : ''}<span>Upgrades <b>${ups}</b></span>`;
@@ -7295,7 +7298,7 @@ ENV.den = { fog: 0x1a1410, near: 2, far: 55, hemi: [0x2a2018, 0x0d0a06, 0.35], s
   zen: [0.04, 0.03, 0.06], hor: [0.08, 0.06, 0.05], low: [0.06, 0.04, 0.03], sunC: [0.12, 0.10, 0.06], warm: 0.7, stars: 0, cloud: 0.1,
   exp: 0.65, dust: 0x4a3a28, rim: 0x3a2a18 };
 GRADE.den = { sh: [0.88, 0.94, 1.1], hi: [1.14, 0.98, 0.82], sat: 0.95, con: 1.18, vig: 0.46 };
-ARENA_BY.den = { minX: -14, maxX: 14, minZ: -14, maxZ: 14 };
+ARENA_BY.den = { x0: -14, x1: 14, z0: -14, z1: 14 };
 
 function hgtDen(x, z) {
   const d = Math.hypot(x, z);
@@ -7450,7 +7453,7 @@ ENV.carmel_storm = { fog: 0x1a222e, near: 2, far: 55, hemi: [0x2a3848, 0x101820,
   exp: 0.75, dust: 0x2a3a4a, rim: 0x4a6a8a };
 GRADE.carmel_storm = { sh: [0.88, 0.95, 1.16], hi: [0.95, 1.0, 1.05], sat: 0.88, con: 1.22, vig: 0.48 };
 
-ARENA_BY.carmel = { minX: -24, maxX: 24, minZ: -32, maxZ: 28 };
+ARENA_BY.carmel = { x0: -24, x1: 24, z0: -32, z1: 28 };
 
 function hgtCarmel(x, z) {
   // Mountain ridge plateau with natural elevation
@@ -7767,7 +7770,7 @@ ENV.belly = { fog: 0x140612, near: 3, far: 50, hemi: [0x501838, 0x082020, 0.45],
   exp: 0.85, dust: 0x1a4a40, rim: 0x30e8a0 };
 GRADE.belly = { sh: [0.86, 0.92, 1.18], hi: [0.92, 1.15, 0.95], sat: 1.25, con: 1.2, vig: 0.5 };
 
-ARENA_BY.belly = { minX: -8, maxX: 8, minZ: -45, maxZ: 35 };
+ARENA_BY.belly = { x0: -8, x1: 8, z0: -45, z1: 35 };
 
 function hgtBelly(x, z) {
   // Flat-bottomed intestine with curved walls on left and right, and gentle downward descent
@@ -8061,7 +8064,7 @@ ENV.jerusalem = { fog: 0x5a4430, near: 6, far: 95, hemi: [0xffeaae, 0x4a3220, 0.
   exp: 0.98, dust: 0x7a5a3c, rim: 0xffd280 };
 GRADE.jerusalem = { sh: [0.95, 0.98, 1.06], hi: [1.14, 1.02, 0.86], sat: 1.18, con: 1.14, vig: 0.34 };
 
-ARENA_BY.jerusalem = { minX: -22, maxX: 22, minZ: -30, maxZ: 26 };
+ARENA_BY.jerusalem = { x0: -22, x1: 22, z0: -30, z1: 26 };
 
 function hgtJerusalem(x, z) {
   // Elevated city ramparts and battlements
