@@ -8,7 +8,8 @@
     "test": "node --experimental-vm-modules scripts/verify_boot.js && node scripts/check_perf_budget.js && node --experimental-vm-modules tests/check_project.js",
     "build:mobile": "node scripts/build_mobile.js && npx cap sync android",
     "open:android": "npx cap open android",
-    "test:project": "node --experimental-vm-modules tests/check_project.js"
+    "test:project": "node --experimental-vm-modules tests/check_project.js",
+    "test:browser": "node tests/browser_smoke.js"
   },
   "keywords": [
     "threejs",

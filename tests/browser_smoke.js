@@ -1,0 +1,251 @@
+// ELAH browser smoke / playthrough-evidence harness (Phase 1/2).
+//
+// Drives a real Chromium via the DevTools Protocol (no puppeteer/playwright
+// dependency; Node >= 22 global WebSocket + fetch). Serves the repo on
+// localhost, captures console errors, exceptions and failed requests, takes
+// screenshots, and samples window.__elah game state.
+//
+// Honesty rules:
+//  - Menu/pause/retry interactions use real mouse events on elements that are
+//    verified visible first. Hidden UI is never clicked by this harness.
+//  - Level starts use the existing ?bot&l=N QA flags (direct level flag +
+//    in-game autoplay bot). That is START evidence, not proof a human can
+//    finish the level. The in-game bot also auto-dismisses story cards and
+//    picks covenant/relic/upgrade options programmatically.
+//  - Lose/retry is set up with the __elah.hurt() QA hook, then the visible
+//    RISE AGAIN button is clicked with the mouse. Labelled as such.
+//
+// Usage:
+//   node tests/browser_smoke.js
+//   ELAH_LEVELS=1,7,12 ELAH_SECONDS=20 node tests/browser_smoke.js
+//   ELAH_CHROME=/path/to/chrome ELAH_OUT=/tmp/elah-qa node tests/browser_smoke.js
+// Exit code 1 if boot/menu fails, any level fails to reach play, or any
+// console error / exception / failed request is captured.
+const fs = require('fs');
+const http = require('http');
+const path = require('path');
+const { spawn } = require('child_process');
+
+const ROOT = path.join(__dirname, '..');
+const OUT = process.env.ELAH_OUT || '/tmp/elah-browser-smoke';
+const LEVELS = (process.env.ELAH_LEVELS || '1,2,3,4,5,6,7,8,9,10,11,12').split(',').map(Number).filter(Boolean);
+const SECONDS = +(process.env.ELAH_SECONDS || 18);
+const CHROME_CANDIDATES = [process.env.ELAH_CHROME, '/opt/meta-chromium/chrome', 'chromium', 'chromium-browser', 'google-chrome', 'google-chrome-stable'].filter(Boolean);
+
+const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml', '.jpg': 'image/jpeg', '.png': 'image/png', '.glb': 'model/gltf-binary', '.mp3': 'audio/mpeg', '.hdr': 'application/octet-stream' };
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+
+function serve() {
+  return new Promise((resolve) => {
+    const server = http.createServer((req, res) => {
+      const urlPath = decodeURIComponent(req.url.split('?')[0]);
+      const rel = urlPath === '/' ? 'index.html' : urlPath.replace(/^\//, '');
+      const file = path.join(ROOT, rel);
+      if (!file.startsWith(ROOT) || !fs.existsSync(file) || !fs.statSync(file).isFile()) { res.writeHead(404); res.end('not found'); return; }
+      res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-store' });
+      fs.createReadStream(file).pipe(res);
+    });
+    server.listen(0, '127.0.0.1', () => resolve({ server, port: server.address().port }));
+  });
+}
+
+async function launchChrome() {
+  const userData = fs.mkdtempSync('/tmp/elah-chrome-');
+  for (const bin of CHROME_CANDIDATES) {
+    const proc = spawn(bin, [
+      '--headless=new', '--no-sandbox', '--disable-dev-shm-usage',
+      '--use-gl=swiftshader', '--enable-unsafe-swiftshader',
+      '--autoplay-policy=no-user-gesture-required', '--mute-audio',
+      `--window-size=${process.env.ELAH_MENU_W || 1280},${process.env.ELAH_MENU_H || 800}`, '--remote-debugging-port=0',
+      `--user-data-dir=${userData}`, 'about:blank',
+    ], { stdio: ['ignore', 'pipe', 'pipe'] });
+    const wsUrl = await new Promise((resolve) => {
+      let buf = '';
+      const to = setTimeout(() => resolve(null), 15000);
+      proc.stderr.on('data', (d) => {
+        buf += d;
+        const m = buf.match(/DevTools listening on (ws:\/\/\S+)/);
+        if (m) { clearTimeout(to); resolve(m[1]); }
+      });
+      proc.on('error', () => { clearTimeout(to); resolve(null); });
+      proc.on('exit', () => { clearTimeout(to); resolve(null); });
+    });
+    if (wsUrl) return { proc, wsUrl, bin, userData };
+    try { proc.kill('SIGKILL'); } catch {}
+  }
+  throw new Error(`No usable Chromium found. Tried: ${CHROME_CANDIDATES.join(', ')}. Set ELAH_CHROME.`);
+}
+
+class CDP {
+  constructor(ws) {
+    this.ws = ws; this.id = 0; this.pending = new Map(); this.handlers = [];
+    ws.addEventListener('message', (ev) => {
+      const msg = JSON.parse(ev.data);
+      if (msg.id && this.pending.has(msg.id)) {
+        const { resolve, reject } = this.pending.get(msg.id); this.pending.delete(msg.id);
+        if (msg.error) reject(new Error(JSON.stringify(msg.error))); else resolve(msg.result);
+      } else if (msg.method) this.handlers.forEach(h => h(msg));
+    });
+  }
+  send(method, params = {}, sessionId) {
+    const id = ++this.id;
+    return new Promise((resolve, reject) => {
+      this.pending.set(id, { resolve, reject });
+      this.ws.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) }));
+    });
+  }
+  on(fn) { this.handlers.push(fn); }
+}
+
+async function main() {
+  fs.mkdirSync(OUT, { recursive: true });
+  const { server, port } = await serve();
+  const base = `http://127.0.0.1:${port}`;
+  const chrome = await launchChrome();
+  const report = { when: new Date().toISOString(), chrome: chrome.bin, base, secondsPerLevel: SECONDS, menu: null, levels: [], pauseResume: null, loseRetry: null, consoleErrors: [], exceptions: [], failedRequests: [] };
+  let current = 'boot';
+  try {
+    const ws = new WebSocket(chrome.wsUrl);
+    await new Promise((res, rej) => { ws.addEventListener('open', res); ws.addEventListener('error', rej); });
+    const cdp = new CDP(ws);
+    const { targetId } = await cdp.send('Target.createTarget', { url: 'about:blank' });
+    const { sessionId } = await cdp.send('Target.attachToTarget', { targetId, flatten: true });
+    const S = (m, p) => cdp.send(m, p, sessionId);
+    await S('Page.enable'); await S('Runtime.enable'); await S('Log.enable'); await S('Network.enable');
+    cdp.on((msg) => {
+      if (msg.sessionId !== sessionId) return;
+      if (msg.method === 'Runtime.consoleAPICalled' && ['error', 'assert'].includes(msg.params.type)) {
+        report.consoleErrors.push({ where: current, text: msg.params.args.map(a => a.value ?? a.description ?? '').join(' ').slice(0, 500) });
+      }
+      if (msg.method === 'Runtime.exceptionThrown') {
+        const d = msg.params.exceptionDetails;
+        report.exceptions.push({ where: current, text: (d.exception && d.exception.description || d.text || '').slice(0, 800) });
+      }
+      if (msg.method === 'Log.entryAdded' && msg.params.entry.level === 'error') {
+        report.consoleErrors.push({ where: current, text: String(msg.params.entry.text).slice(0, 500) });
+      }
+      if (msg.method === 'Network.loadingFailed') {
+        report.failedRequests.push({ where: current, error: msg.params.errorText, type: msg.params.type });
+      }
+      if (msg.method === 'Network.responseReceived' && msg.params.response.status >= 400) {
+        report.failedRequests.push({ where: current, url: msg.params.response.url, status: msg.params.response.status });
+      }
+    });
+    const evaluate = async (expr) => {
+      const r = await S('Runtime.evaluate', { expression: expr, returnByValue: true, awaitPromise: true });
+      if (r.exceptionDetails) throw new Error('evaluate failed: ' + JSON.stringify(r.exceptionDetails).slice(0, 400));
+      return r.result.value;
+    };
+    const waitFor = async (expr, timeoutMs, label) => {
+      const t0 = Date.now();
+      while (Date.now() - t0 < timeoutMs) {
+        try { if (await evaluate(expr)) return true; } catch {}
+        await sleep(400);
+      }
+      throw new Error(`timeout waiting for ${label}`);
+    };
+    const navigate = async (url) => { await S('Page.navigate', { url }); await sleep(300); };
+    const screenshot = async (name) => {
+      const { data } = await S('Page.captureScreenshot', { format: 'png' });
+      const file = path.join(OUT, name);
+      fs.writeFileSync(file, Buffer.from(data, 'base64'));
+      return file;
+    };
+    // Real mouse click, only after verifying the element is visible.
+    const clickVisible = async (selector) => {
+      const rect = await evaluate(`(() => { const el = document.querySelector(${JSON.stringify(selector)}); if (!el) return null; el.scrollIntoView({ block: 'center' }); const r = el.getBoundingClientRect(); const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); if (hit !== el && !el.contains(hit)) return null; const cs = getComputedStyle(el); const vis = r.width > 0 && r.height > 0 && cs.display !== 'none' && cs.visibility !== 'hidden' && +cs.opacity > 0; return vis ? { x: r.x + r.width / 2, y: r.y + r.height / 2 } : null; })()`);
+      if (!rect) throw new Error(`refusing to click non-visible ${selector}`);
+      await S('Input.dispatchMouseEvent', { type: 'mousePressed', x: rect.x, y: rect.y, button: 'left', clickCount: 1 });
+      await S('Input.dispatchMouseEvent', { type: 'mouseReleased', x: rect.x, y: rect.y, button: 'left', clickCount: 1 });
+    };
+    const state = () => evaluate(`(() => { const e = window.__elah; if (!e) return null; const G = e.G; const vis = (id) => { const el = document.getElementById(id); return !!el && el.classList.contains('show'); }; return { level: e.level, world: e.world, phase: G.phase, stage: G.stage, seq: e.seq, paused: G.paused, kills: G.kills, spirit: Math.round(G.spirit), fps: G.fps || null, enemiesAlive: G.enemies.filter(x => x.alive).length, player: e.player, boss: e.boss, tris: e.tris, quality: e.quality, screens: { menu: vis('menu'), title: vis('title'), card: vis('card'), upgrade: vis('upgrade'), covenant: vis('covenant-screen'), relic: vis('relic-screen'), win: vis('win'), lose: vis('lose'), paused: vis('paused') }, logTail: G.log.slice(-6).map(l => l.type) }; })()`);
+
+    // --- Menu boot (no bot): visible buttons, online hidden, level select ---
+    current = 'menu';
+    await navigate(`${base}/?q=low&nomusic`);
+    await waitFor(`!!window.__elah && document.getElementById('menu').classList.contains('show')`, 60000, 'menu');
+    report.menu = await evaluate(`(() => { const vis = (id) => { const el = document.getElementById(id); if (!el) return 'missing'; const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(el).display !== 'none'; }; return { play: vis('btn-play'), levels: vis('btn-levels'), multiplayerVisible: vis('btn-mp'), leaderboardVisible: vis('btn-leaderboard'), realismLink: !!document.querySelector('a[href="realism.html"]') }; })()`);
+    await screenshot('menu.png');
+    await clickVisible('#btn-levels');
+    await waitFor(`document.getElementById('title').classList.contains('show')`, 10000, 'level select');
+    report.menu.levelCards = await evaluate(`document.querySelectorAll('.lvc:not(.soon)').length`);
+    await screenshot('level-select.png');
+    console.log('menu:', JSON.stringify(report.menu));
+
+    // Smaller viewport for level sampling (SwiftShader speed); menu needs 1280x800 to fit.
+    await S('Emulation.setDeviceMetricsOverride', { width: 960, height: 540, deviceScaleFactor: 1, mobile: false });
+    // --- Per-level bot start sampling ---
+    for (const display of LEVELS) {
+      current = `level-${display}`;
+      const entry = { display, reachedPlay: false, won: false, lost: false, samples: [], error: null };
+      try {
+        await navigate(`${base}/?q=low&nomusic&bot&l=${display}`);
+        const bootT0 = Date.now(); await waitFor(`!!window.__elah && (document.getElementById('title').classList.contains('show') || document.getElementById('menu').classList.contains('show'))`, 120000, `level ${display} boot`); entry.bootMs = Date.now() - bootT0;
+        const t0 = Date.now();
+        let last = null;
+        while (Date.now() - t0 < SECONDS * 1000) {
+          // Human-style progression: skip cinematics with Space, click visible cards/choices.
+          try {
+            const ui = await evaluate(`(() => { const vis = (sel) => { const el = document.querySelector(sel); if (!el) return false; const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(el).display !== 'none' && getComputedStyle(el).visibility !== 'hidden'; }; return { story: document.getElementById('story').classList.contains('on'), cinema: !!document.getElementById('cinema-overlay'), card: vis('#card.show #card-btn'), covenant: vis('#covenant-screen.show .cvcards > *'), relic: vis('#relic-screen.show .rlcards > *'), upgrade: vis('#upgrade.show #up-go') }; })()`);
+            if (ui.story || ui.cinema) { await S('Input.dispatchKeyEvent', { type: 'keyDown', key: ' ', code: 'Space', windowsVirtualKeyCode: 32 }); await S('Input.dispatchKeyEvent', { type: 'keyUp', key: ' ', code: 'Space', windowsVirtualKeyCode: 32 }); }
+            else if (ui.card) await clickVisible('#card-btn');
+            else if (ui.covenant) await clickVisible('#covenant-cards > *');
+            else if (ui.relic) await clickVisible('#relic-cards > *');
+            else if (ui.upgrade) await clickVisible('#up-go');
+          } catch {}
+          last = await state();
+          if (last) {
+            entry.samples.push({ t: +((Date.now() - t0) / 1000).toFixed(1), phase: last.phase, stage: last.stage, seq: last.seq, kills: last.kills, enemiesAlive: last.enemiesAlive, hp: last.player && Math.round(last.player.hp), bossHp: last.boss && Math.round(last.boss.hp), fps: last.fps });
+            if (last.phase === 'play') entry.reachedPlay = true;
+            if (last.phase === 'won' || last.screens.win) { entry.won = true; break; }
+            if (last.phase === 'lost' || last.screens.lose) { entry.lost = true; break; }
+          }
+          await sleep(2000);
+        }
+        entry.final = last;
+        entry.screenshot = await screenshot(`level-${display}.png`);
+      } catch (e) { entry.error = String(e.message || e); }
+      report.levels.push(entry);
+      console.log(`level ${display}: play=${entry.reachedPlay} won=${entry.won} lost=${entry.lost} kills=${entry.final ? entry.final.kills : '?'} phase=${entry.final ? entry.final.phase : '?'} stage=${entry.final ? entry.final.stage : '?'} fps=${entry.final ? entry.final.fps : '?'}${entry.error ? ' ERROR ' + entry.error : ''}`);
+    }
+
+    // --- Pause/resume + lose/retry on level 1 (visible clicks) ---
+    current = 'pause-lose-retry';
+    try {
+      await navigate(`${base}/?q=low&nomusic&bot&l=1`);
+      await waitFor(`!!window.__elah && window.__elah.G.phase === 'play'`, 90000, 'level 1 play');
+      await clickVisible('#btn-pause');
+      await sleep(600);
+      const pausedState = await state();
+      await screenshot('paused.png');
+      await clickVisible('#btn-resume');
+      await sleep(600);
+      const resumedState = await state();
+      report.pauseResume = { paused: pausedState.paused && pausedState.screens.paused, resumed: !resumedState.paused };
+      // QA-hook setup for death, then visible retry click.
+      await evaluate(`window.__elah.hurt(99999)`);
+      await waitFor(`document.getElementById('lose').classList.contains('show')`, 15000, 'lose screen');
+      await screenshot('lose.png');
+      await clickVisible('#btn-retry');
+      await sleep(3000);
+      const retryState = await state();
+      report.loseRetry = { loseShown: true, afterRetryPhase: retryState.phase, afterRetryHp: retryState.player && Math.round(retryState.player.hp), setup: '__elah.hurt(99999) QA hook; retry clicked visibly' };
+      await screenshot('after-retry.png');
+    } catch (e) { report.pauseResume = { error: String(e.message || e) }; }
+    console.log('pause/resume:', JSON.stringify(report.pauseResume));
+    console.log('lose/retry:', JSON.stringify(report.loseRetry));
+  } finally {
+    fs.writeFileSync(path.join(OUT, 'report.json'), JSON.stringify(report, null, 2));
+    try { chrome.proc.kill('SIGKILL'); } catch {}
+    server.close();
+  }
+  console.log(`\nconsole errors: ${report.consoleErrors.length}, exceptions: ${report.exceptions.length}, failed requests: ${report.failedRequests.length}`);
+  for (const e of [...report.exceptions, ...report.consoleErrors]) console.log('  ERR', e.where, e.text);
+  for (const f of report.failedRequests) console.log('  FAILREQ', f.where, f.status || f.error, f.url || '');
+  console.log(`report: ${path.join(OUT, 'report.json')}`);
+  const menuOk = report.menu && report.menu.play && !report.menu.multiplayerVisible && !report.menu.leaderboardVisible;
+  const levelsOk = report.levels.every(l => l.reachedPlay && !l.error);
+  if (!menuOk || !levelsOk || report.consoleErrors.length || report.exceptions.length || report.failedRequests.length) process.exit(1);
+}
+
+main().catch((e) => { console.error(e); process.exit(1); });

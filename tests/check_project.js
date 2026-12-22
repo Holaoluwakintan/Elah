@@ -204,6 +204,9 @@ check('menu music exists', exists('audio/music_menu.mp3'));
     && !/const sleep = \(ms\) => new Promise\(r => setTimeout\(r, ms\)\)/.test(gameJs));
 }
 
+// 11b. Menu must scroll on short landscape viewports (buttons reachable).
+check('menu scrolls on short viewports', /#menu\{[^}]*overflow-y:auto/.test(read('style.css')));
+
 // 12. Warnings: known quality issues that should not silently grow.
 {
   const artHashes = new Map();

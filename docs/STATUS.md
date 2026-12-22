@@ -4,11 +4,12 @@ Last updated: 2026-12-22
 
 ## Current phase
 
-Phase 0 complete. Phase 1 honest gates in place and growing. Phase 2
-(campaign completable) code blockers largely fixed in three batches;
-the Phase 2 gate is **not yet passed** because a human/bot playthrough
-of all 12 levels with console-error evidence has not been done, and a
-few items below remain.
+Phase 0 complete. Phase 1 honest gates in place, including a real
+browser harness. Phase 2 code blockers largely fixed in three batches
+and **all 12 levels now reach play in a real browser with zero console
+errors** (see playthrough evidence below); the Phase 2 gate is still
+**not passed** because no level has been won end-to-end in runtime
+evidence yet, and a few items below remain.
 
 Online/multiplayer/leaderboard remain **disabled by default** until
 Phase 7/8. Feature freeze remains in force.
@@ -20,19 +21,75 @@ Phase 7/8. Feature freeze remains in force.
 - `56ae1d5` Phase 2 batch 1: visible covenant/relic, arena schema, stats, music map, feat unlocks
 - `e66fe1e` Phase 2 batch 2: boss kill paths, Elijah trench, retry, hostile stone, passives
 - `9683f58` Phase 2 batch 3: save/settings validation, controls, tokens, pause-aware timers
+- `c39628e` Docs: Phase 2 status, evidence and remaining gate items
+- (this commit) Phase 2 playthrough gate: browser harness, menu scroll fix, runtime evidence
 
 ## Test evidence (2026-12-22, after batch 3)
 
 - `npm test` passes: parse checks, perf-budget heuristic, and
-  **92 honest project checks**, 2 warnings:
+  **93 honest project checks** (92 before the menu-scroll regression check), 2 warnings:
   - level art shared between runs (1/7, 4/9, 6/11, 8/3/12, 5/10)
   - duplicate `manifest.json` + `manifest.webmanifest`
 - Local HTTP smoke (server on 127.0.0.1, then stopped):
   - `GET /` → 200
   - `GET /js/game.js` → 200
   - `GET /api/leaderboard` → 503 (online disabled, as intended)
-- No browser/WebGL playthrough evidence yet. Static checks do not prove
-  gameplay, balance or frame rate.
+- Browser playthrough evidence (2026-12-22): see section below.
+  Static checks alone do not prove gameplay, balance or frame rate.
+
+## Browser playthrough evidence (2026-12-22)
+
+Harness: `tests/browser_smoke.js` (`npm run test:browser`), driving
+Chrome for Testing 161.0.8219.4 headless (SwiftShader WebGL, `?q=low&nomusic`)
+via CDP, serving the repo on localhost. The VM's bundled
+`/opt/meta-chromium/chrome` refuses direct launch ("Hatch WebGL domain
+policy is required"), so Chrome for Testing was downloaded to
+`~/.cache/elah-chrome/`; set `ELAH_CHROME` to its path. Menu/pause/retry
+use real mouse clicks on verified-visible elements only. Level starts
+use `?bot&l=<display>` (direct level flag + in-game autoplay bot) with
+human-style Space cinematic-skip and visible card/covenant/relic/upgrade
+clicks from the harness. The in-game bot also auto-dismisses story cards
+(900 ms) and picks covenant/relic/upgrade options programmatically, so
+this is bot evidence, not human evidence.
+
+Artifacts: `~/workspace/games/elah-qa/2026-12-22/all-levels-35s/`
+(report.json + menu/level-select/per-level/paused/lose/after-retry PNGs)
+and `.../long-90s/` (display 1/2/7, 90 s each).
+
+Results, all-levels run (35 s sampling per level after boot):
+- Menu boots; PLAY and LEVELS visible; MULTIPLAYER and LEADERBOARD
+  hidden; realism link present; level select shows 12 cards (visible click).
+- **All 12 display levels reached `phase=play`** with enemies alive,
+  player HP full, ~20 FPS under SwiftShader at 960x540 (software
+  rendering; not a device FPS claim), boot-to-title 7.6–17.6 s.
+  Display→run/world: 1→1 elah, 2→4 moab, 3→6 beth, 4→8 moreh,
+  5→5 kishon, 6→2 lehi, 7→7 jericho, 8→3 dan, 9→10 carmel,
+  10→9 den, 11→11 jerusalem, 12→12 belly.
+- Pause/resume on level 1: visible pause button → paused screen →
+  visible RESUME → resumed. Lose/retry: death set up via
+  `__elah.hurt(99999)` QA hook, lose screen shown, visible RISE AGAIN
+  click → back in play at 100 HP.
+- **Zero console errors, zero exceptions, zero failed requests**
+  across menu, all 12 levels, pause and lose/retry.
+- Long 90 s runs: display 1 reached 3 kills (wave cleared to 0 enemies),
+  display 2 reached 2 kills and took damage (91 HP), display 7 (Joshua)
+  got **0 kills in 90 s** — bot arrows/melee repeatedly `blocked` by
+  shield enemies, HP fell to ~112, still stage `march`. Balance/bot
+  observation only; no boss rebalance made on this evidence.
+- No level was won or naturally lost in these runs. Full win/lose/retry
+  per level remains unproven.
+
+Runtime blocker found and fixed: at short landscape viewports
+(960x540, 1024x640) the main-menu LEVELS button was below the fold and
+not hit-testable (menu did not scroll; PWA banner overlays the bottom).
+Fixed with `#menu{overflow-y:auto}`, centred `.mbox` with bottom
+padding, compact short-height menu sizing, plus a regression check in
+`tests/check_project.js`. Verified: harness at 960x540 now clicks
+LEVELS visibly and shows 12 level cards, zero console errors.
+
+How to run:
+`ELAH_CHROME=/path/to/chrome npm run test:browser`
+(`ELAH_LEVELS=1,7 ELAH_SECONDS=90 ELAH_OUT=/tmp/elah-qa` to customise).
 
 ## Phase 2 fixed
 
@@ -87,10 +144,13 @@ Batch 3 (`9683f58`):
 
 ## Phase 2 remaining
 
-1. **Playthrough gate (blocking):** all 12 levels start → play →
-   pause/resume → lose/retry → win → next/menu by human-visible flow,
-   with console-error capture. Boss HP/damage balance for the newly
-   killable bosses (1450/980/980/1500 HP) is untested in play.
+1. **Playthrough gate (blocking, partly proven):** all 12 levels now
+   start and reach play in-browser with zero console errors, and
+   pause/resume + lose/retry are proven on level 1. Still unproven:
+   winning any level end-to-end, natural lose/retry per level, and
+   next/menu flow after a win. Boss HP/damage balance for the newly
+   killable bosses (1450/980/980/1500 HP) is untested in play; Joshua
+   march stage produced 0 bot kills in 90 s (shield-blocked).
 2. **Async cancellation / direct timers:** `sleep()`/`until()` are
    pause-aware, but many direct `setTimeout` callbacks (boss-kill
    transitions, toasts, cinematic beats, upgrade bot) still advance
@@ -104,8 +164,9 @@ Batch 3 (`9683f58`):
    “PLAY PREVIEW” unlocking the next level.
 5. **Level-card art reuse** (warning): 12 cards, 6 unique images.
    Needs unique art or an explicit decision to accept reuse.
-6. Browser smoke tests with visible clicks + console-error failure
-   (Phase 1 remainder) and CI wiring.
+6. Browser smoke harness exists (`tests/browser_smoke.js`, visible
+   clicks, console-error failure). CI wiring remains (needs a Chrome
+   binary in CI; set `ELAH_CHROME`).
 
 ## Later-phase known issues (not Phase 2)
 
@@ -144,7 +205,8 @@ See `docs/ROADMAP.md` for gates and `docs/CODE-REVIEW-2026-12-22.md` for finding
 
 ## Exact next step
 
-Run the Phase 2 playthrough gate: serve the repo locally, play/bot
-each of the 12 levels through win and lose/retry with console capture
-(visible UI only), fix what that surfaces (especially boss balance),
-then decide preview-unlock + later-level upgrade panels with delight.
+Extend the playthrough gate to wins: longer bot runs per level
+(`ELAH_SECONDS=300+`, one level at a time) and/or human play, starting
+with display 1 and Joshua (display 7, shield-blocked bot), until each
+level is won end-to-end with console capture; then decide
+preview-unlock + later-level upgrade panels with delight.
