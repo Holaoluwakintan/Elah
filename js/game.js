@@ -3720,7 +3720,10 @@ function updateBoss(b, dt) {
   if (LEVEL === 1 && b.alive && !b.phase2 && b.hp < b.maxHp * 0.35 && b.state !== 'intro') {
     b.phase2 = true; b.stoneCaught = false; b.stoneHolding = false; b.berserking = true;
     if (b.rageLight) b.rageLight.intensity = 2.8;
-    b.obj.traverse(c => { if (c.material && c.material.color) { c.material.emissive = new THREE.Color(0.4, 0.0, 0.0); c.material.emissiveIntensity = 0.6; } });
+    // Only standard materials have an emissive uniform; adding .emissive to a
+    // MeshBasicMaterial (marker/shadow/gear) makes three's refreshMaterialUniforms
+    // read uniforms.emissive.value of undefined and throw every frame.
+    b.obj.traverse(c => { if (c.material && c.material.isMeshStandardMaterial) { c.material.emissive = new THREE.Color(0.4, 0.0, 0.0); c.material.emissiveIntensity = 0.6; } });
     b.chargeCd = Math.min(b.chargeCd, 1.0); b.atkCd = Math.min(b.atkCd, 0.5); b.winK = 0.65;
     shake(1.4); bloomPulse(2.2, 1.2); godRayPulse && godRayPulse(0.3);
     if (gradePass && gradePass.uniforms.uChroma) gradePass.uniforms.uChroma.value = 1.2;
