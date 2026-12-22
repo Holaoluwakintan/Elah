@@ -360,6 +360,7 @@ check('live-ops and unavailable settings are honest (no fake global counter or c
   !/globalCurrent|CLAIMED & EQUIPPED|COMMUNITY CRUSADE/.test(gameJs + indexHtml)
   && /EARNED ON THIS DEVICE/.test(gameJs) && /RANK REACHED/.test(gameJs)
   && /No synthetic voices/.test(gameJs) && !/speechSynthesis/.test(gameJs)
+  && /function duckMusic\(on\)/.test(gameJs) && /try \{ if \(story\) narrStop\(\); \} finally \{ res\(v\); \}/.test(gameJs)
   && /Gyro aim needs a touch device/.test(gameJs)
   && /No vibration motor or controller detected/.test(gameJs));
 

@@ -3852,6 +3852,31 @@ const NARR = { files: new Set(), el: null, cur: '', last: '', manifestLoaded: fa
 function ensureNarrationManifest() { if (NARR.manifestLoaded || !SETTINGS.narr) return; NARR.manifestLoaded = true; fetch('audio/narration/manifest.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : { files: [] }).then(j => { (j.files || []).forEach(f => NARR.files.add(String(f).replace(/\.mp3$/, ''))); }).catch(() => { }); }
 // stripTags/narrId: js/core/text.js
 
+// Recorded narration ducks whichever music path is live (recorded score
+// first, generated score otherwise); narrStop() restores it. This helper
+// must stay defined while narrPlay/narrStop call it — removing it with the
+// synthetic-voice code softlocked every story card (Phase 10 audit).
+function duckMusic(on) {
+  if (!AU.ctx) return;
+  if (TRACK.g && TRACK.g.gain) {
+    if (on && !TRACK.duck) {
+      TRACK.duck = TRACK.g.gain.value || 1;
+      TRACK.g.gain.setTargetAtTime(TRACK.duck * 0.25, AU.ctx.currentTime, 0.2);
+    } else if (!on && TRACK.duck) {
+      TRACK.g.gain.setTargetAtTime(TRACK.duck, AU.ctx.currentTime, 0.4);
+      TRACK.duck = 0;
+    }
+  } else if (MUSIC.bus && MUSIC.bus.gain) {
+    if (on && !MUSIC.duck) {
+      MUSIC.duck = MUSIC.bus.gain.value || 0.58;
+      MUSIC.bus.gain.setTargetAtTime(MUSIC.duck * 0.25, AU.ctx.currentTime, 0.2);
+    } else if (!on && MUSIC.duck) {
+      MUSIC.bus.gain.setTargetAtTime(MUSIC.duck, AU.ctx.currentTime, 0.4);
+      MUSIC.duck = 0;
+    }
+  }
+}
+
 function narrStop() {
   if (NARR.el) {
     try { NARR.el.pause(); } catch(e){}
@@ -3885,7 +3910,7 @@ function card({ who, text = '', verse = '', ref = '', tips = '', btn = 'CONTINUE
     $('card-verse').style.display = verse ? '' : 'none'; $('card-ref').style.display = ref ? '' : 'none';
     $('card-btn').textContent = btn; show('card'); const b2 = $('card-btn2'); b2.style.display = btn2 ? '' : 'none'; b2.textContent = btn2 || '';
     const story = !/^(COMING SOON|LEVEL )/.test(who); if (story) narrPlay(who, text, verse);
-    const done = (v = true) => { if ((G.flowId || 0) !== flow) return; show('card', false); $('card-btn').onclick = null; b2.onclick = null; if (story) narrStop(); res(v); };
+    const done = (v = true) => { if ((G.flowId || 0) !== flow) return; show('card', false); $('card-btn').onclick = null; b2.onclick = null; try { if (story) narrStop(); } finally { res(v); } };
     $('card-btn').onclick = () => { audioInit(); done(true); }; b2.onclick = () => done(false);
     if (BOT) after(900, done);
   });
