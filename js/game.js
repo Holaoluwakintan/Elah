@@ -6028,11 +6028,20 @@ function bot(dt) {
     const ne = G.enemies.find(e => e.alive && e.obj.visible && e.pos.distanceTo(P.pos) < 2.6);
     if (ne && !bossWindow(b) && b.state !== 'charge' && b.state !== 'slamWind') { P.yaw = Math.atan2(ne.pos.x - P.pos.x, ne.pos.z - P.pos.z); press('attack'); return; }
     if (bossWindow(b) && LEVEL !== 1) { if (d > 2.2) { toInput(dx, dz); if (d > 7 && P.slingCd <= 0 && P.state !== 'sling') press('sling'); } else { P.yaw = Math.atan2(dx, dz); press('attack'); } return; }
-    if (bossWindow(b)) { toInput(dx, dz); BOTI.x *= 0.01; BOTI.y *= 0.01; if (P.slingCd <= 0 && P.state !== 'sling') press('sling'); return; }
-    if (b.state === 'slamWind') { toInput(-dx, -dz); if (d < 5.5 && b.st > b.slamT * 0.55) press('dodge'); return; }
+    if (bossWindow(b)) { // Goliath: forehead stone from mid-range, not point-blank into his chest
+      if (d < 5.5) toInput(-dx, -dz); else { toInput(dx, dz); BOTI.x *= 0.01; BOTI.y *= 0.01; }
+      if (d >= 5 && P.slingCd <= 0 && P.state !== 'sling') press('sling'); return; }
+    if (b.state === 'slamWind') { toInput(-dx - P.pos.x * 0.4, -dz + (-5 - P.pos.z) * 0.4); if (d < 6.5 && b.st > b.slamT * 0.45) press('dodge'); return; }
     if (b.state === 'charge') { const side = new THREE.Vector3(-b.cdir.z, 0, b.cdir.x); const rel = P.pos.clone().sub(b.pos); const s = Math.sign(side.dot(rel)) || 1; toInput(side.x * s, side.z * s); if (d < 6) press('dodge'); return; }
-    if (b.state === 'chargeWind') { toInput(-dz, dx); return; }
-    if (LEVEL === 1) { if (d < 7) toInput(-dx, -dz); else if (d > 11) toInput(dx, dz); else toInput(-dz, dx); return; }
+    if (b.state === 'chargeWind') { const s = Math.sign(-dz * -P.pos.x + dx * (-5 - P.pos.z)) || 1; toInput(-dz * s, dx * s); return; }
+    if (LEVEL === 1) {
+      // Spend a full Spirit meter before the window (sling press at full
+      // Spirit casts Spirit instead of loosing the forehead stone), and
+      // kite with arena-centre bias so the bot is not cornered on a wall.
+      if (G.spirit >= 100) { press('sling'); return; }
+      const cx = -P.pos.x * 0.55, cz = (-5 - P.pos.z) * 0.55;
+      if (d < 7.5) toInput(-dx + cx, -dz + cz); else if (d > 11) toInput(dx, dz); else toInput(-dz + cx, dx + cz);
+      return; }
     // Later bosses take real damage outside their window (hurtBoss), so the
     // QA bot fights them like a player: bow on approach, sword in reach,
     // dodge handled above for slam/charge.
