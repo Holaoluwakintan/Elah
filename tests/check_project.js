@@ -206,7 +206,8 @@ check('menu music exists', exists('audio/music_menu.mp3'));
 {
   check('save normalisation exists and is used on load/import',
     /export function normalizeSave\(raw\)/.test(read('js/core/save.js')) && /from '.\/core\/save.js'/.test(gameJs)
-    && /return normalizeSave\(s\)/.test(gameJs) && /const imported = normalizeSave\(data\)/.test(gameJs));
+    && /return normalizeSave\(s\)/.test(gameJs) && /migrateSaveV1toV2\(data/.test(gameJs)
+    && /-quarantine/.test(gameJs) && /backup-before-import/.test(gameJs) && /file\.size > 262144/.test(gameJs));
   check('reset clears v1 and v2 saves', /removeItem\(SAVE_KEY\); localStorage\.removeItem\(SAVE_KEY_V1\)/.test(gameJs));
   check('settings values are validated/clamped', /const vol =/.test(read('js/core/save.js')) && /\['auto', 'low', 'med', 'high'\]\.includes\(s\.q\)/.test(read('js/core/save.js')) && /normalizeSettings\(/.test(gameJs));
   // Functional: run normalizeSave against malformed saves.
@@ -358,7 +359,7 @@ check('gamepad menu navigation works in dialogs and while paused',
 check('live-ops and unavailable settings are honest (no fake global counter or claimed rewards)',
   !/globalCurrent|CLAIMED & EQUIPPED|COMMUNITY CRUSADE/.test(gameJs + indexHtml)
   && /EARNED ON THIS DEVICE/.test(gameJs) && /RANK REACHED/.test(gameJs)
-  && /Narration is unavailable in this browser/.test(gameJs)
+  && /No synthetic voices/.test(gameJs) && !/speechSynthesis/.test(gameJs)
   && /Gyro aim needs a touch device/.test(gameJs)
   && /No vibration motor or controller detected/.test(gameJs));
 
@@ -489,6 +490,10 @@ check('save upgrade tracks clamped to panel caps; stale execute press cannot fir
     /id="btn-mp" class="gold mp-btn hidden"/.test(indexHtml)
     && /id="btn-leaderboard" class="gold hidden"/.test(indexHtml)
     && /btnMp\.classList\.remove\('hidden'\)/.test(gameJs));
+  check('Adullam hub: interact has producers, pause/exit works, prompt is a button',
+    /press\('interact'\)/.test(gameJs) && /G\.phase === 'adullam' \? 'interact'/.test(gameJs)
+    && /G\.phase !== 'adullam'/.test(gameJs) && /<button type="button" id="hub-prompt"/.test(indexHtml)
+    && /enterAdullam\(false\)/.test(gameJs) && !/onclick = enterAdullam;/.test(gameJs));
   check('install banner does not overclaim offline play',
     !/Install for offline play/.test(indexHtml) && /keep working offline/.test(indexHtml));
 }

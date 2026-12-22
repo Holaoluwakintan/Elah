@@ -53,20 +53,23 @@ const HD = +(Q.get('hd') || 0);
 // ---- save system: versioned schema migration (v1 → v2); pure normalisation in js/core/save.js ----
 
 function loadSave() {
-  // 1. Try current v2 save
+  // 1. Try current v2 save. A corrupt or future-version blob is quarantined
+  // (never silently overwritten) so progress stays recoverable.
+  const quarantine = (raw) => { try { if (raw && !localStorage.getItem(SAVE_KEY + '-quarantine')) localStorage.setItem(SAVE_KEY + '-quarantine', raw); } catch (e) {} };
   try {
     const raw = localStorage.getItem(SAVE_KEY);
     if (raw) {
-      const s = JSON.parse(raw) || {};
-      if (s && typeof s === 'object' && s._v >= 2) return normalizeSave(s);
+      const s = JSON.parse(raw);
+      if (s && typeof s === 'object' && !Array.isArray(s) && s._v === 2) return normalizeSave(s);
+      quarantine(raw); // corrupt, wrong shape, or future version: keep the original
+      if (s && typeof s === 'object' && !Array.isArray(s) && s._v > 2) return normalizeSave(s); // play on normalised copy; original preserved above
     }
-  } catch (e) {}
+  } catch (e) { try { quarantine(localStorage.getItem(SAVE_KEY)); } catch (e2) {} }
 
   // 2. Fall back to v1 migration
   let v1 = {};
   try { v1 = JSON.parse(localStorage.getItem(SAVE_KEY_V1) || '{}') || {}; } catch (e) {}
-  const migrated = migrateSaveV1toV2(v1);
-  // Write migrated save immediately
+  const migrated = migrateSaveV1toV2(v1, LEVEL_ORDER.map(l => l.run));
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(migrated)); } catch (e) {}
   return migrated;
 }
@@ -91,13 +94,17 @@ function importSave() {
   const inp = Object.assign(document.createElement('input'), { type: 'file', accept: '.txt' });
   inp.onchange = (ev) => {
     const file = ev.target.files[0]; if (!file) return;
+    if (file.size > 262144) { toast('❌ Import failed: save file too large', 4000); return; }
     const reader = new FileReader();
     reader.onload = (re) => {
       try {
         const data = decodeSaveText(re.result);
-        if (!data || typeof data !== 'object') throw new Error('Invalid save file');
-        // Run migration if needed
-        const imported = normalizeSave(data); // v1 and v2 both normalised/validated
+        if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('Invalid save file');
+        const known = ['_v', 'done', 'coins', 'armour', 'up', 'level', 'unlocked', 'feats', 'highKills'];
+        if (!known.some(k => k in data)) throw new Error('That file is not an ELAH save');
+        if (!confirm('Importing replaces your current progress on this device. Continue?')) { toast('Import cancelled — progress unchanged', 3000); return; }
+        try { localStorage.setItem(SAVE_KEY + '-backup-before-import', JSON.stringify(SAVE)); } catch (e) {}
+        const imported = migrateSaveV1toV2(data, LEVEL_ORDER.map(l => l.run));
         SAVE = imported;
         writeSave();
         toast('✅ Save imported! Reloading…', 2000);
@@ -2165,11 +2172,6 @@ function audioInit() {
   w.connect(f); f.connect(g); g.connect(AU.master); w.start(); AU.wind = { f, g };
   if (!Q.has('nomusic')) musicStart();
   initGodRay();
-  // Preload Web Speech voices (async in browsers)
-  if (typeof window !== 'undefined' && window.speechSynthesis) {
-    NARR.voices = window.speechSynthesis.getVoices() || [];
-    if (!NARR.voices.length) window.speechSynthesis.onvoiceschanged = () => { NARR.voices = window.speechSynthesis.getVoices() || []; };
-  }
 }
 
 // ------------------------------------------------------------------ battle music (generated live in the browser: war drums, low strings, a drone; no files, no voices)
@@ -2498,7 +2500,8 @@ const up = () => b.classList.remove('down'); b.addEventListener('pointerup', up)
     if (e.code === 'KeyJ' || e.code === 'Enter') press('attack');
     if (G.skipStory && (e.code === 'Space' || e.code === 'Enter' || e.code === 'Escape')) { G.skipStory(); e.preventDefault(); return; }
     if (e.code === 'KeyK' || e.code === 'KeyC') press('sling');
-    if (e.code === 'KeyF') press('parry'); // Q/E are camera only
+    if (e.code === 'KeyF') press('parry'); // Q/E are camera only in battle
+    if (e.code === 'KeyE' && G.phase === 'adullam') press('interact'); // hub interact
     if (e.code === 'KeyX') press('execute'); // E is camera only
     if (e.code === 'Tab' && G.phase === 'play' && !G.paused) { e.preventDefault(); toggleLockOn(); } // Tab stays free for menu/dialog keyboard navigation outside play
     if (e.code === 'Space' || (e.code === 'ShiftLeft' && G.stage !== 'escape') || e.code === 'KeyL') { press('dodge'); e.preventDefault(); }
@@ -2622,12 +2625,12 @@ function pollGamepad(dt = 1 / 60) {
       const back = { settings: 'set-done', 'feats-modal': 'feats-close', 'liveops-modal': 'lo-close', paused: 'btn-resume', title: 'btn-back', card: null }[root.id];
       if (back && $(back)) $(back).click();
     }
-    if (isPress(8) || isPress(9)) { if (G.paused || G.phase === 'play') togglePause(); }
+    if (isPress(8) || isPress(9)) { if (G.paused || G.phase === 'play' || G.phase === 'adullam') togglePause(); }
     return;
   }
 
-  // Button 0 (A / Cross): Attack / Confirm
-  if (isPress(0)) { audioInit(); press('attack'); }
+  // Button 0 (A / Cross): Attack / Confirm (hub: interact)
+  if (isPress(0)) { audioInit(); press(G.phase === 'adullam' ? 'interact' : 'attack'); }
 
   // Button 1 (B / Circle): Dodge Roll
   if (isPress(1)) { press('dodge'); }
@@ -3845,83 +3848,9 @@ function updateAngel(dt) {
 
 // ------------------------------------------------------------------ phase 2: the narrator. A story card plays audio/narration/<id>.mp3 when that file is listed in
 // audio/narration/manifest.json and Settings › Narrator is on. No voices ship yet: Michael records his own from narrator_script.txt.
-const NARR = { files: new Set(), el: null, cur: '', last: '', utterance: null, voices: [], manifestLoaded: false };
+const NARR = { files: new Set(), el: null, cur: '', last: '', manifestLoaded: false };
 function ensureNarrationManifest() { if (NARR.manifestLoaded || !SETTINGS.narr) return; NARR.manifestLoaded = true; fetch('audio/narration/manifest.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : { files: [] }).then(j => { (j.files || []).forEach(f => NARR.files.add(String(f).replace(/\.mp3$/, ''))); }).catch(() => { }); }
 // stripTags/narrId: js/core/text.js
-
-function getBestVoice(role = 'prophet') {
-  if (typeof window === 'undefined' || !window.speechSynthesis) return null;
-  if (!NARR.voices.length) NARR.voices = window.speechSynthesis.getVoices() || [];
-  const vs = NARR.voices;
-  if (!vs.length) return null;
-  const enVoices = vs.filter(v => v.lang && v.lang.startsWith('en'));
-  const pool = enVoices.length ? enVoices : vs;
-
-  if (role === 'deborah') {
-    const f = pool.find(v => /female|zira|samantha|victoria|karen|catherine|moira|fiona|stephanie/i.test(v.name));
-    if (f) return f;
-  } else if (role === 'boss') {
-    const d = pool.find(v => /david|george|mark|richard|daniel|male/i.test(v.name));
-    if (d) return d;
-  } else {
-    const nat = pool.find(v => /natural|enhanced|neural|online|uk|great britain|english \(united kingdom\)/i.test(v.name + ' ' + v.lang));
-    if (nat) return nat;
-    const m = pool.find(v => /david|george|daniel|guy|male/i.test(v.name));
-    if (m) return m;
-  }
-  return pool[0];
-}
-
-function duckMusic(on) {
-  if (TRACK.g && TRACK.g.gain && AU.ctx) {
-    if (on && !TRACK.duck) {
-      TRACK.duck = TRACK.g.gain.value || 1;
-      TRACK.g.gain.setTargetAtTime(TRACK.duck * 0.25, AU.ctx.currentTime, 0.2);
-    } else if (!on && TRACK.duck) {
-      TRACK.g.gain.setTargetAtTime(TRACK.duck, AU.ctx.currentTime, 0.4);
-      TRACK.duck = 0;
-    }
-  } else if (MUSIC.bus && MUSIC.bus.gain && AU.ctx) {
-    if (on && !MUSIC.duck) {
-      MUSIC.duck = MUSIC.bus.gain.value || 0.58;
-      MUSIC.bus.gain.setTargetAtTime(MUSIC.duck * 0.25, AU.ctx.currentTime, 0.2);
-    } else if (!on && MUSIC.duck) {
-      MUSIC.bus.gain.setTargetAtTime(MUSIC.duck, AU.ctx.currentTime, 0.4);
-      MUSIC.duck = 0;
-    }
-  }
-}
-
-function speakVoice(text, role = 'prophet') {
-  if (!SETTINGS.narr || !text || typeof window === 'undefined' || !window.speechSynthesis || BOT) return;
-  narrStop();
-  const clean = stripTags(text).replace(/[\r\n]+/g, ' ').replace(/\s+/g, ' ').trim();
-  if (!clean || clean.length < 2) return;
-
-  try {
-    const u = new SpeechSynthesisUtterance(clean);
-    u.voice = getBestVoice(role);
-    if (role === 'boss') {
-      u.pitch = 0.65; u.rate = 0.82; u.volume = 1.0;
-    } else if (role === 'lord' || role === 'angel') {
-      u.pitch = 0.70; u.rate = 0.78; u.volume = 1.0;
-    } else if (role === 'hero') {
-      u.pitch = 0.95; u.rate = 0.96; u.volume = 1.0;
-    } else if (role === 'deborah') {
-      u.pitch = 1.05; u.rate = 0.88; u.volume = 1.0;
-    } else {
-      u.pitch = 0.82; u.rate = 0.85; u.volume = 1.0;
-    }
-
-    duckMusic(true);
-    u.onend = () => { NARR.utterance = null; duckMusic(false); };
-    u.onerror = () => { NARR.utterance = null; duckMusic(false); };
-    NARR.utterance = u;
-    window.speechSynthesis.speak(u);
-  } catch(e) {
-    duckMusic(false);
-  }
-}
 
 function narrStop() {
   if (NARR.el) {
@@ -3929,10 +3858,6 @@ function narrStop() {
     NARR.el = null;
   }
   NARR.cur = '';
-  if (typeof window !== 'undefined' && window.speechSynthesis) {
-    try { window.speechSynthesis.cancel(); } catch(e){}
-  }
-  NARR.utterance = null;
   duckMusic(false);
 }
 
@@ -3949,13 +3874,9 @@ function narrPlay(who, text, verse) {
     duckMusic(true);
     a.onended = () => { if (NARR.el === a) narrStop(); };
     a.play().catch(() => {});
-  } else {
-    // Dynamic Speech Synthesis Fallback
-    const whoLower = (who || '').toLowerCase();
-    const role = whoLower.includes('deborah') ? 'deborah' : (whoLower.includes('lord') || whoLower.includes('angel')) ? 'lord' : 'prophet';
-    const speechText = verse ? stripTags(verse) : text ? stripTags(text) : '';
-    if (speechText) speakVoice(speechText, role);
   }
+  // No synthetic-voice fallback: credits promise recorded narration only.
+  // Cards without a recording are silent until Michael records them.
 }
 function card({ who, text = '', verse = '', ref = '', tips = '', btn = 'CONTINUE', btn2 = '' }) {
   const flow = G.flowId || 0;
@@ -4145,7 +4066,6 @@ function covenantPanel() {
         G.covenant = cv.id;
         if (cv.id === 'joshua' && !G._joshuaCoins) { G.coins += 30; G._joshuaCoins = true; }
         show('covenant-screen', false);
-        speakVoice(cv.verse.replace(/["""]/g,''), 'lord');
         updateRelicHUD();
         res();
       };
@@ -4348,7 +4268,6 @@ async function bossFight(isRetry = false) {
     return;
   }
 
-  speakVoice('Am I a dog, that thou comest to me with staves? Come to me, and I will give thy flesh unto the fowls of the air!', 'boss');
   G.phase = 'cine'; G.seq = 2; $('wave').textContent = 'THE CHAMPION OF GATH'; document.body.classList.add('cine');
   P.state = 'cine';
   const b = spawnGoliath(); LOG('boss_start');
@@ -4445,7 +4364,7 @@ function winGame() {
   SAVE.done[LEVEL] = true; const NX = NEXT_RUN(LEVEL); if (NX) SAVE.open[ORD(NX).key] = true; SAVE.unlocked = Math.max(SAVE.unlocked, LEVEL + 1); saveProgress();
   const t = Math.round(now() - G.t0), ups = UPG.reduce((s, u) => s + G.up[u.k], 0);
   $('wstats').innerHTML = `<span>Time <b>${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}</b></span><span>${LEVEL >= 3 ? 'Enemies' : 'Philistines'} <b>${G.kills}</b></span>${LEVEL === 3 ? `<span>Captives freed <b>${(G.captives || []).filter(c => c.freed).length}</b></span>` : ''}${LEVEL === 1 && ESC ? `<span>Caught <b>${ESC.caught}×</b></span>` : ''}<span>Upgrades <b>${ups}</b></span>`;
-  const W_ = WIN_TXT[LEVEL]; W_.tag = `LEVEL ${NUM(LEVEL)} COMPLETE`; W_.next = (W_.bridge ? `<div class="wbridge">${W_.bridge}</div>` : '') + (NX ? `NEXT: <b>${ORD(NX).name.toUpperCase()}</b> · Level ${NUM(NX)} is unlocked` : 'MORE OF THE STORY IS COMING'); W_.btn = NX ? `PLAY LEVEL ${NUM(NX)}` : 'LEVEL SELECT'; $('wtag').textContent = W_.tag; if (SETTINGS.narr && W_ && W_.verse) { const rawVerse = W_.verse.replace(/<[^>]+>/g, ''); speakVoice(rawVerse, 'prophet'); } $('wh2').textContent = W_.h2; $('wverse').innerHTML = W_.verse; $('wnext').innerHTML = W_.next; $('btn-next').textContent = W_.btn;
+  const W_ = WIN_TXT[LEVEL]; W_.tag = `LEVEL ${NUM(LEVEL)} COMPLETE`; W_.next = (W_.bridge ? `<div class="wbridge">${W_.bridge}</div>` : '') + (NX ? `NEXT: <b>${ORD(NX).name.toUpperCase()}</b> · Level ${NUM(NX)} is unlocked` : 'MORE OF THE STORY IS COMING'); W_.btn = NX ? `PLAY LEVEL ${NUM(NX)}` : 'LEVEL SELECT'; $('wtag').textContent = W_.tag; $('wh2').textContent = W_.h2; $('wverse').innerHTML = W_.verse; $('wnext').innerHTML = W_.next; $('btn-next').textContent = W_.btn;
   if (LEVEL === 1 && WILD) {
     const cv = WILD.cave; P.state = 'cine'; G.cine = { pos: new THREE.Vector3(cv.x + 2.5, cv.y + 2.2, cv.z + 9), look: new THREE.Vector3(cv.x, cv.y + 1.6, cv.z) };
     const bAdullam = $('btn-win-adullam');
@@ -5893,7 +5812,7 @@ function bumpFlow() { G.flowId = (G.flowId || 0) + 1; G.paused = false; show('pa
 const _timersHeld = () => G.paused || (!BOT && typeof document !== 'undefined' && document.hidden);
 const { sleep, until, after } = createFlowTimers({ getFlow: () => G.flowId || 0, isHeld: _timersHeld });
 function togglePause(force) {
-  if (G.phase !== 'play' && !G.paused) return;
+  if (G.phase !== 'play' && G.phase !== 'adullam' && !G.paused) return;
   G.paused = force ?? !G.paused; show('paused', G.paused); LOG('pause_toggle', { paused: G.paused, hidden: document.hidden });
 }
 
@@ -6375,8 +6294,8 @@ const TIPS = [
 ];
 { const t = TIPS[(Math.random() * TIPS.length) | 0]; $('ltip').innerHTML = `${t[0]}<span>${t[1]} (KJV)</span>`; }
 // Cave of Adullam UI hooks
-if ($('btn-adullam')) $('btn-adullam').onclick = enterAdullam;
-if ($('btn-pause-adullam')) $('btn-pause-adullam').onclick = enterAdullam;
+if ($('btn-adullam')) $('btn-adullam').onclick = () => enterAdullam(false);
+if ($('btn-pause-adullam')) $('btn-pause-adullam').onclick = () => enterAdullam(false);
 if ($('btn-win-adullam')) $('btn-win-adullam').onclick = () => enterAdullam(true);
 
 
@@ -6582,7 +6501,7 @@ if ($('lo-close')) $('lo-close').onclick = () => { show('liveops-modal', false);
 if ($('btn-feats')) $('btn-feats').onclick = openFeatsModal;
 if ($('feats-close')) $('feats-close').onclick = () => show('feats-modal', false);
 if ($('ho-btn-again')) $('ho-btn-again').onclick = startEndlessHorde;
-if ($('ho-btn-adullam')) $('ho-btn-adullam').onclick = () => { show('horde-over-screen', false); enterAdullam(); };
+if ($('ho-btn-adullam')) $('ho-btn-adullam').onclick = () => { show('horde-over-screen', false); enterAdullam(false); };
 
 
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -6594,17 +6513,17 @@ const LIVE_OPS = {
   seasonName: 'SEASON 1 · THE SIFTING OF GIDEON',
   verse: '“The people are yet too many; bring them down unto the water, and I will try them for thee there…” — JUDGES 7:4',
   tiers: [
-    { tier: 1, xpReq: 0, title: 'Recruit of the Spring of Harod', reward: 'Title: Pitcher of Gideon', icon: '🏺', unlocked: true },
-    { tier: 2, xpReq: 150, title: 'Warrior of the Three Hundred', reward: 'Title: Torches of Moreh', icon: '🔥', unlocked: false },
-    { tier: 3, xpReq: 350, title: 'Shieldbearer of Ephraim', reward: 'Title: Gilded Bronze Greaves', icon: '🛡️', unlocked: false },
-    { tier: 4, xpReq: 600, title: 'Captain of the Valley', reward: 'Title: Shofar of Jubilee', icon: '📯', unlocked: false },
-    { tier: 5, xpReq: 1000, title: 'Champion of Mount Tabor', reward: 'Title: Sword of the LORD & of Gideon', icon: '⚔️', unlocked: false },
+    { tier: 1, xpReq: 0, title: 'Recruit of the Spring of Harod', reward: 'Rank title: Pitcher of Gideon (honour shown here)', icon: '🏺', unlocked: true },
+    { tier: 2, xpReq: 150, title: 'Warrior of the Three Hundred', reward: 'Rank title: Torches of Moreh (honour shown here)', icon: '🔥', unlocked: false },
+    { tier: 3, xpReq: 350, title: 'Shieldbearer of Ephraim', reward: 'Rank title: Gilded Bronze Greaves (honour shown here)', icon: '🛡️', unlocked: false },
+    { tier: 4, xpReq: 600, title: 'Captain of the Valley', reward: 'Rank title: Shofar of Jubilee (honour shown here)', icon: '📯', unlocked: false },
+    { tier: 5, xpReq: 1000, title: 'Champion of Mount Tabor', reward: 'Rank title: Sword of the LORD & of Gideon (honour shown here)', icon: '⚔️', unlocked: false },
   ]
 };
 
 function getWarBondXP() {
-  const save = loadSave();
-  return (save.highKills || 0) * 12 + (Object.keys(save.done || {}).length) * 100;
+  const finished = LEVEL_ORDER.filter(l => SAVE.done && SAVE.done[l.run]).length;
+  return (SAVE.highKills || 0) * 12 + finished * 100;
 }
 
 function openLiveOpsModal() {
@@ -6960,9 +6879,8 @@ function renderSettings() {
   $('set-music').value = Math.round(SETTINGS.music * 100); $('set-sfx').value = Math.round(SETTINGS.sfx * 100);
   const vibOk = !!(navigator.vibrate || GP.connected);
   $('set-vib').textContent = vibOk ? (SETTINGS.vib ? 'ON' : 'OFF') : 'N/A'; $('set-vib').classList.toggle('on', SETTINGS.vib && vibOk); $('set-vib').setAttribute('aria-pressed', String(SETTINGS.vib && vibOk)); $('set-vib').disabled = !vibOk; $('set-vib').title = vibOk ? '' : 'No vibration motor or controller detected on this device';
-  const narrOk = !!window.speechSynthesis;
-  $('set-narr').textContent = narrOk ? (SETTINGS.narr ? 'ON' : 'OFF') : 'N/A'; $('set-narr').classList.toggle('on', SETTINGS.narr && narrOk); $('set-narr').setAttribute('aria-pressed', String(SETTINGS.narr && narrOk)); $('set-narr').disabled = !narrOk;
-  $('set-nnote').textContent = narrOk ? 'Spoken KJV scripture, advisor counsel, and hero battle cries are voiced aloud.' : 'Narration is unavailable in this browser (no speech synthesis).';
+  $('set-narr').textContent = SETTINGS.narr ? 'ON' : 'OFF'; $('set-narr').classList.toggle('on', SETTINGS.narr); $('set-narr').setAttribute('aria-pressed', String(SETTINGS.narr));
+  $('set-nnote').textContent = 'Recorded narration for story cards when recordings are available. No synthetic voices; no recordings ship yet.';
   const sMotion = $('set-motion'); if (sMotion) { sMotion.textContent = SETTINGS.reducedMotion ? 'ON' : 'OFF'; sMotion.classList.toggle('on', SETTINGS.reducedMotion); sMotion.setAttribute('aria-pressed', String(SETTINGS.reducedMotion)); }
   const sShake = $('set-shake'); if (sShake) { sShake.textContent = SETTINGS.shake ? 'ON' : 'OFF'; sShake.classList.toggle('on', SETTINGS.shake); sShake.setAttribute('aria-pressed', String(SETTINGS.shake)); }
   const sGyro = $('set-gyro'); if (sGyro) { const gyroOk = isTouch && !!window.DeviceOrientationEvent; sGyro.textContent = gyroOk ? (SETTINGS.gyro ? 'ON' : 'OFF') : 'N/A'; sGyro.classList.toggle('on', SETTINGS.gyro && gyroOk); sGyro.setAttribute('aria-pressed', String(SETTINGS.gyro && gyroOk)); sGyro.disabled = !gyroOk; sGyro.title = gyroOk ? '' : 'Gyro aim needs a touch device with motion sensors'; }
@@ -9749,7 +9667,6 @@ async function triggerExecution(e) { bloomPulse(1.6, 1.2); godRayPulse(0.22);
   const heroKey = (ORD(LEVEL) && ORD(LEVEL).key) || 'david';
   const execText = execQuotes[heroKey] || 'Great victory wrought!';
   toast(`<b>EXECUTION!</b> <i>${execText}</i>`, 4200);
-  speakVoice(execText, 'hero');
   dmgText(e.headPos(new THREE.Vector3()), 'CRITICAL EXECUTION', 'execute');
 
   // Kill through the normal path: kill count, covenant/relic onKill,
@@ -9982,7 +9899,7 @@ function buildAdullam() {
     {
       id: 'table',
       name: 'WAR MAP OF CANAAN',
-      desc: 'Select and launch any campaign battle across the Holy Land.',
+      desc: 'Select and launch an unlocked campaign battle across the Holy Land.',
       pos: new THREE.Vector3(-6, 0, -4.5),
       dist: 3.2,
       action: () => { show('title'); renderTitle(); }
@@ -10010,7 +9927,7 @@ function buildAdullam() {
       pos: new THREE.Vector3(6.5, 0, -3.5),
       dist: 3.5,
       action: () => {
-        toast('TRAINING: Watch for the gold flash, then tap PARRY (or Space) to deflect!', 3200);
+        toast('TRAINING: Watch for the gold flash, then tap PARRY (or press F) to deflect!', 3200);
       }
     }
   ];

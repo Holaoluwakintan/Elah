@@ -14,7 +14,7 @@ export function normalizeSettings(raw, defaults = {}) {
   return {
     q: ['auto', 'low', 'med', 'high'].includes(s.q) ? s.q : 'auto',
     music: vol(s.music, 0.7), sfx: vol(s.sfx, 0.9),
-    vib: bool(s.vib, true), narr: bool(s.narr, true),
+    vib: bool(s.vib, true), narr: bool(s.narr, false), // recorded narration only; none ships yet, so default off
     auto: ['low', 'med', 'high'].includes(s.auto) ? s.auto : null,
     shake: bool(s.shake, !!defaults.shake), gyro: bool(s.gyro, false), subs: bool(s.subs, true),
     reducedMotion: bool(s.reducedMotion, !!defaults.reducedMotion),
@@ -30,7 +30,8 @@ export function normalizeSave(raw) {
   const boolMap = (v) => {
     const out = {};
     if (v && typeof v === 'object' && !Array.isArray(v)) {
-      for (const [k, val] of Object.entries(v).slice(0, 64)) if (/^[a-zA-Z0-9_-]{1,32}$/.test(k) && val) out[k] = true;
+      // Filter before slicing: 64 junk keys must not evict later valid ones.
+      for (const [k, val] of Object.entries(v)) { if (Object.keys(out).length >= 64) break; if (/^[a-zA-Z0-9_-]{1,32}$/.test(k) && val) out[k] = true; }
     }
     return out;
   };
@@ -60,8 +61,16 @@ export function normalizeSave(raw) {
     relics: strList(src.relics),
   };
 }
-export function migrateSaveV1toV2(v1) {
-  return normalizeSave(v1);
+export function migrateSaveV1toV2(v1, orderRuns = []) {
+  const save = normalizeSave(v1);
+  // A v1 save may record progress only as `unlocked` (display count) with
+  // no `done` map. Strict locking reads `done`, so translate: every level
+  // before the unlocked one counts as finished. Never invents progress
+  // beyond what `unlocked` claims.
+  if (orderRuns.length && Object.keys(save.done).length === 0 && save.unlocked > 1) {
+    for (const run of orderRuns.slice(0, save.unlocked - 1)) save.done[run] = true;
+  }
+  return save;
 }
 
 // Save export/import text codec (base64 of UTF-8 JSON), unchanged format.

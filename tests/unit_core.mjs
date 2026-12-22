@@ -24,6 +24,15 @@ test('normalizeSave coerces malformed saves to safe shape', () => {
   assert.deepEqual(migrateSaveV1toV2({ coins: 7 }).coins, 7);
 });
 
+test('v1 migration translates unlocked-only progress; boolMap filters before slicing', () => {
+  const runs = LEVEL_ORDER.map(l => l.run);
+  const migrated = migrateSaveV1toV2({ unlocked: 4 }, runs);
+  assert.deepEqual(Object.keys(migrated.done).map(Number).sort((a, b) => a - b), runs.slice(0, 3).sort((a, b) => a - b));
+  assert.deepEqual(migrateSaveV1toV2({ unlocked: 1 }, runs).done, {});
+  const junk = {}; for (let i = 0; i < 80; i++) junk['bad key ' + i] = true; junk.goliath = true;
+  assert.equal(normalizeSave({ feats: junk }).feats.goliath, true);
+});
+
 test('save text codec round-trips unicode', () => {
   const save = normalizeSave({ coins: 42, activeHero: 'david' });
   assert.deepEqual(decodeSaveText(encodeSaveText(save)), save);
