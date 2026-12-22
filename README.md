@@ -19,12 +19,20 @@ It's plain HTML, CSS and JavaScript (ES modules) with [three.js](https://threejs
 
 Levels are listed in the order they appear on the title screen and unlock:
 
-1. **David: From Elah to Adullam** (1 Samuel 17–22). First the Philistine armies, then Goliath, then the jubilation, then the escape from Saul's soldiers to the cave of Adullam.
-2. **Abram rescues Lot** (Genesis 14). A night raid on the camp of the four kings at Dan, freeing the captives, Chedorlaomer, and the chase to Hobah.
-3. **Benaiah, a valiant man** (2 Samuel 23:20–21). Moab, the lion in the pit on a snowy day, and the Egyptian.
-4. **Deborah and Barak** (Judges 4–5). Mount Tabor, the river Kishon, the chariots of iron, and Jael's tent.
-5. **The strength of Samson** (Judges 15–16). Lehi and the jawbone, then the house of Dagon.
-6. **David's mighty men** (2 Samuel 23:8–17; 1 Chronicles 11). Pasdammim and the well of Bethlehem.
+1. **David** — From Elah to Adullam (1 Samuel 17–22)
+2. **Benaiah** — Moab, the lion in the pit, the Egyptian (2 Samuel 23:20–21)
+3. **David's mighty men** — Pasdammim and the well of Bethlehem (2 Samuel 23:8–17; 1 Chronicles 11)
+4. **Gideon** — Moreh and the night raid (Judges 7–8)
+5. **Deborah and Barak** — Mount Tabor and the river Kishon (Judges 4–5)
+6. **Samson** — Lehi and the house of Dagon (Judges 15–16)
+7. **Joshua** — Jericho (Joshua 6)
+8. **Abram rescues Lot** — Dan and the chase to Hobah (Genesis 14)
+9. **Elijah** — Mount Carmel (1 Kings 18)
+10. **Daniel** — the lions' den (Daniel 6)
+11. **Hezekiah** — Jerusalem and Rabshakeh (2 Kings 18–19)
+12. **Jonah** — the deep (Jonah 1–2)
+
+Levels unlock strictly in this order: finish a level to open the next. There is no preview entry for locked levels. Multiplayer and the public leaderboard are disabled until the Phase 7/8 security and fairness rebuild; the realism page is an explicitly labelled optional preview, not a main mode.
 
 Progress (which levels are unlocked, spoils and upgrades) is saved in the browser's `localStorage`.
 
@@ -32,7 +40,7 @@ To change the level order, names or story text, edit the block at the top of `js
 
 ## Controls
 
-**Phone / touch:** the joystick on the left moves you. Drag on the right side of the screen to turn the camera. The on-screen buttons are Attack, Sling (or bow, or SPIRIT when the meter is full), Dodge/Roll, and PUSH (hold it between the pillars in Samson's level). Tap to skip a cinematic.
+**Phone / touch:** the joystick on the left moves you. Drag on the right side of the screen to turn the camera. The on-screen buttons are Attack, Sling (or bow, or SPIRIT when the meter is full), Dodge/Roll, PARRY (tap as the blow lands), LOCK (target lock-on), EXECUTE (appears when an enemy is vulnerable), and PUSH (hold it between the pillars in Samson's level). Tap to skip a cinematic.
 
 **Keyboard and mouse:**
 
@@ -67,7 +75,7 @@ These URL flags are useful while testing:
 
 - `?q=low`: lower quality (pixel ratio 1, no shadows, no bloom), for weak phones
 - `?nobloom`, `?nomusic`, `?noadapt`
-- `?l=N` or `?l=david|abram|benaiah|deborah|samson|mighty`: open a level directly
+- `?bot&l=N`: QA autoplay starting at display level N (the `?l=` jump is ignored without `?bot`, so it cannot bypass strict locking)
 - `?bot`: autoplay, used for automated testing
 
 ## Deploy to Vercel

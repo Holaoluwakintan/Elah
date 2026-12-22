@@ -39,3 +39,13 @@ Implemented in `a0c0f84`:
   dev/QA tools, not player-facing. Without `?bot`, `?l=`/`?dev=` are
   ignored.
 - Regression checks in `tests/check_project.js` cover all of the above.
+
+## 2026-12-22 — Implementation conventions (58303da)
+
+Not new design decisions; locked so future work does not regress them:
+
+- Story/flow timers use flow-scoped pause-aware `sleep()`/`until()`/`after()`; direct `setTimeout` is only for cosmetic/audio/UI wiring (budget-checked at ≤15).
+- Advertised combat/covenant/relic/upgrade effects must be wired or the claim trimmed in the same change.
+- Daniel's den is radially clamped; square clamps must not be reintroduced for circular arenas.
+
+Pending delight decisions (not decided): upgrade-panel insertion points runs 7–12, covenant/relic availability by level, level-card art/music reuse, story-mechanic identity items, human balance targets. See `docs/STATUS.md`.

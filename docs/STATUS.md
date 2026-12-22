@@ -5,13 +5,18 @@ Last updated: 2026-12-22
 ## Current phase
 
 Phase 0 complete. Phase 1 honest gates in place, including a real
-browser harness. Phase 2 win gate: **all 12 levels have now been won
-end-to-end in real Chromium/WebGL with zero console errors, zero
-exceptions and zero failed requests** (fresh-save QA bot evidence, not
-human evidence; see table below). Strict level locking is implemented
-and browser-proven. The Phase 2 gate is still **not formally passed**:
-human playthrough/balance, async-cancellation pass, later-level upgrade
-panels decision, level-card art reuse and CI wiring remain (below).
+browser harness and a local CI workflow (not yet run on GitHub; nothing
+has been pushed). Phase 2 win gate: **all 12 levels won end-to-end in
+real Chromium/WebGL with zero console errors/exceptions/failed
+requests** (fresh-save QA bot evidence, not human evidence). Strict
+level locking implemented and browser-proven. Phase 2 remainder that
+needs no human/design decision is now closed (flow-scoped pause-aware
+timers, Daniel radial clamp, Joshua lose/retry/next/menu transition
+evidence), and Phase 3 wiring has begun: parry/posture/execution/
+lock-on and covenant/relic effects are wired or their claims trimmed,
+plus accessibility basics. Phase 2 gate is still **not formally
+passed**: human playthrough/balance, later-level upgrade-panel and
+covenant/relic availability decisions, and level-card art reuse remain.
 
 Online/multiplayer/leaderboard remain **disabled by default** until
 Phase 7/8. Feature freeze remains in force.
@@ -35,11 +40,13 @@ Phase 7/8. Feature freeze remains in force.
 - `300f784` QA bot: Samson finale pushes pillars instead of fighting every guard
 - `473cc38` Phase 2 win gate: HOLD PUSH alone takes hold in Samson finale
 - `078a504` Phase 2: level carousel first cards reachable; strict-locking browser evidence
+- `846728b` Docs: Phase 2 win-gate evidence, strict locking decision, remaining gate items
+- `58303da` Phase 2 remainder + Phase 3 wiring: flow-scoped timers, Daniel radial clamp, parry/execution/lock-on, covenant/relic truth, accessibility basics
 
-## Test evidence (2026-12-22, after batch 3)
+## Test evidence (2026-12-22, after 58303da)
 
 - `npm test` passes: parse checks, perf-budget heuristic, and
-  **104 honest project checks**, 2 warnings:
+  **117 honest project checks**, 2 warnings:
   - level art shared between runs (1/7, 4/9, 6/11, 8/3/12, 5/10)
   - duplicate `manifest.json` + `manifest.webmanifest`
 - Local HTTP smoke (server on 127.0.0.1, then stopped):
@@ -179,6 +186,57 @@ level 1. Zero console errors/exceptions/failed requests.
   `?l=`/`?dev=` jumps gated behind QA `?bot` (`a0c0f84`). See
   `docs/DECISIONS.md`.
 
+## Phase 2 remainder + Phase 3 wiring evidence (2026-12-22, 58303da)
+
+- Async cancellation: `sleep()`/`until()`/`after()` are pause-aware
+  (held while paused or tab-hidden, QA bot excepted for hidden),
+  flow-scoped via `G.flowId`/`bumpFlow()` at start/retry/next/menu/
+  title/Adullam/endless/multiplayer transitions, and measure real
+  elapsed time so a busy main thread cannot stretch story timers.
+  High-risk direct `setTimeout` transitions (death, boss kills, win
+  screen, wave toasts, bot panel clicks) converted to `after()`;
+  15 cosmetic/audio/UI direct timers remain, budget-checked.
+  Card/covenant/relic/upgrade panels capture flow id; stale panels
+  cannot resolve an abandoned flow. `enterAdullam` no longer leaves
+  the game paused with the old flow alive.
+- Daniel corner: root cause was a square arena clamp inside a
+  circular den — corner (±13.5,±13.5) is radius 19.1, outside the
+  r14 floor/wall, on an invisible slope (y 3.96). Den now radially
+  clamped (player r≤12.5, enemy r≤12.7), re-clamped after body-push,
+  bot flee gained centre bias, `resetRun` resets wave/spirit/lock.
+- Combat: parry now deflects real damage inside its window
+  (Shield of Faith widens it and blocks 30% late), perfect parry
+  posture-breaks non-bosses, execution kills through `killEnemy()`
+  (kill count/spoils/token/hooks fire) and cannot target bosses,
+  `updateCombatOverhaul` runs in the frame loop, lock-on target is
+  preferred by `pickTarget`. Balance unproven by human play;
+  perfect-parry poise damage can break ordinary enemies at once.
+- Covenant/relic truth: Abraham flee state, Mantle of Elijah 85-cost
+  spirit spend, Samson rage no-flinch, Jawbone shockwave stun,
+  Samuel's Oil coin drops + honest description, Golden Ephod and
+  Ten-Stringed Harp effects, spirit-upgrade gain scaling with false
+  radius/duration claims trimmed. Covenant panel still only in
+  David/endless/Adullam and relic panel after wave levels/endless;
+  availability in runs 7–12 is a delight decision (below).
+- Accessibility basics: zoom re-enabled, canvas labelled, prompt/toast
+  live regions, settings labels + `aria-pressed`, focus-visible
+  outline, subtitles-off hides toast/story/cinema text, reduced-motion
+  CSS + shake default, truthful 12-level metadata/README, controls
+  onboarding names parry/execute/lock-on. Full dialog/focus-trap and
+  3D-motion reduction remain Phase 3 work.
+- Browser evidence (`phase2-3-final/`, exit 0, console errors 0,
+  exceptions 0, failed requests 0): menu + strict locking re-proven;
+  Daniel sample in survival at radius ~3.5, y≈0 (inside den);
+  level 1 pause/resume + lose/retry; Joshua transitions — pause
+  during death held the lose screen, resume showed it, visible retry
+  returned to play unpaused at 135 HP, QA-hook win → visible NEXT →
+  Abram (run 3) started, pause → MAIN MENU returned to menu/title.
+  Death/win setup used `__elah` QA hooks; every button clicked
+  visibly. This proves transition wiring, not natural human win/lose.
+- CI: `.github/workflows/ci.yml` added locally (npm test + Chromium
+  browser smoke for levels 1/7/10 with transitions, artifacts
+  uploaded). Not yet run on GitHub — nothing pushed, per delight.
+
 ## Phase 2 fixed
 
 Batch 1 (`56ae1d5`):
@@ -230,34 +288,38 @@ Batch 3 (`9683f58`):
 - `sleep()`/`until()` are pause-aware (also held while tab hidden,
   except QA bot).
 
-## Phase 2 remaining
+## Remaining human/design decisions
 
-1. **Human playthrough/balance (blocking for gate sign-off):** all 12
-   levels are bot-won fresh with zero console errors (above), but no
-   human has played them end-to-end. Boss balance (King of Jericho
+1. **Human playthrough/balance (blocking for Phase 2 sign-off):** no
+   human has played all 12 end-to-end. Boss balance (King of Jericho
    1450, Zebah/Zalmunna 980 each, Rabshakeh 1500), Joshua march/breach
-   difficulty without campaign upgrades, and Daniel corner position
-   need human evidence. Natural lose/retry per level and next/menu
-   flow after a win are only partly proven (level 1 pause/lose/retry).
-2. **Async cancellation / direct timers:** `sleep()`/`until()` are
-   pause-aware, but many direct `setTimeout` callbacks (boss-kill
-   transitions, toasts, cinematic beats, upgrade bot) still advance
-   while paused and level flows have no run-ID cancellation token.
-   Restart/menu still rely on page reload in places. Needs a careful
-   pass with playthrough evidence; not safely fixable by blind replace.
-3. **Upgrade panels for later levels** (roadmap Phase 2 item 12):
-   runs 7–12 flows do not present `upgradePanel()`; spoils purpose
-   there is undecided (delight decision).
-4. **Level-card art reuse** (warning): 12 cards, 6 unique images.
-   Needs unique art or an explicit decision to accept reuse.
-5. Browser smoke harness exists (`tests/browser_smoke.js`, visible
-   clicks, console-error failure, strict-locking check). CI wiring
-   remains (needs a Chrome binary in CI; set `ELAH_CHROME`).
+   without campaign upgrades (fresh bot win used angel rescue),
+   Daniel survival fairness after radial clamp, and new parry/
+   execution strength need human evidence.
+2. **Upgrade panels runs 7–12:** tables UPG7–UPG12 exist, `setLevelUI`
+   selects them, spoils drop and STATS reads the keys — intent is
+   clear, insertion points are design. Recommendation: panel at a
+   natural stage break (Joshua before breach, Gideon before raid,
+   Elijah before sprint, Hezekiah before midnight, Jonah before
+   sanctuary, Daniel before survival only). Not implemented until
+   delight approves points/pacing; spoils meanwhile carry over to
+   hub/campaign spending.
+3. **Covenant/relic availability:** covenant only David/endless/
+   Adullam, relic after wave levels/endless. Every level or as-is?
+4. **Level-card art reuse** (warning): 12 cards, 6 unique images;
+   music for runs 7–12 reuses earlier tracks. Unique art/scores or
+   accept reuse?
+5. **Story-mechanic identity (delight approval, not invented here):**
+   Daniel attack systems in a dodge/survive level; Jericho king boss
+   fight; Gideon twin kings; Jael milk posture-break; Samson spirit
+   heave/rage; Elijah fighting Baal prophets; Hezekiah player-triggered
+   Angelic Wrath + Rabshakeh boss; Jonah carnivorous fish/bone blade;
+   covenant/relic verses attached to buffs and execution quotes.
 
 ## Later-phase known issues (not Phase 2)
 
-- Parry/lock-on/execution wiring into `damagePlayer`/main loop,
-  covenant/relic promised effects, accessibility gaps: Phase 3.
+- Phase 3 continued: human combat balance, dialog/focus accessibility,
+  reduced 3D motion, story-mechanic decisions above.
 - `js/game.js` monolith refactor: Phase 4, gradual only.
 - Performance/asset budgets and device testing: Phase 5.
 - Realism preview load/GPU cost and integration decision: Phase 6.
@@ -276,9 +338,9 @@ Batch 3 (`9683f58`):
 ## Phase checklist
 
 - [x] Phase 0 — baseline, scope, hide unsafe online
-- [ ] Phase 1 — honest test gates (core checks done; browser smoke + CI remain)
-- [ ] Phase 2 — 12-level campaign completable (all 12 bot-won fresh, zero console errors; human balance + items above remain)
-- [ ] Phase 3 — combat, story fidelity, accessibility, feel
+- [x] Phase 1 — honest test gates (browser harness + local CI workflow; CI unrun until push)
+- [ ] Phase 2 — 12-level campaign completable (all 12 bot-won fresh; async/Daniel/transitions closed; human balance + panel/art decisions remain)
+- [ ] Phase 3 — combat, story fidelity, accessibility, feel (wiring/truth/accessibility basics done in 58303da; balance + story decisions remain)
 - [ ] Phase 4 — gradual architecture refactor
 - [ ] Phase 5 — main-game performance and assets
 - [ ] Phase 6 — realism honest preview or integration
@@ -291,9 +353,9 @@ See `docs/ROADMAP.md` for gates and `docs/CODE-REVIEW-2026-12-22.md` for finding
 
 ## Exact next step
 
-Human playtest (delight or tester) through the campaign in strict-locking
-order, starting David → Benaiah → Mighty Men, recording difficulty,
-deaths and any softlock; then decide later-level upgrade panels and
-level-card art, and do the async-cancellation pass. Do not start
-Phase 3 systems work until Phase 2 gate is signed off or delight
-explicitly reorders.
+Delight decisions: (1) approve/reject upgrade-panel insertion points
+and covenant/relic availability for runs 7–12, (2) level-card art and
+music reuse vs unique, (3) story-mechanic identity items above. Then
+human playtest in strict-locking order recording difficulty/deaths/
+softlocks. Push everything at once only when delight says so; online
+stays disabled until Phase 7/8, realism stays an optional preview.

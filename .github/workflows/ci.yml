@@ -1,0 +1,46 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Honest project checks
+        run: npm test
+      - name: Install Chromium for browser harness
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y chromium-browser || sudo apt-get install -y chromium
+          which chromium-browser chromium google-chrome || true
+      - name: Browser smoke (menu, strict locking, 3 levels, transitions)
+        env:
+          ELAH_LEVELS: "1,7,10"
+          ELAH_SECONDS: "25"
+          ELAH_TRANSITIONS: "1"
+          ELAH_OUT: ${{ runner.temp }}/elah-qa
+        run: |
+          export ELAH_CHROME="$(command -v chromium-browser || command -v chromium || command -v google-chrome)"
+          echo "ELAH_CHROME=$ELAH_CHROME"
+          npm run test:browser
+      - name: Upload browser QA artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: elah-browser-qa
+          path: ${{ runner.temp }}/elah-qa
+          if-no-files-found: ignore
