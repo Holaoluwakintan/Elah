@@ -214,6 +214,47 @@ async function main() {
     const levelAfterQuery = await evaluate(`window.__elah.level`);
     report.menu.strictLocking = { levelBefore, lockedCard, levelAfter, levelAfterQueryNoBot: levelAfterQuery,
       ok: levelBefore === 1 && /LOCKED/.test(lockedCard.who) && lockedCard.btn === 'BACK' && !lockedCard.btn2Visible && !/preview/i.test(lockedCard.text) && levelAfter === 1 && levelAfterQuery === 1 };
+    // Phase 3 accessibility evidence: dialog focus trap, reduced-motion
+    // setting, touch-layout mirroring, fake-gamepad menu navigation.
+    // Buttons are clicked visibly; PUSH/EXECUTE are force-shown and the
+    // gamepad is injected (both labelled QA setup, not human evidence).
+    current = 'a11y';
+    const key = async (k, code, vk, modifiers = 0) => { await S('Input.dispatchKeyEvent', { type: 'keyDown', key: k, code, windowsVirtualKeyCode: vk, modifiers }); await S('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code, windowsVirtualKeyCode: vk, modifiers }); await sleep(250); };
+    await clickVisible('#btn-settings');
+    await waitFor(`document.getElementById('settings').classList.contains('show')`, 10000, 'settings dialog');
+    const dialog0 = await evaluate(`(() => { const d = document.getElementById('settings'); return { role: d.getAttribute('role'), modal: d.getAttribute('aria-modal'), labelledby: d.getAttribute('aria-labelledby'), focusInside: d.contains(document.activeElement), focusId: document.activeElement && document.activeElement.id }; })()`);
+    await key('Tab', 'Tab', 9);
+    const tabInside = await evaluate(`document.getElementById('settings').contains(document.activeElement)`);
+    await key('Tab', 'Tab', 9, 8); // Shift+Tab
+    const shiftTabInside = await evaluate(`document.getElementById('settings').contains(document.activeElement)`);
+    await clickVisible('#set-motion');
+    const motionOn = await evaluate(`(() => ({ pressed: document.getElementById('set-motion').getAttribute('aria-pressed'), bodyClass: document.body.classList.contains('reduced-motion'), saved: JSON.parse(localStorage.getItem('elah-settings') || '{}').reducedMotion }))()`);
+    await clickVisible('#set-touch-layout button[data-tl="left"]');
+    const southpaw = await evaluate(`(() => { document.getElementById('touch').classList.remove('hidden'); document.getElementById('b-push').classList.add('on'); document.getElementById('b-exec').classList.remove('hidden'); const c = (id) => { const r = document.getElementById(id).getBoundingClientRect(); return Math.round(r.x + r.width / 2); }; return { pushCx: c('b-push'), execCx: c('b-exec'), attackCx: c('b-attack'), mid: Math.round(innerWidth / 2) }; })()`);
+    await clickVisible('#set-touch-layout button[data-tl="large"]');
+    await sleep(600); // let any width transition settle before measuring
+    const large = await evaluate(`(() => { const w = (id) => Math.round(document.getElementById(id).getBoundingClientRect().width); return { pushW: w('b-push'), execW: w('b-exec'), touchClass: document.getElementById('touch').className }; })()`);
+    await clickVisible('#set-touch-layout button[data-tl="standard"]');
+    await clickVisible('#set-motion'); // restore reduced motion off for later levels
+    await evaluate(`(() => { document.getElementById('b-push').classList.remove('on'); document.getElementById('b-exec').classList.add('hidden'); window.__fakeGp = { connected: true, id: 'QA Fake Pad', axes: [0, 0, 0, 0], buttons: Array.from({ length: 16 }, () => ({ pressed: false, value: 0 })) }; navigator.getGamepads = () => [window.__fakeGp]; document.getElementById('set-q').querySelector('button').focus(); return document.activeElement.textContent; })()`);
+    const padBefore = await evaluate(`document.activeElement.textContent`);
+    await evaluate(`window.__fakeGp.buttons[13].pressed = true`); await sleep(400);
+    await evaluate(`window.__fakeGp.buttons[13].pressed = false`); await sleep(300);
+    const padAfterDown = await evaluate(`(() => ({ id: document.activeElement.id, text: document.activeElement.textContent, inside: document.getElementById('settings').contains(document.activeElement) }))()`);
+    await evaluate(`document.getElementById('set-done').focus(); window.__fakeGp.buttons[0].pressed = true`); await sleep(400);
+    await evaluate(`window.__fakeGp.buttons[0].pressed = false`);
+    await waitFor(`document.getElementById('menu').classList.contains('show') && !document.getElementById('settings').classList.contains('show')`, 10000, 'gamepad A closes settings');
+    await clickVisible('#btn-settings');
+    await waitFor(`document.getElementById('settings').classList.contains('show')`, 10000, 'settings reopen');
+    await key('Escape', 'Escape', 27);
+    const escapeClosed = await evaluate(`!document.getElementById('settings').classList.contains('show') && document.getElementById('menu').classList.contains('show')`);
+    await screenshot('a11y-menu.png');
+    report.menu.a11y = { dialog: dialog0, tabInside, shiftTabInside, motionOn, southpaw, large, padBefore, padAfterDown, gamepadAClosed: true, escapeClosed,
+      setup: 'visible clicks; PUSH/EXECUTE force-shown for geometry; injected fake gamepad',
+      ok: dialog0.role === 'dialog' && dialog0.modal === 'true' && dialog0.focusInside && tabInside && shiftTabInside
+        && motionOn.pressed === 'true' && motionOn.bodyClass && motionOn.saved === true
+        && southpaw.pushCx < southpaw.mid && southpaw.execCx < southpaw.mid && southpaw.attackCx < southpaw.mid
+        && large.pushW >= 110 && large.execW >= 86 && padAfterDown.inside && padAfterDown.text !== padBefore && escapeClosed };
     console.log('menu:', JSON.stringify(report.menu));
     } else report.menu = { skipped: true };
 

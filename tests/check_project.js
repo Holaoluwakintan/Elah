@@ -295,6 +295,34 @@ check('settings honesty: Tab free outside play, gyro/vibration respect OFF',
 check('horde/Adullam cannot wipe campaign save; wave-start hooks fire per horde wave',
   /UPG = UPG1; G\.coins = SAVE\.coins/.test(gameJs) && /cvOnWaveStart\(\); \/\/ Helmet\/Brook/.test(gameJs)
   && /prevPhase/.test(gameJs));
+check('dialog semantics + focus trap/restore on modal screens',
+  (indexHtml.match(/role="dialog" aria-modal="true"/g) || []).length >= 11
+  && /const DIALOG_IDS =/.test(gameJs) && /function topUiScreen\(\)/.test(gameJs)
+  && /e\.key === 'Tab'/.test(gameJs) && /_focusReturn\[id\]/.test(gameJs)
+  && /aria-labelledby="card-who" aria-describedby="card-text"/.test(indexHtml));
+check('reduced motion setting governs hit-stop, slow-mo, flash and shake',
+  /reducedMotion: bool\(s\.reducedMotion/.test(gameJs) && /id="set-motion"/.test(indexHtml)
+  && /SETTINGS\.shake && !reducedMotion\(\)/.test(gameJs)
+  && /if \(reducedMotion\(\)\) t \*= 0\.25/.test(gameJs)
+  && /Math\.max\(G\.slow, 0\.78\)/.test(gameJs)
+  && /reducedMotion\(\) \? 0\.35 : 1/.test(gameJs)
+  && /body\.reduced-motion/.test(read('style.css')));
+check('touch layouts mirror/size PUSH and EXECUTE (southpaw + large)',
+  /#touch\.touch-left #b-push/.test(read('style.css'))
+  && /#touch\.touch-large #b-push/.test(read('style.css'))
+  && /#touch\.touch-large #b-exec/.test(read('style.css'))
+  && /stick\.style\.right = 'auto'/.test(gameJs));
+check('gamepad menu navigation works in dialogs and while paused',
+  /Menu\/dialog navigation/.test(gameJs) && /moveFocus\(dx, dy\)/.test(gameJs)
+  && /if \(G\.paused\) \{ pollGamepad\(rdt\); return; \}/.test(gameJs)
+  && /Controller: D-pad\/stick menus/.test(gameJs));
+check('live-ops and unavailable settings are honest (no fake global counter or claimed rewards)',
+  !/globalCurrent|CLAIMED & EQUIPPED|COMMUNITY CRUSADE/.test(gameJs + indexHtml)
+  && /EARNED ON THIS DEVICE/.test(gameJs) && /RANK REACHED/.test(gameJs)
+  && /Narration is unavailable in this browser/.test(gameJs)
+  && /Gyro aim needs a touch device/.test(gameJs)
+  && /No vibration motor or controller detected/.test(gameJs));
+
 check('save upgrade tracks clamped to panel caps; stale execute press cannot fire later',
   /k === 'bronze' \? 5 : 3/.test(gameJs) && !/IN\.q\.execute > 0/.test(gameJs) && /parry: -9, execute: -9/.test(gameJs));
 

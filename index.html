@@ -103,9 +103,9 @@
   </div>
 </div>
 
-<div id="settings" class="screen">
+<div id="settings" class="screen" role="dialog" aria-modal="true" aria-labelledby="settings-title" tabindex="-1">
   <div class="setbox">
-    <h3>SETTINGS</h3>
+    <h3 id="settings-title">SETTINGS</h3>
     <div class="srow"><label id="set-q-label">Graphics</label><div class="seg" id="set-q" role="group" aria-labelledby="set-q-label"><button data-q="auto">AUTO</button><button data-q="low">LOW</button><button data-q="med">MEDIUM</button><button data-q="high">HIGH</button></div></div>
     <div class="snote" id="set-qnote"></div>
     <div class="srow"><label for="set-music">Music</label><input type="range" id="set-music" aria-label="Music volume" min="0" max="100" step="5"></div>
@@ -113,6 +113,8 @@
     <div class="srow"><label for="set-vib">Vibration</label><button class="tog" id="set-vib" aria-label="Vibration" aria-pressed="false"></button></div>
     <div class="srow"><label for="set-narr">Narrator</label><button class="tog" id="set-narr" aria-label="Narrator" aria-pressed="false"></button></div>
     <div class="snote" id="set-nnote"></div>
+    <div class="srow"><label for="set-motion">Reduced Motion</label><button class="tog" id="set-motion" aria-label="Reduced motion" aria-pressed="false"></button></div>
+    <div class="snote">Reduced Motion softens hit-stop, slow motion, flashes and camera shake.</div>
     <div class="srow"><label for="set-shake">Camera Shake</label><button class="tog" id="set-shake" aria-label="Camera shake" aria-pressed="false"></button></div>
     <div class="srow"><label for="set-gyro">Gyro Aim</label><button class="tog" id="set-gyro" aria-label="Gyro aim" aria-pressed="false"></button></div>
     <div class="srow"><label for="set-subs">Subtitles</label><button class="tog" id="set-subs" aria-label="Subtitles" aria-pressed="false"></button></div>
@@ -136,7 +138,7 @@
   <div class="tcontrols" id="tcontrols"></div>
 </div>
 
-<div id="card" class="screen">
+<div id="card" class="screen" role="dialog" aria-modal="true" aria-labelledby="card-who" aria-describedby="card-text" tabindex="-1">
   <div class="cardbox">
     <div class="cwho" id="card-who"></div>
     <div class="ctext" id="card-text"></div>
@@ -149,18 +151,18 @@
 
 
 <!-- Season 1: Relic War Bonds Live-Ops Modal -->
-<div id="liveops-modal" class="screen">
+<div id="liveops-modal" class="screen" role="dialog" aria-modal="true" aria-labelledby="lo-title" tabindex="-1">
   <div class="lo-box">
     <div class="thead" style="margin-bottom:8px;">
       <div>
         <div class="tbrand" id="lo-season">SEASON 1 · THE SIFTING OF GIDEON</div>
-        <div class="ttl">CHRONICLES OF THE COVENANT</div>
+        <div class="ttl" id="lo-title">CHRONICLES OF THE COVENANT</div>
       </div>
     </div>
     <div class="lo-verse" id="lo-verse"></div>
     
     <div class="lo-global">
-      <div class="lo-gl-title">COMMUNITY CRUSADE OBJECTIVE</div>
+      <div class="lo-gl-title">YOUR WAR BOND PROGRESS</div>
       <div class="lo-prog-bar"><div class="lo-prog-fill" id="lo-prog-fill"></div></div>
       <div class="lo-prog-text" id="lo-prog-text"></div>
     </div>
@@ -176,9 +178,9 @@
 </div>
 
 <!-- Scroll of Mighty Acts (Achievements Modal) -->
-<div id="feats-modal" class="screen">
+<div id="feats-modal" class="screen" role="dialog" aria-modal="true" aria-labelledby="feats-title" tabindex="-1">
   <div class="fhead">
-    <div class="ftitle">SCROLL OF MIGHTY ACTS</div>
+    <div class="ftitle" id="feats-title">SCROLL OF MIGHTY ACTS</div>
     <div class="fsub">“These be the names of the mighty men whom David had…” · <i>2 Samuel 23:8 (KJV)</i></div>
     <div class="fstats" id="feats-stats">Unlocked: 0 / 16 · High Kills: 0</div>
   </div>
@@ -186,25 +188,25 @@
   <button id="feats-close" class="gold" style="margin-top:16px;">CLOSE SCROLL</button>
 </div>
 
-<div id="upgrade" class="screen">
-  <div class="uphead"><div class="uptitle">SPOILS OF THE FALLEN</div><div class="upsub">Spend what you gathered. <span class="coin"></span><b id="u-coins">0</b> <span class="armour"></span><b id="u-armour">0</b></div></div>
+<div id="upgrade" class="screen" role="dialog" aria-modal="true" aria-labelledby="upgrade-title" tabindex="-1">
+  <div class="uphead"><div class="uptitle" id="upgrade-title">SPOILS OF THE FALLEN</div><div class="upsub">Spend what you gathered. <span class="coin"></span><b id="u-coins">0</b> <span class="armour"></span><b id="u-armour">0</b></div></div>
 
 
   <div class="upcards" id="upcards"></div>
   <button id="up-go" class="gold">NEXT WAVE</button>
 </div>
 
-<div id="covenant-screen" class="screen">
+<div id="covenant-screen" class="screen" role="dialog" aria-modal="true" aria-labelledby="covenant-title" tabindex="-1">
   <div class="cvhead">
-    <div class="cvtitle">DIVINE COVENANTS</div>
+    <div class="cvtitle" id="covenant-title">DIVINE COVENANTS</div>
     <div class="cvsub">Choose a holy vow to bless your crusade across this realm.</div>
   </div>
   <div class="cvcards" id="covenant-cards"></div>
 </div>
 
-<div id="relic-screen" class="screen">
+<div id="relic-screen" class="screen" role="dialog" aria-modal="true" aria-labelledby="relic-title" tabindex="-1">
   <div class="rlhead">
-    <div class="rltitle">SACRED RELIC CLAIMED</div>
+    <div class="rltitle" id="relic-title">SACRED RELIC CLAIMED</div>
     <div class="rlsub">The fallen have yielded a sacred artifact. Select your relic:</div>
   </div>
   <div class="rlcards" id="relic-cards"></div>
@@ -213,7 +215,7 @@
 
 
 <!-- Endless Horde Defeat / Summary Screen -->
-<div id="horde-over-screen" class="screen">
+<div id="horde-over-screen" class="screen" role="dialog" aria-modal="true" aria-labelledby="ho-title" tabindex="-1">
   <div class="wtag" id="ho-rank">SLAYER OF THOUSANDS</div>
   <h2 id="ho-title">The Sword Rested Not</h2>
   <div class="wverse" id="ho-verse">“Saul hath slain his thousands, and David his ten thousands.”<span>1 Samuel 18:7 (KJV)</span></div>
@@ -224,7 +226,7 @@
   </div>
 </div>
 
-<div id="win" class="screen">
+<div id="win" class="screen" role="dialog" aria-modal="true" aria-labelledby="wh2" tabindex="-1">
   <div class="wtag" id="wtag">LEVEL 1 COMPLETE</div>
   <h2 id="wh2">The battle is the LORD’S</h2>
   <div class="wverse" id="wverse">“So David prevailed over the Philistine with a sling and with a stone, and smote the Philistine, and slew him; but there was no sword in the hand of David.”<span>1 Samuel 17:50 (KJV)</span></div>
@@ -234,13 +236,13 @@
   <div class="credits"><a href="credits.html" target="_blank" rel="noopener">Credits</a> · ELAH WARRIOR · A Blossom game</div>
 </div>
 
-<div id="lose" class="screen">
-  <h2>You have fallen</h2>
+<div id="lose" class="screen" role="dialog" aria-modal="true" aria-labelledby="lose-title" tabindex="-1">
+  <h2 id="lose-title">You have fallen</h2>
   <div class="wverse" id="lverse">“The LORD that delivered me out of the paw of the lion, and out of the paw of the bear, he will deliver me out of the hand of this Philistine.”<span>1 Samuel 17:37 (KJV)</span></div>
   <button id="btn-retry" class="gold">RISE AGAIN</button>
 </div>
 
-<div id="paused" class="screen"><h2>Paused</h2><button id="btn-resume" class="gold">RESUME</button><button id="btn-pause-adullam" class="ghost" style="margin-top:4px">RETURN TO ADULLAM</button><div class="mrow"><button id="btn-restart" class="ghost">RESTART LEVEL</button><button id="btn-psettings" class="ghost">SETTINGS</button><button id="btn-menu" class="ghost">MAIN MENU</button></div></div>
+<div id="paused" class="screen" role="dialog" aria-modal="true" aria-labelledby="paused-title" tabindex="-1"><h2 id="paused-title">Paused</h2><button id="btn-resume" class="gold">RESUME</button><button id="btn-pause-adullam" class="ghost" style="margin-top:4px">RETURN TO ADULLAM</button><div class="mrow"><button id="btn-restart" class="ghost">RESTART LEVEL</button><button id="btn-psettings" class="ghost">SETTINGS</button><button id="btn-menu" class="ghost">MAIN MENU</button></div></div>
 
 <div id="rotate"><div class="phone"></div><div>Turn your phone sideways to play</div></div>
 <div id="fade"></div>

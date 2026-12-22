@@ -758,6 +758,15 @@ body.post:not(.vision):not(.dark) #vignette{background:none}
   right: calc(max(18px, env(safe-area-inset-right)) + 180px);
   bottom: 96px;
 }
+#touch.touch-large #b-push {
+  width: 116px; height: 116px;
+  right: calc(max(18px, env(safe-area-inset-right)) + 224px);
+}
+#touch.touch-large #b-exec {
+  width: 90px; height: 90px;
+  right: calc(max(18px, env(safe-area-inset-right)) + 54px);
+  bottom: 204px;
+}
 
 /* Southpaw / Left-handed mirrored touch layout */
 #touch.touch-left #stick-zone {
@@ -783,6 +792,9 @@ body.post:not(.vision):not(.dark) #vignette{background:none}
 }
 #touch.touch-left #b-exec {
   right: auto; left: calc(max(18px, env(safe-area-inset-left)) + 48px);
+}
+#touch.touch-left #b-push {
+  right: auto; left: calc(max(18px, env(safe-area-inset-left)) + 200px);
 }
 
 /* ── Save Backup Export/Import row in Settings ─────────────── */
@@ -912,3 +924,4 @@ body.subs-off #toast,body.subs-off #s-text,body.subs-off #s-ref,body.subs-off .c
 @media (prefers-reduced-motion: reduce){
   *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
 }
+body.reduced-motion *,body.reduced-motion *::before,body.reduced-motion *::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}

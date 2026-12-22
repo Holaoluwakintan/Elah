@@ -41,10 +41,16 @@ const SETTINGS = (() => {
     vib: bool(s.vib, true), narr: bool(s.narr, true),
     auto: ['low', 'med', 'high'].includes(s.auto) ? s.auto : null,
     shake: bool(s.shake, !(typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches)), gyro: bool(s.gyro, false), subs: bool(s.subs, true),
+    reducedMotion: bool(s.reducedMotion, typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches),
     touchLayout: ['standard', 'large', 'left'].includes(s.touchLayout) ? s.touchLayout : 'standard',
   };
 })();
-if (typeof document !== 'undefined' && document.body) document.body.classList.toggle('subs-off', !SETTINGS.subs);
+if (typeof document !== 'undefined' && document.body) { document.body.classList.toggle('subs-off', !SETTINGS.subs); document.body.classList.toggle('reduced-motion', SETTINGS.reducedMotion); }
+const reducedMotion = () => !!SETTINGS.reducedMotion;
+function applyReducedMotion() {
+  if (document.body) document.body.classList.toggle('reduced-motion', SETTINGS.reducedMotion);
+  if (SETTINGS.reducedMotion && typeof G !== 'undefined') { G.shake = 0; G.flashV = Math.min(G.flashV || 0, 0.03); G.hitstop = Math.min(G.hitstop || 0, 0.03); }
+}
 function saveSettings() { try { localStorage.setItem(SET_KEY, JSON.stringify(SETTINGS)); } catch (e) { } }
 if (!SETTINGS.auto) { SETTINGS.auto = detectQuality(); saveSettings(); }
 const QQ = Q.get('q');
@@ -2084,10 +2090,11 @@ function blood(p, dir, n = 14, power = 1) {
   const x = p.x + dir.x * 0.8, z = p.z + dir.z * 0.8; s.m.position.set(x, hgt(x, z) + 0.03, z); s.m.scale.setScalar(0.35 + Math.random() * 0.35 * power); s.m.rotation.y = Math.random() * 6; s.m.visible = true; s.life = 10;
 }
 function flashAt(p, size = 1, max = 0.18, color = 0xffffff) {
+  if (reducedMotion()) { size *= 0.45; max *= 0.6; }
   const f = FX.flashes[FX.flashI = (FX.flashI + 1) % FX.flashes.length];
   f.s.position.copy(p); f.s.visible = true; f.life = max; f.max = max; f.size = size; f.s.material.color.set(color);
   if (size >= 0.6) sparks(p, Math.round(5 + size * 5), Math.min(1.6, 0.6 + size * 0.5));
-  if (size >= 1.4) G.flashV = Math.max(G.flashV || 0, Math.min(0.12, size * 0.04));
+  if (size >= 1.4) G.flashV = Math.max(G.flashV || 0, Math.min(reducedMotion() ? 0.03 : 0.12, size * 0.04));
 }
 const _m4 = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _e = new THREE.Euler();
 // hit sparks: one Points draw for all of them, each spark fading on its own life
@@ -2526,6 +2533,8 @@ function applyTouchLayout() {
   if (!t) return;
   t.classList.toggle('touch-large', SETTINGS.touchLayout === 'large');
   t.classList.toggle('touch-left', SETTINGS.touchLayout === 'left');
+  const stick = $('stick');
+  if (stick) { stick.style.right = 'auto'; stick.style.left = SETTINGS.touchLayout === 'left' ? 'calc(100% - 110px)' : '110px'; stick.style.top = 'calc(100% - 110px)'; }
 }
 
 // ── FPS Monitor HUD toggle (F9) ─────────────────────────────
@@ -2542,7 +2551,7 @@ document.addEventListener('keydown', (e) => {
 
 function setupInput() {
   const stick = $('stick'), knob = $('knob'), zone = $('stick-zone'); let sid = null, cx = 0, cy = 0; const R = 52;
-  const homeStick = () => { stick.style.left = (SETTINGS.touchLayout === 'left') ? 'calc(100% - 110px)' : '110px'; stick.style.top = 'calc(100% - 110px)'; knob.style.transform = ''; stick.classList.remove('active'); };
+  const homeStick = () => { stick.style.right = 'auto'; stick.style.left = (SETTINGS.touchLayout === 'left') ? 'calc(100% - 110px)' : '110px'; stick.style.top = 'calc(100% - 110px)'; knob.style.transform = ''; stick.classList.remove('active'); };
   zone.addEventListener('pointerdown', (e) => { if (sid !== null) return; sid = e.pointerId; zone.setPointerCapture(sid); cx = e.clientX; cy = e.clientY; stick.style.left = cx + 'px'; stick.style.top = cy + 'px'; stick.classList.add('active'); audioInit(); e.preventDefault(); });
   zone.addEventListener('pointermove', (e) => { if (e.pointerId !== sid) return; let dx = e.clientX - cx, dy = e.clientY - cy; const d = Math.hypot(dx, dy); if (d > R) { dx *= R / d; dy *= R / d; } knob.style.transform = `translate(${dx}px,${dy}px)`; IN.x = dx / R; IN.y = dy / R; });
   const end = (e) => { if (e.pointerId !== sid) return; sid = null; IN.x = IN.y = 0; homeStick(); };
@@ -2645,16 +2654,59 @@ function pollGamepad(dt = 1 / 60) {
     return down && !was;
   };
 
-  // Button 0 (A / Cross): Attack / Confirm
-  if (isPress(0)) {
-    audioInit();
-    if (G.phase === 'title' || G.phase === 'upgrade') {
-      const up = $('up-go'), go = (up && up.offsetParent !== null && $('upgrade').classList.contains('show')) ? up : $('btn-start');
-      if (go && go.offsetParent !== null) go.click();
-    } else {
-      press('attack');
+  // Menu/dialog navigation: any visible screen (or pause) takes the
+  // controller. D-pad/left stick move focus spatially, A confirms the
+  // focused control, B goes back where a back action exists, Start
+  // pauses/resumes. Gameplay buttons never leak through a dialog.
+  const ui = topUiScreen();
+  if (ui || G.paused || (G.phase !== 'play' && G.phase !== 'adullam')) {
+    IN.kx = 0; IN.ky = 0; IN.push = false;
+    const root = ui || $('paused');
+    const items = visibleFocusables(root);
+    const moveFocus = (dx, dy) => {
+      if (!items.length) return;
+      const cur = items.includes(document.activeElement) ? document.activeElement : null;
+      if (!cur) { focusFirstIn(root); return; }
+      const r = cur.getBoundingClientRect(), cx = r.x + r.width / 2, cy = r.y + r.height / 2;
+      let best = null, bestScore = Infinity;
+      for (const el of items) {
+        if (el === cur) continue;
+        const q = el.getBoundingClientRect(), qx = q.x + q.width / 2, qy = q.y + q.height / 2;
+        const along = (qx - cx) * dx + (qy - cy) * dy;
+        if (along <= 4) continue;
+        const across = Math.abs((qx - cx) * dy - (qy - cy) * dx);
+        const score = along + across * 2.2;
+        if (score < bestScore) { bestScore = score; best = el; }
+      }
+      if (best) { best.focus({ preventScroll: true }); best.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
+    };
+    let dx = 0, dy = 0;
+    if (isPress(14)) dx = -1; else if (isPress(15)) dx = 1;
+    else if (isPress(12)) dy = -1; else if (isPress(13)) dy = 1;
+    const sx = Math.abs(ax0) > 0.55 ? Math.sign(ax0) : 0, sy = Math.abs((gp.axes[1] || 0)) > 0.55 ? Math.sign((gp.axes[1] || 0)) : 0;
+    const stickDir = Math.abs(ax0) >= Math.abs((gp.axes[1] || 0)) ? [sx, 0] : [0, sy];
+    const tNow = performance.now();
+    if (!dx && !dy && (stickDir[0] || stickDir[1])) {
+      const key = stickDir.join(',');
+      if (GP.navKey !== key || tNow - (GP.navT || 0) > 240) { dx = stickDir[0]; dy = stickDir[1]; GP.navKey = key; GP.navT = tNow; }
+    } else if (!stickDir[0] && !stickDir[1]) GP.navKey = '';
+    if (dx || dy) moveFocus(dx, dy);
+    if (isPress(0)) {
+      audioInit();
+      if (G.skipStory) G.skipStory();
+      else { const cur = items.includes(document.activeElement) ? document.activeElement : null; if (cur) cur.click(); else if (ui) focusFirstIn(root); }
     }
+    if (isPress(1)) {
+      if (G.skipStory) { G.skipStory(); return; }
+      const back = { settings: 'set-done', 'feats-modal': 'feats-close', 'liveops-modal': 'lo-close', paused: 'btn-resume', title: 'btn-back', card: null }[root.id];
+      if (back && $(back)) $(back).click();
+    }
+    if (isPress(8) || isPress(9)) { if (G.paused || G.phase === 'play') togglePause(); }
+    return;
   }
+
+  // Button 0 (A / Cross): Attack / Confirm
+  if (isPress(0)) { audioInit(); press('attack'); }
 
   // Button 1 (B / Circle): Dodge Roll
   if (isPress(1)) { press('dodge'); }
@@ -2684,13 +2736,7 @@ function pollGamepad(dt = 1 / 60) {
   if (isPress(7)) { press('sling'); }
 
   // Button 8 (Select/Share) / 9 (Start/Options): Pause / Menu
-  if (isPress(8) || isPress(9)) {
-    if (G.phase === 'title') {
-      const b = $('btn-start'); if (b) b.click();
-    } else {
-      togglePause();
-    }
-  }
+  if (isPress(8) || isPress(9)) togglePause();
 
   // Button 10 (L3 Left Stick Click): Sprint / Roll
   if (isPress(10)) { press('dodge'); }
@@ -2712,15 +2758,15 @@ const angDiff = (a, b) => { let d = b - a; while (d > Math.PI) d -= Math.PI * 2;
 const turnTo = (a, b, k) => a + angDiff(a, b) * Math.min(1, k);
 function clampArena(p, m = 0) { if (WORLD === 'den') { const r = Math.hypot(p.x, p.z), max = 13 - m; if (r > max && r > 0) { p.x *= max / r; p.z *= max / r; } return; } p.x = THREE.MathUtils.clamp(p.x, ARENA.x0 + m, ARENA.x1 - m); p.z = THREE.MathUtils.clamp(p.z, ARENA.z0 + m, ARENA.z1 - m); } // den is circular (r14 wall): square clamp let Daniel stand at (±13.5,±13.5), 5u outside the wall
 function ground(a) { a.pos.y = hgt(a.pos.x, a.pos.z); }
-function shake(v) { if (SETTINGS.shake) G.shake = Math.max(G.shake, v); }
+function shake(v) { if (SETTINGS.shake && !reducedMotion()) G.shake = Math.max(G.shake, v); }
 // ---- Lightning strike (Kishon storm, Carmel fire from heaven)
 const LTN = { active: false, t: 0, next: 4 + Math.random()*6 };
 function lightningStrike() {
   if (!gradePass) return;
   LTN.active = true; LTN.t = 0;
-  gradePass.uniforms.uFlash.value = 0.6;
+  gradePass.uniforms.uFlash.value = reducedMotion() ? 0.15 : 0.6;
   shake(0.4); SFX.shofar && SFX.shofar();
-  if (bloomPass) { BLM.target = Math.max(BLM.target, 1.8); BLM._decay = 0.3; }
+  if (bloomPass) { BLM.target = Math.max(BLM.target, reducedMotion() ? 1.1 : 1.8); BLM._decay = 0.3; }
   godRayPulse(0.18);
 }
 function updateLightning(dt) {
@@ -2733,12 +2779,13 @@ function updateLightning(dt) {
 function comboHit() {
   const t = now(); G.combo = t - (G.comboT || 0) < 1.8 ? (G.combo || 0) + 1 : 1; G.comboT = t;
   if (G.combo < 2) return; const el = $('combo'); el.firstChild.textContent = '×' + G.combo; el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop', 'on');
-  if (G.combo % 5 === 0) { G.hitstop = Math.max(G.hitstop, 0.06); G.flashV = 0.08; el.classList.add('gold'); setTimeout(() => el.classList.remove('gold'), 500); }
+  if (G.combo % 5 === 0) { G.hitstop = Math.max(G.hitstop, reducedMotion() ? 0.015 : 0.06); G.flashV = reducedMotion() ? 0.02 : 0.08; el.classList.add('gold'); setTimeout(() => el.classList.remove('gold'), 500); }
 }
 function hitstop(t, dir = null) {
   haptic && haptic('hit');
+  if (reducedMotion()) t *= 0.25;
   G.hitstop = Math.max(G.hitstop, t);
-  if (t >= 0.06) {
+  if (t >= 0.06 && !reducedMotion()) {
     G.kick = Math.max(G.kick || 0, Math.min(1.4, t * 8.5));
     vibrate(Math.round(15 + t * 140));
     // Trigger chromatic aberration distortion punch on post-processing shader
@@ -2753,14 +2800,63 @@ function hitstop(t, dir = null) {
   }
 }
 const flashEl = $('flash');
-function hurtFlash() { flashEl.style.opacity = 1; setTimeout(() => flashEl.style.opacity = 0, 120); }
+function hurtFlash() { flashEl.style.opacity = reducedMotion() ? 0.35 : 1; setTimeout(() => flashEl.style.opacity = 0, reducedMotion() ? 70 : 120); }
 let toastT = 0;
 function toast(html, ms = 2600) { const t = $('toast'); t.innerHTML = html; t.classList.add('on'); toastT = ms / 1000; }
 // prompts wait while a "SEQUENCE n" title card is on screen (they shared the same spot); the latest text shows when the card fades
 let promptWant = '', promptHeld = false;
 function prompt(text) { promptWant = text || ''; const p = $('prompt'); if (text && G.seqOn) { promptHeld = true; p.classList.remove('on'); return; } promptHeld = false; if (text) { p.textContent = text; p.classList.add('on'); } else p.classList.remove('on'); }
 function seqBannerDone() { if (!G.seqOn) return; G.seqOn = false; clearTimeout(G.seqT); if (promptHeld && promptWant) prompt(promptWant); promptHeld = false; }
-function show(id, on = true) { $(id).classList.toggle('show', on); }
+// Dialog semantics + focus management: modal screens trap Tab, take
+// focus on open and restore it on close. Menu/title are navigation
+// surfaces for gamepad/keyboard focus but are not aria-modal dialogs.
+const DIALOG_IDS = ['settings', 'card', 'liveops-modal', 'feats-modal', 'upgrade', 'covenant-screen', 'relic-screen', 'horde-over-screen', 'win', 'lose', 'paused'];
+const _focusReturn = {};
+function visibleFocusables(root) {
+  if (!root) return [];
+  return [...root.querySelectorAll('button, a[href], input, select, textarea, [tabindex]:not([tabindex="-1"])')]
+    .filter(el => !el.disabled && el.offsetParent !== null && getComputedStyle(el).visibility !== 'hidden');
+}
+function topUiScreen() {
+  const screens = [...document.querySelectorAll('.screen.show')];
+  if (!screens.length) return null;
+  return screens.sort((a, b) => ((parseInt(getComputedStyle(a).zIndex) || 0) - (parseInt(getComputedStyle(b).zIndex) || 0)) || (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1)).pop();
+}
+function focusFirstIn(root) {
+  const items = visibleFocusables(root);
+  const target = items.find(el => el.classList.contains('gold')) || items[0] || root;
+  if (target && target.focus) target.focus({ preventScroll: true });
+  return target;
+}
+function show(id, on = true) {
+  const el = $(id); if (!el) return;
+  const was = el.classList.contains('show');
+  el.classList.toggle('show', on);
+  if (!DIALOG_IDS.includes(id)) return;
+  if (on && !was) {
+    _focusReturn[id] = document.activeElement && document.activeElement !== document.body ? document.activeElement : null;
+    focusFirstIn(el);
+  } else if (!on && was && el.contains(document.activeElement)) {
+    const back = _focusReturn[id];
+    delete _focusReturn[id];
+    if (back && back.isConnected && back.offsetParent !== null) back.focus({ preventScroll: true });
+    else { const top = topUiScreen(); if (top) focusFirstIn(top); }
+  }
+}
+document.addEventListener('keydown', (e) => {
+  const top = topUiScreen();
+  if (!top || !DIALOG_IDS.includes(top.id)) return;
+  if (e.key === 'Tab') {
+    const items = visibleFocusables(top);
+    if (!items.length) { e.preventDefault(); top.focus({ preventScroll: true }); return; }
+    const i = items.indexOf(document.activeElement);
+    const next = e.shiftKey ? items[(i <= 0 ? items.length : i) - 1] : items[(i + 1) % items.length];
+    e.preventDefault(); e.stopPropagation(); next.focus({ preventScroll: true });
+  } else if (e.key === 'Escape') {
+    const close = { settings: 'set-done', 'feats-modal': 'feats-close', 'liveops-modal': 'lo-close', paused: 'btn-resume' }[top.id];
+    if (close && $(close)) { e.preventDefault(); e.stopPropagation(); $(close).click(); }
+  }
+}, true);
 
 // ------------------------------------------------------------------ player
 function damagePlayer(dmg, from) {
@@ -2773,7 +2869,7 @@ function damagePlayer(dmg, from) {
   if (P.state === 'push' && G.fin) { G.fin.prog = Math.max(0, G.fin.prog - 0.03); P.poseT = 0; LOG('torn'); if (!G.fin.tornTold) { G.fin.tornTold = true; toast('They tear you from the pillars! <b>Fight them off</b>, then take hold again.', 3000); } }
   if (G.angel && G.angel.t < 3.2) return;
   P.hp -= dmg; LOG('player_hit', { dmg, hp: Math.round(P.hp) }); SFX.hurt(); vibrate(dmg > 20 ? 90 : 45);
-  if (gradePass && gradePass.uniforms.uChroma) gradePass.uniforms.uChroma.value = Math.min(1, (dmg / 25)); hurtFlash(); shake(0.35); P.flash = 1;
+  if (gradePass && gradePass.uniforms.uChroma && !reducedMotion()) gradePass.uniforms.uChroma.value = Math.min(1, (dmg / 25)); hurtFlash(); shake(0.35); P.flash = 1;
   const dir = tmpV.copy(P.pos).sub(from).setY(0).normalize(); blood(P.headPos(new THREE.Vector3()).setY(P.pos.y + 1.2), dir, 10, 0.8);
   P.vel.addScaledVector(dir, 6);
   dmgText(P.headPos(new THREE.Vector3()), '-' + Math.round(dmg));
@@ -6336,10 +6432,11 @@ function frame() {
     }
     AQE.renderHud();
   }
-  if (G.paused || document.hidden) return;
-  if (G.hitstop > 0) { G.hitstop -= rdt; rdt *= 0.05; }
+  if (document.hidden) return;
+  if (G.paused) { pollGamepad(rdt); return; } // controller must still reach pause/menu UI
+  if (G.hitstop > 0) { G.hitstop -= rdt; rdt *= reducedMotion() ? 0.55 : 0.05; }
   if (G.slowT > 0) { G.slowT -= rdt; if (G.slowT <= 0) G.slow = 1; }
-  const dt = rdt * G.slow;
+  const dt = rdt * (reducedMotion() ? Math.max(G.slow, 0.78) : G.slow);
   skyMat.uniforms.uTime.value += rdt;
   const _t0 = performance.now();
   if (BOT) bot(dt);
@@ -6369,7 +6466,7 @@ function frame() {
     const gu = gradePass.uniforms;
     gu.uExp.value = renderer.toneMappingExposure;
     gu.uTime.value = (gu.uTime.value + 0.013) % 7;
-    gu.uFlash.value = G.flashV || 0;
+    gu.uFlash.value = Math.min(G.flashV || 0, reducedMotion() ? 0.03 : 1);
     // Chromatic aberration: decays over time, boosted by hits
     if (gu.uChroma) { gu.uChroma.value = Math.max(0, (gu.uChroma.value || 0) - rdt * 3.5); }
     updateBloom(rdt);
@@ -6614,15 +6711,12 @@ const LIVE_OPS = {
   season: 1,
   seasonName: 'SEASON 1 · THE SIFTING OF GIDEON',
   verse: '“The people are yet too many; bring them down unto the water, and I will try them for thee there…” — JUDGES 7:4',
-  endsInDays: 42,
-  globalGoal: 1000000,
-  globalCurrent: 384520, // Community Midianite slay counter
   tiers: [
-    { tier: 1, xpReq: 0, title: 'Recruit of the Spring of Harod', reward: 'Pitcher of Gideon (Relic)', icon: '🏺', unlocked: true },
-    { tier: 2, xpReq: 150, title: 'Warrior of the Three Hundred', reward: 'Torches of Moreh (Aura VFX)', icon: '🔥', unlocked: false },
-    { tier: 3, xpReq: 350, title: 'Shieldbearer of Ephraim', reward: 'Gilded Bronze Greaves (Armor Skin)', icon: '🛡️', unlocked: false },
-    { tier: 4, xpReq: 600, title: 'Captain of the Valley', reward: 'Shofar of Jubilee (Soundpack)', icon: '📯', unlocked: false },
-    { tier: 5, xpReq: 1000, title: 'Champion of Mount Tabor', reward: 'Sword of the LORD & of Gideon', icon: '⚔️', unlocked: false },
+    { tier: 1, xpReq: 0, title: 'Recruit of the Spring of Harod', reward: 'Title: Pitcher of Gideon', icon: '🏺', unlocked: true },
+    { tier: 2, xpReq: 150, title: 'Warrior of the Three Hundred', reward: 'Title: Torches of Moreh', icon: '🔥', unlocked: false },
+    { tier: 3, xpReq: 350, title: 'Shieldbearer of Ephraim', reward: 'Title: Gilded Bronze Greaves', icon: '🛡️', unlocked: false },
+    { tier: 4, xpReq: 600, title: 'Captain of the Valley', reward: 'Title: Shofar of Jubilee', icon: '📯', unlocked: false },
+    { tier: 5, xpReq: 1000, title: 'Champion of Mount Tabor', reward: 'Title: Sword of the LORD & of Gideon', icon: '⚔️', unlocked: false },
   ]
 };
 
@@ -6639,9 +6733,10 @@ function openLiveOpsModal() {
   $('lo-verse').textContent = LIVE_OPS.verse;
   $('lo-xp').textContent = xp + ' WAR BOND MEDALS';
   
-  const progPct = Math.min(100, Math.round((LIVE_OPS.globalCurrent / LIVE_OPS.globalGoal) * 100));
+  const topReq = LIVE_OPS.tiers[LIVE_OPS.tiers.length - 1].xpReq;
+  const progPct = Math.min(100, Math.round((xp / topReq) * 100));
   $('lo-prog-fill').style.width = progPct + '%';
-  $('lo-prog-text').textContent = LIVE_OPS.globalCurrent.toLocaleString() + ' / ' + LIVE_OPS.globalGoal.toLocaleString() + ' (' + progPct + '%) MIDIANITES SMITTEN GLOBALLY';
+  $('lo-prog-text').textContent = xp.toLocaleString() + ' / ' + topReq.toLocaleString() + ' MEDALS (' + progPct + '%) · EARNED ON THIS DEVICE FROM YOUR KILLS AND FINISHED LEVELS';
 
   const list = $('lo-tiers');
   list.innerHTML = '';
@@ -6653,7 +6748,7 @@ function openLiveOpsModal() {
       '<div class="lo-info">' +
         '<b>' + t.title + '</b>' +
         '<span>' + t.reward + '</span>' +
-        '<small>' + (isUnlocked ? '✓ CLAIMED & EQUIPPED' : 'Requires ' + t.xpReq + ' Medals') + '</small>' +
+        '<small>' + (isUnlocked ? '✓ RANK REACHED' : 'Requires ' + t.xpReq + ' Medals') + '</small>' +
       '</div>';
     list.appendChild(card);
   }
@@ -6887,7 +6982,7 @@ function renderTitle() {
     : LEVEL === 2
     ? (isTouch ? 'Left thumb: move · Right: <b>JAWBONE</b>, <b>SPIRIT</b>, <b>DODGE</b> · <b>PUSH</b> at the pillars' : 'WASD move · Click / J jawbone · Right-click / K Spirit · Space dodge · Hold R to push the pillars')
     : (isTouch ? 'Left thumb: move · Right: <b>STAFF</b>, <b>SLING</b>, <b>DODGE</b> · In the escape: <b>SPRINT</b>, <b>HIDE</b>, <b>ROLL</b>' : 'WASD move · Click / J staff · Right-click / K sling · Space dodge · Escape: Shift sprint, C hide · Q/E camera');
-  $('tcontrols').innerHTML += isTouch ? ' · <b>PARRY</b> as the blow lands · <b>LOCK</b> a target · <b>EXECUTE</b> when vulnerable' : ' · F parry as the blow lands · X execute when vulnerable · Tab lock-on · Esc pause';
+  $('tcontrols').innerHTML += (isTouch ? ' · <b>PARRY</b> as the blow lands · <b>LOCK</b> a target · <b>EXECUTE</b> when vulnerable' : ' · F parry as the blow lands · X execute when vulnerable · Tab lock-on · Esc pause') + ' · Controller: D-pad/stick menus · A confirm · B back · Start pause';
 }
 function makeHero() {
   if (P) P.remove();
@@ -6949,10 +7044,14 @@ function renderSettings() {
   $('set-qnote').innerHTML = (SETTINGS.q === 'auto' ? `Auto picked <b>${Q_NAME[SETTINGS.auto]}</b> for this device. ` : '') + `Now running: <b>${Q_NAME[QUALITY]}</b>` + (QUALITY === 'low' ? ' · smoothest on phones' : QUALITY === 'high' ? ' · bloom, soft shadows, sharpest' : ' · colour grade and shadows');
   $('set-apply').style.display = changed ? '' : 'none';
   $('set-music').value = Math.round(SETTINGS.music * 100); $('set-sfx').value = Math.round(SETTINGS.sfx * 100);
-  $('set-vib').textContent = SETTINGS.vib ? 'ON' : 'OFF'; $('set-vib').classList.toggle('on', SETTINGS.vib); $('set-vib').setAttribute('aria-pressed', String(SETTINGS.vib));
-  $('set-narr').textContent = SETTINGS.narr ? 'ON' : 'OFF'; $('set-narr').classList.toggle('on', SETTINGS.narr); $('set-narr').setAttribute('aria-pressed', String(SETTINGS.narr)); $('set-nnote').textContent = 'Spoken KJV scripture, advisor counsel, and hero battle cries are voiced aloud.';
+  const vibOk = !!(navigator.vibrate || GP.connected);
+  $('set-vib').textContent = vibOk ? (SETTINGS.vib ? 'ON' : 'OFF') : 'N/A'; $('set-vib').classList.toggle('on', SETTINGS.vib && vibOk); $('set-vib').setAttribute('aria-pressed', String(SETTINGS.vib && vibOk)); $('set-vib').disabled = !vibOk; $('set-vib').title = vibOk ? '' : 'No vibration motor or controller detected on this device';
+  const narrOk = !!window.speechSynthesis;
+  $('set-narr').textContent = narrOk ? (SETTINGS.narr ? 'ON' : 'OFF') : 'N/A'; $('set-narr').classList.toggle('on', SETTINGS.narr && narrOk); $('set-narr').setAttribute('aria-pressed', String(SETTINGS.narr && narrOk)); $('set-narr').disabled = !narrOk;
+  $('set-nnote').textContent = narrOk ? 'Spoken KJV scripture, advisor counsel, and hero battle cries are voiced aloud.' : 'Narration is unavailable in this browser (no speech synthesis).';
+  const sMotion = $('set-motion'); if (sMotion) { sMotion.textContent = SETTINGS.reducedMotion ? 'ON' : 'OFF'; sMotion.classList.toggle('on', SETTINGS.reducedMotion); sMotion.setAttribute('aria-pressed', String(SETTINGS.reducedMotion)); }
   const sShake = $('set-shake'); if (sShake) { sShake.textContent = SETTINGS.shake ? 'ON' : 'OFF'; sShake.classList.toggle('on', SETTINGS.shake); sShake.setAttribute('aria-pressed', String(SETTINGS.shake)); }
-  const sGyro = $('set-gyro'); if (sGyro) { sGyro.textContent = SETTINGS.gyro ? 'ON' : 'OFF'; sGyro.classList.toggle('on', SETTINGS.gyro); sGyro.setAttribute('aria-pressed', String(SETTINGS.gyro)); }
+  const sGyro = $('set-gyro'); if (sGyro) { const gyroOk = isTouch && !!window.DeviceOrientationEvent; sGyro.textContent = gyroOk ? (SETTINGS.gyro ? 'ON' : 'OFF') : 'N/A'; sGyro.classList.toggle('on', SETTINGS.gyro && gyroOk); sGyro.setAttribute('aria-pressed', String(SETTINGS.gyro && gyroOk)); sGyro.disabled = !gyroOk; sGyro.title = gyroOk ? '' : 'Gyro aim needs a touch device with motion sensors'; }
   const sSubs = $('set-subs'); if (sSubs) { sSubs.textContent = SETTINGS.subs ? 'ON' : 'OFF'; sSubs.classList.toggle('on', SETTINGS.subs); sSubs.setAttribute('aria-pressed', String(SETTINGS.subs)); }
   document.querySelectorAll('#set-touch-layout button').forEach(b => { b.classList.toggle('on', b.dataset.tl === (SETTINGS.touchLayout || 'standard')); b.setAttribute('aria-pressed', String(b.dataset.tl === (SETTINGS.touchLayout || 'standard'))); });
   // Show/hide export+import buttons (always visible in settings)
@@ -6969,6 +7068,7 @@ $('set-music').oninput = (e) => { SETTINGS.music = e.target.value / 100; saveSet
 $('set-sfx').oninput = (e) => { SETTINGS.sfx = e.target.value / 100; saveSettings(); if (AU.master) AU.master.gain.value = 0.6 * SETTINGS.sfx; };
 $('set-sfx').onchange = () => SFX.hit();
 $('set-vib').onclick = () => { SETTINGS.vib = !SETTINGS.vib; saveSettings(); renderSettings(); vibrate(40); };
+const bMotion = $('set-motion'); if (bMotion) bMotion.onclick = () => { SETTINGS.reducedMotion = !SETTINGS.reducedMotion; saveSettings(); applyReducedMotion(); renderSettings(); };
 const bShake = $('set-shake'); if (bShake) bShake.onclick = () => { SETTINGS.shake = !SETTINGS.shake; saveSettings(); renderSettings(); };
 const bGyro = $('set-gyro'); if (bGyro) bGyro.onclick = () => { SETTINGS.gyro = !SETTINGS.gyro; saveSettings(); renderSettings(); if (SETTINGS.gyro && typeof initGyro === 'function') initGyro(); };
 const bSubs = $('set-subs'); if (bSubs) bSubs.onclick = () => { SETTINGS.subs = !SETTINGS.subs; saveSettings(); renderSettings(); };
