@@ -348,6 +348,49 @@ check('save upgrade tracks clamped to panel caps; stale execute press cannot fir
   check('sw precache covers all runtime js modules', missing.length === 0, `missing: ${missing.join(', ')}`);
 }
 
+
+// Phase 6: realism is an honest, lazy, genuinely tiered optional preview.
+{
+  const realismHtml = read('realism.html');
+  const realismJs = read('js/realism.js');
+  const features = read('js/features.js');
+  const mobile = read('scripts/build_mobile.js');
+  check('realism labelled optional standalone, not campaign',
+    /OPTIONAL REALISM PREVIEW · STANDALONE SCENE/.test(realismHtml)
+    && /not<\/b> the main 12-level campaign/.test(realismHtml)
+    && /OPTIONAL REALISM PREVIEW/.test(indexHtml)
+    && !/12-level build|MERGED BUILD|merged into the 12-level/.test(realismHtml));
+  check('realism has return navigation (gate, HUD, end)',
+    (realismHtml.match(/href="index\.html"/g) || []).length >= 3
+    && /BACK TO FULL GAME/.test(realismHtml));
+  check('realism heavy module is lazy behind explicit start gate',
+    /id="start-preview"/.test(realismHtml)
+    && !/<script type="module" src="js\/realism\.js">/.test(realismHtml)
+    && /qs\.has\('start'\)/.test(realismHtml));
+  check('realism Low tier is genuinely low',
+    /low:\s*\{ dpr: 0\.75, shadow: 0,\s+post: false/.test(realismJs)
+    && /terrainN: 96/.test(realismJs) && /grass: 1500/.test(realismJs)
+    && /assets\/realism-\$\{QNAME\}/.test(realismJs)
+    && exists('assets/realism-low/tex/ground_d.jpg')
+    && exists('assets/realism-med/tex/ground_d.jpg'));
+  check('realism post/HDR dynamic only; textures awaited before ready',
+    !/^import .*postprocessing/m.test(realismJs)
+    && !/^import .*RGBELoader/m.test(realismJs)
+    && /Promise\.all\(textureLoads\)/.test(realismJs)
+    && /import\('three\/addons\/postprocessing\/EffectComposer\.js'\)/.test(realismJs));
+  check('realism instancing covers all primitives with cloned materials',
+    /Instance EVERY primitive/.test(realismJs) && /srcMat\.clone\(\)/.test(realismJs));
+  check('realism disposal on pagehide; music streams not decoded whole',
+    /addEventListener\('pagehide', disposePreview\)/.test(realismJs)
+    && /new Audio\('audio\/music_l1\.mp3'\)/.test(realismJs)
+    && !/decodeAudioData\(b\)\)\.then\(\(d\) => \(AU\.buf\[k\] = d\)\)/.test(realismJs.split('sfx_hit1')[0].split('AU.music')[1] || ''));
+  check('mobile bundle excludes realism consistently and hides link natively',
+    /'realism\.html'/.test(mobile) && /'js\/realism\.js'/.test(mobile)
+    && /'assets\/realism-low\/'/.test(mobile) && /'assets\/real\/'/.test(mobile)
+    && /isNativePlatform/.test(features)
+    && /btn-realism/.test(gameJs) && /FEATURES\.realismPreview/.test(gameJs));
+}
+
 // 12. Warnings: known quality issues that should not silently grow.
 {
   const artHashes = new Map();

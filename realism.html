@@ -3,20 +3,31 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#1a1510">
-<title>ELAH WARRIOR · Realism Preview · 12-level build</title>
-<meta property="og:title" content="Elah Warrior · Realism Test">
-<meta property="og:description" content="Preview: the Valley of Elah opening with real-world textures, sky lighting and an over-the-shoulder camera.">
+<meta name="description" content="Optional preview: a standalone David and Goliath scene with real-world textures. Not the main 12-level ELAH campaign; campaign progress and settings do not carry over.">
+<title>ELAH WARRIOR · Optional Realism Preview (standalone scene)</title>
+<meta property="og:title" content="Elah Warrior · Optional Realism Preview">
+<meta property="og:description" content="Optional standalone preview of the Valley of Elah opening. Not the main 12-level campaign.">
 <meta property="og:image" content="og.jpg">
+<link rel="icon" href="icon.svg">
 <link rel="stylesheet" href="realism.css">
 <script type="importmap">{"imports":{"three":"./vendor/three.module.min.js","three/addons/":"./vendor/addons/"}}</script>
 </head><body>
 <canvas id="c"></canvas>
 <div id="vig"></div><div id="flash"></div>
 <div id="bars"><i class="t"></i><i class="b"></i></div>
-<div id="load"><div class="lt">ELAH WARRIOR</div><div class="ls">REALISM PACK · MERGED BUILD</div><div class="lbar"><i id="lprog"></i></div><div class="lv">“And he took his staff in his hand, and chose him five smooth stones out of the brook.” <b>1 Samuel 17:40</b></div><button id="go" hidden>TAP TO BEGIN</button></div>
+<div id="load"><div class="lt">ELAH WARRIOR</div><div class="ls">OPTIONAL REALISM PREVIEW · STANDALONE SCENE</div>
+<div class="lnote">This is a separate David &amp; Goliath showcase, <b>not</b> the main 12-level campaign. Campaign progress, upgrades and settings do not carry over. Nothing heavy downloads until you start it.</div>
+<div id="gate-q" role="group" aria-label="Preview quality">
+<button data-gate-q="low">LOW · smallest download</button><button data-gate-q="med">MEDIUM</button><button data-gate-q="high">HIGH · largest download</button>
+</div>
+<div class="lbar"><i id="lprog"></i></div><div id="lstatus" role="status">Choose a quality, then start the preview.</div>
+<div class="lv">“And he took his staff in his hand, and chose him five smooth stones out of the brook.” <b>1 Samuel 17:40</b></div>
+<button id="start-preview">START PREVIEW</button><button id="go" hidden>TAP TO BEGIN</button>
+<a class="backlink" href="index.html">← BACK TO FULL GAME</a></div>
 <div id="hud" hidden>
   <div id="hp"><i id="hpf"></i></div><div id="stones"><span id="sn">0</span> smooth stones</div>
-  <div id="topr"><button id="bq">MED</button><button id="bm">♪</button></div>
+  <div id="preview-tag">OPTIONAL PREVIEW</div>
+  <div id="topr"><a id="bback" href="index.html" aria-label="Back to full game">← GAME</a><button id="bq">MED</button><button id="bm">♪</button></div>
   <div id="prompt"></div>
   <div id="verse"></div>
   <div id="stats" hidden></div>
@@ -29,7 +40,23 @@
   <button class="act sm" id="b-roll"><span>ROLL</span></button>
 </div>
 <div id="title"><div class="tt"></div><div class="ts"></div></div>
-<div id="qmenu" hidden><div class="qh">GRAPHICS</div><button data-q="low">LOW</button><button data-q="med">MEDIUM</button><button data-q="high">HIGH</button><button data-q="auto">AUTO</button><div class="qn">Changes apply instantly.</div></div>
-<div id="end" hidden><div class="et">THE GIANT HAS FALLEN</div><div class="ev">“And he fell upon his face to the earth.” <b>1 Samuel 17:49</b></div><div class="en">Realism pack from the 6-level build, merged into the 12-level ELAH WARRIOR. Return to the full game: index.html</div><button id="again">PLAY AGAIN</button></div>
-<script type="module" src="js/realism.js"></script>
+<div id="qmenu" hidden><div class="qh">GRAPHICS</div><button data-q="low">LOW</button><button data-q="med">MEDIUM</button><button data-q="high">HIGH</button><button data-q="auto">AUTO</button><div class="qn">Resolution, shadows and post apply instantly. Texture/model detail applies on reload.</div></div>
+<div id="end" hidden><div class="et">THE GIANT HAS FALLEN</div><div class="ev">“And he fell upon his face to the earth.” <b>1 Samuel 17:49</b></div><div class="en">End of the optional standalone realism preview. This was not a campaign level and no campaign progress was changed.</div><button id="again">PLAY PREVIEW AGAIN</button><a class="backlink" href="index.html">← BACK TO FULL GAME</a></div>
+<script>
+  // Lazy gate (Phase 6): the heavy preview module/assets load only after an
+  // explicit start (or a QA flag), never merely by opening this page.
+  (() => {
+    const qs = new URLSearchParams(location.search);
+    const start = () => { const s = document.createElement('script'); s.type = 'module'; s.src = 'js/realism.js'; document.body.appendChild(s); };
+    if (qs.has('start') || qs.has('auto') || qs.has('bot') || qs.has('inspect') || qs.get('view')) { start(); return; }
+    let q = qs.get('q') || localStorage.getItem('elah-rt-q') || 'low';
+    if (!['low', 'med', 'high'].includes(q)) q = 'low';
+    const mark = () => document.querySelectorAll('#gate-q button').forEach(b => b.classList.toggle('sel', b.dataset.gateQ === q));
+    document.querySelectorAll('#gate-q button').forEach(b => b.onclick = () => { q = b.dataset.gateQ; mark(); });
+    mark();
+    document.getElementById('start-preview').onclick = () => {
+      const u = new URL(location.href); u.searchParams.set('q', q); u.searchParams.set('start', '1'); location.href = u.href;
+    };
+  })();
+</script>
 </body></html>

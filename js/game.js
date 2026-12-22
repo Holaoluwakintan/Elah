@@ -9415,6 +9415,8 @@ function renderLeaderboard(scores) {
 setTimeout(() => {
   const btnLb = $('btn-leaderboard');
   if (!FEATURES.leaderboard && btnLb) btnLb.classList.add('hidden');
+  const btnRealism = $('btn-realism');
+  if (!FEATURES.realismPreview && btnRealism) btnRealism.classList.add('hidden');
   const lbModal = $('lb-modal');
   const lbClose = $('lb-close');
   const lbTabs = document.querySelectorAll('.lb-tab');

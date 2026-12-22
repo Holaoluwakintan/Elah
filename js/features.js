@@ -15,6 +15,9 @@ export const FEATURES = Object.freeze({
   multiplayer: devOnline,
   leaderboard: devOnline,
   // Realism is an explicitly labelled optional preview, not a main mode,
-  // until Phase 6 decides integration vs preview vs removal.
-  realismPreview: true,
+  // until Phase 6 decides integration vs preview vs removal. Phase 6
+  // decision (pending delight approval): web-only preview; the mobile
+  // bundle excludes it consistently (scripts/build_mobile.js), so the
+  // link is hidden inside the Capacitor native shell.
+  realismPreview: !(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()),
 });

@@ -187,6 +187,55 @@ else console.log('  ✓ main game does not reference realism-only asset dirs');
 if (/background-image:url\(assets\/art/.test(src)) { console.error('  ✗ level art is eager again'); errors++; }
 else console.log('  ✓ level-card art is lazy (data-art + IntersectionObserver)');
 
+
+// ── 7. Realism preview budgets (Phase 6, 2026-12-22) ─────────
+// Before: every tier downloaded the same 94 requests / 11,203,779 B in
+// Chromium (cache disabled), Low included. Low must stay genuinely low:
+// resized textures, LOD models, no HDR, no post-processing modules.
+{
+  const realismSrc = fs.readFileSync(path.join(ROOT, 'js/realism.js'), 'utf8');
+  const rGraph = new Set();
+  (function walk(rel) {
+    if (rGraph.has(rel)) return; rGraph.add(rel);
+    const text = fs.readFileSync(path.join(ROOT, rel), 'utf8');
+    for (const m of text.matchAll(/^\s*import\s+(?:[^'"]*\s+from\s+)?['"]([^'"]+)['"]/gm)) {
+      let dep = m[1];
+      if (dep === 'three') dep = 'vendor/three.module.min.js';
+      else if (dep.startsWith('three/addons/')) dep = 'vendor/addons/' + dep.slice('three/addons/'.length);
+      else if (dep.startsWith('.')) dep = path.posix.normalize(path.posix.join(path.posix.dirname(rel), dep));
+      else continue;
+      if (fs.existsSync(path.join(ROOT, dep))) walk(dep);
+    }
+  })('js/realism.js');
+  if ([...rGraph].some(f => f.includes('postprocessing') || f.includes('RGBELoader'))) {
+    console.error('  ✗ realism post-processing/HDR leaked into static import graph (Low must not download it)'); errors++;
+  } else console.log('  ✓ realism post-processing/HDR are dynamic-import only (Low excludes them)');
+  const dirBytes = (rel) => {
+    let n = 0;
+    for (const e of fs.readdirSync(path.join(ROOT, rel), { withFileTypes: true })) {
+      const p = path.join(rel, e.name);
+      n += e.isDirectory() ? dirBytes(p) : fileBytes(p);
+    }
+    return n;
+  };
+  const shellBytes = fileBytes('realism.html') + fileBytes('realism.css');
+  budget('realism gate shell (html+css, before explicit start)', shellBytes, 16000);
+  const graphBytes = [...rGraph].reduce((n, f) => n + fileBytes(f), 0);
+  const human = fileBytes('assets/real/mh/human_m.glb');
+  const lowModels = ['namaqualand_boulder_02_lod1', 'namaqualand_boulder_05_lod1', 'namaqualand_stones_01', 'shrub_04']
+    .reduce((n, m) => n + fileBytes(`assets/models/${m}.glb`), 0);
+  const medModels = ['namaqualand_boulder_02', 'namaqualand_boulder_05', 'namaqualand_stones_01', 'shrub_04', 'dead_tree_trunk', 'namaqualand_boulder_02_lod1', 'namaqualand_boulder_05_lod1']
+    .reduce((n, m) => n + fileBytes(`assets/models/${m}.glb`), 0);
+  budget('realism Low textures (resized derivatives)', dirBytes('assets/realism-low'), 1500000);
+  budget('realism Medium textures (resized derivatives)', dirBytes('assets/realism-med'), 2950000);
+  budget('realism Low estimated initial payload', shellBytes + graphBytes + dirBytes('assets/realism-low') + lowModels + human, 5600000);
+  budget('realism Medium estimated initial payload', shellBytes + graphBytes + dirBytes('assets/realism-med') + medModels + human + fileBytes('assets/real/mh/human_lo.glb'), 8000000);
+  if (!/low:\s*\{[^}]*shadow: 0,[^}]*post: false/.test(realismSrc)) { console.error('  ✗ realism Low must have shadows off and post off'); errors++; }
+  else console.log('  ✓ realism Low: shadows off, post off');
+  if (!/hdr: false/.test(realismSrc.split('med:')[0])) { console.error('  ✗ realism Low must skip HDR'); errors++; }
+  else console.log('  ✓ realism Low/Medium skip the HDR file');
+}
+
 // ── Summary ──────────────────────────────────────────────────
 console.log('');
 if (errors > 0) {
