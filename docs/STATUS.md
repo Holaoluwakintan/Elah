@@ -64,6 +64,14 @@ honest co-op scope (David/Elah only), reconnect/resume snapshots with
 host migration, report/block basics and slow-client protection.
 Online stays disabled by default; see `docs/PHASE8-MULTIPLAYER.md`.
 
+Phase 9 PWA/Android/release engineering is implemented locally (below):
+working install prompt, explicit SW update prompt with versioned cache
+and offline shell, allowlisted reproducible web/mobile bundles with hash
+manifests, hardened Capacitor/Android config, lifecycle pause/audio and
+Android-back handling, least-privilege CI. Nothing pushed/deployed/
+signed/submitted; no APK built locally (no Java/Android SDK on this
+machine). See `docs/PHASE9-RELEASE.md`.
+
 ## Commits
 
 - `4878739` Baseline: merged 12-level build as reviewed
@@ -475,7 +483,7 @@ Batch 3 (`9683f58`):
 - [ ] Phase 6 — realism honest preview or integration (honest lazy preview + evidence done; delight keep/integrate/remove decision + device test remain)
 - [ ] Phase 7 — server and security rebuild (foundation + abuse tests done locally; hosting/account/privacy/moderation decisions + Phase 8 still gate public online)
 - [ ] Phase 8 — multiplayer correctness and fairness (server authority + abuse/load/two-client browser evidence done locally; hosting/account/moderation/launch decisions + real-network/device playtest remain)
-- [ ] Phase 9 — PWA, Android and release engineering
+- [ ] Phase 9 — PWA, Android and release engineering (install/update/offline + reproducible bundles + Android hardening done locally; CI APK/AAB build, signing, store listing/privacy and launch-order decisions remain)
 - [ ] Phase 10 — beta, polish and launch gate
 
 See `docs/ROADMAP.md` for gates and `docs/CODE-REVIEW-2026-12-22.md` for findings.
@@ -702,3 +710,25 @@ values; co-op beyond David needs per-level server wave/boss data.
 Known fairness limits: simple enemy steering (no navmesh/LOS/boss
 phases), ranged intents check range/cooldown not LOS, and position is
 client-reported within speed/arena sanity (no server physics).
+
+## Phase 9 release evidence (2026-12-22)
+
+Install prompt fixed (it previously read a variable that was never set),
+SW update contract (no install-time skipWaiting; player-accepted reload;
+versioned cache asserted against package.json; network-first navigation,
+offline shell fallback), manifest/credits truthfulness, CSP script-src
+without unsafe-inline (import-map hash), allowlisted `dist-web/`
+(206 files, 21.72 MiB) and `www/` (72 files, 7.94 MiB) bundles with
+deterministic SHA-256 manifests (rebuilds byte-identical), deploy
+workflow publishes dist-web only, APK workflow least-privilege with
+debug APK + unsigned AAB, Capacitor/Android cleartext/mixed/debug off,
+backup off, WAKE_LOCK removed, FileProvider narrowed, minify+shrink,
+versionName synced, lifecycle pause/audio-suspend and Android-back
+sentinel. Evidence: `npm test` 166 checks + 25 Node tests, 1 known
+warning; `npm run test:pwa-browser` fresh-profile real-server run —
+installable banner shown, SW cache `elah-v5-2.0.0` (23 entries),
+offline reload reached menu, zero console errors. No APK/AAB built
+locally: no Java/Android SDK/node_modules on this machine and no
+downloads/secrets in scope. Decisions: launch order, package id/store
+account/signing ownership, privacy/data-safety, real screenshots/icon.
+Full detail: `docs/PHASE9-RELEASE.md`.

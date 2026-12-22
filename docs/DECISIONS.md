@@ -88,3 +88,17 @@ Not decided (delight): hosting/accounts/privacy/moderation as in
 Phase 7, launch scope (co-op and/or PvP public vs invite-only vs
 hidden, co-op expansion beyond David), and multiplayer balance feel.
 `ELAH_ONLINE=1` + `?online=1` remain local-development only.
+
+## Phase 9 release engineering (2026-12-22, pending launch decisions)
+
+Implemented locally, nothing pushed/deployed/signed/submitted: working
+PWA install prompt, explicit service-worker update prompt with versioned
+cache and offline shell, allowlisted reproducible web/mobile bundles,
+hardened Capacitor/Android release config, lifecycle/back handling.
+Evidence and blockers: `docs/PHASE9-RELEASE.md`.
+
+Not decided (delight): launch order (web/PWA vs Android vs together;
+recommendation web/PWA first), final package id
+(`com.blossom.elahwarrior` is permanent once published), Play Console
+account and signing-keystore ownership, privacy policy/data-safety
+declarations, store screenshots and launch icon approval.
