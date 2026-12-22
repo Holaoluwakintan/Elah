@@ -1,5 +1,9 @@
 // ====================================================================================================
 // ELAH WARRIOR — Real-Time Multiplayer Network Client (RFC 6455 WebSockets)
+// Phase 8: clients send sequenced intents only. Damage, HP, cooldowns,
+// ranges, enemy simulation and victory/defeat are server-decided; this
+// client never sends dmg/hp claims. Online is disabled by default
+// (js/features.js) — ?online=1 is a local-dev opt-in, not a launch switch.
 // ====================================================================================================
 
 class NetworkClient {
@@ -12,12 +16,23 @@ class NetworkClient {
     this.isHost = false;
     this.isPvP = false;
     this.isCoop = false;
-    this.peers = new Map(); // id -> { id, name, hero, actor, targetPos, targetYaw, targetAnim, hp, maxHp, label }
+    this.peers = new Map();
     this.listeners = new Map();
     this.lastStateSend = 0;
     this.stateSendRate = 1 / 25; // 25 updates/sec
     this.name = localStorage.getItem('elah_mp_name') || 'Warrior';
     this.onDisconnect = null;
+    // Monotonic intent sequence, persisted for the tab session so a
+    // reconnect/resume cannot replay already-applied actions.
+    this.seq = Number(sessionStorage.getItem('elah_mp_seq') || 0) || 0;
+    try { this.blocked = new Set(JSON.parse(localStorage.getItem('elah_mp_blocked') || '[]')); }
+    catch { this.blocked = new Set(); }
+  }
+
+  nextSeq() {
+    this.seq += 1;
+    try { sessionStorage.setItem('elah_mp_seq', String(this.seq)); } catch { /* private mode */ }
+    return this.seq;
   }
 
   on(event, cb) {
@@ -32,7 +47,7 @@ class NetworkClient {
 
   emit(event, data) {
     const cbs = this.listeners.get(event);
-    if (cbs) cbs.forEach(cb => { try { cb(data); } catch(e) { console.error('NET listener err:', e); } });
+    if (cbs) cbs.forEach(cb => { try { cb(data); } catch (e) { console.error('NET listener err:', e); } });
   }
 
   connect() {
@@ -55,11 +70,9 @@ class NetworkClient {
         this.ws = new WebSocket(wsUrl);
         this.ws.onopen = () => {
           this.connected = true;
-          console.log('Connected to ELAH multiplayer realm!');
           this.emit('connected');
           resolve();
         };
-
         this.ws.onmessage = (evt) => {
           try {
             if (typeof evt.data !== 'string' || evt.data.length > 32768) return;
@@ -70,20 +83,15 @@ class NetworkClient {
             console.error('Failed to parse WS msg:', e);
           }
         };
-
         this.ws.onclose = () => {
           const wasConnected = this.connected;
           this.connected = false;
-          this.isMultiplayer = false;
-          console.log('Disconnected from multiplayer server.');
+          // Keep room/playerId: the server holds the slot for a grace
+          // window and resume_room rebinds it with a snapshot.
           this.emit('disconnected');
-          if (wasConnected && this.onDisconnect) { try { this.onDisconnect(); } catch {} }
+          if (wasConnected && this.onDisconnect) { try { this.onDisconnect(); } catch { /* noop */ } }
         };
-
-        this.ws.onerror = (err) => {
-          console.error('WS Error:', err);
-          reject(err);
-        };
+        this.ws.onerror = (err) => { reject(err); };
       });
     })();
   }
@@ -93,137 +101,74 @@ class NetworkClient {
     this.ws.send(JSON.stringify(msg));
   }
 
+  applyRoom(room) {
+    if (!room) return;
+    this.room = room;
+    this.isHost = room.hostId === this.playerId;
+    this.isPvP = room.mode === 'pvp';
+    this.isCoop = room.mode === 'coop';
+  }
+
   handleMessage(msg) {
     switch (msg.type) {
-      case 'room_list':
-        this.emit('room_list', msg.rooms);
-        break;
-
+      case 'room_list': this.emit('room_list', msg.rooms); break;
       case 'room_joined':
         this.playerId = msg.playerId;
-        this.room = msg.room;
         this.isMultiplayer = true;
-        this.isHost = msg.room.hostId === msg.playerId;
-        this.isPvP = msg.room.mode === 'pvp';
-        this.isCoop = msg.room.mode === 'coop';
+        this.applyRoom(msg.room);
         this.emit('room_joined', msg.room);
         break;
-
-      case 'player_joined':
-        this.room = msg.room;
-        this.emit('player_joined', msg);
+      case 'room_resumed':
+        this.playerId = msg.playerId;
+        this.isMultiplayer = true;
+        this.applyRoom(msg.room);
+        this.emit('room_resumed', msg);
         break;
-
-      case 'player_left':
-        this.room = msg.room;
-        this.emit('player_left', msg);
-        break;
-
-      case 'host_changed':
-        this.room = msg.room;
-        this.isHost = msg.hostId === this.playerId;
-        this.emit('host_changed', msg);
-        break;
-
-      case 'lobby_updated':
-        this.room = msg.room;
-        this.isHost = msg.room.hostId === this.playerId;
-        this.isPvP = msg.room.mode === 'pvp';
-        this.isCoop = msg.room.mode === 'coop';
-        this.emit('lobby_updated', msg.room);
-        break;
-
-      case 'game_started':
-        this.room = msg.room;
-        this.emit('game_started', msg.room);
-        break;
-
-      case 'error':
-        this.emit('error', msg.message);
-        break;
-
-      // Real-time game events
-      case 'state':
-        this.emit('peer_state', msg);
-        break;
-
-      case 'attack':
-        this.emit('peer_attack', msg);
-        break;
-
-      case 'shoot_projectile':
-        this.emit('peer_projectile', msg);
-        break;
-
-      case 'spirit':
-        this.emit('peer_spirit', msg);
-        break;
-
-      case 'hit_player':
-        this.emit('player_hit', msg);
-        break;
-
-      case 'hit_enemy':
-        this.emit('enemy_hit', msg);
-        break;
-
-      case 'sync_enemies':
-        this.emit('sync_enemies', msg);
-        break;
-
+      case 'player_joined': this.applyRoom(msg.room); this.emit('player_joined', msg); break;
+      case 'player_left': this.applyRoom(msg.room); this.emit('player_left', msg); break;
+      case 'player_disconnected': this.applyRoom(msg.room); this.emit('player_disconnected', msg); break;
+      case 'player_reconnected': this.applyRoom(msg.room); this.emit('player_reconnected', msg); break;
+      case 'host_changed': this.applyRoom(msg.room); this.emit('host_changed', msg); break;
+      case 'lobby_updated': this.applyRoom(msg.room); this.emit('lobby_updated', msg.room); break;
+      case 'game_started': this.applyRoom(msg.room); this.emit('game_started', msg); break;
+      case 'error': this.emit('error', msg.message); break;
+      case 'state': this.emit('peer_state', msg); break;
+      case 'attack': this.emit('peer_attack', msg); break;
+      case 'shoot_projectile': this.emit('peer_projectile', msg); break;
+      case 'spirit': this.emit('peer_spirit', msg); break;
+      case 'correction': this.emit('correction', msg); break;
+      case 'player_damaged': this.emit('player_damaged', msg); break;
+      case 'player_died': this.emit('player_died', msg); break;
+      case 'player_respawned': this.emit('player_respawned', msg); break;
+      case 'pvp_victory': this.emit('pvp_victory', msg); break;
       case 'chat':
-        this.emit('chat', msg);
+        if (!this.blocked.has(msg.senderId)) this.emit('chat', msg);
         break;
-
-      case 'boss_damaged':
-        this.emit('boss_damaged', msg);
-        break;
-
+      case 'boss_damaged': this.emit('boss_damaged', msg); break;
       case 'room_left':
         this.room = null;
         this.isMultiplayer = false;
         this.emit('room_left', msg);
         break;
-
-      case 'coop_victory':
-        this.emit('coop_victory', msg);
-        break;
-
-      case 'coop_defeat':
-        this.emit('coop_defeat', msg);
-        break;
-
-      case 'server_wave_spawn':
-        this.emit('server_wave_spawn', msg);
-        break;
-
-      case 'enemy_died':
-        this.emit('enemy_died', msg);
-        break;
-
-      case 'enemy_damaged':
-        this.emit('enemy_damaged', msg);
-        break;
-
-      case 'wave_cleared':
-        this.emit('wave_cleared', msg);
-        break;
-
-      case 'server_boss_spawn':
-        this.emit('server_boss_spawn', msg);
-        break;
+      case 'coop_victory': this.emit('coop_victory', msg); break;
+      case 'coop_defeat': this.emit('coop_defeat', msg); break;
+      case 'server_wave_spawn': this.emit('server_wave_spawn', msg); break;
+      case 'enemy_state': this.emit('enemy_state', msg); break;
+      case 'enemy_died': this.emit('enemy_died', msg); break;
+      case 'enemy_damaged': this.emit('enemy_damaged', msg); break;
+      case 'wave_cleared': this.emit('wave_cleared', msg); break;
+      case 'server_boss_spawn': this.emit('server_boss_spawn', msg); break;
+      case 'report_received': this.emit('report_received', msg); break;
     }
   }
 
   // Lobby actions
-  listRooms() {
-    this.send({ type: 'list_rooms' });
-  }
+  listRooms() { this.send({ type: 'list_rooms' }); }
 
-  createRoom(name, mode = 'coop', level = 1, hero = 'david') {
+  createRoom(name, mode = 'coop', level = 1, hero = 'david', visibility = 'private') {
     this.name = name;
     localStorage.setItem('elah_mp_name', name);
-    this.send({ type: 'create_room', name, mode, level, hero, visibility: 'public' });
+    this.send({ type: 'create_room', name, mode, level, hero, visibility });
   }
 
   joinRoom(code, name, hero = 'david') {
@@ -232,17 +177,12 @@ class NetworkClient {
     this.send({ type: 'join_room', code, name, hero });
   }
 
-  updateLobby(updates) {
-    this.send({ type: 'update_lobby', ...updates });
+  resumeRoom(code, name, hero = 'david') {
+    this.send({ type: 'resume_room', code, name, hero });
   }
 
-  startGame() {
-    this.send({ type: 'start_game' });
-  }
-
-  rejoinRoom(code, name, hero = 'david') {
-    this.joinRoom(code, name, hero);
-  }
+  updateLobby(updates) { this.send({ type: 'update_lobby', ...updates }); }
+  startGame() { this.send({ type: 'start_game' }); }
 
   leaveRoom() {
     this.send({ type: 'leave_room' });
@@ -251,69 +191,56 @@ class NetworkClient {
     this.peers.clear();
   }
 
-  // Real-time broadcast helpers
-  sendState(pos, yaw, anim, hp) {
+  blockPlayer(playerId) {
+    this.blocked.add(playerId);
+    try { localStorage.setItem('elah_mp_blocked', JSON.stringify([...this.blocked])); } catch { /* noop */ }
+  }
+
+  reportPlayer(targetId, reason = 'griefing') {
+    this.send({ type: 'report_player', targetId, reason });
+  }
+
+  // Real-time intents (sequenced; server decides outcomes)
+  sendState(pos, yaw, anim) {
     const t = performance.now() / 1000;
     if (t - this.lastStateSend < this.stateSendRate) return;
     this.lastStateSend = t;
     this.send({
       type: 'state',
+      seq: this.nextSeq(),
       pos: [+(pos.x.toFixed(2)), +(pos.y.toFixed(2)), +(pos.z.toFixed(2))],
       yaw: +(yaw.toFixed(3)),
       anim,
-      hp: Math.round(hp)
     });
   }
 
-  sendAttack(atkType, dir) {
-    this.send({
-      type: 'attack',
-      atkType,
-      dir: [+(dir.x.toFixed(3)), +(dir.y.toFixed(3)), +(dir.z.toFixed(3))]
-    });
+  sendAttack(atkType) {
+    this.send({ type: 'attack', seq: this.nextSeq(), atkType });
   }
 
-  sendProjectile(kind, pos, dir, speed) {
+  sendProjectile(kind, dir) {
     this.send({
       type: 'shoot_projectile',
+      seq: this.nextSeq(),
       kind,
-      pos: [+(pos.x.toFixed(2)), +(pos.y.toFixed(2)), +(pos.z.toFixed(2))],
       dir: [+(dir.x.toFixed(3)), +(dir.y.toFixed(3)), +(dir.z.toFixed(3))],
-      speed
     });
   }
 
-  sendSpirit(hero, pos) {
-    this.send({
-      type: 'spirit',
-      hero,
-      pos: [+(pos.x.toFixed(2)), +(pos.y.toFixed(2)), +(pos.z.toFixed(2))]
-    });
+  sendSpirit() {
+    this.send({ type: 'spirit', seq: this.nextSeq() });
   }
 
-  sendHitPlayer(targetId, dmg, dir) {
-    this.send({
-      type: 'hit_player',
-      targetId,
-      dmg: Math.round(dmg),
-      dir: [+(dir.x.toFixed(3)), +(dir.y.toFixed(3)), +(dir.z.toFixed(3))]
-    });
+  sendHitPlayer(targetId, atkType = 'melee') {
+    this.send({ type: 'hit_player', seq: this.nextSeq(), targetId, atkType });
   }
 
-  sendHitEnemy(enemyIdx, dmg, dir) {
-    this.send({
-      type: 'hit_enemy',
-      enemyIdx,
-      dmg: Math.round(dmg),
-      dir: [+(dir.x.toFixed(3)), +(dir.y.toFixed(3)), +(dir.z.toFixed(3))]
-    });
+  sendHitEnemy(enemyId, atkType = 'melee') {
+    this.send({ type: 'hit_enemy', seq: this.nextSeq(), enemyId, atkType });
   }
 
-  sendSyncEnemies(enemiesData) {
-    this.send({
-      type: 'sync_enemies',
-      enemies: enemiesData
-    });
+  sendHitBoss(atkType = 'melee') {
+    this.send({ type: 'hit_boss', seq: this.nextSeq(), atkType });
   }
 
   sendChat(text) {

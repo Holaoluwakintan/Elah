@@ -2782,6 +2782,7 @@ document.addEventListener('keydown', (e) => {
 
 // ------------------------------------------------------------------ player
 function damagePlayer(dmg, from) {
+  if (NET && NET.isMultiplayer) return; // Phase 8: server player_damaged owns HP/death
   haptic && haptic('damage');
   if (P.state === 'dead' || G.phase !== 'play') return;
   if (P.state === 'dodge' && P.st < 0.5) { dmgText(P.headPos(tmpV), 'DODGED', 'heal'); return; }
@@ -2853,6 +2854,18 @@ function releaseStone() {
   if (tg && tg.alive) { aim = tg.isBoss ? tg.headPos(new THREE.Vector3()) : tg.pos.clone().setY(tg.pos.y + 1.25 * tg.scale); const tt = from.distanceTo(aim) / 36; aim.addScaledVector(tg.vel, tt * 0.8); }
   else aim = from.clone().add(new THREE.Vector3(Math.sin(P.yaw), 0, Math.cos(P.yaw)).multiplyScalar(20));
   s.hostile = false; s.v.copy(aim).sub(from).normalize().multiplyScalar(36); s.m.position.copy(from); s.m.lookAt(aim); s.m.visible = true; s.life = 1.4; s.dmg = cvOnSling(STATS().sling);
+  if (NET && NET.isMultiplayer) {
+    const kind = (LEVEL === 3 || LEVEL >= 5) ? 'arrow' : 'stone';
+    NET.sendProjectile(kind, s.v.clone().normalize());
+    const travelMs = Math.min(1200, Math.max(80, from.distanceTo(aim) / 36 * 1000));
+    if (NET.isCoop && tg && tg.isBoss) after(travelMs, () => NET.sendHitBoss(kind));
+    else if (NET.isCoop && tg && tg.serverEnemyId) { const id = tg.serverEnemyId; after(travelMs, () => NET.sendHitEnemy(id, kind)); }
+    else if (NET.isPvP) {
+      let bestId = null, bd = 38;
+      for (const [pid, peer] of REMOTE_PEERS) { if (!peer.actor || peer.hp <= 0) continue; const d = peer.actor.pos.distanceTo(P.pos); if (d < bd) { bd = d; bestId = pid; } }
+      if (bestId) after(travelMs, () => NET.sendHitPlayer(bestId, kind));
+    }
+  }
   if (LEVEL === 3 || LEVEL >= 5) SFX.bow(); else SFX.sling(); LOG('sling');
 }
 function updateStones(dt) {
@@ -3047,6 +3060,7 @@ function trySpirit() {
   flashAt(p.pos.clone().setY(p.pos.y + 1.2), 3, 0.5, 0xffd36a); SFX.spirit(); return true;
 }
 function spiritBlast() {
+  if (NET && NET.isMultiplayer) { NET.sendSpirit(); flashAt(P.pos.clone().setY(P.pos.y + 1.0), 7, 0.45, 0xffe08a); shake(0.5); return; }
   if (LEVEL === 11) spiritHezekiahAngel();
   else if (LEVEL === 12) spiritJonahPrayer();
   else if (LEVEL === 10) spiritElijahFire();
@@ -3253,6 +3267,7 @@ function spawnEnemy(kind, x, z, delay = 0) {
   G.enemies.push(e); return e;
 }
 function hurtEnemy(e, dmg, dir, src, crit = false, from = P) {
+  if (NET && NET.isMultiplayer && NET.isCoop) return; // Phase 8: server owns enemy/boss HP
   if (!e.alive) return;
   if (e.isBoss) return hurtBoss(e, dmg, dir, src);
   if (e.shieldHp > 0 && src !== 'spirit' && e.state !== 'hit') {
@@ -3294,7 +3309,7 @@ function hurtEnemy(e, dmg, dir, src, crit = false, from = P) {
 function killEnemy(e) {
   e.alive = false; e.state = 'dead'; e.st = 0; G.kills++; cvOnKill(e); releaseAttackToken(e); gainSpirit(10); if (WORLD === 'lehi') onLehiKill(e);
   e.play('Death01', { loop: false, ts: 1.1, fade: 0.1, restart: true }); e.bar.visible = false; LOG('enemy_dead', { kind: e.kind });
-  if (!G.boss && G.enemies.every(x => !x.alive) && captivesLeft() === 0 && LEVEL !== 6) finisher(e, false);
+  if (!NET.isMultiplayer && !G.boss && G.enemies.every(x => !x.alive) && captivesLeft() === 0 && LEVEL !== 6) finisher(e, false);
 }
 const sepV = new THREE.Vector3();
 function updateEnemy(e, dt) {
@@ -6312,9 +6327,9 @@ function frame() {
     updatePlayer(dt);
     if (NET && NET.isMultiplayer) updateMultiplayer(dt);
   applyGyroAim && applyGyroAim(dt);
-    for (const e of G.enemies) if (!e.gone) updateEnemy(e, dt);
+    for (const e of G.enemies) if (!e.gone && !(NET.isMultiplayer && NET.isCoop && e.serverEnemyId)) updateEnemy(e, dt);
     for (const a of ALLIES) updateAlly(a, dt); if (LEVEL === 6) updateL6(dt); if (G.captives.length) updateCaptives(dt); if (MELCH && MELCH.obj.visible) MELCH.update(dt); if (DEB && DEB.obj.visible) DEB.update(dt); if (CH.list.length) updateChariots(dt);
-    if (G.boss) updateBoss(G.boss, dt);
+    if (G.boss && !(NET.isMultiplayer && NET.isCoop && G.boss.serverBoss)) updateBoss(G.boss, dt);
     for (const b of (G.extraBosses || [])) if (b !== G.boss) updateBoss(b, dt);
     if (MOSES) MOSES.update(dt);
     for (const a of CINE.actors) a.update(dt); if (G.storyTick) G.storyTick(dt); if (ESC) updateEscape(dt);
@@ -8540,12 +8555,12 @@ function initMultiplayerUI() {
   // Populate level select
   if (levelSelect) {
     levelSelect.innerHTML = '';
-    for (const l of LEVEL_ORDER) {
-      const opt = document.createElement('option');
-      opt.value = l.run;
-      opt.textContent = `${l.name} · ${l.place}`;
-      levelSelect.appendChild(opt);
-    }
+    // Phase 8 honest scope: server co-op waves exist for David only.
+    const opt = document.createElement('option');
+    opt.value = 1;
+    opt.textContent = 'David · Valley of Elah (co-op)';
+    levelSelect.appendChild(opt);
+    mpSelectedLevel = 1;
     levelSelect.onchange = () => {
       mpSelectedLevel = +levelSelect.value;
       if (NET.room && NET.isHost) NET.updateLobby({ level: mpSelectedLevel });
@@ -8564,7 +8579,7 @@ function initMultiplayerUI() {
         NET.listRooms();
         // ── Graceful auto-reconnect ────────────────────────────
         NET.onDisconnect = async () => {
-          if (!mpModal || mpModal.classList.contains('hidden')) return;
+          if (!NET.room && (!mpModal || mpModal.classList.contains('hidden'))) return;
           let attempt = 0;
           const MAX_RETRIES = 5;
           const delay = (ms) => new Promise(r => setTimeout(r, ms));
@@ -8576,7 +8591,7 @@ function initMultiplayerUI() {
             try {
               await NET.connect();
               if (NET.room) {
-                NET.rejoinRoom(NET.room.code, NET.name, mpSelectedHero);
+                NET.resumeRoom(NET.room.code, NET.name, mpSelectedHero);
                 toast('✅ Reconnected to realm!', 2500);
               } else {
                 NET.listRooms();
@@ -8619,7 +8634,7 @@ function initMultiplayerUI() {
     btnCreate.onclick = () => {
       audioInit();
       const nm = (nameInput.value || 'Warrior').trim();
-      NET.createRoom(nm, mpSelectedMode, mpSelectedLevel, mpSelectedHero);
+      NET.createRoom(nm, mpSelectedMode, mpSelectedLevel, mpSelectedHero, ($('mp-visibility') && $('mp-visibility').value) || 'private');
     };
   }
 
@@ -8697,6 +8712,12 @@ function initMultiplayerUI() {
   });
 
   NET.on('room_joined', room => renderLobbyView(room));
+  NET.on('room_resumed', msg => {
+    toast('✅ Reconnected — battle restored from the server.', 3000);
+    if (msg.room.state === 'playing') startMultiplayerMatch(msg.room, msg.snapshot);
+    else if (msg.room.state === 'finished') { renderLobbyView(msg.room); }
+    else renderLobbyView(msg.room);
+  });
   NET.on('player_joined', data => {
     renderLobbyView(data.room);
     toastText(`${data.player.name} joined the realm!`, 3000);
@@ -8704,11 +8725,25 @@ function initMultiplayerUI() {
   });
   NET.on('player_left', data => {
     removeRemotePeer(data.playerId);
-    renderLobbyView(data.room);
+    if (NET.room && G.phase !== 'play') renderLobbyView(data.room);
     toast('A warrior left the realm.', 2500);
   });
+  NET.on('player_disconnected', data => {
+    const p = REMOTE_PEERS.get(data.playerId);
+    toastText(`${p ? p.name.toUpperCase() : 'A WARRIOR'} DISCONNECTED — slot held for reconnect.`, 3500);
+    if (G.phase !== 'play') renderLobbyView(data.room);
+  });
+  NET.on('player_reconnected', data => {
+    toast('A warrior reconnected!', 2500);
+    if (G.phase !== 'play') renderLobbyView(data.room);
+  });
+  NET.on('host_changed', data => {
+    toast(NET.isHost ? 'You are now host of the realm.' : 'Host of the realm changed.', 3000);
+    if (G.phase !== 'play') renderLobbyView(data.room);
+  });
   NET.on('lobby_updated', room => renderLobbyView(room));
-  NET.on('game_started', room => startMultiplayerMatch(room));
+  NET.on('game_started', msg => startMultiplayerMatch(msg.room, msg.snapshot));
+  NET.on('error', message => toastText(String(message || 'Multiplayer error'), 3000));
 
   NET.on('peer_state', msg => {
     let p = REMOTE_PEERS.get(msg.senderId);
@@ -8722,21 +8757,19 @@ function initMultiplayerUI() {
       p = REMOTE_PEERS.get(msg.senderId);
     }
     if (p) {
-      const wasAlive = !p.dead;
-      p.targetPos.set(msg.pos[0], msg.pos[1], msg.pos[2]);
+      const next = new THREE.Vector3(msg.pos[0], msg.pos[1], msg.pos[2]);
+      if (p.lastStateAt) {
+        const dt = Math.max(0.016, (performance.now() - p.lastStateAt) / 1000);
+        p.vel.copy(next).sub(p.targetPos).divideScalar(dt);
+        if (p.vel.length() > 16) p.vel.setLength(16);
+      }
+      p.lastStateAt = performance.now();
+      p.targetPos.copy(next);
       p.targetYaw = msg.yaw;
       p.targetAnim = msg.anim;
-      const prevHp = p.hp;
       p.hp = msg.hp;
-      // Detect peer just died
-      if (wasAlive && p.hp <= 0 && prevHp > 0) {
-        p.dead = true;
-        p.deathT = 0;
-        p.actor && p.actor.play('Death01', { loop: false, ts: 0.8, restart: true });
-        SFX.boneCrunch && SFX.boneCrunch();
-        shake(0.3);
-        toastText(`${p.name.toUpperCase()} HAS FALLEN! HOLD THE LINE!`, 4000);
-      }
+      p.maxHp = msg.maxHp || p.maxHp;
+      p.dead = !msg.alive;
     }
   });
 
@@ -8755,107 +8788,137 @@ function initMultiplayerUI() {
     const dir = new THREE.Vector3(...msg.dir);
     if (msg.kind === 'arrow') {
       const a = arrows.find(a => a.life <= 0);
-      if (a) {
-        a.pos.copy(from);
-        a.v.copy(dir).multiplyScalar(msg.speed || 38);
-        a.life = 2.0; a.dmg = 30; a.m.visible = true; a.by = p.actor;
-        SFX.bow();
-      }
+      if (a) { a.pos.copy(from); a.v.copy(dir).multiplyScalar(msg.speed || 36); a.life = 2.0; a.dmg = 0; a.m.visible = true; a.by = p.actor; SFX.bow(); }
     } else {
       const s = stones.find(s => s.life <= 0);
-      if (s) {
-        s.pos.copy(from);
-        s.v.copy(dir).multiplyScalar(msg.speed || 32);
-        s.life = 2.0; s.dmg = 30; s.m.visible = true;
-        SFX.sling();
+      if (s) { s.pos.copy(from); s.v.copy(dir).multiplyScalar(msg.speed || 36); s.life = 2.0; s.dmg = 0; s.hostile = false; s.m.position.copy(from); s.m.visible = true; SFX.sling(); }
+    }
+  });
+
+  NET.on('correction', msg => {
+    if (msg.pos) { P.pos.set(msg.pos[0], msg.pos[1], msg.pos[2]); ground(P); }
+    if (typeof msg.hp === 'number') P.hp = msg.hp;
+    if (P.state === 'dead' && msg.hp > 0) { P.state = 'idle'; P.play('Idle_Loop', { restart: true }); }
+  });
+
+  NET.on('player_damaged', msg => {
+    if (msg.playerId === NET.playerId) {
+      P.hp = msg.hp;
+      shake(0.35); hurtFlash(); SFX.hurt();
+      dmgText(P.headPos(new THREE.Vector3()), '-' + msg.dmg);
+    } else {
+      const p = REMOTE_PEERS.get(msg.playerId);
+      if (p) { p.hp = msg.hp; p.maxHp = msg.maxHp; p.dead = !msg.alive; }
+    }
+  });
+  NET.on('player_died', msg => {
+    if (msg.playerId === NET.playerId) {
+      P.hp = 0; P.state = 'dead'; P.st = 0;
+      P.play('Death01', { loop: false, fade: 0.1 });
+      toast(NET.isCoop ? 'YOU HAVE FALLEN — your brothers fight on. You will rise again.' : 'YOU HAVE FALLEN.', 4500);
+    } else {
+      const p = REMOTE_PEERS.get(msg.playerId);
+      if (p) { p.dead = true; p.deathT = 0; p.hp = 0; p.actor && p.actor.play('Death01', { loop: false, ts: 0.8, restart: true }); }
+      toastText(`${p ? p.name.toUpperCase() : 'A WARRIOR'} HAS FALLEN!`, 4000);
+    }
+  });
+  NET.on('player_respawned', msg => {
+    if (msg.playerId === NET.playerId) {
+      P.hp = msg.hp; P.state = 'idle'; P.play('Idle_Loop', { restart: true });
+      if (msg.pos) { P.pos.set(msg.pos[0], msg.pos[1], msg.pos[2]); ground(P); }
+      toast('YOU RISE AGAIN!', 3000); SFX.shofar();
+    } else {
+      const p = REMOTE_PEERS.get(msg.playerId);
+      if (p) {
+        p.dead = false; p.hp = msg.hp; p.maxHp = msg.maxHp;
+        if (msg.pos) { p.targetPos.set(msg.pos[0], msg.pos[1], msg.pos[2]); p.actor.pos.copy(p.targetPos); ground(p.actor); }
+        p.actor.obj.traverse(c => { if (c.material) { c.material.opacity = 1.0; c.material.transparent = false; } });
       }
     }
   });
-
-  NET.on('player_hit', msg => {
-    if (msg.targetId === NET.playerId) {
-      const fromDir = new THREE.Vector3(...msg.dir);
-      damagePlayer(msg.dmg, P.pos.clone().add(fromDir.clone().negate()));
-      shake(0.35); hurtFlash();
-    }
+  NET.on('pvp_victory', msg => {
+    const won = msg.winnerId === NET.playerId;
+    toast(won ? '🏆 VICTORY! THE VALLEY IS YOURS!' : '⚔ DEFEAT — YOUR RIVAL STANDS.', 6000);
+    if (won) { SFX.win && SFX.win(); bloomPulse(2.5, 1.5); } else SFX.lose && SFX.lose();
+    after(3500, () => { NET.leaveRoom(); clearRemotePeers(); show('hud', false); show('menu', true); G.phase = 'title'; });
   });
 
-  NET.on('enemy_hit', msg => {
-    if (!NET.isCoop) return;
-    const e = G.enemies[msg.enemyIdx];
-    if (!e || !e.alive) return;
-    e.hp = Math.max(0, e.hp - msg.dmg);
-    // Visual feedback for ally's hit
-    const hitDir = msg.dir ? new THREE.Vector3(...msg.dir) : new THREE.Vector3(0,0,1);
-    sparks(e.pos.clone().setY(e.pos.y + 1.2), 6, 0.7, hitDir);
-    if (e.hp <= 0) {
-      killEnemy(e);
-    }
-  });
-
-  // ── Server-Authoritative Wave Sync (§05) ───────────────────
+  // ── Server-authoritative co-op sync (Phase 8) ──────────────
+  function spawnServerEnemy(se) {
+    const e = spawnEnemy(se.kind, se.x, se.z, 0);
+    e.serverEnemyId = se.id;
+    e.maxHp = se.maxHp;
+    e.hp = se.hp;
+    e.state = 'chase';
+    e.targetPos = new THREE.Vector3(se.x, e.pos.y, se.z);
+    return e;
+  }
   NET.on('server_wave_spawn', msg => {
     if (!NET.isCoop) return;
     toast(msg.name, 3000);
     $('wave').textContent = msg.name;
-    // Clear dead enemies
     for (const e of G.enemies) if (!e.gone) { e.remove(); if (e.bar) scene.remove(e.bar); }
     G.enemies = [];
-    // Spawn authoritative enemies
-    for (let i = 0; i < msg.enemies.length; i++) {
-      const se = msg.enemies[i];
-      const e = spawnEnemy(se.kind, se.x, se.z, 0);
-      e.serverEnemyId = se.id;
-      e.maxHp = se.maxHp;
-      e.hp = se.hp;
+    for (const se of msg.enemies) spawnServerEnemy(se);
+  });
+  NET.on('enemy_state', msg => {
+    if (!NET.isCoop) return;
+    for (const se of msg.enemies || []) {
+      const e = G.enemies.find(x => x.serverEnemyId === se.id);
+      if (!e) continue;
+      e.hp = se.hp; e.maxHp = se.maxHp;
+      if (!se.alive && e.alive) { killEnemy(e); continue; }
+      if (e.targetPos) e.targetPos.set(se.x, e.pos.y, se.z);
+    }
+    if (msg.boss && G.boss && G.boss.serverBoss) {
+      G.boss.hp = msg.boss.hp; G.boss.maxHp = msg.boss.maxHp;
+      if (G.boss.targetPos) G.boss.targetPos.set(msg.boss.x, G.boss.pos.y, msg.boss.z);
     }
   });
-
   NET.on('enemy_damaged', msg => {
     if (!NET.isCoop) return;
-    const e = G.enemies.find(x => x.serverEnemyId === msg.enemyId) || G.enemies[msg.enemyIdx];
+    const e = G.enemies.find(x => x.serverEnemyId === msg.enemyId);
     if (e && e.alive) {
-      e.hp = msg.hp; // server-authoritative HP; visual feedback only
-      const hitDir = msg.dir ? new THREE.Vector3(...msg.dir) : new THREE.Vector3(0, 0, 1);
-      sparks(e.pos.clone().setY(e.pos.y + 1.2), 6, 0.7, hitDir);
+      e.hp = msg.hp; e.maxHp = msg.maxHp; e.flash = 1;
+      sparks(e.pos.clone().setY(e.pos.y + 1.2), 6, 0.7, new THREE.Vector3(0, 0, 1));
+      dmgText(e.pos.clone().setY(e.pos.y + 1.9), String(msg.dmg), msg.attackerId === NET.playerId ? 'hit' : '');
+      if (msg.attackerId === NET.playerId) { hitstop(0.05); gainSpirit(6); }
     }
   });
-
   NET.on('enemy_died', msg => {
     if (!NET.isCoop) return;
-    const e = G.enemies.find(x => x.serverEnemyId === msg.enemyId) || G.enemies[msg.enemyIdx];
+    const e = G.enemies.find(x => x.serverEnemyId === msg.enemyId);
     if (e && e.alive) {
+      e.hp = 0;
       killEnemy(e);
-      if (msg.killerId !== NET.playerId) {
-        toast('Ally struck down an enemy!', 1500);
-      }
+      if (msg.killerId !== NET.playerId) toast('Ally struck down an enemy!', 1500);
     }
   });
-
-  NET.on('wave_cleared', msg => {
+  NET.on('wave_cleared', () => {
     if (!NET.isCoop) return;
     toast('⚔️ WAVE CLEARED! Stand ready for the next assault.', 2800);
     SFX.shofar && SFX.shofar();
   });
-
   NET.on('server_boss_spawn', msg => {
-    if (!NET.isCoop) return;
+    if (!NET.isCoop || !msg.boss) return;
     toast('⚡ GOLIATH OF GATH STEPS FORTH!', 4000);
-    bossFight && bossFight(true);
+    const b = spawnGoliath();
+    b.serverBoss = true;
+    b.pos.set(msg.boss.x, 0, msg.boss.z); ground(b);
+    b.maxHp = b.hp = msg.boss.maxHp;
+    b.state = 'stalk'; b.st = 0;
+    b.targetPos = b.pos.clone();
+    $('boss-wrap').classList.remove('hidden');
+    $('wave').textContent = 'GOLIATH OF GATH';
+    SFX.roar && SFX.roar();
   });
-
-  NET.on('sync_enemies', msg => {
-    if (NET.isHost || !NET.isCoop) return; // only non-host syncs
-    for (const snap of msg.enemies) {
-      const e = G.enemies[snap.i];
-      if (!e) continue;
-      if (!snap.alive && e.alive) { killEnemy(e); continue; }
-      if (e.alive) e.hp = snap.hp;
-    }
+  NET.on('boss_damaged', msg => {
+    if (!NET.isCoop || !G.boss) return;
+    G.boss.hp = msg.hp; G.boss.maxHp = msg.maxHp; G.boss.flash = 1;
+    dmgText(G.boss.pos.clone().setY(G.boss.pos.y + 3.4), String(msg.dmg), msg.attackerId === NET.playerId ? 'crit' : '');
   });
 
   NET.on('peer_spirit', msg => {
-    // Render remote player's Kinnor spirit summon as a golden pulse
     if (!msg.pos) return;
     const pos = new THREE.Vector3(...msg.pos);
     bloomPulse(1.4, 0.6);
@@ -8863,27 +8926,30 @@ function initMultiplayerUI() {
     puff(pos.clone().setY(pos.y + 0.5), 1.8, 0.6, new THREE.Vector3(0, 2.4, 0));
     SFX.shofar && SFX.shofar();
     const peer = REMOTE_PEERS.get(msg.senderId);
-    if (peer) toastText(`${peer.name.toUpperCase()} CALLS ON THE SPIRIT OF THE LORD!`, 3200);
+    if (peer && msg.senderId !== NET.playerId) toastText(`${peer.name.toUpperCase()} CALLS ON THE SPIRIT OF THE LORD!`, 3200);
   });
 
   NET.on('coop_victory', msg => {
     if (G.phase !== 'play') return;
+    if (G.boss && G.boss.alive) { G.boss.hp = 0; G.boss.alive = false; G.boss.play('Death01', { loop: false, ts: 0.7, restart: true }); }
     toast('🏆 COVENANT VICTORY — ALL WARRIORS STAND!', 5000);
     SFX.win && SFX.win();
     bloomPulse(2.5, 1.5);
-    after(2200, () => { G.phase = 'won'; show('win', true); });
+    after(3500, () => { NET.leaveRoom(); clearRemotePeers(); show('hud', false); show('menu', true); G.phase = 'title'; });
   });
 
-  NET.on('coop_defeat', msg => {
+  NET.on('coop_defeat', () => {
     if (G.phase !== 'play') return;
     toast('⚔ THE HOST HAS FALLEN — THE BATTLE IS LOST!', 5000);
     SFX.lose && SFX.lose();
-    after(4000, () => { show('menu', true); show('hud', false); NET.leaveRoom(); clearRemotePeers(); });
+    after(4000, () => { show('menu', true); show('hud', false); NET.leaveRoom(); clearRemotePeers(); G.phase = 'title'; });
   });
 
   NET.on('chat', msg => {
     toastText(`${msg.name}: ${msg.text}`, 3500);
   });
+  NET.on('report_received', () => toast('Report received. Thank you.', 2500));
+
 
   // ── Auto-join from invite URL hash (#coop=ROOM_CODE) ───────
   const hashJoin = (() => {
@@ -9049,8 +9115,10 @@ function spawnRemotePeer(player) {
     targetPos: actor.pos.clone(),
     targetYaw: actor.yaw,
     targetAnim: 'Idle_Loop',
-    hp: 100,
-    maxHp: 100,
+    hp: player.hp ?? 100,
+    maxHp: player.maxHp ?? 100,
+    vel: new THREE.Vector3(),
+    lastStateAt: 0,
     dead: false,
     deathT: 0
   });
@@ -9080,41 +9148,31 @@ function clearRemotePeers() {
 }
 
 function updateMultiplayer(dt) {
-  for (const [id, peer] of REMOTE_PEERS) {
+  const lerpK = 1 - Math.exp(-dt * 12); // frame-rate independent smoothing
+  for (const [, peer] of REMOTE_PEERS) {
     if (!peer.actor) continue;
-
-    // ── Dead peer: show ghost tint and resurrection countdown ──
     if (peer.dead) {
-      peer.deathT = (peer.deathT || 0) + dt;
+      // Death/respawn are server events now; no local auto-resurrect.
       peer.actor.obj.traverse(c => { if (c.material) { c.material.opacity = 0.35; c.material.transparent = true; } });
       if (peer.sprite) peer.sprite.material.opacity = 0.4;
-      // Auto-resurrect after 8 seconds
-      if (peer.deathT > 8.0) {
-        peer.dead = false;
-        peer.deathT = 0;
-        peer.hp = 50;
-        peer.actor.obj.traverse(c => { if (c.material) { c.material.opacity = 1.0; c.material.transparent = false; } });
-        if (peer.sprite) peer.sprite.material.opacity = 1.0;
-        toastText(`${peer.name.toUpperCase()} RETURNS FROM THE FALLEN!`, 3000);
-        SFX.shofar && SFX.shofar();
-      }
+      peer.actor.update(dt);
       continue;
     }
-
-    peer.actor.pos.lerp(peer.targetPos, 0.28);
+    if (peer.sprite && peer.sprite.material.opacity < 1) peer.sprite.material.opacity = 1;
+    // Extrapolate briefly from last velocity, then settle on the
+    // authoritative target; snap only on large corrections.
+    const age = peer.lastStateAt ? Math.min(0.15, (performance.now() - peer.lastStateAt) / 1000) : 0;
+    const goal = peer.targetPos.clone();
+    if (peer.vel) goal.addScaledVector(peer.vel, age);
+    if (peer.actor.pos.distanceTo(goal) > 6) peer.actor.pos.copy(goal);
+    else peer.actor.pos.lerp(goal, lerpK);
     peer.actor.yaw = turnTo(peer.actor.yaw, peer.targetYaw, dt * 12);
     if (peer.targetAnim && peer.actor.curAnim !== peer.targetAnim) {
       peer.actor.play(peer.targetAnim, { ts: 1.0, fade: 0.1 });
     }
     peer.actor.update(dt);
     ground(peer.actor);
-
-    // ── Keep name tag facing camera ───────────────────────────
-    if (peer.sprite && camera) {
-      peer.sprite.quaternion.copy(camera.quaternion);
-    }
-
-    // ── Rim light pulse on damage ─────────────────────────────
+    if (peer.sprite && camera) peer.sprite.quaternion.copy(camera.quaternion);
     if (peer.rimLight) {
       const hpRatio = peer.hp / (peer.maxHp || 100);
       peer.rimLight.intensity = 0.8 + Math.sin(performance.now() * 0.003) * 0.3;
@@ -9122,25 +9180,39 @@ function updateMultiplayer(dt) {
     }
   }
 
-  // ── Send local player state at 25 Hz ─────────────────────
-  if (P && G.phase === 'play') {
-    const curAnim = P.curAnim || (P.state === 'attack' ? 'Sword_Attack' : P.state === 'dodge' ? 'Dodge' : 'Idle_Loop');
-    NET.sendState(P.pos, P.yaw, curAnim, P.hp);
-  }
-
-  // ── HOST: broadcast enemy state at 10 Hz for co-op sync ──
-  if (NET.isHost && NET.isCoop && G.phase === 'play') {
-    const now = performance.now();
-    if (!NET._lastEnemySync || now - NET._lastEnemySync > 100) {
-      NET._lastEnemySync = now;
-      const snap = G.enemies
-        .filter(e => e.alive)
-        .slice(0, 32)
-        .map((e, i) => ({ i, hp: Math.round(e.hp), px: +e.pos.x.toFixed(1), pz: +e.pos.z.toFixed(1), alive: e.alive }));
-      if (snap.length) NET.sendSyncEnemies(snap);
+  // Server enemy/boss puppets interpolate to authoritative positions.
+  if (NET.isCoop) {
+    for (const e of G.enemies) {
+      if (!e.serverEnemyId || !e.alive) continue;
+      if (e.targetPos) {
+        if (e.pos.distanceTo(e.targetPos) > 6) e.pos.copy(e.targetPos);
+        else e.pos.lerp(e.targetPos, lerpK);
+        const dx = P.pos.x - e.pos.x, dz = P.pos.z - e.pos.z;
+        if (Math.hypot(dx, dz) > 0.1) e.yaw = turnTo(e.yaw, Math.atan2(dx, dz), dt * 6);
+      }
+      e.play(e.pos.distanceTo(P.pos) < 2.2 ? 'Sword_Attack' : 'Jog_Fwd_Loop', { ts: 0.95 });
+      e.update(dt);
+      ground(e);
+      if (e.bar) { e.bar.visible = true; }
+    }
+    if (G.boss && G.boss.serverBoss && G.boss.alive) {
+      const b = G.boss;
+      if (b.targetPos) {
+        if (b.pos.distanceTo(b.targetPos) > 8) b.pos.copy(b.targetPos);
+        else b.pos.lerp(b.targetPos, 1 - Math.exp(-dt * 8));
+      }
+      const dx = P.pos.x - b.pos.x, dz = P.pos.z - b.pos.z;
+      if (Math.hypot(dx, dz) > 0.1) b.yaw = turnTo(b.yaw, Math.atan2(dx, dz), dt * 4);
+      b.play(b.pos.distanceTo(P.pos) < 3.4 ? 'Sword_Attack' : 'Walk_Loop', { ts: 0.8 });
+      b.update(dt);
+      ground(b);
     }
   }
 
+  if (P && G.phase === 'play') {
+    const curAnim = P.curAnim || (P.state === 'attack' ? 'Sword_Attack' : P.state === 'dodge' ? 'Dodge' : 'Idle_Loop');
+    NET.sendState(P.pos, P.yaw, curAnim);
+  }
   updateMultiplayerHud();
 }
 
@@ -9176,112 +9248,103 @@ function updateMultiplayerHud() {
 }
 
 function handleMultiplayerMelee(strong) {
-  const st = STATS();
-  const dir = new THREE.Vector3(Math.sin(P.yaw), 0, Math.cos(P.yaw)).normalize();
-  NET.sendAttack('staff', dir);
-
-  // ── Co-op: broadcast enemy hits so allies see the same damage ──
+  // Intent only: the server checks range/facing/cooldown and computes
+  // damage. No local HP is touched here (Phase 8).
+  const atkType = strong ? 'melee_strong' : 'melee';
+  NET.sendAttack(atkType);
   if (NET.isCoop) {
-    for (let i = 0; i < G.enemies.length; i++) {
-      const e = G.enemies[i];
-      if (!e || !e.alive) continue;
-      const dx = e.pos.x - P.pos.x, dz = e.pos.z - P.pos.z;
-      const d = Math.hypot(dx, dz);
-      if (d <= 2.8 && Math.abs(angDiff(P.yaw, Math.atan2(dx, dz))) <= 1.4) {
-        const dmg = st.staff * (strong ? 1.5 : 1) * (0.9 + Math.random() * 0.2);
-        const hitDir = new THREE.Vector3(dx, 0, dz).normalize();
-        NET.sendHitEnemy(i, Math.round(dmg), hitDir);
-        break; // one hit per swing in co-op
-      }
+    let best = null, bd = 3.4;
+    for (const e of G.enemies) {
+      if (!e.alive || !e.serverEnemyId) continue;
+      const d = e.pos.distanceTo(P.pos);
+      if (d < bd) { bd = d; best = e; }
+    }
+    if (G.boss && G.boss.alive && G.boss.serverBoss && G.boss.pos.distanceTo(P.pos) < 4.2) {
+      NET.sendHitBoss(atkType);
+    } else if (best) {
+      NET.sendHitEnemy(best.serverEnemyId, atkType);
     }
   }
-
-  // In PvP, test hit against rival players
   if (NET.isPvP) {
     for (const [peerId, peer] of REMOTE_PEERS) {
-      if (!peer.actor || peer.hp <= 0) continue;
-      const dx = peer.actor.pos.x - P.pos.x, dz = peer.actor.pos.z - P.pos.z;
-      const d = Math.hypot(dx, dz);
-      if (d <= 2.8 && Math.abs(angDiff(P.yaw, Math.atan2(dx, dz))) <= 1.4) {
-        const dmg = st.staff * (strong ? 1.5 : 1) * (0.9 + Math.random() * 0.2);
-        const hitDir = new THREE.Vector3(dx, 0, dz).normalize();
-        peer.hp = Math.max(0, peer.hp - dmg);
-        NET.sendHitPlayer(peerId, dmg, hitDir);
-        dmgText(peer.actor.headPos(new THREE.Vector3()), Math.round(dmg), strong ? 'crit' : 'hit');
-        SFX.hit(); shake(0.2); hitstop(0.06);
-        if (peer.hp <= 0) {
-          toastText(`“VICTORY! ${peer.name.toUpperCase()} HAS FALLEN IN THE VALLEY!”`, 5000);
-          SFX.win();
-        }
+      if (!peer.actor || peer.hp <= 0 || peer.dead) continue;
+      if (peer.actor.pos.distanceTo(P.pos) <= 3.4) {
+        NET.sendHitPlayer(peerId, atkType);
+        break;
       }
     }
   }
 }
 
-function startMultiplayerMatch(room) {
+function startMultiplayerMatch(room, snapshot) {
   bumpFlow();
   $('mp-modal').classList.add('hidden');
   clearRemotePeers();
+  LEVEL = 1; // co-op scope is David/Elah; PvP duels in Elah too
+  buildWorld('elah');
+  resetRun(true);
+  if (MOSES) MOSES.obj.visible = false;
+  clearAllies();
+  G.enemies.forEach(e => e.remove());
+  G.enemies.length = 0;
+  if (G.boss) { G.boss.remove(); G.boss = null; }
+  $('boss-wrap').classList.add('hidden');
+  NET.isPvP = room.mode === 'pvp';
+  NET.isCoop = room.mode === 'coop';
 
-  if (room.mode === 'pvp') {
-    NET.isPvP = true;
-    NET.isCoop = false;
-    LEVEL = 1;
-    buildWorld('elah');
-    P.pos.set(0, 0, 10); ground(P); P.yaw = Math.PI;
-    if (MOSES) MOSES.obj.visible = false;
-    if (G.boss) { G.boss.remove(); G.boss = null; }
-    $('boss-wrap').classList.add('hidden');
-    G.enemies.forEach(e => e.remove());
-    G.enemies.length = 0;
-
-    // Spawn rival players on opposing side
-    for (const p of room.players) {
-      if (p.id !== NET.playerId) {
-        spawnRemotePeer(p);
-        const peer = REMOTE_PEERS.get(p.id);
-        if (peer && peer.actor) {
-          peer.actor.pos.set(0, 0, -10);
-          ground(peer.actor);
-          peer.actor.yaw = 0;
-        }
-      }
+  const snapPlayers = snapshot && snapshot.room ? snapshot.room.players : room.players;
+  for (const p of snapPlayers) {
+    if (p.id === NET.playerId) {
+      if (p.pos) { P.pos.set(p.pos[0], p.pos[1], p.pos[2]); ground(P); }
+      if (typeof p.yaw === 'number') P.yaw = p.yaw;
+      P.hp = p.hp ?? P.hp;
+      if (p.alive === false) { P.state = 'dead'; P.play('Death01', { loop: false }); }
+      continue;
     }
-
-    G.phase = 'play';
-    $('hud').classList.remove('hidden');
-    $('wave').textContent = 'TRIAL OF CHAMPIONS · 1v1 DUEL';
-    toast('TRIAL OF CHAMPIONS: 1v1 DUEL BEGINS!', 4200);
-    SFX.shofar();
-  } else {
-    // Co-op Mode
-    NET.isCoop = true;
-    NET.isPvP = false;
-    LEVEL = room.level || 1;
-    buildWorld(WORLD_OF(LEVEL));
-
-    // Spawn co-op allies alongside player
-    let offset = -2.5;
-    for (const p of room.players) {
-      if (p.id !== NET.playerId) {
-        spawnRemotePeer(p);
-        const peer = REMOTE_PEERS.get(p.id);
-        if (peer && peer.actor) {
-          peer.actor.pos.set(P.pos.x + offset, P.pos.y, P.pos.z + 1.2);
-          ground(peer.actor);
-          offset += 2.5;
-        }
+    spawnRemotePeer(p);
+    const peer = REMOTE_PEERS.get(p.id);
+    if (peer && peer.actor) {
+      if (p.pos) {
+        peer.actor.pos.set(p.pos[0], p.pos[1], p.pos[2]);
+        peer.targetPos.copy(peer.actor.pos);
+        ground(peer.actor);
       }
+      peer.hp = p.hp ?? 100;
+      peer.maxHp = p.maxHp ?? 100;
+      peer.dead = p.alive === false;
+      peer.vel = new THREE.Vector3();
     }
-
-    startLevel();
-    toast('BROTHERS IN ARMS: FIGHT SIDE-BY-SIDE!', 4200);
-    SFX.horn();
-
-    // Victory/defeat are server-issued only (Phase 7): clients cannot
-    // forge coop_victory/coop_defeat. Full server outcome tracking is
-    // Phase 8; until then online remains dev-only and hidden.
   }
+
+  // Resume snapshot: rebuild authoritative enemies/boss immediately.
+  if (snapshot && NET.isCoop) {
+    for (const se of snapshot.enemies || []) {
+      if (!se.alive) continue;
+      const e = spawnEnemy(se.kind, se.x, se.z, 0);
+      e.serverEnemyId = se.id;
+      e.maxHp = se.maxHp; e.hp = se.hp; e.state = 'chase';
+      e.targetPos = new THREE.Vector3(se.x, e.pos.y, se.z);
+    }
+    if (snapshot.boss && snapshot.boss.alive) {
+      const b = spawnGoliath();
+      b.serverBoss = true;
+      b.pos.set(snapshot.boss.x, 0, snapshot.boss.z); ground(b);
+      b.maxHp = b.hp = snapshot.boss.hp;
+      b.state = 'stalk'; b.st = 0;
+      b.targetPos = b.pos.clone();
+      $('boss-wrap').classList.remove('hidden');
+    }
+    if (snapshot.waveIndex >= 0) $('wave').textContent = `WAVE ${snapshot.waveIndex + 1}`;
+  }
+
+  G.phase = 'play';
+  G.t0 = now();
+  show('title', false); show('win', false); show('lose', false);
+  $('hud').classList.remove('hidden');
+  if (isTouch || BOT) $('touch').classList.remove('hidden');
+  $('wave').textContent = NET.isPvP ? 'TRIAL OF CHAMPIONS · 1v1 DUEL' : ($('wave').textContent || 'BROTHERS IN ARMS');
+  toast(NET.isPvP ? 'TRIAL OF CHAMPIONS: 1v1 DUEL BEGINS!' : 'BROTHERS IN ARMS: FIGHT SIDE-BY-SIDE!', 4200);
+  SFX.shofar();
 }
 
 // ── Co-op quick chat shortcut ────────────────────────────────
@@ -9289,8 +9352,17 @@ document.addEventListener('keydown', e => {
   if (isTypingTarget(e)) return;
   if (e.code === 'KeyT' && NET.isMultiplayer && G.phase === 'play') {
     e.preventDefault();
-    const msg = prompt('Send to allies (or cancel):');
-    if (msg && msg.trim()) NET.sendChat(msg.trim());
+    const msg = prompt('Send to allies (or cancel). /block Name · /report Name');
+    if (msg && msg.trim()) {
+      const text = msg.trim();
+      const cmd = /^\/(block|report)\s+(.+)$/i.exec(text);
+      if (cmd && NET.room) {
+        const target = NET.room.players.find(p => p.name.toLowerCase() === cmd[2].trim().toLowerCase());
+        if (!target) toast('No warrior by that name in this realm.', 2500);
+        else if (cmd[1].toLowerCase() === 'block') { NET.blockPlayer(target.id); toastText(`Blocked ${target.name}. Their chat is hidden.`, 3000); }
+        else NET.reportPlayer(target.id, 'chat');
+      } else NET.sendChat(text);
+    }
   }
 });
 
