@@ -10,6 +10,7 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { LEVEL_ORDER, STORY_L1, STORY_L2, STORY_L3, STORY_L4, STORY_L5, STORY_L6, STORY_L7, STORY_L8, STORY_L9, STORY_L10, STORY_L11, STORY_L12, STORY } from './data/levels.js';
 import { FEATS } from './data/feats.js';
 import { NET } from './net.js';
+import { FEATURES } from './features.js';
 
 // ------------------------------------------------------------------ setup
 const Q = new URLSearchParams(location.search);
@@ -4383,6 +4384,7 @@ function winGame() {
 }
 
 function submitScore() {
+  if (!FEATURES.leaderboard) return;
   try {
     const name = (localStorage.getItem('elah_mp_name') || localStorage.getItem('elah-player-name') || 'Anonymous').slice(0, 20);
     const hero = ($('who-name') && $('who-name').textContent) || 'DAVID';
@@ -8335,6 +8337,7 @@ let mpSelectedLevel = 1;
 
 function initMultiplayerUI() {
   const btnMp = $('btn-mp');
+  if (!FEATURES.multiplayer) { if (btnMp) btnMp.classList.add('hidden'); return; }
   const mpModal = $('mp-modal');
   const mpClose = $('mp-btn-close');
   const cardCoop = $('card-mode-coop');
@@ -9237,6 +9240,7 @@ setTimeout(initMultiplayerUI, 300);
 let lbCurrentTab = 'kills';
 
 function openLeaderboard() {
+  if (!FEATURES.leaderboard) return;
   const modal = $('lb-modal');
   if (!modal) return;
   modal.classList.remove('hidden');
@@ -9288,6 +9292,7 @@ function renderLeaderboard(scores) {
 
 setTimeout(() => {
   const btnLb = $('btn-leaderboard');
+  if (!FEATURES.leaderboard && btnLb) btnLb.classList.add('hidden');
   const lbModal = $('lb-modal');
   const lbClose = $('lb-close');
   const lbTabs = document.querySelectorAll('.lb-tab');

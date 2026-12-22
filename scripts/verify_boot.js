@@ -65,5 +65,5 @@ if (!passed) {
   console.error('\n❌ PRE-FLIGHT CHECKS FAILED');
   process.exit(1);
 } else {
-  console.log('\n🎉 ALL RELEASE GATES PASSED! Game boot is 100% verified.');
+  console.log('Parse checks passed. This does not prove boot, gameplay or asset correctness - see tests/check_project.js.');
 }

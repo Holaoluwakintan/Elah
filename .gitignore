@@ -35,3 +35,14 @@ qa/
 renders/
 *.bak.js
 *.tmp
+
+# Phase 0: never commit secrets, signing material or player data
+!.env.example
+*.jks
+*.keystore
+*.p12
+google-services.json
+GoogleService-Info.plist
+android/local.properties
+scores.json
+rooms_state.json

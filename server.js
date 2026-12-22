@@ -21,6 +21,7 @@ const mime = {
 
 // ------------------------------------------------------------------ HTTP Server
 const server = http.createServer((req, res) => {
+  if (req.url.startsWith('/api/') || req.method === 'OPTIONS') return; // handled by API listener below; prevents double-response crash
   let reqPath = decodeURI(req.url.split('?')[0]);
   if (reqPath === '/') reqPath = '/index.html';
   const filePath = path.join(root, reqPath);
@@ -53,17 +54,20 @@ const COOP_WAVES = {
 };
 
 // ── Anti-Cheat & Score Integrity Constraints (§06) ─────────────
-const HMAC_SECRET = process.env.SCORE_SECRET || 'elah-holy-covenant-2026-auth-seal';
+const HMAC_SECRET = process.env.ELAH_HMAC_SECRET || '';
+const ONLINE_ENABLED = process.env.ELAH_ONLINE === '1'; // Phase 0: online off unless explicitly enabled for development
 const MAX_KILLS_BY_LEVEL = { 1: 50, 2: 150, 3: 80, 4: 70, 5: 100, 6: 120, 7: 120, 8: 120, 9: 80, 10: 90, 11: 100, 12: 90 };
 const MIN_TIME_BY_LEVEL = { 1: 18, 2: 25, 3: 20, 4: 20, 5: 25, 6: 25, 7: 25, 8: 25, 9: 20, 10: 25, 11: 25, 12: 25 };
 
 function createMatchToken(level) {
+  if (!HMAC_SECRET) return '';
   const ts = Date.now();
   const sig = crypto.createHmac('sha256', HMAC_SECRET).update(`${level}:${ts}`).digest('hex');
   return `${sig}.${ts}.${level}`;
 }
 
 function verifyMatchToken(token, level, timeSec, kills) {
+  if (!HMAC_SECRET) return { valid: false, reason: 'Leaderboard not configured' };
   if (!token || typeof token !== 'string') return { valid: false, reason: 'Missing token' };
   const parts = token.split('.');
   if (parts.length !== 3) return { valid: false, reason: 'Malformed token' };
@@ -159,6 +163,7 @@ function getRoomSnapshot(room) {
 }
 
 server.on('upgrade', (req, socket, head) => {
+  if (!ONLINE_ENABLED) { socket.write('HTTP/1.1 503 Service Unavailable\r\n\r\n'); socket.destroy(); return; }
   const key = req.headers['sec-websocket-key'];
   if (!key) {
     socket.destroy();
@@ -506,6 +511,7 @@ function writeScores(arr) {
 }
 
 server.on('request', (req, res) => {
+  if (!ONLINE_ENABLED && req.url.startsWith('/api/')) { res.writeHead(503, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ error: 'Online features are disabled until the Phase 7 security rebuild' })); return; }
   // ── Match Token Generator for Score Integrity (§06) ────────
   if (req.method === 'GET' && req.url.startsWith('/api/match/token')) {
     const urlObj = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
@@ -565,5 +571,5 @@ server.on('request', (req, res) => {
 
 server.listen(port, () => {
   console.log(`Server listening on http://localhost:${port}`);
-  console.log(`WebSocket multiplayer ready on ws://localhost:${port}`);
+  console.log(ONLINE_ENABLED ? `WebSocket multiplayer ready on ws://localhost:${port}` : 'Online features disabled (set ELAH_ONLINE=1 only for local development)');
 });
