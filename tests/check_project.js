@@ -150,6 +150,24 @@ check('menu music exists', exists('audio/music_menu.mp3'));
   check('server has no hardcoded HMAC fallback', !/HMAC_SECRET\s*=\s*process\.env\.[A-Z_]+\s*\|\|\s*['"][^'"]+['"]/.test(server));
 }
 
+// 13. Phase 2 campaign blockers (batch 2): bosses, Elijah, retry, stones, passives.
+{
+  check('later bosses are not created idle', !/(king|zebah|zalmunna|rabshakeh)\.state = 'idle'/.test(gameJs));
+  check('updateBoss handles idle state', /case 'idle': b\.state = 'stalk'/.test(gameJs));
+  check('generic boss kill path exists (30HP floor is Goliath-only)', /Generic later-level bosses/.test(gameJs) && /if \(LEVEL !== 1\) \{\n    \/\/ Later-level boss death/.test(gameJs));
+  check('Zalmunna is a targetable extra boss', /G\.extraBosses = \[zalmunna\]/.test(gameJs) && /extraBosses/.test(gameJs.split('function targets()')[1].split('\n')[0]));
+  check('extra bosses update in frame loop', /for \(const b of \(G\.extraBosses/.test(gameJs));
+  check('Joshua/Gideon use winGame', !/await card\(STORY_L[78]\.end\);\n  show\('win'\)/.test(gameJs));
+  check('Elijah trench does not wait on spirit>0', !/G\.enemies\.some\(e => e\.alive\) \|\| G\.spirit > 0/.test(gameJs) && /G\.spirit >= 100 && G\.phase !== 'lost'/.test(gameJs));
+  check('retry never runs David waves on runs 7-12', /LEVEL === 1 \? WAVES : \[\]/.test(gameJs) && /LEVEL <= 6 && \(G\.resumeWave/.test(gameJs));
+  check('Goliath throw uses stone mesh position, not st.pos', !/st\.pos\.copy\(throwPos\)/.test(gameJs) && /st\.hostile = true; st\.m\.position\.copy\(throwPos\)/.test(gameJs));
+  check('hostile stones hit player, not enemies', /s\.hostile/.test(gameJs) && /if \(!done && !s\.hostile\) for \(const e of targets\(\)\)/.test(gameJs));
+  const frameBody = gameJs.split('function frame()')[1] || '';
+  const postIdx = frameBody.indexOf('if (POST && composer)');
+  const tickIdx = frameBody.indexOf('tickPassives(dt)');
+  check('tickPassives runs in gameplay update, not post branch', tickIdx > -1 && postIdx > -1 && tickIdx < postIdx && !/tickPassives\(rdt\)/.test(gameJs));
+}
+
 // 12. Warnings: known quality issues that should not silently grow.
 {
   const artHashes = new Map();

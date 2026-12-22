@@ -2101,7 +2101,7 @@ function updateFX(dt) {
 const stones = [];
 let ARROW_G = null, STONE_G = null;
 function stoneLook() { const bow = LEVEL === 3 || LEVEL >= 5; for (const s of stones) { s.m.geometry = bow ? ARROW_G : STONE_G; s.m.material = bow ? MAT.wood : MAT.stone; } }
-function buildStones() { STONE_G = new THREE.IcosahedronGeometry(0.07, 0); for (let i = 0; i < 8; i++) { const m = new THREE.Mesh(STONE_G, MAT.stone); m.visible = false; scene.add(m); const t = new THREE.Mesh(new THREE.CylinderGeometry(0.0, 0.05, 1.2, 5, 1, true).rotateX(Math.PI / 2).translate(0, 0, -0.6), new THREE.MeshBasicMaterial({ color: 0xfff0d0, transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false })); m.add(t); stones.push({ m, v: new THREE.Vector3(), life: 0, dmg: 0 }); } }
+function buildStones() { STONE_G = new THREE.IcosahedronGeometry(0.07, 0); for (let i = 0; i < 8; i++) { const m = new THREE.Mesh(STONE_G, MAT.stone); m.visible = false; scene.add(m); const t = new THREE.Mesh(new THREE.CylinderGeometry(0.0, 0.05, 1.2, 5, 1, true).rotateX(Math.PI / 2).translate(0, 0, -0.6), new THREE.MeshBasicMaterial({ color: 0xfff0d0, transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false })); m.add(t); stones.push({ m, v: new THREE.Vector3(), life: 0, dmg: 0, hostile: false }); } }
 
 // ------------------------------------------------------------------ arrows (Philistine archers, Level 2)
 const arrows = [];
@@ -2441,7 +2441,7 @@ const SFX = {
 };
 
 // ------------------------------------------------------------------ game state
-const G = { captives: [], divided: false, phase: 'loading', covenant: null, relics: [], wave: 0, coins: 0, armour: 0, kills: 0, t0: 0, angelUsed: false, up: UP0(), spirit: 0, fin: null, stage: null, jawItem: null, slow: 1, slowT: 0, hitstop: 0, shake: 0, paused: false, cine: null, boss: null, enemies: [], log: [], fpsLog: [] };
+const G = { captives: [], divided: false, phase: 'loading', covenant: null, relics: [], wave: 0, coins: 0, armour: 0, kills: 0, t0: 0, angelUsed: false, up: UP0(), spirit: 0, fin: null, stage: null, jawItem: null, slow: 1, slowT: 0, hitstop: 0, shake: 0, paused: false, cine: null, boss: null, extraBosses: [], enemies: [], log: [], fpsLog: [] };
 const LOG = (type, data = {}) => { G.log.push({ t: +(performance.now() / 1000).toFixed(2), type, ...data }); if (G.log.length > 400) G.log.shift(); };
 let P, MOSES, ANGEL, MELCH;
 const CAM = { yaw: 0, pitch: 0.33, dist: 6.9, tgt: new THREE.Vector3(), lastDrag: -10, pos: new THREE.Vector3(0, 6, 14) };
@@ -2738,7 +2738,7 @@ function inputVec() {
   const fx = -Math.sin(CAM.yaw), fz = -Math.cos(CAM.yaw), rx = Math.cos(CAM.yaw), rz = -Math.sin(CAM.yaw);
   return { x: rx * ix - fx * iy, z: rz * ix - fz * iy, m };
 }
-function targets() { const t = G.enemies.filter(e => e.alive); if (G.boss && G.boss.alive && G.boss.state !== 'intro') t.push(G.boss); return t; }
+function targets() { const t = G.enemies.filter(e => e.alive); const bosses = [G.boss, ...(G.extraBosses || [])]; for (const b of bosses) if (b && b.alive && b.state !== 'intro' && !t.includes(b)) t.push(b); return t; }
 function pickTarget(maxD = 30, cone = 1.4) {
   const fwd = P.yaw; let best = null, bs = 1e9;
   for (const e of targets()) { const dx = e.pos.x - P.pos.x, dz = e.pos.z - P.pos.z, d = Math.hypot(dx, dz); if (d > maxD) continue; const a = Math.abs(angDiff(fwd, Math.atan2(dx, dz))); const s = d * (1 + a * 1.5) + (a > cone ? 40 : 0); if (s < bs) { bs = s; best = e; } }
@@ -2781,7 +2781,7 @@ function releaseStone() {
   const tg = P.slingTarget;
   if (tg && tg.alive) { aim = tg.isBoss ? tg.headPos(new THREE.Vector3()) : tg.pos.clone().setY(tg.pos.y + 1.25 * tg.scale); const tt = from.distanceTo(aim) / 36; aim.addScaledVector(tg.vel, tt * 0.8); }
   else aim = from.clone().add(new THREE.Vector3(Math.sin(P.yaw), 0, Math.cos(P.yaw)).multiplyScalar(20));
-  s.v.copy(aim).sub(from).normalize().multiplyScalar(36); s.m.position.copy(from); s.m.lookAt(aim); s.m.visible = true; s.life = 1.4; s.dmg = cvOnSling(STATS().sling);
+  s.hostile = false; s.v.copy(aim).sub(from).normalize().multiplyScalar(36); s.m.position.copy(from); s.m.lookAt(aim); s.m.visible = true; s.life = 1.4; s.dmg = cvOnSling(STATS().sling);
   if (LEVEL === 3 || LEVEL >= 5) SFX.bow(); else SFX.sling(); LOG('sling');
 }
 function updateStones(dt) {
@@ -2792,7 +2792,12 @@ function updateStones(dt) {
     for (let k = 0; k < nSub && !done; k++) {
     s.m.position.addScaledVector(s.v, sdt); s.v.y -= 2 * sdt;
     const p = s.m.position; done = s.life <= 0 || p.y < hgt(p.x, p.z);
-    if (!done) for (const e of targets()) {
+    if (!done && s.hostile) {
+      // Enemy-thrown stone (Goliath phase 2): hits the player/allies, never enemies.
+      if (P.state !== 'dead') { const dx = p.x - P.pos.x, dz = p.z - P.pos.z; if (dx * dx + dz * dz < 0.5 * 0.5 && p.y > P.pos.y + 0.2 && p.y < P.pos.y + 1.9) { damagePlayer(s.dmg, p.clone().sub(s.v.clone().setY(0).normalize())); done = true; } }
+      if (!done) for (const al of ALLIES) { if (al.down) continue; const dx = p.x - al.pos.x, dz = p.z - al.pos.z; if (dx * dx + dz * dz < 0.5 * 0.5 && p.y > al.pos.y + 0.2 && p.y < al.pos.y + 1.9) { hurtAlly(al, s.dmg * 0.8, p.clone().sub(s.v.clone().setY(0).normalize())); done = true; break; } }
+    }
+    if (!done && !s.hostile) for (const e of targets()) {
       if (e.isBoss) {
         const hp = e.headPos(tmpV); if (p.distanceTo(hp) < 0.62) { bossHeadHit(e, s); done = true; break; }
         const bx = p.x - e.pos.x, bz = p.z - e.pos.z; if (bx * bx + bz * bz < 0.75 * 0.75 && p.y > e.pos.y && p.y < e.pos.y + 3.8) { hurtEnemy(e, LEVEL >= 3 ? s.dmg : 6, s.v.clone().setY(0).normalize(), 'sling'); if (LEVEL !== 3) SFX.clang(); flashAt(p.clone(), 0.8, 0.15); done = true; break; }
@@ -3473,13 +3478,23 @@ function hurtBoss(b, dmg, dir, src) {
     if (b.hp <= 0) { b.hp = 0; killBoss(b); }
     return;
   }
+  if (LEVEL !== 1) {
+    // Generic later-level bosses (Jericho king, Zebah/Zalmunna, Rabshakeh): full kill path.
+    // The 30 HP floor below is Goliath-only (he falls to the forehead stone, 1 Samuel 17).
+    const open = bossWindow(b) || b.state === 'reel', v = dmg * (open ? 1.4 : 1); b.hp -= v; b.flash = open ? 1 : 0.6;
+    const hp = b.pos.clone().setY(b.pos.y + 2.2);
+    SFX.hit(); flashAt(hp, open ? 2.0 : 1.3, 0.18, 0xfff0d0); dmgText(hp.clone().setY(hp.y + 0.7), Math.round(v) + (open ? '!' : ''), open ? 'crit' : '');
+    LOG('boss_hit', { src, dmg: Math.round(v), hp: Math.round(b.hp), open });
+    if (b.hp <= 0) { b.hp = 0; killBoss(b); }
+    return;
+  }
   const chip = src === 'staff' ? 4 : dmg; b.hp = Math.max(b.hp > 30 ? 30 : b.hp, b.hp - chip); b.flash = 0.6;
   SFX.clang(); flashAt(b.pos.clone().setY(b.pos.y + 2.4), 1.2, 0.15, 0xffe0a0); dmgText(b.pos.clone().setY(b.pos.y + 4.2), Math.round(chip));
   if (!G.boss.clangTold) { G.boss.clangTold = true; toast('His coat of mail turns the blow. <b>Strike his forehead with the sling</b> when he stumbles.', 3500); }
   LOG('boss_chip', { src, hp: Math.round(b.hp) });
 }
 function bossHeadHit(b, s) {
-  if (LEVEL === 3 || LEVEL === 4) return hurtBoss(b, s.dmg * (LEVEL === 4 ? 0.45 : 1.4), s.v.clone().setY(0).normalize(), 'sling');
+  if (LEVEL !== 1) return hurtBoss(b, s.dmg * (LEVEL === 4 ? 0.45 : LEVEL === 3 ? 1.4 : 1.2), s.v.clone().setY(0).normalize(), 'sling');
   const p = b.headPos(new THREE.Vector3()); const open = bossWindow(b);
 
   // ── Phase 2: Goliath CATCHES the stone! ────────────────
@@ -3555,7 +3570,7 @@ function cinematicGoliathDefeat(b) {
 }
 
 function killBoss(b) {
-  b.alive = false; b.state = 'dead'; b.st = 0; LOG('boss_dead'); prompt(''); b.marker.visible = false; finisher(b, true);
+  b.alive = false; b.state = 'dead'; b.st = 0; LOG('boss_dead'); prompt(''); if (b.marker) b.marker.visible = false; finisher(b, true);
   if (LEVEL === 4) {
     b.play('Death01', { loop: false, ts: 0.8, fade: 0.1, restart: true }); G.slow = 0.3; G.slowT = 1.6; shake(0.8);
     blood(b.headPos(new THREE.Vector3()), new THREE.Vector3(0, 0, -1), 26, 1.4); flashAt(b.headPos(new THREE.Vector3()), 3, 0.3, 0xffe0b0);
@@ -3575,6 +3590,12 @@ function killBoss(b) {
     setTimeout(() => { if (G.phase !== 'lost') chaseToHobah(); }, 4200);
     return;
   }
+  if (LEVEL !== 1) {
+    // Later-level boss death: the level flow polling b.alive advances the story.
+    b.play('Death01', { loop: false, ts: 0.8, fade: 0.1, restart: true }); G.slow = 0.3; G.slowT = 1.2; shake(0.8);
+    blood(b.pos.clone().setY(b.pos.y + 1.6), new THREE.Vector3(0, 0, -1), 24, 1.3); flashAt(b.pos.clone().setY(b.pos.y + 1.6), 3, 0.3, 0xffe0b0);
+    return;
+  }
   b.play('Hit_Head', { loop: false, ts: 0.5, restart: true, fade: 0.08 }); b.faceDown = true; b.landed = false;
   // Phase 2 finale — extra divine light burst on the killing stone
   if (b.phase2) {
@@ -3589,8 +3610,9 @@ function killBoss(b) {
 function updateBoss(b, dt) {
   b.st += dt; b.vel.multiplyScalar(Math.pow(0.01, dt));
   const dx = P.pos.x - b.pos.x, dz = P.pos.z - b.pos.z, d = Math.hypot(dx, dz), face = Math.atan2(dx, dz);
-  const pd = P.state === 'dead'; const MEL = LEVEL === 3 || LEVEL === 4;
+  const pd = P.state === 'dead'; const MEL = LEVEL !== 1; // melee boss behaviour for every boss except Goliath
   switch (b.state) {
+    case 'idle': b.state = 'stalk'; b.st = 0; b.play('Walk_Loop', { ts: 0.8 }); break;
     case 'intro': b.pos.z += 2.7 * dt; b.play('Walk_Loop', { ts: 0.85 }); if (b.pos.z > -14) { b.pos.z = -14; b.play('Idle_Loop'); } break;
     case 'stalk': {
       b.yaw = turnTo(b.yaw, face, dt * 2.2); b.chargeCd -= dt; b.atkCd -= dt; b.stalkT = (b.stalkT || 0) + dt;
@@ -3640,7 +3662,7 @@ function updateBoss(b, dt) {
     case 'dead': break;
   }
   if (b.state !== 'charge' && b.state !== 'intro') { clampArena(b.pos, 1); if (b.alive) collide(b.pos, 0.9); }
-  if (b.alive && !b.summoned && b.hp < b.maxHp * 0.5 && b.state !== 'intro') { b.summoned = true; if (LEVEL === 3) { spawnEnemy('phil', -26, -14, 0); spawnEnemy('phil', 26, -12, 0.8); spawnEnemy('archer', 0, -27, 1.4); SFX.horn(); toast('<b>The king’s guard rushes to his side!</b> Your servants meet them.', 2600); } else { spawnEnemy('phil', -34, -6, 0); spawnEnemy('phil', 34, -4, 0.8); SFX.horn(); toast('<b>The Philistines rush to aid their champion!</b>', 2600); } LOG('boss_summon'); }
+  if (b.alive && !b.summoned && (LEVEL === 1 || LEVEL === 3) && b.hp < b.maxHp * 0.5 && b.state !== 'intro') { b.summoned = true; if (LEVEL === 3) { spawnEnemy('phil', -26, -14, 0); spawnEnemy('phil', 26, -12, 0.8); spawnEnemy('archer', 0, -27, 1.4); SFX.horn(); toast('<b>The king’s guard rushes to his side!</b> Your servants meet them.', 2600); } else { spawnEnemy('phil', -34, -6, 0); spawnEnemy('phil', 34, -4, 0.8); SFX.horn(); toast('<b>The Philistines rush to aid their champion!</b>', 2600); } LOG('boss_summon'); }
 
   // ── Phase 2: Trigger at 35% HP (Level 1 Goliath only) ───
   if (LEVEL === 1 && b.alive && !b.phase2 && b.hp < b.maxHp * 0.35 && b.state !== 'intro') {
@@ -3663,11 +3685,11 @@ function updateBoss(b, dt) {
       b.stoneThrowCd -= dt;
       if (b.stoneThrowCd <= 0) {
         b.stoneCaught = false;
-        const throwDir = P.pos.clone().sub(b.pos).setY(0).normalize(); throwDir.y = 0.15;
         const throwPos = b.pos.clone().setY(b.pos.y + 2.2);
+        const throwDir = P.pos.clone().setY(P.pos.y + 1.1).sub(throwPos).normalize();
         const st = stones && stones.find(s => s.life <= 0);
-        if (st) { st.pos.copy(throwPos); st.v.copy(throwDir).multiplyScalar(28); st.life = 2.0; st.dmg = 45; st.m.visible = true; }
-        else if (P.pos.distanceTo(b.pos) < 18) { damagePlayer(45, b.pos); }
+        if (st) { st.hostile = true; st.m.position.copy(throwPos); st.m.lookAt(throwPos.clone().add(throwDir)); st.v.copy(throwDir).multiplyScalar(28); st.life = 2.0; st.dmg = 45; st.m.visible = true; }
+        else { b.stoneCaught = true; b.stoneThrowCd = 0.5; } // pool busy: retry shortly, no instant unfair damage
         SFX.sling && SFX.sling(); SFX.roar && SFX.roar();
         flashAt(throwPos, 2.5, 0.3, 0xff6600);
         dmgText(throwPos.clone().setY(throwPos.y + 0.5), 'HURLED!', 'crit');
@@ -4212,7 +4234,7 @@ const WAVES5 = [
   { name: 'THE HOST OF SISERA', list: [['phil', -10, -15], ['phil', 9, -16], ['phil', -2, -18], ['archer', 5, -20], ['phil', -24, 0], ['phil', 24, 2], ['captain', 0, -17]] },
   { name: 'THEY GATHER AT KISHON', list: [['shield', -6, -16], ['shield', 7, -16], ['captain', 0, -18], ['archer', -14, -17], ['archer', 14, -17], ['phil', -24, 4], ['phil', 24, 6], ['phil', -22, -10], ['phil', 22, -10]] },
 ];
-const curWaves = () => LEVEL === 6 ? WAVES6 : LEVEL === 5 ? WAVES5 : LEVEL === 4 ? WAVES4 : LEVEL === 3 ? WAVES3 : LEVEL === 2 ? WAVES2 : WAVES;
+const curWaves = () => LEVEL === 6 ? WAVES6 : LEVEL === 5 ? WAVES5 : LEVEL === 4 ? WAVES4 : LEVEL === 3 ? WAVES3 : LEVEL === 2 ? WAVES2 : LEVEL === 1 ? WAVES : []; // runs 7-12 are flow-driven, never David waves
 function startWave(i) { cvOnWaveStart();
   G.wave = i + 1; G.phase = 'play'; const w = curWaves()[i]; const SQW = STORY[LEVEL] && STORY[LEVEL].waveSeq; if (SQW && SQW[i] !== G.seq) seqBanner(SQW[i]); $('wave').textContent = seqTag() + w.name; toast(`<b>${w.name}</b>`, 2200); SFX.horn();
   if (w.captives && DAN) { spawnCaptives(); setTimeout(() => toast('Lot and the people are bound at the stakes. <b>Stand by a captive</b> to cut his cords.', 3600), 2300); }
@@ -4404,7 +4426,7 @@ function submitScore() {
   } catch (e) {}
 }
 function resetRun(full) {
-  clearDead(); if (G.boss) { G.boss.remove(); scene.remove(G.boss.marker); G.boss = null; } $('boss-wrap').classList.add('hidden'); FX.ring.visible = FX.ringFill.visible = false;
+  clearDead(); if (G.boss) { G.boss.remove(); if (G.boss.marker) scene.remove(G.boss.marker); G.boss = null; } for (const b of (G.extraBosses || [])) { b.remove(); if (b.marker) scene.remove(b.marker); } G.extraBosses = []; $('boss-wrap').classList.add('hidden'); FX.ring.visible = FX.ringFill.visible = false;
   for (const s of spoils) { s.live = false; s.m.visible = false; } for (const a of arrows) { a.life = 0; a.m.visible = false; } prompt('');
   if (G.jawItem) { scene.remove(G.jawItem.m); scene.remove(G.jawItem.gl); G.jawItem = null; }
   if (full) { G.coins = SAVE.coins; G.armour = SAVE.armour; G.up = Object.assign(UP0(), SAVE.up); updateHeroArmorVisuals(); G.kills = 0; G.covenant = null; G.relics = []; G._joshuaCoins = false; updateRelicHUD && updateRelicHUD(); }
@@ -6159,8 +6181,10 @@ function frame() {
     for (const e of G.enemies) if (!e.gone) updateEnemy(e, dt);
     for (const a of ALLIES) updateAlly(a, dt); if (LEVEL === 6) updateL6(dt); if (G.captives.length) updateCaptives(dt); if (MELCH && MELCH.obj.visible) MELCH.update(dt); if (DEB && DEB.obj.visible) DEB.update(dt); if (CH.list.length) updateChariots(dt);
     if (G.boss) updateBoss(G.boss, dt);
+    for (const b of (G.extraBosses || [])) if (b !== G.boss) updateBoss(b, dt);
     if (MOSES) MOSES.update(dt);
     for (const a of CINE.actors) a.update(dt); if (G.storyTick) G.storyTick(dt); if (ESC) updateEscape(dt);
+    if (G.phase === 'play') tickPassives(dt); // gameplay, independent of post-processing/quality
     updateAngel(dt); updateStones(dt); updateArrows(dt); updateSpoils(dt); updateFX(dt); updatePuffs(dt); updateWorld(dt); updateFinale(dt);
     // sun + shadow follow player
     sun.position.copy(P.pos).addScaledVector(SUN_DIR, 40); sun.target.position.copy(P.pos);
@@ -6180,7 +6204,6 @@ function frame() {
     if (gu.uChroma) { gu.uChroma.value = Math.max(0, (gu.uChroma.value || 0) - rdt * 3.5); }
     updateBloom(rdt);
     updateGodRay(rdt);
-    if (G.phase === 'play') tickPassives(rdt);
     updateEmbers(rdt);
     updateLightning(rdt);
     composer.render();
@@ -6630,7 +6653,7 @@ $('btn-start').onclick = async () => {
 };
 $('btn-again').onclick = () => { buildWorld(WORLD_OF(LEVEL)); startLevel(); };
 $('btn-next').onclick = () => { const nx = NEXT_RUN(LEVEL); if (nx) { switchLevel(nx); startLevel(); } else goTitle(); };
-$('btn-retry').onclick = () => { const esc = LEVEL === 1 && G.stage === 'escape'; show('lose', false); resetRun(false); if (esc) { runEscape(true); return; } G.phase = 'play'; if ((G.resumeWave ?? 0) < curWaves().length) runWaves(G.resumeWave ?? 0); else if (LEVEL === 4) { if (G.resumeWave >= 4) egyptFight(); else pitFight(); } else if (LEVEL === 5) { if (G.resumeWave >= 4) pursueSisera(); else if (G.resumeWave >= 3) riverSeq(); else chariotSeq(); } else if (LEVEL === 6) { if (G.resumeWave >= 4) wellSeq(); else if (G.resumeWave >= 3) lentilSeq(); else barleySeq(); } else if (LEVEL === 11) { flow11(); return; } else if (LEVEL === 12) { flow12(); return; } else if (LEVEL === 10) { flow10(); return; } else if (LEVEL === 9) { flow9(); return; } else if (LEVEL === 8) { flow8(); return; } else if (LEVEL === 7) { flow7(); return; } else if (LEVEL === 2) finale(true); else if (LEVEL === 3) { if (G.resumeWave >= 4) chaseToHobah(); else kingFight(); } else { G.bossRetrying = true; bossFight(true); } };
+$('btn-retry').onclick = () => { const esc = LEVEL === 1 && G.stage === 'escape'; show('lose', false); resetRun(false); if (esc) { runEscape(true); return; } G.phase = 'play'; if (LEVEL <= 6 && (G.resumeWave ?? 0) < curWaves().length) runWaves(G.resumeWave ?? 0); else if (LEVEL === 4) { if (G.resumeWave >= 4) egyptFight(); else pitFight(); } else if (LEVEL === 5) { if (G.resumeWave >= 4) pursueSisera(); else if (G.resumeWave >= 3) riverSeq(); else chariotSeq(); } else if (LEVEL === 6) { if (G.resumeWave >= 4) wellSeq(); else if (G.resumeWave >= 3) lentilSeq(); else barleySeq(); } else if (LEVEL === 11) { flow11(); return; } else if (LEVEL === 12) { flow12(); return; } else if (LEVEL === 10) { flow10(); return; } else if (LEVEL === 9) { flow9(); return; } else if (LEVEL === 8) { flow8(); return; } else if (LEVEL === 7) { flow7(); return; } else if (LEVEL === 2) finale(true); else if (LEVEL === 3) { if (G.resumeWave >= 4) chaseToHobah(); else kingFight(); } else { G.bossRetrying = true; bossFight(true); } };
 $('btn-pause').onclick = () => togglePause();
 $('btn-resume').onclick = () => togglePause(false);
 $('btn-restart').onclick = () => { location.reload(); };
@@ -7043,7 +7066,7 @@ async function jerichoBreachFight() {
   const king = new Actor('goliath', 1.55, 'j_king');
   king.isBoss = true; king.radius = 0.9; king.summoned = true;
   king.pos.set(0, hgt(0, -38), -38); king.yaw = 0;
-  king.maxHp = king.hp = 1450; king.state = 'idle'; king.atkCd = 1.0;
+  king.maxHp = king.hp = 1450; king.state = 'stalk'; king.st = 0; king.chargeCd = 3; king.atkCd = 1.0;
   king.play('Walk_Loop', { ts: 0.8 });
   G.boss = king; bossMarker(king, 1.2);
   $('boss-wrap').classList.remove('hidden'); $('bname').textContent = 'KING OF JERICHO';
@@ -7054,9 +7077,8 @@ async function jerichoBreachFight() {
   if (G.phase === 'lost') return;
   $('boss-wrap').classList.add('hidden');
   SFX.win();
-  SAVE.done[7] = true; SAVE.unlocked = Math.max(SAVE.unlocked, 7); writeSave();
   await card(STORY_L7.end);
-  show('win');
+  winGame();
 }
 
 
@@ -7261,18 +7283,18 @@ async function gideonCampRaidFight() {
   const zebah = new Actor('captain', 1.25, 'mid_king');
   zebah.isBoss = true; zebah.radius = 0.8; zebah.summoned = true;
   zebah.pos.set(-5, hgt(-5, -34), -34); zebah.yaw = 0;
-  zebah.maxHp = zebah.hp = 980; zebah.state = 'idle'; zebah.atkCd = 1.0;
+  zebah.maxHp = zebah.hp = 980; zebah.state = 'stalk'; zebah.st = 0; zebah.chargeCd = 3; zebah.atkCd = 1.0;
   zebah.play('Walk_Loop', { ts: 0.85 });
   bossMarker(zebah, 1.0);
 
   const zalmunna = new Actor('captain', 1.25, 'mid_king');
   zalmunna.isBoss = true; zalmunna.radius = 0.8; zalmunna.summoned = true;
   zalmunna.pos.set(5, hgt(5, -34), -34); zalmunna.yaw = 0;
-  zalmunna.maxHp = zalmunna.hp = 980; zalmunna.state = 'idle'; zalmunna.atkCd = 1.2;
+  zalmunna.maxHp = zalmunna.hp = 980; zalmunna.state = 'stalk'; zalmunna.st = 0; zalmunna.chargeCd = 3.5; zalmunna.atkCd = 1.2;
   zalmunna.play('Walk_Loop', { ts: 0.85 });
   bossMarker(zalmunna, 1.0);
 
-  G.boss = zebah;
+  G.boss = zebah; G.extraBosses = [zalmunna];
   $('boss-wrap').classList.remove('hidden'); $('bname').textContent = 'ZEBAH & ZALMUNNA';
 
   while ((zebah.alive || zalmunna.alive) && G.phase !== 'lost') {
@@ -7282,9 +7304,8 @@ async function gideonCampRaidFight() {
   if (G.phase === 'lost') return;
   $('boss-wrap').classList.add('hidden');
   SFX.win();
-  SAVE.done[8] = true; SAVE.unlocked = Math.max(SAVE.unlocked, 8); writeSave();
   await card(STORY_L8.end);
-  show('win');
+  winGame();
 }
 
 
@@ -7687,9 +7708,9 @@ async function carmelWaterTrenchSeq() {
   const wave2 = [['shield', -6, -14], ['shield', 6, -14], ['captain', 0, -18], ['archer', -10, -16], ['archer', 10, -16]];
   for (const [k, x, z] of wave2) spawnEnemy(k, x, z, 0.2);
 
-  while ((G.enemies.some(e => e.alive) || G.spirit > 0) && G.phase !== 'lost') {
-    // If player uses spirit, trigger fire sequence
-    if (G.spirit === 0 && !CARMEL.fireDone) break;
+  // Exit when Spirit is spent (spirit drops below the 100 just granted; passive
+  // regen means it may never read exactly 0 at a poll) or the guard is defeated.
+  while (G.enemies.some(e => e.alive) && G.spirit >= 100 && G.phase !== 'lost') {
     await sleep(350);
   }
   if (G.phase === 'lost') return;
@@ -8269,7 +8290,7 @@ async function hezekiahSiegeTowerSeq() {
   const rabshakeh = new Actor('captain', 1.35, 'rabshakeh');
   rabshakeh.isBoss = true; rabshakeh.radius = 0.85; rabshakeh.summoned = true;
   rabshakeh.pos.set(0, hgtJerusalem(0, -18), -18); rabshakeh.yaw = 0;
-  rabshakeh.maxHp = rabshakeh.hp = 1500; rabshakeh.state = 'idle'; rabshakeh.atkCd = 1.0;
+  rabshakeh.maxHp = rabshakeh.hp = 1500; rabshakeh.state = 'stalk'; rabshakeh.st = 0; rabshakeh.chargeCd = 3; rabshakeh.atkCd = 1.0;
   rabshakeh.play('Walk_Loop', { ts: 0.85 });
   bossMarker(rabshakeh, 1.0);
   G.boss = rabshakeh;
