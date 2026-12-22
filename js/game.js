@@ -3476,7 +3476,7 @@ function spawnGoliath() {
   const b = new Actor('goliath', 2.25); b.isBoss = true; b.radius = 1.0;
   b.pos.set(0, 0, -27); ground(b); b.yaw = 0; b.maxHp = b.hp = 360; b.state = 'intro'; b.st = 0; b.chargeCd = 3; b.atkCd = 1.5;
   // Phase 2 flags
-  b.phase2 = false; b.stoneCaught = false; b.stoneThrowCd = 0; b.berserking = false;
+  b.phase2 = false; b.stoneCaught = false; b.stoneHolding = false; b.stoneThrowCd = 0; b.berserking = false;
   b.play('Walk_Loop', { ts: 0.7 }); G.boss = b;
 
   // ── Rage aura point light (hidden until phase 2) ──────────
@@ -3543,8 +3543,12 @@ function bossHeadHit(b, s) {
   const p = b.headPos(new THREE.Vector3()); const open = bossWindow(b);
 
   // ── Phase 2: Goliath CATCHES the stone! ────────────────
+  // Catch is a once-per-phase-2 beat: stoneCaught stays true after the
+  // throw (stoneHolding tracks the held stone), otherwise every forehead
+  // stone in a window is caught and, with the 30 HP body floor, Goliath
+  // can never die in phase 2.
   if (LEVEL === 1 && b.phase2 && !b.stoneCaught) {
-    b.stoneCaught = true;
+    b.stoneCaught = true; b.stoneHolding = true;
     b.stoneThrowCd = 2.2;
     SFX.clang && SFX.clang();
     flashAt(p, 3.5, 0.4, 0xff4400);
@@ -3711,7 +3715,7 @@ function updateBoss(b, dt) {
 
   // ── Phase 2: Trigger at 35% HP (Level 1 Goliath only) ───
   if (LEVEL === 1 && b.alive && !b.phase2 && b.hp < b.maxHp * 0.35 && b.state !== 'intro') {
-    b.phase2 = true; b.stoneCaught = false; b.berserking = true;
+    b.phase2 = true; b.stoneCaught = false; b.stoneHolding = false; b.berserking = true;
     if (b.rageLight) b.rageLight.intensity = 2.8;
     b.obj.traverse(c => { if (c.material && c.material.color) { c.material.emissive = new THREE.Color(0.4, 0.0, 0.0); c.material.emissiveIntensity = 0.6; } });
     b.chargeCd = Math.min(b.chargeCd, 1.0); b.atkCd = Math.min(b.atkCd, 0.5); b.winK = 0.65;
@@ -3726,15 +3730,15 @@ function updateBoss(b, dt) {
   // ── Phase 2: Rage aura + stone throw countdown ───────────
   if (LEVEL === 1 && b.phase2 && b.alive) {
     if (b.rageLight) b.rageLight.intensity = 2.0 + Math.sin(now() * 8) * 1.2;
-    if (b.stoneCaught && b.stoneThrowCd > 0) {
+    if (b.stoneHolding && b.stoneThrowCd > 0) {
       b.stoneThrowCd -= dt;
       if (b.stoneThrowCd <= 0) {
-        b.stoneCaught = false;
+        b.stoneHolding = false;
         const throwPos = b.pos.clone().setY(b.pos.y + 2.2);
         const throwDir = P.pos.clone().setY(P.pos.y + 1.1).sub(throwPos).normalize();
         const st = stones && stones.find(s => s.life <= 0);
         if (st) { st.hostile = true; st.m.position.copy(throwPos); st.m.lookAt(throwPos.clone().add(throwDir)); st.v.copy(throwDir).multiplyScalar(28); st.life = 2.0; st.dmg = 45; st.m.visible = true; }
-        else { b.stoneCaught = true; b.stoneThrowCd = 0.5; } // pool busy: retry shortly, no instant unfair damage
+        else { b.stoneHolding = true; b.stoneThrowCd = 0.5; } // pool busy: retry shortly, no instant unfair damage
         SFX.sling && SFX.sling(); SFX.roar && SFX.roar();
         flashAt(throwPos, 2.5, 0.3, 0xff6600);
         dmgText(throwPos.clone().setY(throwPos.y + 0.5), 'HURLED!', 'crit');
@@ -6014,11 +6018,16 @@ function bot(dt) {
     if (along > -1 && Math.abs(lat) < 2.8) { const s = Math.sign(lat) || 1; toInput(c.dir.z * s, -c.dir.x * s); if (c.state === 'run' && along < 8 && Math.abs(lat) < 1.6) press('dodge'); return; }
   }
   const b = G.boss;
-  if (b && b.alive && b.state !== 'intro') {
+  // Clear garrison/adds before duelling a later boss (a player does not
+  // stand in arrow fire trading with the king); still dodge boss charges
+  // and still punish boss windows.
+  const addsFirst = b && LEVEL !== 1 && G.enemies.some(e => e.alive) && !bossWindow(b)
+    && b.state !== 'charge' && b.state !== 'slamWind' && b.state !== 'chargeWind';
+  if (b && b.alive && b.state !== 'intro' && !addsFirst) {
     const dx = b.pos.x - P.pos.x, dz = b.pos.z - P.pos.z, d = Math.hypot(dx, dz);
     const ne = G.enemies.find(e => e.alive && e.obj.visible && e.pos.distanceTo(P.pos) < 2.6);
     if (ne && !bossWindow(b) && b.state !== 'charge' && b.state !== 'slamWind') { P.yaw = Math.atan2(ne.pos.x - P.pos.x, ne.pos.z - P.pos.z); press('attack'); return; }
-    if (bossWindow(b) && (LEVEL === 3 || LEVEL === 4)) { if (d > 2.2) { toInput(dx, dz); if (d > 7 && P.slingCd <= 0 && P.state !== 'sling') press('sling'); } else { P.yaw = Math.atan2(dx, dz); press('attack'); } return; }
+    if (bossWindow(b) && LEVEL !== 1) { if (d > 2.2) { toInput(dx, dz); if (d > 7 && P.slingCd <= 0 && P.state !== 'sling') press('sling'); } else { P.yaw = Math.atan2(dx, dz); press('attack'); } return; }
     if (bossWindow(b)) { toInput(dx, dz); BOTI.x *= 0.01; BOTI.y *= 0.01; if (P.slingCd <= 0 && P.state !== 'sling') press('sling'); return; }
     if (b.state === 'slamWind') { toInput(-dx, -dz); if (d < 5.5 && b.st > b.slamT * 0.55) press('dodge'); return; }
     if (b.state === 'charge') { const side = new THREE.Vector3(-b.cdir.z, 0, b.cdir.x); const rel = P.pos.clone().sub(b.pos); const s = Math.sign(side.dot(rel)) || 1; toInput(side.x * s, side.z * s); if (d < 6) press('dodge'); return; }
