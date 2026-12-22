@@ -14,6 +14,9 @@ const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'))
 
 const ROOT_FILES = ['index.html', 'style.css', 'credits.html', 'realism.html', 'realism.css', 'sw.js', 'manifest.webmanifest', 'icon.svg', 'og.jpg'];
 const DIRS = ['js', 'audio', 'assets', 'vendor'];
+// Internal working files inside runtime dirs must never ship (Phase 10):
+// the narrator recording script is production notes, not game content.
+const EXCLUDE_FILES = new Set(['audio/narration/narrator_script.txt']);
 
 function sha256(file) { return crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex'); }
 function listFiles(dir, base = dir) {
@@ -54,6 +57,7 @@ for (const f of ROOT_FILES) {
 for (const d of DIRS) {
   const srcDir = path.join(ROOT, d);
   for (const rel of listFiles(srcDir)) {
+    if (EXCLUDE_FILES.has(`${d}/${rel}`)) continue;
     const dest = path.join(OUT, d, rel);
     fs.mkdirSync(path.dirname(dest), { recursive: true });
     fs.copyFileSync(path.join(srcDir, rel), dest); files++; bytes += fs.statSync(dest).size;
@@ -61,7 +65,8 @@ for (const d of DIRS) {
 }
 // Defence in depth: nothing server-side may ever enter the web bundle.
 for (const rel of listFiles(OUT)) {
-  if (/^(server|scripts|android|docs|tests|\.github)\//.test(rel) || rel === 'server.js' || rel === 'package.json') {
+  if (/^(server|scripts|android|docs|tests|\.github)\//.test(rel) || rel === 'server.js' || rel === 'package.json'
+      || EXCLUDE_FILES.has(rel) || /(^|\/)\./.test(rel) || /\.(env|key|pem|jks|keystore)$/.test(rel)) {
     console.error(`✗ forbidden file in web bundle: ${rel}`); process.exit(1);
   }
 }

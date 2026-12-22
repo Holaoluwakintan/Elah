@@ -24,6 +24,8 @@ const EXCLUDE_PREFIXES = [
   'realism.html',
   'realism.css',
   'js/realism.js',
+  'js/realism-gate.js',
+  'audio/narration/narrator_script.txt',
   'assets/tex/',
   'assets/mh/',
   'assets/models/',
@@ -106,7 +108,7 @@ for (const d of DIRS) {
 for (const f of ['index.html', 'style.css', 'js/game.js', 'js/pwa.js', 'manifest.webmanifest', 'assets/hero2.glb']) {
   if (!fs.existsSync(path.join(WWW, f))) { console.error(`✗ required mobile file missing from www/: ${f}`); process.exit(1); }
 }
-for (const f of ['realism.html', 'realism.css', 'js/realism.js', 'server.js', 'package.json']) {
+for (const f of ['realism.html', 'realism.css', 'js/realism.js', 'js/realism-gate.js', 'audio/narration/narrator_script.txt', 'server.js', 'package.json']) {
   if (fs.existsSync(path.join(WWW, f))) { console.error(`✗ forbidden file in mobile bundle: ${f}`); process.exit(1); }
 }
 // Deterministic hash manifest (sorted, no timestamps): the same commit

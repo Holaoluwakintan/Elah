@@ -472,6 +472,27 @@ check('save upgrade tracks clamped to panel caps; stale execute press cannot fir
   check('credits page truthful about 12 levels', /twelve levels/.test(read('credits.html')) && !/six levels/.test(read('credits.html')));
 }
 
+// Phase 10: launch-gate honesty (docs/bundle/UI claims match reality).
+{
+  const readme = read('README.md');
+  check('README deploy publishes allowlisted bundle, never repo root',
+    /build_web\.js/.test(readme) && /Output Directory `dist-web`/.test(readme)
+    && !/Output Directory to `\.`/.test(readme) && !/repo root is the website/.test(readme));
+  check('credits truthful: twelve levels, music reuse + realism provenance open item named',
+    /Twelve levels/.test(read('CREDITS.md')) && !/^Six levels/m.test(read('CREDITS.md'))
+    && /intentionally reuse/.test(read('CREDITS.md')) && /provenance to complete/.test(read('CREDITS.md')));
+  check('internal narrator script excluded from web + mobile bundles',
+    /narrator_script\.txt/.test(read('scripts/build_web.js'))
+    && /narrator_script\.txt/.test(read('scripts/build_mobile.js'))
+    && /realism-gate\.js/.test(read('scripts/build_mobile.js')));
+  check('online buttons hidden in HTML until feature gate opens (no flash/advertise)',
+    /id="btn-mp" class="gold mp-btn hidden"/.test(indexHtml)
+    && /id="btn-leaderboard" class="gold hidden"/.test(indexHtml)
+    && /btnMp\.classList\.remove\('hidden'\)/.test(gameJs));
+  check('install banner does not overclaim offline play',
+    !/Install for offline play/.test(indexHtml) && /keep working offline/.test(indexHtml));
+}
+
 // 12. Warnings: known quality issues that should not silently grow.
 {
   const artHashes = new Map();

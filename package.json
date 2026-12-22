@@ -1,7 +1,7 @@
 {
   "name": "elah-warrior",
   "version": "2.0.0",
-  "description": "ELAH WARRIOR \u2014 3D Bible combat saga (12-level campaign; online disabled until security rebuild)",
+  "description": "ELAH WARRIOR \u2014 3D Bible combat saga (12-level campaign; online built but disabled by default pending hosting/moderation decisions)",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",

@@ -8529,6 +8529,7 @@ let mpSelectedLevel = 1;
 function initMultiplayerUI() {
   const btnMp = $('btn-mp');
   if (!FEATURES.multiplayer) { if (btnMp) btnMp.classList.add('hidden'); return; }
+  if (btnMp) btnMp.classList.remove('hidden'); // hidden in HTML until the gate opens (no flash)
   const mpModal = $('mp-modal');
   const mpClose = $('mp-btn-close');
   const cardCoop = $('card-mode-coop');
@@ -9535,7 +9536,7 @@ function renderLeaderboard(scores) {
 
 setTimeout(() => {
   const btnLb = $('btn-leaderboard');
-  if (!FEATURES.leaderboard && btnLb) btnLb.classList.add('hidden');
+  if (btnLb) btnLb.classList.toggle('hidden', !FEATURES.leaderboard); // hidden in HTML until the gate opens
   const btnRealism = $('btn-realism');
   if (!FEATURES.realismPreview && btnRealism) btnRealism.classList.add('hidden');
   const lbModal = $('lb-modal');

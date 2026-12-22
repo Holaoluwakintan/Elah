@@ -7,7 +7,7 @@ A 3D Bible combat game that runs in the browser, on phones and on desktop. You p
 ## Optional realism preview (Phase 6, 2026-12-22)
 `realism.html` is an explicitly labelled **optional standalone preview** of the David & Goliath scene — not a main mode and not part of the 12-level campaign. Campaign progress, upgrades and settings do not carry over. Nothing heavy downloads until the player chooses a quality and presses START PREVIEW; Low downloads resized textures and LOD models only, with shadows/post/HDR off. The preview is web-only for now: the Capacitor mobile bundle excludes it consistently and the menu link is hidden in the native shell, pending delight's integrate / keep-preview / remove decision (see `docs/PHASE6-REALISM-DECISION.md`).
 
-It's plain HTML, CSS and JavaScript (ES modules) with [three.js](https://threejs.org) r160 vendored into the repo. There's no build step, no `npm install` and no `node_modules`.
+It's plain HTML, CSS and JavaScript (ES modules) with [three.js](https://threejs.org) r160 vendored into the repo. The game itself needs no build step or `npm install` to run; release bundles are built with `node scripts/build_web.js` (web) and `node scripts/build_mobile.js` (Capacitor `www/`), and the Android wrapper uses the Capacitor dependencies in `package.json`.
 
 ## Levels
 
@@ -30,7 +30,7 @@ Levels unlock strictly in this order: finish a level to open the next. There is 
 
 Progress (which levels are unlocked, spoils and upgrades) is saved in the browser's `localStorage`.
 
-To change the level order, names or story text, edit the block at the top of `js/game.js` (`LEVEL_ORDER`, `STORY_L1`, `STORY_L3` and so on).
+To change the level order, names or story text, edit `js/data/levels.js` (`LEVEL_ORDER`, `STORY_L1`, `STORY_L3` and so on).
 
 ## Controls
 
@@ -88,50 +88,70 @@ These URL flags are useful while testing:
 - `?bot&l=N`: QA autoplay starting at display level N (the `?l=` jump is ignored without `?bot`, so it cannot bypass strict locking)
 - `?bot`: autoplay, used for automated testing
 
-## Deploy to Vercel
+## Deploy (web)
 
-The repo root is the website, so there's nothing to build.
+**Never publish the repo root**: it contains server code, docs, tests,
+scripts and Android sources. Build the allowlisted web bundle and publish
+only that:
 
-1. On vercel.com: **Add New → Project → Import** this repo.
-2. Set Framework Preset to **Other**. Leave the Build Command empty and set the Output Directory to `.` (the root).
-3. Deploy.
+```bash
+node scripts/build_web.js          # writes dist-web/ + build-manifest.json
+node scripts/build_web.js --check  # re-verify every file hash
+```
 
-Or use the CLI from the repo folder: `npx vercel --prod`.
-
-`vercel.json` only adds cache headers for `assets/` and `vendor/`.
+On Vercel: Framework Preset **Other**, Build Command
+`node scripts/build_web.js`, Output Directory `dist-web`. The GitHub
+Pages workflow (`.github/workflows/deploy.yml`) does the same. Note a
+static host cannot run the multiplayer/leaderboard server; online stays
+disabled by default (see above). `vercel.json` only adds cache headers
+for `assets/` and `vendor/`.
 
 ## Project layout
 
 ```
 index.html            page, HUD and touch controls
 style.css             all styling
-js/game.js            the whole game: levels, story, characters, AI, music, effects
-assets/hero2.glb      character bodies and animations (Quaternius, CC0)
+js/game.js            gameplay monolith: rendering, worlds, AI, combat, UI, level flows
+js/core/, js/data/    extracted pure modules: save/settings, timers, input, level/story/upgrade data
+js/features.js        feature gates (online off by default, realism preview)
+js/net.js             multiplayer/leaderboard client (disabled by default)
+realism.html          optional standalone realism preview (web-only)
+assets/               hero model, level art, icons, realism assets
+audio/                music, SFX, narration manifest
 vendor/               three.js r160 and the addons it uses (MIT)
+server.js, server/    Node server (static allowlist, API, WebSocket; online fail-closed)
+scripts/              bundle builders + perf/boot checks (scripts/archive/ is history)
+tests/                honest project checks, unit/abuse tests, browser harnesses
+docs/                 roadmap, status, decisions, phase evidence
 credits.html          in-game credits page
 manifest.webmanifest  PWA manifest
+sw.js                 service worker (versioned cache, update prompt, offline shell)
 icon.svg, og.jpg      icon and share image
 ```
 
 ## Credits
 
-See [CREDITS.md](CREDITS.md). Every third-party asset is CC0 or MIT. Everything else (costumes, weapons, worlds, sound and music) is made in code for this game.
+See [CREDITS.md](CREDITS.md) and the in-game [credits page](credits.html). The campaign's third-party assets are CC0 (Quaternius characters/animations, OpenGameArt music, Kenney SFX) or MIT (three.js); costumes, weapons, worlds and effects are made in code. **Open item:** the realism preview's textures/models/HDR still need a full provenance/licence list in the credits before launch — see `docs/DECISION-PACK.md`.
 
 
-## Premium pass v1 (2026-10-19, "ELAH WARRIOR")
+## Historical notes — premium passes (2026-10-19)
+
+> Kept as development history. Details below describe the October build and are superseded where they conflict with the sections above (strict locking, 12 levels, module split, bundle builds). Current truth: `docs/STATUS.md`.
+
+### Premium pass v1
 - Graphics quality: SETTINGS in localStorage 'elah-settings' {q: auto|low|med|high, music, sfx, vib, auto}. detectQuality() guesses from the GPU name, memory and cores (swiftshader/Mali-G52/Adreno 5xx → low; most phones → med; Adreno 7xx/Mali-G7xx/Apple with ≥6 GB → high; desktops → high). ?q=low|med|high overrides. QP table: low = DPR 1, no shadow map, no post (CSS vignette); med = DPR 1.25, 1024 PCF shadows, grade pass; high = DPR 1.75, 2048 PCFSoft, bloom + grade, 4x MSAA target. The fps watch (ADAPT) drops bloom → DPR → shadows → post. ?nopost, ?nobloom.
 - GradeShader (one ShaderPass, replaces OutputPass): ACES + sRGB, split-tone (GRADE per world), contrast, saturation, vignette, grain, flash (G.flashV). setGrade(name) runs from setEnv.
 - Sky: FBM cumulus in skyMat (uTime, uCloud per world; 5 octaves on med/high, 3 on low).
 - Characters: RIM uniform (rim light from the world's sun, moonlight at night) in paintMat (paint-v4) and hairMat (hair-rim). Contact-shadow blob under every Actor (blobGeo/blobMat).
 - FX: buildSparks/sparks/updateSparks (one Points draw); flashAt() of size ≥0.6 throws sparks; ≥1.4 a screen flash. Combo counter (comboHit, #combo). vibrate() on hurt and heavy hit-stop (settings toggle).
 - Audio: recorded CC0 score streamed per level (audio/music_menu.mp3, music_l1..l6.mp3 by run number) through TRACK/trackTick (cross-fade, louder in fights, synth score is the fallback, ?nosong disables). Kenney CC0 samples audio/sfx_*.mp3 via smp(kind) layered in SFX.hit/clang/coin/thud. AU.master = sound volume, AU.musicOut = music volume. See CREDITS.md.
-- UI: loading screen with a KJV tip (TIPS), main menu #menu (logo, PLAY = continue, LEVELS, SETTINGS, credits, reset), level select #title with art cards (assets/art/l<run>.jpg, rendered from the game), settings #settings (graphics, music, sound, vibration; quality change = restart), pause has SETTINGS and MAIN MENU. ?l=N or ?bot skips the menu.
-- Fixes: pit walls (rockWallGeo, smooth rock with strata and snow ledges, also in the pit intro), Egyptian intro camera, credits.html (6 levels, music and sound credits).
+- UI: loading screen with a KJV tip (TIPS), main menu #menu (logo, PLAY = continue, LEVELS, SETTINGS, credits, reset), level select #title with art cards (assets/art/l<run>.jpg, rendered from the game), settings #settings (graphics, music, sound, vibration; quality change = restart), pause has SETTINGS and MAIN MENU. ?bot&l=N skips the menu (QA only; ?l= alone is ignored under strict locking).
+- Fixes: pit walls (rockWallGeo, smooth rock with strata and snow ledges, also in the pit intro), Egyptian intro camera, credits.html (music and sound credits).
 - QA tools (kept outside this repo): capture.js <base> <out> phone|desktop [levels] (EXTRA='&q=med', NOMENU=1), win.js <base> <displayLevel> <limitSec>, audiotest.js <base>, clip.js <base> <outdir>, artgen.js, smoke.js.
 - Rollback: site-backup-pre-premium/ (local copy) and deployment dpl_5nNxjg5Xf2d54s2f8EHNUMnSp5AE (prod before this pass).
 
 
-## Premium pass v2 (2026-10-19, phase 2)
+### Premium pass v2 (phase 2)
 - Faces (no new files): setupFaceRig/faceMat/faceSetup/faceUpdate in js/game.js. Per-vertex deltas run before skinning on the Quaternius head (aBind + aJaw attributes, uB2L): FACES table gives each look its own jaw, brow, cheek and nose shape; BUILD makes young David and the women slighter. Expressions (uExpr = jaw, brow, wide, smile; uLid = upper, lower lid painted in the fragment shader): blink timer, anger in attack states/clips, pain on hit/flash, eyes shut when dead, jaw flap on Idle_Talking_Loop. Dev: actor._fx = [jaw, brow, wide, smile, lidU, lidL] overrides.
 - Headgear per army: armyOf(look) + headgear() (vertex-coloured, HG_MAT). Philistine feathered crown, Moabite pointed bronze helmet, Canaanite iron helmet with neck guard, Israelite leather helmet with cheek pieces, Elamite felt cap with fillet, Goliath plumed bronze helmet. scaleMat bronze scale armour (armourKit(look)). Egyptian striped nemes and banded collar (stripeTex).
 - Finisher: finisher(target, boss) on boss kill and on the last enemy of a wave (not L6): 0.75–1.0 s slow motion (G.slow), orbiting camera (finisherCam), white flash, shake, vibrate. Tap, Esc, Space or Enter skips. No blood.
