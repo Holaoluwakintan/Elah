@@ -14,7 +14,8 @@ needs no human/design decision is now closed (flow-scoped pause-aware
 timers, Daniel radial clamp, Joshua lose/retry/next/menu transition
 evidence), and Phase 3 wiring has begun: parry/posture/execution/
 lock-on and covenant/relic effects are wired or their claims trimmed,
-plus accessibility basics. Phase 2 gate is still **not formally
+plus accessibility basics, dialog/focus semantics, reduced 3D motion,
+touch-layout mirroring and gamepad menu navigation. Phase 2 gate is still **not formally
 passed**: human playthrough/balance, later-level upgrade-panel and
 covenant/relic availability decisions, and level-card art reuse remain.
 
@@ -42,11 +43,13 @@ Phase 7/8. Feature freeze remains in force.
 - `078a504` Phase 2: level carousel first cards reachable; strict-locking browser evidence
 - `846728b` Docs: Phase 2 win-gate evidence, strict locking decision, remaining gate items
 - `58303da` Phase 2 remainder + Phase 3 wiring: flow-scoped timers, Daniel radial clamp, parry/execution/lock-on, covenant/relic truth, accessibility basics
+- `92a00ab` Phase 3 audit fixes: settings honesty, horde/Adullam save safety, wave-start hooks, input expiry
+- Phase 3 independent accessibility/controls batch (this change): dialog focus trap/semantics, reduced 3D motion, touch PUSH/EXECUTE mirroring, gamepad menu navigation, live-ops/settings honesty
 
-## Test evidence (2026-12-22, after 58303da)
+## Test evidence (2026-12-22, after Phase 3 independent batch)
 
 - `npm test` passes: parse checks, perf-budget heuristic, and
-  **120 honest project checks**, 2 warnings:
+  **125 honest project checks**, 2 warnings:
   - level art shared between runs (1/7, 4/9, 6/11, 8/3/12, 5/10)
   - duplicate `manifest.json` + `manifest.webmanifest`
 - Local HTTP smoke (server on 127.0.0.1, then stopped):
@@ -251,6 +254,56 @@ level 1. Zero console errors/exceptions/failed requests.
   browser smoke for levels 1/7/10 with transitions, artifacts
   uploaded). Not yet run on GitHub — nothing pushed, per delight.
 
+## Phase 3 independent accessibility/controls evidence (2026-12-22)
+
+Implemented without delight design/story decisions (upgrade panels
+runs 7-12, covenant/relic availability, art/music uniqueness and
+story-mechanic identity deliberately untouched):
+
+- Dialog semantics/focus: settings, card, live-ops, feats, upgrade,
+  covenant, relic, horde-over, win, lose and paused are
+  `role="dialog" aria-modal="true"` with labelled-by titles (card also
+  described-by its text). `show()` moves focus into a dialog on open,
+  Tab/Shift+Tab trap inside the top dialog, Escape closes
+  settings/feats/live-ops and resumes from pause, and focus is
+  restored on close.
+- Reduced Motion setting (defaults from `prefers-reduced-motion`,
+  persisted, body class mirrors the CSS media query): camera shake
+  off, hit-stop quartered with no kick/chroma, frame hit-stop factor
+  0.55 instead of 0.05, slow-mo factor floored at 0.78, flash
+  sprites/screen flash/hurt flash/lightning flash reduced.
+- Touch layouts: southpaw now mirrors HOLD PUSH (EXECUTE already
+  mirrored); LARGE now sizes PUSH (116px) and EXECUTE (90px); stick
+  home position clears the stale `right` offset when switching sides.
+- Gamepad menu navigation: any visible screen or pause takes the
+  controller (frame loop polls the pad while paused, previously
+  impossible); D-pad/left stick move focus spatially with repeat,
+  A confirms the focused control (or skips story), B goes back where
+  a back action exists, Start pauses/resumes. Gameplay buttons do
+  not leak through dialogs. Controls onboarding names this.
+- Advertised-but-dead honesty: live-ops no longer claims a fake
+  global/community counter or "CLAIMED & EQUIPPED" rewards; it shows
+  personal war-bond progress earned on this device and "RANK
+  REACHED" titles. Narrator/gyro/vibration toggles show N/A and
+  disable with an explanatory note/title when the device/browser
+  lacks speech synthesis, motion sensors or a vibration motor.
+
+Browser evidence (`~/workspace/games/elah-qa/2026-12-22/phase3-a11y/`,
+exit 0, console errors 0, exceptions 0, failed requests 0; visible
+clicks, PUSH/EXECUTE force-shown for geometry and an injected fake
+gamepad, labelled QA setup): settings dialog role/modal/labelled-by
+verified, focus lands inside, Tab and Shift+Tab stay trapped,
+Reduced Motion toggle sets aria-pressed + body class + saved setting,
+southpaw PUSH/EXECUTE/attack centres all left of midline
+(270/106/64 of 1280), LARGE PUSH 116px / EXECUTE 90px, fake-pad
+D-pad-down moves focus inside settings, A on DONE closes to menu,
+Escape closes settings to menu, strict locking re-proven, level 1
+reached play, pause/resume and lose/retry still pass.
+
+Still Phase 3 / delight: human combat balance, upgrade-panel
+insertion points, covenant/relic availability, art/music reuse,
+story-mechanic identity (see decisions below).
+
 ## Phase 2 fixed
 
 Batch 1 (`56ae1d5`):
@@ -332,8 +385,7 @@ Batch 3 (`9683f58`):
 
 ## Later-phase known issues (not Phase 2)
 
-- Phase 3 continued: human combat balance, dialog/focus accessibility,
-  reduced 3D motion, story-mechanic decisions above.
+- Phase 3 continued: human combat balance and story-mechanic decisions above.
 - `js/game.js` monolith refactor: Phase 4, gradual only.
 - Performance/asset budgets and device testing: Phase 5.
 - Realism preview load/GPU cost and integration decision: Phase 6.
@@ -354,7 +406,7 @@ Batch 3 (`9683f58`):
 - [x] Phase 0 — baseline, scope, hide unsafe online
 - [x] Phase 1 — honest test gates (browser harness + local CI workflow; CI unrun until push)
 - [ ] Phase 2 — 12-level campaign completable (all 12 bot-won fresh; async/Daniel/transitions closed; human balance + panel/art decisions remain)
-- [ ] Phase 3 — combat, story fidelity, accessibility, feel (wiring/truth/accessibility basics done in 58303da; balance + story decisions remain)
+- [ ] Phase 3 — combat, story fidelity, accessibility, feel (wiring/truth, dialog/focus, reduced motion, touch/gamepad controls done; balance + story decisions remain)
 - [ ] Phase 4 — gradual architecture refactor
 - [ ] Phase 5 — main-game performance and assets
 - [ ] Phase 6 — realism honest preview or integration
