@@ -4063,7 +4063,7 @@ function covenantPanel() {
         ${cv.id === G.covenant ? '<div class="cvc-keep">KEEP (CURRENT)</div>' : ''}`;
       btn.onclick = () => {
         if ((G.flowId || 0) !== flow) return;
-        G.covenant = cv.id;
+        G.covenant = cv.id; unlockFeat('covenant_vow');
         if (cv.id === 'joshua' && !G._joshuaCoins) { G.coins += 30; G._joshuaCoins = true; }
         show('covenant-screen', false);
         updateRelicHUD();
@@ -4099,7 +4099,7 @@ function relicPanel() {
         <div class="rlc-ds">${r.desc}</div>`;
       btn.onclick = () => {
         if ((G.flowId || 0) !== flow) return;
-        G.relics.push(r.id);
+        G.relics.push(r.id); unlockFeat('relic_keeper');
         show('relic-screen', false);
         toast(`Relic acquired: ${r.ic} ${r.name}`, 2800);
         bloomPulse(1.3, 0.8); godRayPulse(0.18);
@@ -6099,7 +6099,7 @@ function updateHud() {
     const b = G.boss;
     const bHp = Math.round(b.hp);
     if (b.stumbleT > 0 || b.state === 'stumble') {
-      bossBadge.textContent = '✨ VULNERABLE · SLING TO FOREHEAD!';
+      bossBadge.textContent = LEVEL === 1 ? '✨ VULNERABLE · SLING TO FOREHEAD!' : '✨ VULNERABLE · STRIKE NOW!';
       bossBadge.className = 'boss-badge vuln';
     } else if (b.phase2 || (b.hp / b.maxHp) <= 0.35) {
       bossBadge.textContent = `⚡ PHASE 2 · ENRAGED [${bHp}/${b.maxHp}]`;
@@ -9983,7 +9983,7 @@ function buildAdullam() {
             text: '“She put her hand to the nail, and her right hand to the workmen’s hammer; and with the hammer she smote Sisera…”<br><br><b>Weapon:</b> Forged Tent Peg & Workman’s Hammer<br><b>Ability:</b> Lordly Dish of Milk (Area of Effect Sleep)',
             verse: ad.verse,
             ref: ad.ref,
-            btn: 'WALK IN HER STEPS (PLAY AS JAEL)',
+            btn: 'WALK IN HER STEPS IN THIS CAVE (PLAY AS JAEL HERE)',
             btn2: 'AMEN'
           });
           if (chooseJael) {
@@ -9992,7 +9992,7 @@ function buildAdullam() {
             P.pos.set(0, 0, 4); ground(P); P.yaw = Math.PI;
             P.play('Idle_Loop');
             setLevelUI();
-            toast('You now fight as Jael!', 3200);
+            toast('You now fight as Jael in the cave! Campaign battles keep their own hero.', 3600);
             SFX.shofar && SFX.shofar();
           }
           return;
