@@ -25,6 +25,7 @@
 
 const fs   = require('fs');
 const path = require('path');
+const zlib = require('zlib');
 
 const ROOT    = path.join(__dirname, '..');
 const GAME_JS = path.join(ROOT, 'js', 'game.js');
@@ -119,6 +120,72 @@ if (src.includes('AQE') && src.includes('DOWN_THRESH')) {
   console.error('  ✗ AQE not found in game.js — patch_step1_adaptive_quality.js must be applied first');
   errors++;
 }
+
+
+// ── 6. Measured payload budgets (Phase 5, 2026-12-22) ─────────
+// Thresholds are the measured baseline + small headroom, not targets.
+// Browser baseline (Chromium SwiftShader, SW bypassed, ?q=low&nomusic):
+// menu 38 requests / 3,397,263 encoded bytes before Phase 5.
+function fileBytes(rel) { return fs.statSync(path.join(ROOT, rel)).size; }
+function gzipBytes(rel) { return zlib.gzipSync(fs.readFileSync(path.join(ROOT, rel)), { level: 6 }).length; }
+function budget(label, value, limit, unit = 'B') {
+  const ok = value <= limit;
+  console.log(`  ${ok ? '✓' : '✗'} ${label}: ${value.toLocaleString()} ${unit} (budget ≤${limit.toLocaleString()} ${unit})`);
+  if (!ok) errors++;
+  return ok;
+}
+// Static import graph from js/game.js (dynamic imports excluded on purpose:
+// post-processing must stay out of the Low initial graph).
+const graph = new Set();
+(function walk(rel) {
+  if (graph.has(rel)) return; graph.add(rel);
+  const text = fs.readFileSync(path.join(ROOT, rel), 'utf8');
+  for (const m of text.matchAll(/^\s*import\s+(?:[^'"]*\s+from\s+)?['"]([^'"]+)['"]/gm)) {
+    let dep = m[1];
+    if (dep === 'three') dep = 'vendor/three.module.min.js';
+    else if (dep.startsWith('three/addons/')) dep = 'vendor/addons/' + dep.slice('three/addons/'.length);
+    else if (dep.startsWith('.')) dep = path.posix.normalize(path.posix.join(path.posix.dirname(rel), dep));
+    else continue;
+    if (fs.existsSync(path.join(ROOT, dep))) walk(dep);
+  }
+})('js/game.js');
+const shell = ['index.html', 'style.css', 'icon.svg', 'manifest.webmanifest', ...graph];
+const shellRaw = shell.reduce((n, f) => n + fileBytes(f), 0);
+const shellGzip = shell.reduce((n, f) => n + gzipBytes(f), 0);
+budget('initial shell+code raw', shellRaw, 1750000);
+budget('initial shell+code gzip', shellGzip, 480000);
+budget('initial static modules', graph.size, 20, 'files');
+if ([...graph].some(f => f.includes('postprocessing'))) { console.error('  ✗ post-processing leaked into static import graph (Low must not download it)'); errors++; }
+else console.log('  ✓ post-processing is dynamic-import only (Low initial graph excludes it)');
+budget('hero model assets/hero2.glb', fileBytes('assets/hero2.glb'), 1800000);
+// Hero triangles from GLB JSON chunk (index accessor counts).
+try {
+  const glb = fs.readFileSync(path.join(ROOT, 'assets/hero2.glb'));
+  const jsonLen = glb.readUInt32LE(12);
+  const gltf = JSON.parse(glb.subarray(20, 20 + jsonLen).toString('utf8'));
+  let tris = 0;
+  for (const mesh of gltf.meshes || []) for (const prim of mesh.primitives || []) {
+    const acc = gltf.accessors[prim.indices ?? prim.attributes.POSITION];
+    tris += Math.floor(acc.count / 3);
+  }
+  budget('hero triangles', tris, 24000, 'tris');
+} catch (e) { console.error('  ✗ hero GLB parse failed', e.message); errors++; }
+const art = fs.readdirSync(path.join(ROOT, 'assets/art')).filter(f => f.endsWith('.jpg'));
+budget('level-card art total', art.reduce((n, f) => n + fileBytes('assets/art/' + f), 0), 180000);
+budget('level-card art largest', Math.max(...art.map(f => fileBytes('assets/art/' + f))), 20000);
+const music = fs.readdirSync(path.join(ROOT, 'audio')).filter(f => f.startsWith('music_'));
+budget('music total (streamed per track, not initial)', music.reduce((n, f) => n + fileBytes('audio/' + f), 0), 4800000);
+budget('music largest track', Math.max(...music.map(f => fileBytes('audio/' + f))), 950000);
+const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
+const precache = [...sw.matchAll(/'\.\/([^']+)'/g)].map(m => m[1]).filter(f => f && fs.existsSync(path.join(ROOT, f)));
+budget('service-worker precache raw', [...new Set(precache)].reduce((n, f) => n + fileBytes(f), 0), 1650000);
+budget('service-worker precache files', new Set(precache).size, 18, 'files');
+if (fs.existsSync(path.join(ROOT, 'manifest.json'))) { console.error('  ✗ duplicate manifest.json returned'); errors++; }
+else console.log('  ✓ single manifest (manifest.webmanifest)');
+if (/assets\/(tex|mh|models|real)\//.test(src)) { console.error('  ✗ main game references realism-only asset dirs'); errors++; }
+else console.log('  ✓ main game does not reference realism-only asset dirs');
+if (/background-image:url\(assets\/art/.test(src)) { console.error('  ✗ level art is eager again'); errors++; }
+else console.log('  ✓ level-card art is lazy (data-art + IntersectionObserver)');
 
 // ── Summary ──────────────────────────────────────────────────
 console.log('');

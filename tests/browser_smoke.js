@@ -211,7 +211,7 @@ async function main() {
     // --- Menu boot (no bot): visible buttons, online hidden, level select ---
     if (!SKIP_MENU) {
     current = 'menu';
-    await navigate(`${base}/?q=low&nomusic`);
+    await navigate(`${base}/?q=${process.env.ELAH_Q || 'low'}&nomusic`);
     await waitFor(`!!window.__elah && document.getElementById('menu').classList.contains('show')`, 60000, 'menu');
     report.menu = await evaluate(`(() => { const vis = (id) => { const el = document.getElementById(id); if (!el) return 'missing'; const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(el).display !== 'none'; }; return { play: vis('btn-play'), levels: vis('btn-levels'), multiplayerVisible: vis('btn-mp'), leaderboardVisible: vis('btn-leaderboard'), realismLink: !!document.querySelector('a[href="realism.html"]') }; })()`);
     await sleep(1500); report.menu.perf = netSnapshot('menuReady'); report.menu.state = await state();
@@ -232,7 +232,7 @@ async function main() {
     await waitFor(`document.getElementById('title').classList.contains('show')`, 10000, 'back to level select');
     const levelAfter = await evaluate(`window.__elah.level`);
     // ?l= without ?bot must not jump past locking.
-    await navigate(`${base}/?q=low&nomusic&l=7`);
+    await navigate(`${base}/?q=${process.env.ELAH_Q || 'low'}&nomusic&l=7`);
     await waitFor(`!!window.__elah && document.getElementById('menu').classList.contains('show')`, 60000, 'menu after ?l=7');
     const levelAfterQuery = await evaluate(`window.__elah.level`);
     report.menu.strictLocking = { levelBefore, lockedCard, levelAfter, levelAfterQueryNoBot: levelAfterQuery,
@@ -289,10 +289,10 @@ async function main() {
       const entry = { display, reachedPlay: false, won: false, lost: false, samples: [], error: null };
       try {
         if (SEED_UP) {
-          await navigate(`${base}/?q=low&nomusic`);
+          await navigate(`${base}/?q=${process.env.ELAH_Q || 'low'}&nomusic`);
           await evaluate(`(() => { const up = {}; for (const part of ${JSON.stringify(SEED_UP)}.split(',')) { const [k, v] = part.split(':'); if (k) up[k.trim()] = +v || 0; } localStorage.setItem('elah-save-v2', JSON.stringify({ _v: 2, open: {}, unlocked: 13, coins: 0, armour: 0, up, done: {}, level: 1, feats: {} })); return true; })()`);
         }
-        await navigate(`${base}/?q=low&nomusic&bot&l=${display}`);
+        await navigate(`${base}/?q=${process.env.ELAH_Q || 'low'}&nomusic&bot&l=${display}`);
         const bootT0 = Date.now(); await waitFor(`!!window.__elah && (document.getElementById('title').classList.contains('show') || document.getElementById('menu').classList.contains('show'))`, 120000, `level ${display} boot`); entry.bootMs = Date.now() - bootT0;
         const t0 = Date.now();
         let last = null;
@@ -327,7 +327,7 @@ async function main() {
     current = 'pause-lose-retry';
     if (SKIP_PAUSE) { report.pauseResume = { skipped: true }; report.loseRetry = { skipped: true }; }
     else try {
-      await navigate(`${base}/?q=low&nomusic&bot&l=1`);
+      await navigate(`${base}/?q=${process.env.ELAH_Q || 'low'}&nomusic&bot&l=1`);
       await waitPlayWithSkip(180000, 'level 1 play');
       await clickVisible('#btn-pause');
       await sleep(600);
@@ -354,7 +354,7 @@ async function main() {
     if (TRANSITIONS) {
       current = 'transitions-joshua';
       try {
-        await navigate(`${base}/?q=low&nomusic&bot&l=7`);
+        await navigate(`${base}/?q=${process.env.ELAH_Q || 'low'}&nomusic&bot&l=7`);
         await waitPlayWithSkip(180000, 'joshua play');
         const runBefore = await evaluate(`window.__elah.level`);
         await evaluate(`window.__elah.G.angelUsed = true; window.__elah.hurt(99999)`); // QA setup: bypass angel rescue
