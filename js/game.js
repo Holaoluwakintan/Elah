@@ -2876,6 +2876,11 @@ function updatePlayer(dt) {
         IN.q.execute = -9;
         if (typeof tryExecute === 'function' && tryExecute()) break;
       }
+      // Samson finale: HOLD PUSH (R / touch button) alone must take hold.
+      // Previously startPush was only reachable via a sling press while
+      // already holding push, so the advertised control did nothing and
+      // the finale could stall indefinitely (reproduced 2026-12-22).
+      if (canAct && LEVEL === 2 && G.fin && !G.fin.collapsing && pushHeld() && nearSpot()) { startPush(); break; }
       if (canAct && take('parry', 0.35)) { startParry(); break; }
       if (canAct && take('dodge', 0.35)) { startDodge(iv); break; }
       if (canAct && take('attack', 0.35)) { startAttack(); break; }
@@ -6127,9 +6132,11 @@ function bot2(toInput) {
     // within 3m means never taking hold (finale stall, 2026-12-22: 360s,
     // zero push samples, prog < 1/3). Only break off for an imminent hit
     // or an enemy already on top of Samson; being torn off costs 0.03.
-    if (best && ((bd < 1.4) || (best.state === 'attack' && bd < 2.2 && best.st > best.hitT * 0.5))) return fight(best);
     const sx = TEMPLE.spot.x - P.pos.x, sz = TEMPLE.spot.z - P.pos.z;
-    if (Math.hypot(sx, sz) > 0.6 && P.state !== 'push') toInput(sx, sz); else BOTI.push = true;
+    if (Math.hypot(sx, sz) > 0.85 && P.state !== 'push') {
+      if (best && bd < 1.2 && best.state === 'attack') return fight(best);
+      toInput(sx, sz);
+    } else BOTI.push = true;
     return;
   }
   if (best) return fight(best);

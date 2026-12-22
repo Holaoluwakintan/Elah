@@ -230,6 +230,8 @@ check('strict locking: ?l= and ?dev= jumps are QA (?bot) only',
   /const LQ = BOT \? Q\.get\('l'\) : null/.test(gameJs)
   && !/[^&]Q\.get\('dev'\) ===/.test(gameJs.replace(/BOT && Q\.get\('dev'\) ===/g, ''))
   && /if \(!BOT && !isOpen\(l\)\) return;/.test(gameJs));
+check('Samson finale: HOLD PUSH alone takes hold of pillars',
+  /LEVEL === 2 && G\.fin && !G\.fin\.collapsing && pushHeld\(\) && nearSpot\(\)\) \{ startPush\(\); break; \}/.test(gameJs));
 // 11b. Menu must scroll on short landscape viewports (buttons reachable).
 check('menu scrolls on short viewports', /#menu\{[^}]*overflow-y:auto/.test(read('style.css')));
 
