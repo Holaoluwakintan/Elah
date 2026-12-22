@@ -5,8 +5,9 @@
 // Phase 7 security rebuild and Phase 8 multiplayer correctness gates pass.
 //
 // Developers may opt in locally with ?online=1 for testing. That flag must
-// never be used as a public launch switch: the current server is not safe
-// for public deployment (see docs/DECISIONS.md).
+// never be used as a public launch switch: Phase 7 rebuilt the server
+// security foundation, but Phase 8 fairness, hosting/account ownership
+// and moderation decisions still gate going public (docs/DECISIONS.md).
 const params = new URLSearchParams(location.search);
 const devOnline = params.get('online') === '1';
 

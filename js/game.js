@@ -2723,6 +2723,8 @@ const flashEl = $('flash');
 function hurtFlash() { flashEl.style.opacity = reducedMotion() ? 0.35 : 1; setTimeout(() => flashEl.style.opacity = 0, reducedMotion() ? 70 : 120); }
 let toastT = 0;
 function toast(html, ms = 2600) { const t = $('toast'); t.innerHTML = html; t.classList.add('on'); toastT = ms / 1000; }
+// User-supplied strings (names, chat) must never reach innerHTML (Phase 7).
+function toastText(text, ms = 2600) { const t = $('toast'); t.textContent = String(text); t.classList.add('on'); toastT = ms / 1000; }
 // prompts wait while a "SEQUENCE n" title card is on screen (they shared the same spot); the latest text shows when the card fades
 let promptWant = '', promptHeld = false;
 function prompt(text) { promptWant = text || ''; const p = $('prompt'); if (text && G.seqOn) { promptHeld = true; p.classList.remove('on'); return; } promptHeld = false; if (text) { p.textContent = text; p.classList.add('on'); } else p.classList.remove('on'); }
@@ -4445,22 +4447,51 @@ function winGame() {
   submitScore();
 }
 
-function submitScore() {
+async function ensureGuestSession() {
+  const r = await fetch('/api/session', {
+    method: 'POST', credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json', 'X-ELAH-Client': '1' }, body: '{}',
+  });
+  if (!r.ok) throw new Error('session unavailable');
+}
+function requestRunToken() {
+  G.matchToken = '';
+  if (!FEATURES.leaderboard) { G.matchTokenPromise = null; return; }
+  const level = LEVEL;
+  G.matchTokenPromise = (async () => {
+    await ensureGuestSession();
+    const r = await fetch('/api/runs', {
+      method: 'POST', credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json', 'X-ELAH-Client': '1' },
+      body: JSON.stringify({ level }),
+    });
+    if (!r.ok) throw new Error('run token unavailable');
+    const d = await r.json();
+    if (LEVEL === level && typeof d.token === 'string') G.matchToken = d.token;
+    return G.matchToken;
+  })().catch(() => '');
+}
+async function submitScore() {
   if (!FEATURES.leaderboard) return;
   try {
+    const token = G.matchToken || (G.matchTokenPromise ? await G.matchTokenPromise : '');
+    if (!token) return; // no server-issued run, no submission
+    G.matchToken = '';
     const name = (localStorage.getItem('elah_mp_name') || localStorage.getItem('elah-player-name') || 'Anonymous').slice(0, 20);
-    const hero = ($('who-name') && $('who-name').textContent) || 'DAVID';
-    const payload = { name, hero: hero.toLowerCase(), level: LEVEL, kills: G.kills, time: Math.round(now() - G.t0), token: G.matchToken || '' };
-    fetch('/api/score', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
-      .then(r => r.json())
-      .then(d => {
-        if (d.rank && d.rank <= 10) {
-          after(1200, () => toast(`🏆 YOU RANKED #${d.rank} IN THE HALL OF VALOR!`, 5000));
-          if (d.rank === 1) { bloomPulse && bloomPulse(2.0, 1.0); SFX.shofar && SFX.shofar(); }
-        }
-      })
-      .catch(() => {}); // silent fail — leaderboard is optional
-  } catch (e) {}
+    const heroRaw = ($('who-name') && $('who-name').textContent) || 'DAVID';
+    const hero = heroRaw.toLowerCase().split(/[^a-z]+/)[0] || 'david';
+    const payload = { name, hero, level: LEVEL, kills: G.kills, time: Math.round(now() - G.t0), token };
+    const r = await fetch('/api/score', {
+      method: 'POST', credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json', 'X-ELAH-Client': '1' },
+      body: JSON.stringify(payload),
+    });
+    const d = await r.json().catch(() => ({}));
+    if (r.ok && d.rank && d.rank <= 10) {
+      after(1200, () => toast(`🏆 YOU RANKED #${d.rank} IN THE HALL OF VALOR!`, 5000));
+      if (d.rank === 1) { bloomPulse && bloomPulse(2.0, 1.0); SFX.shofar && SFX.shofar(); }
+    }
+  } catch (e) { /* silent fail — leaderboard is optional */ }
 }
 function resetRun(full) {
   clearDead(); if (G.boss) { G.boss.remove(); if (G.boss.marker) scene.remove(G.boss.marker); G.boss = null; } for (const b of (G.extraBosses || [])) { b.remove(); if (b.marker) scene.remove(b.marker); } G.extraBosses = []; $('boss-wrap').classList.add('hidden'); FX.ring.visible = FX.ringFill.visible = false;
@@ -6746,6 +6777,7 @@ async function cinemaIntro() {
 
 function startLevel() {
   bumpFlow();
+  requestRunToken();
   show('title', false); show('win', false); $('hud').classList.remove('hidden'); if (isTouch || BOT) $('touch').classList.remove('hidden');
   SAVE.level = LEVEL; writeSave(); G.cine = null;
   resetRun(true); MOSES.play('Idle_Loop'); MOSES.obj.visible = true; LOG('level_start', { level: LEVEL });
@@ -8644,14 +8676,19 @@ function initMultiplayerUI() {
     for (const r of rooms) {
       const item = document.createElement('div');
       item.className = 'mp-room-item';
-      item.innerHTML = `
-        <div>
-          <span class="mp-room-code-tag">${r.code}</span>
-          <span class="mp-room-details">· ${r.mode.toUpperCase()} · ${r.playersCount}/${r.maxPlayers} Warriors</span>
-        </div>
-        <button class="ghost-sm gold-border">JOIN</button>
-      `;
-      item.querySelector('button').onclick = () => {
+      const info = document.createElement('div');
+      const codeTag = document.createElement('span');
+      codeTag.className = 'mp-room-code-tag';
+      codeTag.textContent = String(r.code || '');
+      const details = document.createElement('span');
+      details.className = 'mp-room-details';
+      details.textContent = `· ${String(r.mode || '').toUpperCase()} · ${r.playersCount}/${r.maxPlayers} Warriors`;
+      info.append(codeTag, details);
+      const joinBtn = document.createElement('button');
+      joinBtn.className = 'ghost-sm gold-border';
+      joinBtn.textContent = 'JOIN';
+      item.append(info, joinBtn);
+      joinBtn.onclick = () => {
         const nm = (nameInput.value || 'Warrior').trim();
         NET.joinRoom(r.code, nm, mpSelectedHero);
       };
@@ -8662,7 +8699,7 @@ function initMultiplayerUI() {
   NET.on('room_joined', room => renderLobbyView(room));
   NET.on('player_joined', data => {
     renderLobbyView(data.room);
-    toast(`${data.player.name} joined the realm!`, 3000);
+    toastText(`${data.player.name} joined the realm!`, 3000);
     SFX.shofar();
   });
   NET.on('player_left', data => {
@@ -8698,7 +8735,7 @@ function initMultiplayerUI() {
         p.actor && p.actor.play('Death01', { loop: false, ts: 0.8, restart: true });
         SFX.boneCrunch && SFX.boneCrunch();
         shake(0.3);
-        toast(`${p.name.toUpperCase()} HAS FALLEN! HOLD THE LINE!`, 4000);
+        toastText(`${p.name.toUpperCase()} HAS FALLEN! HOLD THE LINE!`, 4000);
       }
     }
   });
@@ -8778,8 +8815,9 @@ function initMultiplayerUI() {
     if (!NET.isCoop) return;
     const e = G.enemies.find(x => x.serverEnemyId === msg.enemyId) || G.enemies[msg.enemyIdx];
     if (e && e.alive) {
-      e.hp = msg.hp;
-      hurtEnemy(e, msg.dmg || 20, msg.dir ? new THREE.Vector3(...msg.dir) : new THREE.Vector3(0, 0, 1), 'strike');
+      e.hp = msg.hp; // server-authoritative HP; visual feedback only
+      const hitDir = msg.dir ? new THREE.Vector3(...msg.dir) : new THREE.Vector3(0, 0, 1);
+      sparks(e.pos.clone().setY(e.pos.y + 1.2), 6, 0.7, hitDir);
     }
   });
 
@@ -8825,7 +8863,7 @@ function initMultiplayerUI() {
     puff(pos.clone().setY(pos.y + 0.5), 1.8, 0.6, new THREE.Vector3(0, 2.4, 0));
     SFX.shofar && SFX.shofar();
     const peer = REMOTE_PEERS.get(msg.senderId);
-    if (peer) toast(`${peer.name.toUpperCase()} CALLS ON THE SPIRIT OF THE LORD!`, 3200);
+    if (peer) toastText(`${peer.name.toUpperCase()} CALLS ON THE SPIRIT OF THE LORD!`, 3200);
   });
 
   NET.on('coop_victory', msg => {
@@ -8844,7 +8882,7 @@ function initMultiplayerUI() {
   });
 
   NET.on('chat', msg => {
-    toast(`<b>${msg.name}:</b> ${msg.text}`, 3500);
+    toastText(`${msg.name}: ${msg.text}`, 3500);
   });
 
   // ── Auto-join from invite URL hash (#coop=ROOM_CODE) ───────
@@ -8932,14 +8970,27 @@ function renderLobbyView(room) {
     for (const p of room.players) {
       const row = document.createElement('div');
       row.className = 'mp-player-row' + (p.id === NET.playerId ? ' is-me' : '');
-      row.innerHTML = `
-        <div>
-          <span class="mp-p-name">${p.name}</span>
-          <span class="mp-p-hero">${p.hero}</span>
-          ${p.isHost ? '<span class="mp-p-badge mp-badge-host">HOST</span>' : ''}
-          ${p.ready ? '<span class="mp-p-badge mp-badge-ready">READY</span>' : ''}
-        </div>
-      `;
+      const inner = document.createElement('div');
+      const nameEl = document.createElement('span');
+      nameEl.className = 'mp-p-name';
+      nameEl.textContent = String(p.name || 'Warrior');
+      const heroEl = document.createElement('span');
+      heroEl.className = 'mp-p-hero';
+      heroEl.textContent = String(p.hero || '');
+      inner.append(nameEl, heroEl);
+      if (p.isHost) {
+        const badge = document.createElement('span');
+        badge.className = 'mp-p-badge mp-badge-host';
+        badge.textContent = 'HOST';
+        inner.appendChild(badge);
+      }
+      if (p.ready) {
+        const badge = document.createElement('span');
+        badge.className = 'mp-p-badge mp-badge-ready';
+        badge.textContent = 'READY';
+        inner.appendChild(badge);
+      }
+      row.appendChild(inner);
       rosterBox.appendChild(row);
     }
   }
@@ -9044,7 +9095,7 @@ function updateMultiplayer(dt) {
         peer.hp = 50;
         peer.actor.obj.traverse(c => { if (c.material) { c.material.opacity = 1.0; c.material.transparent = false; } });
         if (peer.sprite) peer.sprite.material.opacity = 1.0;
-        toast(`${peer.name.toUpperCase()} RETURNS FROM THE FALLEN!`, 3000);
+        toastText(`${peer.name.toUpperCase()} RETURNS FROM THE FALLEN!`, 3000);
         SFX.shofar && SFX.shofar();
       }
       continue;
@@ -9101,24 +9152,27 @@ function updateMultiplayerHud() {
     return;
   }
   hudBox.classList.remove('hidden');
-
-  let html = `
-    <div class="mp-hud-p">
-      <span class="mp-hud-p-name">YOU (${P.look.toUpperCase()})</span>
-      <div class="mp-hud-p-bar"><div class="mp-hud-p-fill${P.hp < 30 ? ' low' : ''}" style="width:${Math.max(0, P.hp)}%"></div></div>
-    </div>
-  `;
-
-  for (const [id, peer] of REMOTE_PEERS) {
-    const hpPct = Math.max(0, Math.round((peer.hp / peer.maxHp) * 100));
-    html += `
-      <div class="mp-hud-p">
-        <span class="mp-hud-p-name">${peer.name.toUpperCase()} (${peer.hero.toUpperCase()})</span>
-        <div class="mp-hud-p-bar"><div class="mp-hud-p-fill${hpPct < 30 ? ' low' : ''}" style="width:${hpPct}%"></div></div>
-      </div>
-    `;
+  hudBox.textContent = '';
+  const addRow = (label, pct) => {
+    const row = document.createElement('div');
+    row.className = 'mp-hud-p';
+    const nameEl = document.createElement('span');
+    nameEl.className = 'mp-hud-p-name';
+    nameEl.textContent = label;
+    const bar = document.createElement('div');
+    bar.className = 'mp-hud-p-bar';
+    const fill = document.createElement('div');
+    fill.className = 'mp-hud-p-fill' + (pct < 30 ? ' low' : '');
+    fill.style.width = `${Math.max(0, Math.min(100, pct))}%`;
+    bar.appendChild(fill);
+    row.append(nameEl, bar);
+    hudBox.appendChild(row);
+  };
+  addRow(`YOU (${P.look.toUpperCase()})`, Math.max(0, P.hp));
+  for (const [, peer] of REMOTE_PEERS) {
+    addRow(`${String(peer.name).toUpperCase()} (${String(peer.hero).toUpperCase()})`,
+      Math.max(0, Math.round((peer.hp / peer.maxHp) * 100)));
   }
-  hudBox.innerHTML = html;
 }
 
 function handleMultiplayerMelee(strong) {
@@ -9156,7 +9210,7 @@ function handleMultiplayerMelee(strong) {
         dmgText(peer.actor.headPos(new THREE.Vector3()), Math.round(dmg), strong ? 'crit' : 'hit');
         SFX.hit(); shake(0.2); hitstop(0.06);
         if (peer.hp <= 0) {
-          toast(`“VICTORY! ${peer.name.toUpperCase()} HAS FALLEN IN THE VALLEY!”`, 5000);
+          toastText(`“VICTORY! ${peer.name.toUpperCase()} HAS FALLEN IN THE VALLEY!”`, 5000);
           SFX.win();
         }
       }
@@ -9224,19 +9278,9 @@ function startMultiplayerMatch(room) {
     toast('BROTHERS IN ARMS: FIGHT SIDE-BY-SIDE!', 4200);
     SFX.horn();
 
-    // ── Host watches for game-over and broadcasts to room ────
-    if (NET.isHost) {
-      NET._coopWatcher = setInterval(() => {
-        if (!NET.isCoop || !NET.isMultiplayer) { clearInterval(NET._coopWatcher); return; }
-        if (G.phase === 'win') {
-          NET.send({ type: 'coop_victory' });
-          clearInterval(NET._coopWatcher);
-        } else if (G.phase === 'dead' || (P && P.hp <= 0 && G.phase === 'play')) {
-          NET.send({ type: 'coop_defeat' });
-          clearInterval(NET._coopWatcher);
-        }
-      }, 500);
-    }
+    // Victory/defeat are server-issued only (Phase 7): clients cannot
+    // forge coop_victory/coop_defeat. Full server outcome tracking is
+    // Phase 8; until then online remains dev-only and hidden.
   }
 }
 
@@ -9373,9 +9417,9 @@ function fetchLeaderboard() {
   const listEl = $('lb-list');
   if (!listEl) return;
   listEl.innerHTML = '<div style="text-align:center;color:#6a5a40;padding:40px;">Loading the chronicles…</div>';
-  fetch('/api/leaderboard')
-    .then(r => r.json())
-    .then(scores => renderLeaderboard(scores))
+  fetch('/api/leaderboard', { credentials: 'same-origin' })
+    .then(r => { if (!r.ok) throw new Error('unavailable'); return r.json(); })
+    .then(d => renderLeaderboard(Array.isArray(d) ? d : d.scores))
     .catch(() => {
       listEl.innerHTML = '<div style="text-align:center;color:#6a5a40;padding:40px;">Chronicles unavailable — the server must be running locally.</div>';
     });
@@ -9395,21 +9439,33 @@ function renderLeaderboard(scores) {
   const HERO_EMOJI = { jael:'🔨', david:'👑', samson:'💪', benaiah:'🦁', joshua:'⚔️', gideon:'🔥', elijah:'⚡', hezekiah:'🛡️', jonah:'🐋', barak:'⛈️' };
   const LEVEL_NAMES = { 1:'Valley of Elah', 2:'Lehi', 3:'Hobah', 4:'The Pit', 5:'Kishon', 6:'Adullam', 7:'Jericho', 8:'Midian', 9:'Den of Lions', 10:'Carmel', 11:'Jerusalem', 12:'The Deep' };
 
-  listEl.innerHTML = sorted.slice(0, 20).map((s, i) => {
-    const em = HERO_EMOJI[s.hero] || '⚔️';
+  listEl.textContent = '';
+  sorted.slice(0, 20).forEach((s, i) => {
     const rank = i + 1;
-    const rankStyle = rank === 1 ? 'color:#ffd36a;font-size:16px;' : rank === 2 ? 'color:#c0c0c0;' : rank === 3 ? 'color:#cd7f32;' : 'color:#6a5a40;';
-    const stat = lbCurrentTab === 'speed'
-      ? `${Math.floor(s.time/60)}:${String(s.time%60).padStart(2,'0')}`
-      : `${s.kills.toLocaleString()} kills`;
-    return `<div style="display:flex;align-items:center;gap:10px;padding:9px 10px;border-bottom:1px solid rgba(255,255,255,0.05);${rank===1?'background:rgba(255,211,106,0.07);border-radius:7px;':''}">
-      <span style="width:28px;text-align:center;font-weight:bold;${rankStyle}">${rank <= 3 ? ['🥇','🥈','🥉'][rank-1] : rank}</span>
-      <span style="font-size:18px;">${em}</span>
-      <span style="flex:1;font-size:13px;color:#f3e2c0;font-weight:bold;">${s.name}</span>
-      <span style="font-size:11px;color:#8a7050;">${LEVEL_NAMES[s.level] || 'Level '+s.level}</span>
-      <span style="font-size:12px;color:#ffd36a;font-weight:bold;">${stat}</span>
-    </div>`;
-  }).join('');
+    const row = document.createElement('div');
+    row.style.cssText = 'display:flex;align-items:center;gap:10px;padding:9px 10px;border-bottom:1px solid rgba(255,255,255,0.05);' +
+      (rank === 1 ? 'background:rgba(255,211,106,0.07);border-radius:7px;' : '');
+    const rankEl = document.createElement('span');
+    rankEl.style.cssText = 'width:28px;text-align:center;font-weight:bold;' +
+      (rank === 1 ? 'color:#ffd36a;font-size:16px;' : rank === 2 ? 'color:#c0c0c0;' : rank === 3 ? 'color:#cd7f32;' : 'color:#6a5a40;');
+    rankEl.textContent = rank <= 3 ? ['🥇', '🥈', '🥉'][rank - 1] : String(rank);
+    const emEl = document.createElement('span');
+    emEl.style.fontSize = '18px';
+    emEl.textContent = HERO_EMOJI[s.hero] || '⚔️';
+    const nameEl = document.createElement('span');
+    nameEl.style.cssText = 'flex:1;font-size:13px;color:#f3e2c0;font-weight:bold;';
+    nameEl.textContent = String(s.name || 'Warrior');
+    const lvlEl = document.createElement('span');
+    lvlEl.style.cssText = 'font-size:11px;color:#8a7050;';
+    lvlEl.textContent = LEVEL_NAMES[s.level] || 'Level ' + s.level;
+    const statEl = document.createElement('span');
+    statEl.style.cssText = 'font-size:12px;color:#ffd36a;font-weight:bold;';
+    statEl.textContent = lbCurrentTab === 'speed'
+      ? `${Math.floor(s.time / 60)}:${String(s.time % 60).padStart(2, '0')}`
+      : `${Number(s.kills || 0).toLocaleString()} kills`;
+    row.append(rankEl, emEl, nameEl, lvlEl, statEl);
+    listEl.appendChild(row);
+  });
 }
 
 setTimeout(() => {

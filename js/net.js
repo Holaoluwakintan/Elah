@@ -17,6 +17,7 @@ class NetworkClient {
     this.lastStateSend = 0;
     this.stateSendRate = 1 / 25; // 25 updates/sec
     this.name = localStorage.getItem('elah_mp_name') || 'Warrior';
+    this.onDisconnect = null;
   }
 
   on(event, cb) {
@@ -38,41 +39,53 @@ class NetworkClient {
     if (this.ws && (this.ws.readyState === WebSocket.OPEN || this.ws.readyState === WebSocket.CONNECTING)) {
       return Promise.resolve();
     }
-    return new Promise((resolve, reject) => {
+    return (async () => {
+      // Guest session first: the server requires the HttpOnly session
+      // cookie on the WebSocket upgrade (Phase 7). No token in JS.
+      const sessionRes = await fetch('/api/session', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json', 'X-ELAH-Client': '1' },
+        body: '{}',
+      });
+      if (!sessionRes.ok) throw new Error('Online session unavailable');
       const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
-      const wsUrl = `${proto}//${location.host}`;
-      console.log('Connecting to ELAH multiplayer server at:', wsUrl);
+      const wsUrl = `${proto}//${location.host}/ws`;
+      await new Promise((resolve, reject) => {
+        this.ws = new WebSocket(wsUrl);
+        this.ws.onopen = () => {
+          this.connected = true;
+          console.log('Connected to ELAH multiplayer realm!');
+          this.emit('connected');
+          resolve();
+        };
 
-      this.ws = new WebSocket(wsUrl);
+        this.ws.onmessage = (evt) => {
+          try {
+            if (typeof evt.data !== 'string' || evt.data.length > 32768) return;
+            const msg = JSON.parse(evt.data);
+            if (!msg || typeof msg.type !== 'string') return;
+            this.handleMessage(msg);
+          } catch (e) {
+            console.error('Failed to parse WS msg:', e);
+          }
+        };
 
-      this.ws.onopen = () => {
-        this.connected = true;
-        console.log('Connected to ELAH multiplayer realm!');
-        this.emit('connected');
-        resolve();
-      };
+        this.ws.onclose = () => {
+          const wasConnected = this.connected;
+          this.connected = false;
+          this.isMultiplayer = false;
+          console.log('Disconnected from multiplayer server.');
+          this.emit('disconnected');
+          if (wasConnected && this.onDisconnect) { try { this.onDisconnect(); } catch {} }
+        };
 
-      this.ws.onmessage = (evt) => {
-        try {
-          const msg = JSON.parse(evt.data);
-          this.handleMessage(msg);
-        } catch (e) {
-          console.error('Failed to parse WS msg:', e);
-        }
-      };
-
-      this.ws.onclose = () => {
-        this.connected = false;
-        this.isMultiplayer = false;
-        console.log('Disconnected from multiplayer server.');
-        this.emit('disconnected');
-      };
-
-      this.ws.onerror = (err) => {
-        console.error('WS Error:', err);
-        reject(err);
-      };
-    });
+        this.ws.onerror = (err) => {
+          console.error('WS Error:', err);
+          reject(err);
+        };
+      });
+    })();
   }
 
   send(msg) {
@@ -162,12 +175,14 @@ class NetworkClient {
         this.emit('chat', msg);
         break;
 
-      case 'hit_enemy':
-        this.emit('enemy_hit', msg);
+      case 'boss_damaged':
+        this.emit('boss_damaged', msg);
         break;
 
-      case 'sync_enemies':
-        this.emit('sync_enemies', msg);
+      case 'room_left':
+        this.room = null;
+        this.isMultiplayer = false;
+        this.emit('room_left', msg);
         break;
 
       case 'coop_victory':
@@ -208,7 +223,7 @@ class NetworkClient {
   createRoom(name, mode = 'coop', level = 1, hero = 'david') {
     this.name = name;
     localStorage.setItem('elah_mp_name', name);
-    this.send({ type: 'create_room', name, mode, level, hero });
+    this.send({ type: 'create_room', name, mode, level, hero, visibility: 'public' });
   }
 
   joinRoom(code, name, hero = 'david') {
@@ -223,6 +238,10 @@ class NetworkClient {
 
   startGame() {
     this.send({ type: 'start_game' });
+  }
+
+  rejoinRoom(code, name, hero = 'david') {
+    this.joinRoom(code, name, hero);
   }
 
   leaveRoom() {
@@ -298,7 +317,7 @@ class NetworkClient {
   }
 
   sendChat(text) {
-    this.send({ type: 'chat', text, name: this.name });
+    this.send({ type: 'chat', text: String(text).slice(0, 240) }); // server stamps the sender name
   }
 }
 
