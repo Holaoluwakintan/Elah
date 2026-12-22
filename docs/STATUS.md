@@ -28,6 +28,16 @@ runtime module. See `docs/ARCHITECTURE.md` for the map and remaining
 refactor debt. Phase 4 gate is partial: `game.js` (~10,087 lines) is
 still the gameplay monolith.
 
+Phase 5 main-game performance/assets is done for the safe,
+no-design-decision slice (measured below): Low no longer downloads
+post-processing, level art/SFX/narration manifest are lazy/deferred,
+service-worker registration is deferred and its runtime cache bounded
+and API-free, duplicate manifest removed, static server gzips and
+serves ETag/cache/Range, world disposal frees material textures, and
+perf budgets are measured thresholds in `scripts/check_perf_budget.js`.
+Realism assets were not touched (Phase 6). No gameplay/balance/story/
+art/music-uniqueness decision was made. Device FPS remains unproven.
+
 Online/multiplayer/leaderboard remain **disabled by default** until
 Phase 7/8. Feature freeze remains in force.
 
@@ -57,7 +67,11 @@ Phase 7/8. Feature freeze remains in force.
 - `ad25402` Docs: Phase 3 independent accessibility/controls evidence
 - `84cb2c2` Phase 4: extract pure core modules (save/settings, level nav, math, text, input, timers, config) with unit tests
 - `7ae89b6` Phase 4: extract upgrade/wave data tables with run-mapping unit tests
-- Phase 4 (this change): archive one-off patch scripts, sw precache covers all runtime modules, architecture map
+- `1df4c05` Phase 4: archive one-off patch scripts, precache all runtime modules, architecture map
+- `9f31992` Phase 5: browser perf instrumentation (network bytes, draw calls, renderer info)
+- `a4ab670` Phase 5: lazy post/art/narration/SFX, deferred SW, single manifest, texture disposal
+- `424711c` Phase 5: gzip, ETag/cache headers and Range for static server
+- `fe8bd24` Phase 5: measured perf budgets and quality-tier browser runs
 
 ## Test evidence (2026-12-22, after Phase 4 refactor slices)
 
@@ -441,3 +455,59 @@ music reuse vs unique, (3) story-mechanic identity items above. Then
 human playtest in strict-locking order recording difficulty/deaths/
 softlocks. Push everything at once only when delight says so; online
 stays disabled until Phase 7/8, realism stays an optional preview.
+
+## Phase 5 performance evidence (2026-12-22)
+
+Method: Chromium SwiftShader (software rendering; timings/FPS are
+**not device claims**), `?q=low&nomusic`, service worker bypassed via
+CDP so encoded bytes are real asset bytes, menu → level select →
+strict-lock check → level 1 → pause/resume → lose/retry.
+
+Before → after:
+- Menu ready: 38 requests / 3,397,263 B → **29 / 3,370,950 B**
+  (−9 requests, −26,313 B: 8 post-processing modules + narration
+  manifest no longer fetched on Low/menu).
+- Level select cumulative: 59 / 3,599,132 B → **39 / 3,479,550 B**
+  (−20 requests, −119,582 B: only 8 near-viewport card images
+  107,815 B instead of all 12 at 163,163 B; 8 SFX files deferred to
+  idle instead of fetched on the LEVELS click).
+- Level 1 play sample unchanged visually: 47 draw calls, 112,232
+  triangles, ~21 FPS SwiftShader; boot-to-play sample 8,887 ms →
+  8,402 ms in these runs (noisy, localhost, not a device claim).
+- Menu (Low): 34 draw calls, 94,828 triangles. Medium menu loads
+  post-processing dynamically (37 requests / 3,398,792 B, 47 draw
+  calls, 196,485 triangles, zero errors; level 1 had not reached
+  play inside a 6 s SwiftShader sample, so no Medium play claim).
+- Strict locking still passes; pause/resume and lose/retry pass;
+  **zero console errors/exceptions/failed requests** on Low.
+
+Static measurements / budgets now enforced by
+`scripts/check_perf_budget.js` (measured + headroom):
+- Initial shell+code: 1,649,324 B raw / 441,431 B gzip, 17 static
+  modules; post-processing must stay dynamic-import only.
+- Hero `assets/hero2.glb`: 1,706,612 B, 20,389 triangles, 6 embedded
+  JPEGs (~214 KB); geometry/animation dominate, so no risky manual
+  GLB rewrite was attempted without a meshopt/gltfpack encoder.
+- Level art: 12 × 480×300 JPG, 160,823 B total, largest 15,658 B
+  (already small; not recompressed). Shared-art warning remains a
+  delight decision.
+- Music: 7 tracks, 4,536,078 B total, largest 864,592 B, already
+  ~64 kbps (not recompressed); streamed per track, preload=metadata.
+- Service-worker precache: 17 files / 1,500,646 B raw, registration
+  deferred to load+idle, runtime cache capped at 140 entries, `/api/`
+  and cross-origin never cached, range responses not cached.
+- Main game references no realism-only dirs (`assets/tex|mh|models|real`,
+  ~11.1 MB combined) — Phase 6 owns those textures/models.
+- Server: gzip for text assets (game.js 687,003 B → 197,865 B on the
+  wire in local test), ETag/304, HTML/SW `no-cache`, other statics
+  `max-age=3600, stale-while-revalidate=86400`, single Range 206 for
+  GLB/MP3; `/api/leaderboard` still 503 while online is disabled.
+
+Still needed before any performance claim: real-device testing on
+low/mid Android phones common in Nigeria and iPhone Safari (first
+load on mobile data, menu/level FPS, thermal throttling, memory on
+level switches), a decision on target phone class/FPS budget, and
+Phase 6 realism payload work. Hero GLB (1.71 MB) and Three.js+game
+code (~1.37 MB raw before gzip) remain the dominant first-load cost;
+showing the menu before the hero finishes would be a UX/flow change
+for delight to approve, not done here.
