@@ -6123,7 +6123,11 @@ function bot2(toInput) {
   for (const a of arrows) { if (a.life <= 0) continue; const rel = tmpV.copy(P.pos).sub(a.m.position); if (rel.length() < 5 && rel.dot(a.v) > 0 && Math.random() < 0.25) { press('dodge'); break; } }
   const fight = (e) => { const dx = e.pos.x - P.pos.x, dz = e.pos.z - P.pos.z; if (bd > 1.9) toInput(dx, dz); else { P.yaw = Math.atan2(dx, dz); press('attack'); } if (e.state === 'attack' && bd < 2.3 && e.st > e.hitT * 0.5 && e.st < e.hitT && Math.random() < 0.15) press('dodge'); };
   if (G.fin && !G.fin.collapsing && TEMPLE) {
-    if (best && bd < 3.0) return fight(best);
+    // Push like a player: guards spawn constantly, so fighting everything
+    // within 3m means never taking hold (finale stall, 2026-12-22: 360s,
+    // zero push samples, prog < 1/3). Only break off for an imminent hit
+    // or an enemy already on top of Samson; being torn off costs 0.03.
+    if (best && ((bd < 1.4) || (best.state === 'attack' && bd < 2.2 && best.st > best.hitT * 0.5))) return fight(best);
     const sx = TEMPLE.spot.x - P.pos.x, sz = TEMPLE.spot.z - P.pos.z;
     if (Math.hypot(sx, sz) > 0.6 && P.state !== 'push') toInput(sx, sz); else BOTI.push = true;
     return;
