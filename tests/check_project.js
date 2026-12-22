@@ -171,6 +171,17 @@ check('menu music exists', exists('audio/music_menu.mp3'));
     && !/\$\{s\.name\}/.test(gameJs) && !/\$\{p\.name\}/.test(gameJs)
     && !/toast\(`[^`]*\$\{(msg|data\.player|peer|p)\.name/.test(gameJs));
   check('net client uses session + /ws endpoint', /\/api\/session/.test(read('js/net.js')) && /location\.host\}\/ws/.test(read('js/net.js')));
+  // Phase 8 fairness regressions: intents only, server outcomes.
+  const net = read('js/net.js');
+  const mpServer = read('server/multiplayer.js');
+  check('client sends no damage/hp claims', !/dmg:/.test(net) && !/hp: Math/.test(net) && /nextSeq/.test(net));
+  check('no host enemy snapshots in protocol', !/sync_enemies/.test(net) && !/sendSyncEnemies/.test(gameJs));
+  check('server owns damage/cooldown/range tables', /ATTACKS/.test(mpServer) && /resolveAttack/.test(mpServer) && /validateMove/.test(mpServer));
+  check('coop scope is honest (David only)', /COOP_SUPPORTED_LEVELS = new Set\(\[1\]\)/.test(mpServer) && /Co-op currently supports David/.test(server));
+  check('reconnect resume + host migration exist', /resume_room/.test(server) && /host_changed/.test(server) && /room_resumed/.test(net));
+  check('local damage paths are suppressed in multiplayer',
+    /NET\.isMultiplayer\) return; \/\/ Phase 8: server player_damaged/.test(gameJs)
+    && /NET\.isCoop\) return; \/\/ Phase 8: server owns enemy/.test(gameJs));
 }
 
 // 13. Phase 2 campaign blockers (batch 2): bosses, Elijah, retry, stones, passives.
