@@ -30,7 +30,20 @@ function detectQuality() {
     return 'high';
   } catch (e) { return 'med'; }
 }
-const SETTINGS = (() => { let s = {}; try { s = JSON.parse(localStorage.getItem(SET_KEY) || '{}') || {}; } catch (e) { } return { q: s.q || 'auto', music: s.music ?? 0.7, sfx: s.sfx ?? 0.9, vib: s.vib ?? true, narr: s.narr ?? true, auto: s.auto || null, shake: s.shake ?? true, gyro: s.gyro ?? false, subs: s.subs ?? true, touchLayout: s.touchLayout || 'standard' }; })();
+const SETTINGS = (() => {
+  let s = {}; try { s = JSON.parse(localStorage.getItem(SET_KEY) || '{}') || {}; } catch (e) { }
+  if (!s || typeof s !== 'object' || Array.isArray(s)) s = {};
+  const vol = (v, d) => (typeof v === 'number' && Number.isFinite(v)) ? Math.min(1, Math.max(0, v)) : d;
+  const bool = (v, d) => typeof v === 'boolean' ? v : d;
+  return {
+    q: ['auto', 'low', 'med', 'high'].includes(s.q) ? s.q : 'auto',
+    music: vol(s.music, 0.7), sfx: vol(s.sfx, 0.9),
+    vib: bool(s.vib, true), narr: bool(s.narr, true),
+    auto: ['low', 'med', 'high'].includes(s.auto) ? s.auto : null,
+    shake: bool(s.shake, true), gyro: bool(s.gyro, false), subs: bool(s.subs, true),
+    touchLayout: ['standard', 'large', 'left'].includes(s.touchLayout) ? s.touchLayout : 'standard',
+  };
+})();
 function saveSettings() { try { localStorage.setItem(SET_KEY, JSON.stringify(SETTINGS)); } catch (e) { } }
 if (!SETTINGS.auto) { SETTINGS.auto = detectQuality(); saveSettings(); }
 const QQ = Q.get('q');
@@ -44,25 +57,45 @@ const SAVE_KEY    = 'elah-save-v2';  // bump on incompatible schema changes
 const SAVE_KEY_V1 = 'elah-save-v1';  // kept for one-time migration only
 const UP0 = () => ({ staff: 0, sling: 0, bronze: 0, jaw: 0, spirit: 0, sword: 0, bow: 0, men: 0 });
 
-function migrateSaveV1toV2(v1) {
-  // Promote all v1 fields, add new v2 fields with safe defaults
+function normalizeSave(raw) {
+  // Any stored/imported save is untrusted: coerce every field to a safe shape so
+  // malformed data can never crash isOpen()/winGame() or inject NaN stats.
+  const src = (raw && typeof raw === 'object' && !Array.isArray(raw)) ? raw : {};
+  const int = (v, d, min, max) => (typeof v === 'number' && Number.isFinite(v)) ? Math.min(max, Math.max(min, Math.floor(v))) : d;
+  const boolMap = (v) => {
+    const out = {};
+    if (v && typeof v === 'object' && !Array.isArray(v)) {
+      for (const [k, val] of Object.entries(v).slice(0, 64)) if (/^[a-zA-Z0-9_-]{1,32}$/.test(k) && val) out[k] = true;
+    }
+    return out;
+  };
+  const strList = (v) => Array.isArray(v) ? [...new Set(v.filter(x => typeof x === 'string' && /^[a-z0-9_-]{1,32}$/.test(x)))].slice(0, 32) : [];
+  const up = UP0();
+  if (src.up && typeof src.up === 'object' && !Array.isArray(src.up)) {
+    for (const k of Object.keys(up)) up[k] = int(src.up[k], 0, 0, 10);
+  }
+  const unlocked = int(src.unlocked, 1, 1, 13);
+  const open = boolMap(src.open);
+  if (!src.open) { if (unlocked >= 2) { open.abram = true; open.samson = true; } }
   return {
     _v: 2,
-    open:        v1.open        || { abram: (v1.unlocked || 1) >= 2, samson: (v1.unlocked || 1) >= 2 },
-    unlocked:    v1.unlocked    || 1,
-    coins:       v1.coins       || 0,
-    armour:      v1.armour      || 0,
-    up:          Object.assign(UP0(), v1.up || {}),
-    done:        v1.done        || {},
-    level:       v1.level       || 1,
-    highKills:   v1.highKills   || 0,
-    highWave:    v1.highWave    || 0,
-    feats:       v1.feats       || {},
-    // ── New in v2 ──
-    activeHero:  v1.activeHero  || 'david',
-    covenants:   v1.covenants   || [],
-    relics:      v1.relics      || [],
+    open,
+    unlocked,
+    coins: int(src.coins, 0, 0, 1000000),
+    armour: int(src.armour, 0, 0, 1000000),
+    up,
+    done: boolMap(src.done),
+    level: int(src.level, 1, 1, 12),
+    highKills: int(src.highKills, 0, 0, 1000000),
+    highWave: int(src.highWave, 0, 0, 100000),
+    feats: boolMap(src.feats),
+    activeHero: (typeof src.activeHero === 'string' && /^[a-z_]{1,24}$/.test(src.activeHero)) ? src.activeHero : 'david',
+    covenants: strList(src.covenants),
+    relics: strList(src.relics),
   };
+}
+function migrateSaveV1toV2(v1) {
+  return normalizeSave(v1);
 }
 
 function loadSave() {
@@ -71,7 +104,7 @@ function loadSave() {
     const raw = localStorage.getItem(SAVE_KEY);
     if (raw) {
       const s = JSON.parse(raw) || {};
-      if (s._v >= 2) return s;
+      if (s && typeof s === 'object' && s._v >= 2) return normalizeSave(s);
     }
   } catch (e) {}
 
@@ -112,7 +145,7 @@ function importSave() {
         const data = JSON.parse(json);
         if (!data || typeof data !== 'object') throw new Error('Invalid save file');
         // Run migration if needed
-        const imported = (data._v >= 2) ? data : migrateSaveV1toV2(data);
+        const imported = normalizeSave(data); // v1 and v2 both normalised/validated
         SAVE = imported;
         writeSave();
         toast('✅ Save imported! Reloading…', 2000);
@@ -1072,7 +1105,7 @@ function updateWorld(dt) {
   if (LEHI_HORDE) updateLehi(dt);
   if (ADULLAM) updateAdullam(dt);
   // Pillar 3: Dynamic Skirmish & Vanguard Patrol AI
-  if (WORLD === 'elah' && G.phase === 'play' && G.stage !== 'escape' && !G.boss) {
+  if (WORLD === 'elah' && LEVEL === 1 && G.phase === 'play' && G.stage !== 'escape' && !G.boss && G.wave >= 1 && G.wave <= 3 && (G._skirmishCount || 0) < 2) {
     if (!window._skirmishT) window._skirmishT = 0;
     window._skirmishT += dt;
     // Every 8-12 seconds, check if active enemies are low; dispatch a skirmish flanking scout
@@ -1083,6 +1116,7 @@ function updateWorld(dt) {
         // Flank from left or right ridge
         const side = Math.random() < 0.5 ? -1 : 1;
         const scout = spawnEnemy('phil', side * (ARENA.x1 - 3), ARENA.z0 + 2, 0.4);
+        G._skirmishCount = (G._skirmishCount || 0) + 1; // capped: cannot delay/farm a wave forever
         if (scout) {
           scout.speed *= 1.15;
           dmgText(scout.pos.clone().setY(scout.pos.y + 2), 'VANGUARD PATROL', 'crit');
@@ -2474,6 +2508,10 @@ const IN = { x: 0, y: 0, kx: 0, ky: 0, q: { attack: -9, sling: -9, dodge: -9 }, 
 const pushHeld = () => IN.push || !!IN.keys.KeyR || (BOT && BOTI.push);
 const now = () => performance.now() / 1000;
 function press(k) { IN.q[k] = now(); if (!BOT) audioInit(); }
+const isTypingTarget = (e) => {
+  const t = e && e.target;
+  return !!(t && (t.isContentEditable || (t.closest && t.closest('input, textarea, select, [contenteditable]'))));
+};
 function take(k, win = 0.32) { if (now() - IN.q[k] < win) { IN.q[k] = -9; return true; } return false; }
 
 function applyTouchLayout() {
@@ -2485,6 +2523,7 @@ function applyTouchLayout() {
 
 // ── FPS Monitor HUD toggle (F9) ─────────────────────────────
 document.addEventListener('keydown', (e) => {
+  if (isTypingTarget(e)) return;
   if (e.code === 'F9') {
     const hud = document.getElementById('fps-hud');
     if (!hud) return;
@@ -2516,13 +2555,14 @@ const up = () => b.classList.remove('down'); b.addEventListener('pointerup', up)
   canvas.addEventListener('pointerup', (e) => { if (e.pointerId !== did) return; did = null; if (e.pointerType === 'mouse' && moved <= 6 && G.phase === 'play') press(downBtn === 2 ? 'sling' : 'attack'); });
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
   addEventListener('keydown', (e) => {
+    if (isTypingTarget(e)) return; // typing a name/chat/room code must not attack/dodge/pause
     IN.keys[e.code] = true; audioInit();
     if (e.repeat) return;
     if (e.code === 'KeyJ' || e.code === 'Enter') press('attack');
     if (G.skipStory && (e.code === 'Space' || e.code === 'Enter' || e.code === 'Escape')) { G.skipStory(); e.preventDefault(); return; }
     if (e.code === 'KeyK' || e.code === 'KeyC') press('sling');
-    if (e.code === 'KeyF' || e.code === 'KeyQ') press('parry');
-    if (e.code === 'KeyE') press('execute');
+    if (e.code === 'KeyF') press('parry'); // Q/E are camera only
+    if (e.code === 'KeyX') press('execute'); // E is camera only
     if (e.code === 'Tab') { e.preventDefault(); toggleLockOn(); }
     if (e.code === 'Space' || (e.code === 'ShiftLeft' && G.stage !== 'escape') || e.code === 'KeyL') { press('dodge'); e.preventDefault(); }
     if (e.code === 'Escape' || e.code === 'KeyP') togglePause();
@@ -2563,7 +2603,7 @@ window.addEventListener('gamepaddisconnected', () => {
   toast('🎮 CONTROLLER DISCONNECTED', 2500);
 });
 
-function pollGamepad() {
+function pollGamepad(dt = 1 / 60) {
   const gps = navigator.getGamepads ? navigator.getGamepads() : [];
   let gp = null;
   for (const g of gps) { if (g && g.connected) { gp = g; break; } }
@@ -2581,7 +2621,7 @@ function pollGamepad() {
   // Right Stick: Camera Look
   const rx = gp.axes[2] || 0;
   if (Math.abs(rx) > deadzone) {
-    CAM.yaw -= rx * 0.045;
+    CAM.yaw -= rx * 2.7 * dt; // delta-time: same turn speed at any refresh rate
   }
 
   // D-Pad navigation
@@ -2652,10 +2692,12 @@ function pollGamepad() {
   if (isPress(11)) { toggleLockOn && toggleLockOn(); }
 }
 
-function readKeys() {
-  const k = IN.keys; IN.kx = (k.KeyD || k.ArrowRight ? 1 : 0) - (k.KeyA || k.ArrowLeft ? 1 : 0); IN.ky = (k.KeyS || k.ArrowDown ? 1 : 0) - (k.KeyW || k.ArrowUp ? 1 : 0);
-  if (k.KeyQ) CAM.yaw += 0.03; if (k.KeyE) CAM.yaw -= 0.03;
-  pollGamepad();
+function readKeys(dt = 1 / 60) {
+  const typing = isTypingTarget({ target: document.activeElement });
+  const k = typing ? {} : IN.keys;
+  IN.kx = (k.KeyD || k.ArrowRight ? 1 : 0) - (k.KeyA || k.ArrowLeft ? 1 : 0); IN.ky = (k.KeyS || k.ArrowDown ? 1 : 0) - (k.KeyW || k.ArrowUp ? 1 : 0);
+  if (k.KeyQ) CAM.yaw += 1.8 * dt; if (k.KeyE) CAM.yaw -= 1.8 * dt; // delta-time camera
+  pollGamepad(dt);
 }
 
 // ------------------------------------------------------------------ helpers
@@ -2990,7 +3032,7 @@ function samsonSpiritBlast() {
     if (!e.alive || !e.obj.visible) continue; const dx = e.pos.x - P.pos.x, dz = e.pos.z - P.pos.z, d = Math.hypot(dx, dz); if (d > R) continue;
     const dir = new THREE.Vector3(dx, 0, dz).normalize(); if (e.shieldHp > 0) breakShield(e);
     hurtEnemy(e, st.wave * (1 - d / R * 0.45), dir, 'spirit', true); e.vel.addScaledVector(dir, 15 * (1 - d / R * 0.5));
-    if (e.alive) { if (e.attacking) { attackers--; e.attacking = false; } e.state = 'hit'; e.st = 0; e.stun = 1.9; e.play('Hit_Chest', { loop: false, restart: true, ts: 0.8 }); }
+    if (e.alive) { releaseAttackToken(e); e.state = 'hit'; e.st = 0; e.stun = 1.9; e.play('Hit_Chest', { loop: false, restart: true, ts: 0.8 }); }
   }
   for (const a of arrows) if (a.life > 0 && a.m.position.distanceTo(P.pos) < R) { a.life = 0; a.m.visible = false; }
   if (P.heave && G.fin && !G.fin.collapsing) { G.fin.prog = Math.min(1, G.fin.prog + 0.2); dmgText(P.pos.clone().setY(P.pos.y + 2.4), 'MIGHTY HEAVE', 'crit'); SFX.rumble(); }
@@ -3107,7 +3149,7 @@ function spiritGideonBlaze() {
   for (const e of G.enemies) {
     if (!e.alive || !e.obj.visible) continue; const dx = e.pos.x - P.pos.x, dz = e.pos.z - P.pos.z, d = Math.hypot(dx, dz); if (d > R) continue;
     e.stun = 4.0; const dir = new THREE.Vector3(dx, 0, dz).normalize(); e.vel.addScaledVector(dir, 12 * (1 - d / R * 0.4));
-    if (e.alive) { if (e.attacking) { attackers--; e.attacking = false; } e.state = 'hit'; e.st = 0; e.play('Hit_Chest', { loop: false, restart: true, ts: 0.5 }); }
+    if (e.alive) { releaseAttackToken(e); e.state = 'hit'; e.st = 0; e.play('Hit_Chest', { loop: false, restart: true, ts: 0.5 }); }
     hurtEnemy(e, st.staff * 0.8, dir, 'spirit', false);
   }
 }
@@ -3121,7 +3163,7 @@ function spiritDanielPrayer() {
   for (const e of G.enemies) {
     if (!e.alive || !e.obj.visible) continue; const dx = e.pos.x - P.pos.x, dz = e.pos.z - P.pos.z, d = Math.hypot(dx, dz); if (d > R) continue;
     e.stun = 4.5; const dir = new THREE.Vector3(dx, 0, dz).normalize(); e.vel.addScaledVector(dir, 14 * (1 - d / R * 0.3));
-    if (e.alive) { if (e.attacking) { attackers--; e.attacking = false; } e.state = 'hit'; e.st = 0; }
+    if (e.alive) { releaseAttackToken(e); e.state = 'hit'; e.st = 0; }
   }
   const st = STATS(); P.hp = Math.min(st.maxHp, P.hp + st.maxHp * 0.3); dmgText(P.pos.clone().setY(P.pos.y + 0.5), '+HEAL', 'heal');
 }
@@ -3154,6 +3196,7 @@ function breakShield(e) {
 
 // ------------------------------------------------------------------ Philistines
 let attackers = 0;
+function releaseAttackToken(e) { if (e && e.attacking) { attackers = Math.max(0, attackers - 1); e.attacking = false; } }
 function spawnEnemy(kind, x, z, delay = 0) {
   const LM = kind === 'lionman', ak = LM ? 'captain' : kind;   // the two lionlike men of Moab fight like captains, bigger and tougher
   const e = new Actor(ak, LM ? STORY_L4.lionman.scale : kind === 'captain' || kind === 'shield' ? 1.07 : 0.98 + Math.random() * 0.06, LM ? 'lionman' : LEVEL === 3 ? 'e_' + kind : LEVEL === 4 ? 'm_' + kind : LEVEL === 5 ? 'k_' + kind : undefined);
@@ -3183,7 +3226,7 @@ function hurtEnemy(e, dmg, dir, src, crit = false, from = P) {
   const poiseDmg = (src === 'staff' ? 35 : src === 'sling' ? 25 : src === 'spirit' ? 100 : 22) * (crit ? 1.8 : 1.0);
   e.poise = Math.max(0, (e.poise ?? e.maxPoise) - poiseDmg);
   if (e.poise <= 0 && e.stagger <= 0 && e.alive) {
-    e.stagger = 1.6; e.poise = e.maxPoise; SFX.clang(); hitstop(0.12); shake(0.35);
+    e.stagger = 1.6; e.poise = e.maxPoise; releaseAttackToken(e); SFX.clang(); hitstop(0.12); shake(0.35);
     dmgText(e.pos.clone().setY(e.pos.y + 2.2), 'STAGGERED!', 'crit');
     e.state = 'hit'; e.st = 0; e.play('Hit_Chest', { loop: false, ts: 0.6, restart: true, fade: 0.05 });
   }
@@ -3204,16 +3247,18 @@ function hurtEnemy(e, dmg, dir, src, crit = false, from = P) {
   if (e.hp <= 0) { killEnemy(e); return; }
   if (e.state === 'attack' && e.st > e.hitT * 0.45 && !crit) return; // committed swing: no flinch
   if (e.kind === 'captain' && src === 'staff' && !crit && Math.random() < 0.5) return;
-  if (e.state === 'attack') { if (e.attacking) { attackers--; e.attacking = false; } }
+  if (e.state === 'attack') { releaseAttackToken(e); }
   e.state = 'hit'; e.st = 0; e.play(Math.random() < 0.5 ? 'Hit_Chest' : 'Hit_Head', { loop: false, ts: 1.3, restart: true, fade: 0.06 });
 }
 function killEnemy(e) {
-  e.alive = false; e.state = 'dead'; e.st = 0; G.kills++; cvOnKill(e); if (e.attacking) { attackers--; e.attacking = false; } gainSpirit(10); if (WORLD === 'lehi') onLehiKill(e);
+  e.alive = false; e.state = 'dead'; e.st = 0; G.kills++; cvOnKill(e); releaseAttackToken(e); gainSpirit(10); if (WORLD === 'lehi') onLehiKill(e);
   e.play('Death01', { loop: false, ts: 1.1, fade: 0.1, restart: true }); e.bar.visible = false; LOG('enemy_dead', { kind: e.kind });
   if (!G.boss && G.enemies.every(x => !x.alive) && captivesLeft() === 0 && LEVEL !== 6) finisher(e, false);
 }
 const sepV = new THREE.Vector3();
 function updateEnemy(e, dt) {
+  if (e.state !== 'attack') releaseAttackToken(e); // token safety net: no path can leak a slot
+  if (attackers < 0) attackers = 0;
   if (e.stagger > 0) { e.stagger -= dt; if (e.stagger > 0) { e.update(dt); return; } }
   if (e.poise < e.maxPoise) { e.poise = Math.min(e.maxPoise, e.poise + dt * 18); }
   e.st += dt; e.atkCd -= dt; e.vel.multiplyScalar(Math.pow(0.003, dt));
@@ -3258,7 +3303,7 @@ function updateEnemy(e, dt) {
     case 'attack': {
       if (e.st < e.hitT * 0.8) e.yaw = turnTo(e.yaw, face, dt * 4);
       if (!e.hitDone && e.st >= e.hitT) { e.hitDone = true; SFX.swing(); if (d < 2.4 && Math.abs(angDiff(e.yaw, face)) < 1.1) { if (T === P) damagePlayer(e.dmg, e.pos); else hurtAlly(T, e.dmg * 0.8, e.pos); } }
-      if (e.st >= e.atkDur) { e.state = 'chase'; e.atkCd = 0.7 + Math.random() * 1.0; if (e.attacking) { attackers--; e.attacking = false; } }
+      if (e.st >= e.atkDur) { e.state = 'chase'; e.atkCd = 0.7 + Math.random() * 1.0; releaseAttackToken(e); }
       break;
     }
     case 'hit': if (e.st > (e.stun || 0.5)) { e.state = e.fleeing ? 'flee' : 'chase'; e.stun = 0; } break;
@@ -3722,7 +3767,7 @@ function updateAngel(dt) {
   a.mat.userData.u.uGlow.value = 0.8 + Math.sin(A.t * 6) * 0.15;
   if (!A.healed && A.t > 1.1) {
     A.healed = true; const st = STATS(); const gain = st.maxHp - P.hp; P.hp = st.maxHp; dmgText(P.pos.clone().setY(P.pos.y + 2.3), '+' + Math.round(gain), 'heal'); flashAt(P.pos.clone().setY(P.pos.y + 1.2), 6, 0.6, 0xfff0c0); SFX.win();
-    for (const e of G.enemies) if (e.alive) { const dir = e.pos.clone().sub(P.pos).setY(0).normalize(); e.vel.addScaledVector(dir, 12); e.state = 'hit'; e.st = 0; e.stun = 2.2; e.play('Hit_Chest', { loop: false, restart: true }); if (e.attacking) { attackers--; e.attacking = false; } }
+    for (const e of G.enemies) if (e.alive) { const dir = e.pos.clone().sub(P.pos).setY(0).normalize(); e.vel.addScaledVector(dir, 12); e.state = 'hit'; e.st = 0; e.stun = 2.2; e.play('Hit_Chest', { loop: false, restart: true }); releaseAttackToken(e); }
     if (G.boss && G.boss.alive && G.boss.state !== 'intro') { const b = G.boss; b.vel.addScaledVector(b.pos.clone().sub(P.pos).setY(0).normalize(), 6); b.state = 'dazed'; b.st = 0; b.play('Hit_Head', { loop: false, ts: 0.5, restart: true }); prompt(LEVEL === 3 ? 'HE STUMBLES — STRIKE HIM!' : 'HE STUMBLES — SLING HIS FOREHEAD!'); }
     if (P.state === 'hit' || P.state === 'dead') P.state = 'idle';
     for (const a of ALLIES) if (a.down) a.st = 99;
@@ -3979,7 +4024,7 @@ const RELIC_DEFS = [
     ref: '2 Kings 2:11 (KJV)',
     onFrame(dt) {
       G._chariotT = (G._chariotT || 0) + dt;
-      if (G._chariotT >= 30) { G._chariotT = 0; let n = 0; for (const e of G.enemies) { if (e.alive && n < 3) { flashAt(e.pos.clone().setY(e.pos.y+1), 1.5, 0.3, 0xff6020); e.hp -= 40; e.flash = 1; n++; } } if (n) { toast('"The LORD sent thunder and rain that day." · 1 Sam 12:18', 2500); bloomPulse(1.2, 0.5); } }
+      if (G._chariotT >= 30) { G._chariotT = 0; let n = 0; for (const e of [...G.enemies]) { if (e.alive && n < 3) { flashAt(e.pos.clone().setY(e.pos.y+1), 1.5, 0.3, 0xff6020); const dir = e.pos.clone().sub(P.pos).setY(0); if (dir.lengthSq() < 0.01) dir.set(0, 0, -1); hurtEnemy(e, 40, dir.normalize(), 'spirit', true); n++; } } if (n) { toast('"The LORD sent thunder and rain that day." · 1 Sam 12:18', 2500); bloomPulse(1.2, 0.5); } }
     },
   },
   {
@@ -4235,7 +4280,7 @@ const WAVES5 = [
   { name: 'THEY GATHER AT KISHON', list: [['shield', -6, -16], ['shield', 7, -16], ['captain', 0, -18], ['archer', -14, -17], ['archer', 14, -17], ['phil', -24, 4], ['phil', 24, 6], ['phil', -22, -10], ['phil', 22, -10]] },
 ];
 const curWaves = () => LEVEL === 6 ? WAVES6 : LEVEL === 5 ? WAVES5 : LEVEL === 4 ? WAVES4 : LEVEL === 3 ? WAVES3 : LEVEL === 2 ? WAVES2 : LEVEL === 1 ? WAVES : []; // runs 7-12 are flow-driven, never David waves
-function startWave(i) { cvOnWaveStart();
+function startWave(i) { G._skirmishCount = 0; window._skirmishT = 0; cvOnWaveStart();
   G.wave = i + 1; G.phase = 'play'; const w = curWaves()[i]; const SQW = STORY[LEVEL] && STORY[LEVEL].waveSeq; if (SQW && SQW[i] !== G.seq) seqBanner(SQW[i]); $('wave').textContent = seqTag() + w.name; toast(`<b>${w.name}</b>`, 2200); SFX.horn();
   if (w.captives && DAN) { spawnCaptives(); setTimeout(() => toast('Lot and the people are bound at the stakes. <b>Stand by a captive</b> to cut his cords.', 3600), 2300); }
   if (w.divided) { G.divided = true; setTimeout(() => toast('“And he divided himself against them, he and his servants, by night, and smote them…”<i>GENESIS 14:15 (KJV)</i>', 4200), 2200); }
@@ -5795,8 +5840,20 @@ function goTitle() {
   show('win', false); show('lose', false); show('paused', false); G.paused = false; $('hud').classList.add('hidden'); $('touch').classList.add('hidden');
   G.cine = null; document.body.classList.remove('cine'); G.phase = 'title'; resetRun(true); buildWorld(WORLD_OF(LEVEL)); MOSES.obj.visible = true; P.obj.visible = true; renderTitle(); show('title');
 }
-const sleep = (ms) => new Promise(r => setTimeout(r, ms));
-const until = (fn) => new Promise(r => { const t = setInterval(() => { if (fn()) { clearInterval(t); r(); } }, 100); });
+// Pause-aware story timers: sleep/until do not advance while paused (or while the
+// tab is hidden, except for the QA bot). Direct setTimeout calls elsewhere are
+// not covered yet — see docs/STATUS.md.
+const _timersHeld = () => G.paused || (!BOT && typeof document !== 'undefined' && document.hidden);
+const sleep = (ms) => new Promise(r => {
+  let left = Math.max(0, ms);
+  const tick = () => {
+    if (_timersHeld()) { setTimeout(tick, 100); return; }
+    const step = Math.min(left, 100); left -= step;
+    if (left <= 0) r(); else setTimeout(tick, step);
+  };
+  tick();
+});
+const until = (fn) => new Promise(r => { const t = setInterval(() => { if (!_timersHeld() && fn()) { clearInterval(t); r(); } }, 100); });
 function togglePause(force) {
   if (G.phase !== 'play' && !G.paused) return;
   G.paused = force ?? !G.paused; show('paused', G.paused);
@@ -5829,7 +5886,7 @@ function finisherCam(dt) {
   if (k >= 1) finisherEnd();
 }
 addEventListener('pointerdown', () => { if (FIN.on) FIN.t = FIN.dur; }, true);
-addEventListener('keydown', (ev) => { if (FIN.on && (ev.key === 'Escape' || ev.key === ' ' || ev.key === 'Enter')) FIN.t = FIN.dur; }, true);
+addEventListener('keydown', (ev) => { if (isTypingTarget(ev)) return; if (FIN.on && (ev.key === 'Escape' || ev.key === ' ' || ev.key === 'Enter')) FIN.t = FIN.dur; }, true);
 
 function updateCamera(dt) {
   if (FIN.on) { if (G.cine || G.phase !== 'play') finisherEnd(); else { finisherCam(dt); return; } }
@@ -6173,7 +6230,7 @@ function frame() {
   skyMat.uniforms.uTime.value += rdt;
   const _t0 = performance.now();
   if (BOT) bot(dt);
-  readKeys();
+  readKeys(rdt);
   if (P) {
     updatePlayer(dt);
     if (NET && NET.isMultiplayer) updateMultiplayer(dt);
@@ -6566,7 +6623,7 @@ async function cinemaIntro() {
   `;
   document.body.appendChild(overlay);
 
-  const skipHandler = () => { _cinemaSkipped = true; };
+  const skipHandler = (e) => { if (e && isTypingTarget(e)) return; _cinemaSkipped = true; };
   document.addEventListener('keydown', skipHandler, { once: false });
   overlay.addEventListener('pointerdown', skipHandler, { once: false });
 
@@ -6802,7 +6859,7 @@ document.querySelectorAll('#set-touch-layout button').forEach(b => b.onclick = (
 });
 const bExport = $('set-export-save'); if (bExport) bExport.onclick = exportSave;
 const bImport = $('set-import-save'); if (bImport) bImport.onclick = importSave; $('set-narr').onclick = () => { SETTINGS.narr = !SETTINGS.narr; saveSettings(); if (!SETTINGS.narr) narrStop(); renderSettings(); };
-$('btn-reset').onclick = () => { if (!confirm('Reset all saved progress?')) return; try { localStorage.removeItem(SAVE_KEY); } catch (e) { } location.href = location.pathname; };
+$('btn-reset').onclick = () => { if (!confirm('Reset all saved progress?')) return; try { localStorage.removeItem(SAVE_KEY); localStorage.removeItem(SAVE_KEY_V1); } catch (e) { } location.href = location.pathname; };
 
 // QA hook
 window.__elah = { G, camera, scene, get calls() { G.wantCalls = true; return G.calls || null; }, get quality() { return QUALITY; }, bindStats() { let a = null; BASE.traverse(o => { if (o.isSkinnedMesh && o.name === 'SuperHero_Male') a = o.geometry.attributes.aBind; }); const rows = {}; for (let i = 0; i < a.count; i++) { const y = a.getY(i), z = a.getZ(i), x = a.getX(i); if (y < 1.45 || Math.abs(x) > 0.12) continue; const k = y.toFixed(2); const r = rows[k] || (rows[k] = { zmax: -9, zmin: 9, xmax: 0, n: 0 }); r.zmax = Math.max(r.zmax, z); r.zmin = Math.min(r.zmin, z); r.xmax = Math.max(r.xmax, Math.abs(x)); r.n++; } return rows; }, faceshot(kind, look, sc) {
@@ -9145,6 +9202,7 @@ function startMultiplayerMatch(room) {
 
 // ── Co-op quick chat shortcut ────────────────────────────────
 document.addEventListener('keydown', e => {
+  if (isTypingTarget(e)) return;
   if (e.code === 'KeyT' && NET.isMultiplayer && G.phase === 'play') {
     e.preventDefault();
     const msg = prompt('Send to allies (or cancel):');
@@ -9444,6 +9502,7 @@ function handlePerfectParry(from) { cvOnParry();
 }
 
 function triggerPostureBreak(e) { bloomPulse(0.9, 0.5); godRayPulse(0.08);
+  releaseAttackToken(e);
   e.poise = 0;
   e.vulnerable = true;
   e.vulnerableT = 4.5;
@@ -9454,7 +9513,7 @@ function triggerPostureBreak(e) { bloomPulse(0.9, 0.5); godRayPulse(0.08);
   SFX.shofar();
   shake(0.45);
   flashAt(e.pos.clone().setY(e.pos.y + 1.4), 3.5, 0.5, 0xffd700);
-  dmgText(e.headPos(new THREE.Vector3()), 'VULNERABLE · [E] EXECUTE', 'crit');
+  dmgText(e.headPos(new THREE.Vector3()), 'VULNERABLE · [X] EXECUTE', 'crit');
 }
 
 function tryExecute() {

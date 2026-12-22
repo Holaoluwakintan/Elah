@@ -41,7 +41,10 @@ To change the level order, names or story text, edit the block at the top of `js
 | Move | W A S D or the arrow keys |
 | Turn camera | Q / E, or drag with the mouse |
 | Attack | J, Enter, or left-click |
-| Sling / bow / SPIRIT | K, F, C, or right-click |
+| Sling / bow / SPIRIT | K, C, or right-click |
+| Parry | F |
+| Execute (vulnerable enemy) | X |
+| Lock on | Tab |
 | Dodge / roll | Space, L, or Left Shift |
 | Push (Samson) | hold R |
 | Sprint (escape sequence) | hold Shift or J |

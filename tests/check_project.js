@@ -168,6 +168,42 @@ check('menu music exists', exists('audio/music_menu.mp3'));
   check('tickPassives runs in gameplay update, not post branch', tickIdx > -1 && postIdx > -1 && tickIdx < postIdx && !/tickPassives\(rdt\)/.test(gameJs));
 }
 
+// 14. Phase 2 batch 3: save/settings, controls, tokens, relic, skirmish, pause timers.
+{
+  check('save normalisation exists and is used on load/import',
+    /function normalizeSave\(raw\)/.test(gameJs) && /return normalizeSave\(s\)/.test(gameJs) && /const imported = normalizeSave\(data\)/.test(gameJs));
+  check('reset clears v1 and v2 saves', /removeItem\(SAVE_KEY\); localStorage\.removeItem\(SAVE_KEY_V1\)/.test(gameJs));
+  check('settings values are validated/clamped', /const vol =/.test(gameJs) && /\['auto', 'low', 'med', 'high'\]\.includes\(s\.q\)/.test(gameJs));
+  // Functional: run normalizeSave against malformed saves.
+  const fnSrc = (gameJs.match(/function normalizeSave\(raw\) \{[\s\S]*?\n\}\nfunction migrateSaveV1toV2/) || [])[0] || '';
+  let normOk = false, normDetail = 'normalizeSave not extractable';
+  try {
+    const ctx = { UP0: () => ({ staff: 0, sling: 0, bronze: 0, jaw: 0, spirit: 0, sword: 0, bow: 0, men: 0 }) };
+    vm.createContext(ctx);
+    vm.runInContext(fnSrc.replace(/\nfunction migrateSaveV1toV2$/, '') + '\nthis.normalizeSave = normalizeSave;', ctx);
+    const bad = ctx.normalizeSave({ _v: 99, open: 'yes', done: [1, 2], coins: NaN, armour: -5, up: { staff: 'x', bronze: 999 }, level: 999, unlocked: 'x', feats: null, relics: ['ok_id', 42, 'BAD ID!'], activeHero: '<script>' });
+    const empty = ctx.normalizeSave(null);
+    normOk = bad.open && typeof bad.open === 'object' && bad.done && !Array.isArray(bad.done)
+      && bad.coins === 0 && bad.armour === 0 && bad.up.staff === 0 && bad.up.bronze === 10
+      && bad.level === 12 && bad.unlocked === 1 && JSON.stringify(bad.relics) === '["ok_id"]'
+      && bad.activeHero === 'david' && empty._v === 2 && empty.level === 1 && empty.done && empty.open;
+    normDetail = JSON.stringify(bad);
+  } catch (e) { normDetail = e.message; }
+  check('normalizeSave coerces malformed saves to safe shape', normOk, normDetail);
+
+  check('Q/E are camera only (no parry/execute)', !/KeyQ'\) press\('parry'\)/.test(gameJs) && !/KeyE'\) press\('execute'\)/.test(gameJs)
+    && /KeyF'\) press\('parry'\)/.test(gameJs) && /KeyX'\) press\('execute'\)/.test(gameJs));
+  check('camera rotation is delta-time based', /CAM\.yaw \+= 1\.8 \* dt/.test(gameJs) && /CAM\.yaw -= rx \* 2\.7 \* dt/.test(gameJs) && !/CAM\.yaw \+= 0\.03/.test(gameJs));
+  check('game keys ignored while typing', /const isTypingTarget/.test(gameJs) && (gameJs.match(/isTypingTarget\(e\)/g) || []).length >= 3);
+  check('attacker token release is centralised with safety net',
+    /function releaseAttackToken\(e\)/.test(gameJs) && !/attackers--/.test(gameJs)
+    && /if \(e\.state !== 'attack'\) releaseAttackToken\(e\)/.test(gameJs));
+  check('Fire Chariot kills through hurtEnemy', !/e\.hp -= 40/.test(gameJs) && /hurtEnemy\(e, 40, dir\.normalize\(\), 'spirit', true\)/.test(gameJs));
+  check('Level 1 skirmish spawner is capped per wave', /_skirmishCount \|\| 0\) < 2/.test(gameJs) && /G\._skirmishCount = 0/.test(gameJs));
+  check('sleep/until are pause-aware', /const _timersHeld/.test(gameJs) && /if \(_timersHeld\(\)\)/.test(gameJs)
+    && !/const sleep = \(ms\) => new Promise\(r => setTimeout\(r, ms\)\)/.test(gameJs));
+}
+
 // 12. Warnings: known quality issues that should not silently grow.
 {
   const artHashes = new Map();
