@@ -10,6 +10,7 @@ import { stripTags, fnv, narrId } from '../js/core/text.js';
 import { isTypingTarget, createPressQueue } from '../js/core/input.js';
 import { createFlowTimers } from '../js/core/timers.js';
 import { QP, ARENA_BY, PITH, MUSIC_CFG } from '../js/data/config.js';
+import { UPG1, UPG7, WAVES, upgradeTableForRun, wavesForRun } from '../js/data/tables.js';
 
 test('normalizeSave coerces malformed saves to safe shape', () => {
   const bad = normalizeSave({ _v: 99, open: 'yes', done: [1, 2], coins: NaN, armour: -5, up: { staff: 'x', bronze: 999 }, level: 999, unlocked: 'x', feats: null, relics: ['ok_id', 42, 'BAD ID!'], activeHero: '<script>' });
@@ -118,4 +119,17 @@ test('config tables keep quality/arena/music shape', () => {
   assert.equal(ARENA_BY.pit.x1, PITH - 1.1);
   assert.ok(ARENA_BY.den && ARENA_BY.carmel && ARENA_BY.belly && ARENA_BY.jerusalem);
   for (const cfg of Object.values(MUSIC_CFG)) assert.ok(cfg.bpm > 0 && cfg.roots.length === 8);
+});
+
+test('upgrade/wave tables: run mapping preserved, runs 7-12 have no waves', () => {
+  for (let run = 1; run <= 12; run++) {
+    const t = upgradeTableForRun(run);
+    assert.ok(Array.isArray(t) && t.length >= 2, `run ${run}`);
+    for (const u of t) { assert.ok(u.k && u.nm && u.cost && (u.max || 3) >= 1); }
+  }
+  assert.equal(upgradeTableForRun(4), UPG1); // Benaiah fallback, as before
+  assert.equal(upgradeTableForRun(7), UPG7);
+  assert.equal(wavesForRun(1), WAVES);
+  for (let run = 7; run <= 12; run++) assert.deepEqual(wavesForRun(run), []);
+  for (let run = 1; run <= 6; run++) assert.ok(wavesForRun(run).length >= 2);
 });

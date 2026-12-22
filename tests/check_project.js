@@ -167,7 +167,7 @@ check('menu music exists', exists('audio/music_menu.mp3'));
   check('extra bosses update in frame loop', /for \(const b of \(G\.extraBosses/.test(gameJs));
   check('Joshua/Gideon use winGame', !/await card\(STORY_L[78]\.end\);\n  show\('win'\)/.test(gameJs));
   check('Elijah trench does not wait on spirit>0', !/G\.enemies\.some\(e => e\.alive\) \|\| G\.spirit > 0/.test(gameJs) && /G\.spirit >= 100 && G\.phase !== 'lost'/.test(gameJs));
-  check('retry never runs David waves on runs 7-12', /LEVEL === 1 \? WAVES : \[\]/.test(gameJs) && /LEVEL <= 6 && \(G\.resumeWave/.test(gameJs));
+  check('retry never runs David waves on runs 7-12', /run === 1 \? WAVES : \[\]/.test(read('js/data/tables.js')) && /wavesForRun\(LEVEL\)/.test(gameJs) && /LEVEL <= 6 && \(G\.resumeWave/.test(gameJs));
   check('Goliath throw uses stone mesh position, not st.pos', !/st\.pos\.copy\(throwPos\)/.test(gameJs) && /st\.hostile = true; st\.m\.position\.copy\(throwPos\)/.test(gameJs));
   check('hostile stones hit player, not enemies', /s\.hostile/.test(gameJs) && /if \(!done && !s\.hostile\) for \(const e of targets\(\)\)/.test(gameJs));
   const frameBody = gameJs.split('function frame()')[1] || '';
