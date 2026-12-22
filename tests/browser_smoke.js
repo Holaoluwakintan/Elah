@@ -110,7 +110,7 @@ async function main() {
   const base = `http://127.0.0.1:${port}`;
   const chrome = await launchChrome();
   const report = { when: new Date().toISOString(), chrome: chrome.bin, base, secondsPerLevel: SECONDS, seedUp: SEED_UP || null, evidence: SEED_UP ? 'bot + seeded campaign upgrades (QA)' : 'bot, fresh save (QA)', menu: null, levels: [], pauseResume: null, loseRetry: null, consoleErrors: [], exceptions: [], failedRequests: [] };
-  let current = 'boot';
+  let current = 'boot'; const harnessT0 = Date.now(); const elapsed = () => +((Date.now() - harnessT0) / 1000).toFixed(1);
   try {
     const ws = new WebSocket(chrome.wsUrl);
     await new Promise((res, rej) => { ws.addEventListener('open', res); ws.addEventListener('error', rej); });
@@ -122,20 +122,20 @@ async function main() {
     cdp.on((msg) => {
       if (msg.sessionId !== sessionId) return;
       if (msg.method === 'Runtime.consoleAPICalled' && ['error', 'assert'].includes(msg.params.type)) {
-        report.consoleErrors.push({ where: current, text: msg.params.args.map(a => a.value ?? a.description ?? '').join(' ').slice(0, 500) });
+        report.consoleErrors.push({ where: current, t: elapsed(), text: msg.params.args.map(a => a.value ?? a.description ?? '').join(' ').slice(0, 500) });
       }
       if (msg.method === 'Runtime.exceptionThrown') {
         const d = msg.params.exceptionDetails;
-        report.exceptions.push({ where: current, text: (d.exception && d.exception.description || d.text || '').slice(0, 800) });
+        report.exceptions.push({ where: current, t: elapsed(), text: (d.exception && d.exception.description || d.text || '').slice(0, 800) });
       }
       if (msg.method === 'Log.entryAdded' && msg.params.entry.level === 'error') {
-        report.consoleErrors.push({ where: current, text: String(msg.params.entry.text).slice(0, 500) });
+        report.consoleErrors.push({ where: current, t: elapsed(), text: String(msg.params.entry.text).slice(0, 500) });
       }
       if (msg.method === 'Network.loadingFailed') {
-        report.failedRequests.push({ where: current, error: msg.params.errorText, type: msg.params.type });
+        report.failedRequests.push({ where: current, t: elapsed(), error: msg.params.errorText, type: msg.params.type });
       }
       if (msg.method === 'Network.responseReceived' && msg.params.response.status >= 400) {
-        report.failedRequests.push({ where: current, url: msg.params.response.url, status: msg.params.response.status });
+        report.failedRequests.push({ where: current, t: elapsed(), url: msg.params.response.url, status: msg.params.response.status });
       }
     });
     const evaluate = async (expr) => {
@@ -255,7 +255,9 @@ async function main() {
     server.close();
   }
   console.log(`\nconsole errors: ${report.consoleErrors.length}, exceptions: ${report.exceptions.length}, failed requests: ${report.failedRequests.length}`);
-  for (const e of [...report.exceptions, ...report.consoleErrors]) console.log('  ERR', e.where, e.text);
+  const seenErr = new Map();
+  for (const e of [...report.exceptions, ...report.consoleErrors]) { const k = e.where + '|' + e.text.split('\n')[0]; if (!seenErr.has(k)) seenErr.set(k, { ...e, n: 0 }); seenErr.get(k).n++; }
+  for (const e of [...seenErr.values()].slice(0, 5)) console.log(`  ERR x${e.n} first t=${e.t}s`, e.where, e.text);
   for (const f of report.failedRequests) console.log('  FAILREQ', f.where, f.status || f.error, f.url || '');
   console.log(`report: ${path.join(OUT, 'report.json')}`);
   const menuOk = SKIP_MENU || (report.menu && report.menu.play && !report.menu.multiplayerVisible && !report.menu.leaderboardVisible);
