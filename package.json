@@ -5,13 +5,14 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "test": "node --experimental-vm-modules scripts/verify_boot.js && node scripts/check_perf_budget.js && node --test tests/unit_core.mjs && node --experimental-vm-modules tests/check_project.js",
+    "test": "node --experimental-vm-modules scripts/verify_boot.js && node scripts/check_perf_budget.js && node --test tests/unit_core.mjs tests/server_security.test.mjs && node --experimental-vm-modules tests/check_project.js",
     "build:mobile": "node scripts/build_mobile.js && npx cap sync android",
     "open:android": "npx cap open android",
     "test:project": "node --experimental-vm-modules tests/check_project.js",
     "test:browser": "node tests/browser_smoke.js",
     "test:unit": "node --test tests/unit_core.mjs",
-    "test:realism-browser": "node tests/realism_browser.js"
+    "test:realism-browser": "node tests/realism_browser.js",
+    "test:server": "node --test tests/server_security.test.mjs"
   },
   "keywords": [
     "threejs",

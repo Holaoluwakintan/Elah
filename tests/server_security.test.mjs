@@ -1,0 +1,341 @@
+// Phase 7 server security abuse tests. Local only: ephemeral ports,
+// temp data dirs, no network beyond 127.0.0.1.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import http from 'node:http';
+import crypto from 'node:crypto';
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
+const { createElahServer } = require('../server.js');
+const { LeaderboardStore } = require('../server/store.js');
+
+const SECRET = 'test-secret-that-is-at-least-32-chars-long';
+
+async function startApp(t, config = {}, nowRef = { t: Date.now() }) {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'elah-phase7-'));
+  const app = createElahServer({
+    config: { online: true, secret: SECRET, secretOk: true, dataDir, allowedOrigins: [], trustProxy: false, ...config },
+    now: () => nowRef.t,
+    log: { log() {}, error() {}, warn() {} },
+  });
+  await new Promise(resolve => app.server.listen(0, '127.0.0.1', resolve));
+  const port = app.server.address().port;
+  t.after(async () => {
+    await app.shutdown();
+    fs.rmSync(dataDir, { recursive: true, force: true });
+  });
+  return { app, port, base: `http://127.0.0.1:${port}`, origin: `http://127.0.0.1:${port}`, dataDir, nowRef };
+}
+
+async function api(ctx, method, pathname, { body, cookie, origin = ctx.origin, headers = {} } = {}) {
+  const res = await fetch(ctx.base + pathname, {
+    method,
+    headers: {
+      ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+      ...(origin ? { Origin: origin } : {}),
+      'X-ELAH-Client': '1',
+      ...(cookie ? { Cookie: cookie } : {}),
+      ...headers,
+    },
+    body: body !== undefined ? (typeof body === 'string' ? body : JSON.stringify(body)) : undefined,
+  });
+  const text = await res.text();
+  let json = null;
+  try { json = JSON.parse(text); } catch { /* plain */ }
+  return { res, json, text, setCookie: res.headers.get('set-cookie') };
+}
+async function guestCookie(ctx) {
+  const r = await api(ctx, 'POST', '/api/session', { body: {} });
+  assert.equal(r.res.status, 200);
+  assert.match(r.setCookie, /elah_session=/);
+  assert.match(r.setCookie, /HttpOnly/);
+  assert.match(r.setCookie, /SameSite=Lax/);
+  return r.setCookie.split(';')[0];
+}
+function rawGet(ctx, rawPath) {
+  return new Promise((resolve, reject) => {
+    const req = http.request({ host: '127.0.0.1', port: ctx.port, path: rawPath, method: 'GET' }, res => {
+      let data = '';
+      res.on('data', c => { data += c; });
+      res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body: data }));
+    });
+    req.on('error', reject);
+    req.end();
+  });
+}
+
+// Minimal masked WebSocket client for abuse tests.
+function wsConnect(ctx, { cookie, origin = ctx.origin } = {}) {
+  return new Promise((resolve, reject) => {
+    const key = crypto.randomBytes(16).toString('base64');
+    const req = http.request({
+      host: '127.0.0.1', port: ctx.port, path: '/ws', method: 'GET',
+      headers: {
+        Connection: 'Upgrade', Upgrade: 'websocket',
+        'Sec-WebSocket-Key': key, 'Sec-WebSocket-Version': '13',
+        ...(origin ? { Origin: origin } : {}),
+        ...(cookie ? { Cookie: cookie } : {}),
+      },
+    });
+    req.on('upgrade', (res, socket) => resolve(new WsClient(socket)));
+    req.on('response', res => { res.resume(); reject(Object.assign(new Error('upgrade rejected'), { status: res.statusCode })); });
+    req.on('error', reject);
+    req.end();
+  });
+}
+class WsClient {
+  constructor(socket) {
+    this.socket = socket;
+    this.buffer = Buffer.alloc(0);
+    this.messages = [];
+    this.waiters = [];
+    this.closed = false;
+    socket.on('data', chunk => this._data(chunk));
+    socket.on('close', () => { this.closed = true; this._wake(); });
+    socket.on('error', () => { this.closed = true; this._wake(); });
+  }
+  _data(chunk) {
+    this.buffer = Buffer.concat([this.buffer, chunk]);
+    while (this.buffer.length >= 2) {
+      const opcode = this.buffer[0] & 0x0f;
+      let len = this.buffer[1] & 0x7f;
+      let offset = 2;
+      if (len === 126) { if (this.buffer.length < 4) return; len = this.buffer.readUInt16BE(2); offset = 4; }
+      else if (len === 127) { if (this.buffer.length < 10) return; len = Number(this.buffer.readBigUInt64BE(2)); offset = 10; }
+      if (this.buffer.length < offset + len) return;
+      const payload = this.buffer.subarray(offset, offset + len);
+      this.buffer = this.buffer.subarray(offset + len);
+      if (opcode === 1) {
+        try { this.messages.push(JSON.parse(payload.toString('utf8'))); } catch { /* ignore */ }
+      } else if (opcode === 8) {
+        this.closed = true;
+      } else if (opcode === 9) {
+        this._sendFrame(10, payload);
+      }
+      this._wake();
+    }
+  }
+  _wake() {
+    const waiters = this.waiters.splice(0);
+    for (const w of waiters) w();
+  }
+  _sendFrame(opcode, payload, { masked = true, fin = true } = {}) {
+    const data = Buffer.isBuffer(payload) ? payload : Buffer.from(String(payload));
+    const mask = crypto.randomBytes(4);
+    let header;
+    if (data.length < 126) { header = Buffer.alloc(2); header[1] = data.length; }
+    else if (data.length < 65536) { header = Buffer.alloc(4); header[1] = 126; header.writeUInt16BE(data.length, 2); }
+    else { header = Buffer.alloc(10); header[1] = 127; header.writeBigUInt64BE(BigInt(data.length), 2); }
+    header[0] = (fin ? 0x80 : 0) | opcode;
+    if (!masked) { this.socket.write(Buffer.concat([header, data])); return; }
+    header[1] |= 0x80;
+    const maskedData = Buffer.from(data);
+    for (let i = 0; i < maskedData.length; i++) maskedData[i] ^= mask[i % 4];
+    this.socket.write(Buffer.concat([header, mask, maskedData]));
+  }
+  send(obj) { this._sendFrame(1, JSON.stringify(obj)); }
+  async waitFor(pred, timeoutMs = 3000) {
+    const deadline = Date.now() + timeoutMs;
+    for (;;) {
+      const idx = this.messages.findIndex(pred);
+      if (idx >= 0) return this.messages.splice(idx, 1)[0];
+      if (this.closed) throw new Error('socket closed while waiting');
+      if (Date.now() > deadline) throw new Error('timed out waiting for WS message');
+      await new Promise(r => { this.waiters.push(r); setTimeout(r, 50); });
+    }
+  }
+  async waitClosed(timeoutMs = 3000) {
+    const deadline = Date.now() + timeoutMs;
+    while (!this.closed && Date.now() < deadline) await new Promise(r => setTimeout(r, 25));
+    return this.closed;
+  }
+  destroy() { this.socket.destroy(); }
+}
+
+test('disabled online and missing secret fail closed; health and static still work', async t => {
+  const off = await startApp(t, { online: false });
+  assert.equal((await api(off, 'GET', '/api/leaderboard')).res.status, 503);
+  assert.equal((await api(off, 'POST', '/api/session', { body: {} })).res.status, 503);
+  await assert.rejects(wsConnect(off, {}), e => e.status === 503);
+  const health = await api(off, 'GET', '/healthz');
+  assert.deepEqual(health.json, { ok: true, online: false });
+
+  const noSecret = await startApp(t, { secret: 'short', secretOk: false });
+  assert.equal((await api(noSecret, 'POST', '/api/session', { body: {} })).res.status, 503);
+  assert.equal((await api(noSecret, 'GET', '/api/leaderboard')).res.status, 503);
+});
+
+test('static allowlist blocks traversal, source, data and dotfiles; headers present', async t => {
+  const ctx = await startApp(t);
+  for (const p of ['/server.js', '/package.json', '/docs/STATUS.md', '/scripts/verify_boot.js',
+    '/tests/server_security.test.mjs', '/.git/config', '/.elah-data/leaderboard.json',
+    '/../server.js', '/%2e%2e%2fserver.js', '/js/../../server.js', '/assets/../server.js',
+    '/server/security.js', '/scores.json', '/rooms_state.json']) {
+    const r = await rawGet(ctx, p);
+    assert.equal(r.status, 404, `${p} should 404, got ${r.status}`);
+    assert.ok(!r.body.includes('ELAH_HMAC_SECRET'), p);
+  }
+  const home = await rawGet(ctx, '/');
+  assert.equal(home.status, 200);
+  assert.match(home.headers['content-security-policy'], /default-src 'self'/);
+  assert.equal(home.headers['x-content-type-options'], 'nosniff');
+  assert.equal(home.headers['x-frame-options'], 'DENY');
+  assert.equal(home.headers['access-control-allow-origin'], undefined);
+  const js = await rawGet(ctx, '/js/features.js');
+  assert.equal(js.status, 200);
+});
+
+test('session, run token and score: honest accepted once, forged/replayed/implausible rejected', async t => {
+  const nowRef = { t: Date.now() };
+  const ctx = await startApp(t, {}, nowRef);
+  // No session -> no run, no score.
+  assert.equal((await api(ctx, 'POST', '/api/runs', { body: { level: 1 } })).res.status, 401);
+  const cookie = await guestCookie(ctx);
+  // CSRF guards.
+  assert.equal((await api(ctx, 'POST', '/api/runs', { body: { level: 1 }, cookie, origin: 'https://evil.example' })).res.status, 403);
+  const noHeader = await fetch(ctx.base + '/api/runs', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', Origin: ctx.origin, Cookie: cookie },
+    body: JSON.stringify({ level: 1 }),
+  });
+  assert.equal(noHeader.status, 403);
+  // Invalid level / extra fields.
+  assert.equal((await api(ctx, 'POST', '/api/runs', { body: { level: 99 }, cookie })).res.status, 400);
+  assert.equal((await api(ctx, 'POST', '/api/runs', { body: { level: 1, admin: true }, cookie })).res.status, 400);
+
+  const run = await api(ctx, 'POST', '/api/runs', { body: { level: 1 }, cookie });
+  assert.equal(run.res.status, 201);
+  const token = run.json.token;
+  const score = { name: 'Delight', hero: 'david', level: 1, kills: 18, time: 60, token };
+  // Too soon: server-observed age below minimum.
+  assert.equal((await api(ctx, 'POST', '/api/score', { body: score, cookie })).res.status, 403);
+  nowRef.t += 65_000;
+  // Forged signature.
+  const forged = token.slice(0, -2) + (token.endsWith('aa') ? 'bb' : 'aa');
+  assert.equal((await api(ctx, 'POST', '/api/score', { body: { ...score, token: forged }, cookie })).res.status, 403);
+  // Another guest session cannot spend this run.
+  const otherCookie = await guestCookie(ctx);
+  assert.equal((await api(ctx, 'POST', '/api/score', { body: score, cookie: otherCookie })).res.status, 403);
+  // XSS name and implausible kills rejected without consuming the token.
+  assert.equal((await api(ctx, 'POST', '/api/score', { body: { ...score, name: '<script>x</script>' }, cookie })).res.status, 400);
+  assert.equal((await api(ctx, 'POST', '/api/score', { body: { ...score, kills: 999 }, cookie })).res.status, 403);
+  assert.equal((await api(ctx, 'POST', '/api/score', { body: { ...score, hero: 'admin' }, cookie })).res.status, 400);
+  // Honest submission accepted, then replay rejected.
+  const ok = await api(ctx, 'POST', '/api/score', { body: score, cookie });
+  assert.equal(ok.res.status, 201);
+  assert.equal(ok.json.rank, 1);
+  assert.equal((await api(ctx, 'POST', '/api/score', { body: score, cookie })).res.status, 409);
+  const board = await api(ctx, 'GET', '/api/leaderboard');
+  assert.equal(board.res.status, 200);
+  assert.equal(board.json.scores.length, 1);
+  assert.equal(board.json.scores[0].name, 'Delight');
+  assert.ok(!('sid' in board.json.scores[0]) && !('id' in board.json.scores[0]));
+  // Data file exists outside the web root and is not served.
+  assert.ok(fs.existsSync(path.join(ctx.dataDir, 'leaderboard.json')));
+  assert.equal((await rawGet(ctx, '/leaderboard.json')).status, 404);
+});
+
+test('oversized body, wrong content type and rate limit fail safely', async t => {
+  const ctx = await startApp(t);
+  const cookie = await guestCookie(ctx);
+  const big = await api(ctx, 'POST', '/api/score', { body: 'x'.repeat(9000), cookie });
+  assert.equal(big.res.status, 413);
+  const wrongType = await fetch(ctx.base + '/api/runs', {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain', Origin: ctx.origin, 'X-ELAH-Client': '1', Cookie: cookie },
+    body: 'level=1',
+  });
+  assert.equal(wrongType.status, 415);
+  let last = null;
+  for (let i = 0; i < 35; i++) last = await api(ctx, 'POST', '/api/session', { body: {} });
+  assert.equal(last.res.status, 429);
+  assert.ok(last.res.headers.get('retry-after'));
+});
+
+test('websocket requires origin + session; relay is allowlisted and names are server-stamped', async t => {
+  const ctx = await startApp(t);
+  await assert.rejects(wsConnect(ctx, {}), e => e.status === 401);
+  const cookieA = await guestCookie(ctx);
+  await assert.rejects(wsConnect(ctx, { cookie: cookieA, origin: 'https://evil.example' }), e => e.status === 403);
+
+  const a = await wsConnect(ctx, { cookie: cookieA });
+  const cookieB = await guestCookie(ctx);
+  const b = await wsConnect(ctx, { cookie: cookieB });
+  t.after(() => { a.destroy(); b.destroy(); });
+
+  a.send({ type: 'create_room', name: '<b>Evil</b>', mode: 'coop', level: 1, hero: 'david', visibility: 'public' });
+  const badName = await a.waitFor(m => m.type === 'error');
+  assert.ok(badName);
+  a.send({ type: 'create_room', name: 'Alice', mode: 'coop', level: 1, hero: 'david', visibility: 'public' });
+  const joined = await a.waitFor(m => m.type === 'room_joined');
+  assert.match(joined.room.code, /^[A-Z2-9]{8}$/);
+  b.send({ type: 'join_room', code: joined.room.code, name: 'Bob', hero: 'benaiah' });
+  await b.waitFor(m => m.type === 'room_joined');
+  await a.waitFor(m => m.type === 'player_joined');
+
+  // Forged server-only events are rejected, never relayed.
+  a.send({ type: 'coop_victory', kills: 999 });
+  await a.waitFor(m => m.type === 'error');
+  a.send({ type: 'server_wave_spawn', enemies: [] });
+  await a.waitFor(m => m.type === 'error');
+  assert.ok(!b.messages.some(m => m.type === 'coop_victory' || m.type === 'server_wave_spawn'));
+
+  // Chat with a spoofed name field is rejected outright (strict schema);
+  // a clean chat is stamped with the server-side player name.
+  a.send({ type: 'chat', text: 'hi', name: 'Mallory' });
+  await a.waitFor(m => m.type === 'error');
+  a.send({ type: 'chat', text: 'hello <script>alert(1)</script>' });
+  const chat = await b.waitFor(m => m.type === 'chat');
+  assert.equal(chat.name, 'Alice');
+  assert.equal(chat.text, 'hello <script>alert(1)</script>'); // data; client renders via textContent
+
+  // Oversized damage / invalid state rejected.
+  a.send({ type: 'start_game' });
+  await b.waitFor(m => m.type === 'game_started');
+  a.send({ type: 'hit_enemy', enemyIdx: 0, dmg: -500, dir: [0, 0, 1] });
+  await a.waitFor(m => m.type === 'error');
+  // Join after start rejected.
+  const cookieC = await guestCookie(ctx);
+  const c = await wsConnect(ctx, { cookie: cookieC });
+  t.after(() => c.destroy());
+  c.send({ type: 'join_room', code: joined.room.code, name: 'Carol', hero: 'jael' });
+  await c.waitFor(m => m.type === 'error');
+  // Leave works.
+  b.send({ type: 'leave_room' });
+  await b.waitFor(m => m.type === 'room_left');
+});
+
+test('websocket frame abuse: unmasked and oversized frames close the socket', async t => {
+  const ctx = await startApp(t);
+  const cookie = await guestCookie(ctx);
+  const unmasked = await wsConnect(ctx, { cookie });
+  unmasked._sendFrame(1, JSON.stringify({ type: 'list_rooms' }), { masked: false });
+  assert.equal(await unmasked.waitClosed(), true);
+
+  const big = await wsConnect(ctx, { cookie });
+  big._sendFrame(1, 'x'.repeat(20000));
+  assert.equal(await big.waitClosed(), true);
+});
+
+test('store: atomic persist, backup fallback, corrupt fails closed', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'elah-store-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const store = new LeaderboardStore(dir);
+  assert.equal(store.healthy, true);
+  assert.equal(store.consumeNonce('abc', Date.now() + 60000, Date.now()), true);
+  assert.equal(store.consumeNonce('abc', Date.now() + 60000, Date.now()), false);
+  const rank = store.addScore({ id: 'x1', name: 'A', hero: 'david', level: 1, kills: 5, time: 60, verified: true, date: '2026-12-22' });
+  assert.equal(rank, 1);
+  // Corrupt main, backup from previous persist still loads.
+  fs.writeFileSync(path.join(dir, 'leaderboard.json'), '{corrupt');
+  const recovered = new LeaderboardStore(dir);
+  assert.equal(recovered.healthy, true);
+  // Corrupt both: fail closed, never silently reset.
+  fs.writeFileSync(path.join(dir, 'leaderboard.json.bak'), '{corrupt');
+  const dead = new LeaderboardStore(dir);
+  assert.equal(dead.healthy, false);
+  assert.throws(() => dead.listScores({}));
+});

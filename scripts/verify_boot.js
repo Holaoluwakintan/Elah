@@ -11,9 +11,10 @@ let passed = true;
 
 // 1. Check server.js (syntax only, no duplicate listener)
 try {
-  const serverCode = fs.readFileSync(path.join(__dirname, '../server.js'), 'utf8');
-  new vm.Script(serverCode);
-  console.log('✓ server.js parsed clean');
+  for (const rel of ['server.js', 'server/security.js', 'server/store.js']) {
+    new vm.Script(fs.readFileSync(path.join(__dirname, '..', rel), 'utf8'), { filename: rel });
+  }
+  console.log('✓ server.js + server/ modules parsed clean');
 } catch (e) {
   console.error('✗ server.js SyntaxError:', e.message);
   passed = false;

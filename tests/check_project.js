@@ -156,6 +156,21 @@ check('menu music exists', exists('audio/music_menu.mp3'));
   const server = read('server.js');
   check('server online requires ELAH_ONLINE=1', /ELAH_ONLINE === '1'/.test(server));
   check('server has no hardcoded HMAC fallback', !/HMAC_SECRET\s*=\s*process\.env\.[A-Z_]+\s*\|\|\s*['"][^'"]+['"]/.test(server));
+  // Phase 7 security foundation regressions.
+  check('server is a single router (no second request listener)', !/server\.on\('request'/.test(server));
+  check('static serving is allowlisted', /STATIC_ROOT_FILES/.test(server) && /STATIC_DIRS/.test(server) && /realpath/.test(server));
+  check('no wildcard CORS anywhere in server/client online code',
+    !/Access-Control-Allow-Origin': '\*'/.test(server) && !/Access-Control-Allow-Origin", "\*"/.test(server));
+  check('security headers are set', /Content-Security-Policy/.test(server) && /X-Content-Type-Options/.test(server) && /frame-ancestors 'none'/.test(server));
+  check('guest session cookie is HttpOnly SameSite', /HttpOnly/.test(server) && /SameSite=Lax/.test(server));
+  check('run tokens are single-use via consumed nonces', /consumeNonce/.test(server) && /Run token already used/.test(server));
+  check('websocket has no generic relay', !/broadcastRoom\(room, msg/.test(server) && /Unknown message type/.test(server));
+  check('client requests a run token at level start', /requestRunToken\(\);/.test(gameJs) && /\/api\/runs/.test(gameJs));
+  check('user content renders via textContent (chat/leaderboard/roster)',
+    /function toastText/.test(gameJs) && /toastText\(`\$\{msg\.name\}/.test(gameJs)
+    && !/\$\{s\.name\}/.test(gameJs) && !/\$\{p\.name\}/.test(gameJs)
+    && !/toast\(`[^`]*\$\{(msg|data\.player|peer|p)\.name/.test(gameJs));
+  check('net client uses session + /ws endpoint', /\/api\/session/.test(read('js/net.js')) && /location\.host\}\/ws/.test(read('js/net.js')));
 }
 
 // 13. Phase 2 campaign blockers (batch 2): bosses, Elijah, retry, stones, passives.

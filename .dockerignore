@@ -1,0 +1,16 @@
+.git
+.github
+node_modules
+android
+docs
+scripts
+tests
+.elah-data
+scores.json
+rooms_state.json
+.env
+.env.*
+*.key
+*.pem
+*.jks
+*.keystore

@@ -46,3 +46,4 @@ GoogleService-Info.plist
 android/local.properties
 scores.json
 rooms_state.json
+.elah-data/
