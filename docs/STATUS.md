@@ -5,11 +5,13 @@ Last updated: 2026-12-22
 ## Current phase
 
 Phase 0 complete. Phase 1 honest gates in place, including a real
-browser harness. Phase 2 code blockers largely fixed in three batches
-and **all 12 levels now reach play in a real browser with zero console
-errors** (see playthrough evidence below); the Phase 2 gate is still
-**not passed** because no level has been won end-to-end in runtime
-evidence yet, and a few items below remain.
+browser harness. Phase 2 win gate: **all 12 levels have now been won
+end-to-end in real Chromium/WebGL with zero console errors, zero
+exceptions and zero failed requests** (fresh-save QA bot evidence, not
+human evidence; see table below). Strict level locking is implemented
+and browser-proven. The Phase 2 gate is still **not formally passed**:
+human playthrough/balance, async-cancellation pass, later-level upgrade
+panels decision, level-card art reuse and CI wiring remain (below).
 
 Online/multiplayer/leaderboard remain **disabled by default** until
 Phase 7/8. Feature freeze remains in force.
@@ -22,12 +24,22 @@ Phase 7/8. Feature freeze remains in force.
 - `e66fe1e` Phase 2 batch 2: boss kill paths, Elijah trench, retry, hostile stone, passives
 - `9683f58` Phase 2 batch 3: save/settings validation, controls, tokens, pause-aware timers
 - `c39628e` Docs: Phase 2 status, evidence and remaining gate items
-- (this commit) Phase 2 playthrough gate: browser harness, menu scroll fix, runtime evidence
+- `7174c44` Phase 2 playthrough gate: browser harness, menu scroll fix, runtime evidence
+- `946dc67` Phase 2 win gate: QA bot stage play, cineClear action-lock fix, Jericho wall colliders
+- `b6db70f` Phase 2 win gate: Goliath phase-2 catch once only; QA bot clears garrison first
+- `40fc9fb` QA bot: Goliath mid-range forehead stone, centre-biased kite, spend Spirit pre-window
+- `9a6e489` Phase 2 win gate: boss body cylinder no longer covers forehead
+- `ba79fe2` QA harness: timestamp errors, dedupe error summary
+- `a30f81e` Phase 2 win gate: phase-2 emissive only on standard materials
+- `a0c0f84` Phase 2: wave-clear softlock fix, strict level locking, QA spoil sampling
+- `300f784` QA bot: Samson finale pushes pillars instead of fighting every guard
+- `473cc38` Phase 2 win gate: HOLD PUSH alone takes hold in Samson finale
+- `078a504` Phase 2: level carousel first cards reachable; strict-locking browser evidence
 
 ## Test evidence (2026-12-22, after batch 3)
 
 - `npm test` passes: parse checks, perf-budget heuristic, and
-  **93 honest project checks** (92 before the menu-scroll regression check), 2 warnings:
+  **104 honest project checks**, 2 warnings:
   - level art shared between runs (1/7, 4/9, 6/11, 8/3/12, 5/10)
   - duplicate `manifest.json` + `manifest.webmanifest`
 - Local HTTP smoke (server on 127.0.0.1, then stopped):
@@ -91,6 +103,82 @@ How to run:
 `ELAH_CHROME=/path/to/chrome npm run test:browser`
 (`ELAH_LEVELS=1,7 ELAH_SECONDS=90 ELAH_OUT=/tmp/elah-qa` to customise).
 
+## Phase 2 win-gate evidence (2026-12-22)
+
+Method: `tests/browser_smoke.js`, Chrome for Testing headless
+(SwiftShader WebGL, `?q=low&nomusic&bot&l=<display>`, 320x180 at 0.5
+scale for speed), fresh save (no seeded upgrades), one level at a time.
+This is **bot/QA evidence, not human evidence**: the in-game bot plays,
+auto-dismisses story cards and picks covenant/relic/upgrade options;
+the harness clicks only visible UI for menu/cards. It proves each
+level's stages, kill paths and win flow can complete without console
+errors; it does not prove human difficulty/balance or device FPS.
+Artifacts: `~/workspace/games/elah-qa/2026-12-22/win-*/report.json`
+(+ `level-<display>.png`; later runs also `run.log`).
+
+All 12 display levels **won, console errors 0, exceptions 0, failed
+requests 0**:
+
+| Display | Level (run) | Kills | Final stage | Final HP | Artifact |
+|---|---|---|---|---|---|
+| 1 | David (1) | 18 | adullam | 148 | win-david-clean |
+| 2 | Benaiah (4) | 17 | end | 192 | win-benaiah-fresh |
+| 3 | Mighty Men (6) | 65 | well | 310 | win-mighty-fixed |
+| 4 | Gideon (8) | 9 | raid | 93 | win-gideon-fresh |
+| 5 | Deborah (5) | 28 | end | 260 | win-deborah-fresh |
+| 6 | Samson (2) | 24 | finale | 270 | win-samson-fresh3 |
+| 7 | Joshua (7) | 9 | breach | 135 | win-joshua-fresh2 |
+| 8 | Abram (3) | 27 | end | 260 | win-abram-fresh |
+| 9 | Elijah (10) | 5 | storm | 94 | win-elijah-fresh |
+| 10 | Daniel (9) | 0 | angel | 60 | win-daniel-fresh |
+| 11 | Hezekiah (11) | 13 | midnight | 150 | win-hezekiah-fresh |
+| 12 | Jonah (12) | 9 | sanctuary | 120 | win-jonah-fresh |
+
+Notes: Daniel is a survival level (0 kills is correct); the bot ended
+stuck at corner `[-13.5,3.96,13.5]` for the second half — terrain/
+collision fairness there still to check (Phase 3). Joshua fresh-save
+win used the angel rescue; King of Jericho 1450 HP + garrison remains
+the main human-balance question. David won twice earlier with 825/868
+renderer exceptions (phase-2 emissive on basic materials); after
+`a30f81e` the clean rerun above has zero exceptions.
+
+Strict locking runtime evidence (`menu-strict-locking/`, visible clicks,
+fresh save): menu boots, PLAY/LEVELS visible, MULTIPLAYER/LEADERBOARD
+hidden, 12 level cards; clicking locked Level 2 shows
+"LEVEL 2 · LOCKED / Level 2 unlocks when you finish David (Level 1)."
+with only BACK, level stays 1; `?l=7` without `?bot` also stays on
+level 1. Zero console errors/exceptions/failed requests.
+
+### Win-gate blockers found and fixed
+
+- `cineClear()` did not clear `G.cine`, so Joshua breach (and similar
+  sequences) left the player unable to attack (`946dc67`).
+- Jericho inner-wall colliders were two radius-16 circles covering the
+  breach spawns; segmented (`946dc67`).
+- Goliath phase-2 stone catch re-armed forever, making him unkillable
+  (body damage floors at 30 HP); catch is once only (`b6db70f`).
+- Boss body cylinder (top +3.8) covered Goliath's forehead, intercepting
+  forehead stones as chip damage; body now ends below the head and the
+  head sphere is larger (`9a6e489`).
+- Goliath phase-2 emissive was set on MeshBasicMaterials, throwing in
+  the renderer every frame; standard materials only (`a30f81e`).
+- Mighty Men wave-clear softlock: corpse cleanup could empty
+  `G.enemies` while spoils aged, and `waveCleared()` required
+  `enemies.length > 0`, so wave 2 never cleared (28 kills, 0 enemies,
+  spoils collected, idle forever). Now keyed on `G.waveSpawned`
+  (`a0c0f84`).
+- Samson finale: HOLD PUSH (R / touch) alone never entered push state —
+  `startPush()` was only reachable via a sling press while holding
+  push, so the advertised control did nothing. Holding push at the
+  pillars now takes hold (`473cc38`).
+- Level carousel centred its overflowing cards, clipping levels 1–3 off
+  the left edge where scrolling could not reach them at 1280px;
+  carousel is left-aligned (`078a504`).
+- Strict locking (delight, 2026-12-22): no PLAY PREVIEW; locked card
+  explains + BACK only; `isOpen` requires previous level done;
+  `?l=`/`?dev=` jumps gated behind QA `?bot` (`a0c0f84`). See
+  `docs/DECISIONS.md`.
+
 ## Phase 2 fixed
 
 Batch 1 (`56ae1d5`):
@@ -144,13 +232,13 @@ Batch 3 (`9683f58`):
 
 ## Phase 2 remaining
 
-1. **Playthrough gate (blocking, partly proven):** all 12 levels now
-   start and reach play in-browser with zero console errors, and
-   pause/resume + lose/retry are proven on level 1. Still unproven:
-   winning any level end-to-end, natural lose/retry per level, and
-   next/menu flow after a win. Boss HP/damage balance for the newly
-   killable bosses (1450/980/980/1500 HP) is untested in play; Joshua
-   march stage produced 0 bot kills in 90 s (shield-blocked).
+1. **Human playthrough/balance (blocking for gate sign-off):** all 12
+   levels are bot-won fresh with zero console errors (above), but no
+   human has played them end-to-end. Boss balance (King of Jericho
+   1450, Zebah/Zalmunna 980 each, Rabshakeh 1500), Joshua march/breach
+   difficulty without campaign upgrades, and Daniel corner position
+   need human evidence. Natural lose/retry per level and next/menu
+   flow after a win are only partly proven (level 1 pause/lose/retry).
 2. **Async cancellation / direct timers:** `sleep()`/`until()` are
    pause-aware, but many direct `setTimeout` callbacks (boss-kill
    transitions, toasts, cinematic beats, upgrade bot) still advance
@@ -159,14 +247,12 @@ Batch 3 (`9683f58`):
    pass with playthrough evidence; not safely fixable by blind replace.
 3. **Upgrade panels for later levels** (roadmap Phase 2 item 12):
    runs 7–12 flows do not present `upgradePanel()`; spoils purpose
-   there is undecided.
-4. **Preview-unlock decision** (delight): strict locking vs
-   “PLAY PREVIEW” unlocking the next level.
-5. **Level-card art reuse** (warning): 12 cards, 6 unique images.
+   there is undecided (delight decision).
+4. **Level-card art reuse** (warning): 12 cards, 6 unique images.
    Needs unique art or an explicit decision to accept reuse.
-6. Browser smoke harness exists (`tests/browser_smoke.js`, visible
-   clicks, console-error failure). CI wiring remains (needs a Chrome
-   binary in CI; set `ELAH_CHROME`).
+5. Browser smoke harness exists (`tests/browser_smoke.js`, visible
+   clicks, console-error failure, strict-locking check). CI wiring
+   remains (needs a Chrome binary in CI; set `ELAH_CHROME`).
 
 ## Later-phase known issues (not Phase 2)
 
@@ -191,7 +277,7 @@ Batch 3 (`9683f58`):
 
 - [x] Phase 0 — baseline, scope, hide unsafe online
 - [ ] Phase 1 — honest test gates (core checks done; browser smoke + CI remain)
-- [ ] Phase 2 — 12-level campaign completable (code blockers fixed; playthrough gate remains)
+- [ ] Phase 2 — 12-level campaign completable (all 12 bot-won fresh, zero console errors; human balance + items above remain)
 - [ ] Phase 3 — combat, story fidelity, accessibility, feel
 - [ ] Phase 4 — gradual architecture refactor
 - [ ] Phase 5 — main-game performance and assets
@@ -205,8 +291,9 @@ See `docs/ROADMAP.md` for gates and `docs/CODE-REVIEW-2026-12-22.md` for finding
 
 ## Exact next step
 
-Extend the playthrough gate to wins: longer bot runs per level
-(`ELAH_SECONDS=300+`, one level at a time) and/or human play, starting
-with display 1 and Joshua (display 7, shield-blocked bot), until each
-level is won end-to-end with console capture; then decide
-preview-unlock + later-level upgrade panels with delight.
+Human playtest (delight or tester) through the campaign in strict-locking
+order, starting David → Benaiah → Mighty Men, recording difficulty,
+deaths and any softlock; then decide later-level upgrade panels and
+level-card art, and do the async-cancellation pass. Do not start
+Phase 3 systems work until Phase 2 gate is signed off or delight
+explicitly reorders.

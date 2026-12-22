@@ -15,8 +15,27 @@ Locked working decisions (change only by explicit decision recorded here):
 
 Still to decide with delight during the relevant phases:
 
-- Strict level locking vs “PLAY PREVIEW” unlocking (Phase 2).
 - Minimum target phone class and FPS/load budgets (Phase 5; provisional targets in `docs/STATUS.md`).
 - Web/PWA first vs Android first vs together (Phase 9).
 - Production server/database hosting and account ownership (Phase 7).
 - Realism final status (Phase 6).
+
+## 2026-12-22 — Strict level locking
+
+Delight decided: **finish a level to open the next, no PLAY PREVIEW.**
+
+Implemented in `a0c0f84`:
+
+- A locked level card only explains the requirement ("Level N unlocks
+  when you finish …") with a BACK button; it cannot start the level.
+- `isOpen(run)` is true only for the first level or when the previous
+  level in `LEVEL_ORDER` is in `SAVE.done`. `SAVE.open` remains in the
+  save shape for compatibility but no longer grants access, and the
+  legacy migration that opened Abram/Samson early was removed.
+- `switchLevel()` refuses locked levels for players (defence in depth
+  for every entry path).
+- QA direct access is preserved only behind the explicit `?bot` flag:
+  `?bot&l=<display>` level jumps and `?bot&dev=…` stage shortcuts are
+  dev/QA tools, not player-facing. Without `?bot`, `?l=`/`?dev=` are
+  ignored.
+- Regression checks in `tests/check_project.js` cover all of the above.
