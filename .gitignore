@@ -1,0 +1,37 @@
+# dependencies and build output
+node_modules/
+dist/
+build/
+www/
+.cache/
+.parcel-cache/
+
+# Android build outputs
+.gradle/
+android/app/build/
+android/build/
+android/.idea/
+android/.gradle/
+android/app/src/main/assets/public/
+android/app/src/main/assets/capacitor.config.json
+
+# Vercel
+.vercel/
+
+# env and secrets
+.env
+.env.*
+*.pem
+*.key
+
+# logs and OS junk
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
+
+# local QA output, renders, backups
+qa/
+renders/
+*.bak.js
+*.tmp

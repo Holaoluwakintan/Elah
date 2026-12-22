@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#1a1510">
+<title>ELAH WARRIOR · Realism Preview · 12-level build</title>
+<meta property="og:title" content="Elah Warrior · Realism Test">
+<meta property="og:description" content="Preview: the Valley of Elah opening with real-world textures, sky lighting and an over-the-shoulder camera.">
+<meta property="og:image" content="og.jpg">
+<link rel="stylesheet" href="realism.css">
+<script type="importmap">{"imports":{"three":"./vendor/three.module.min.js","three/addons/":"./vendor/addons/"}}</script>
+</head><body>
+<canvas id="c"></canvas>
+<div id="vig"></div><div id="flash"></div>
+<div id="bars"><i class="t"></i><i class="b"></i></div>
+<div id="load"><div class="lt">ELAH WARRIOR</div><div class="ls">REALISM PACK · MERGED BUILD</div><div class="lbar"><i id="lprog"></i></div><div class="lv">“And he took his staff in his hand, and chose him five smooth stones out of the brook.” <b>1 Samuel 17:40</b></div><button id="go" hidden>TAP TO BEGIN</button></div>
+<div id="hud" hidden>
+  <div id="hp"><i id="hpf"></i></div><div id="stones"><span id="sn">0</span> smooth stones</div>
+  <div id="topr"><button id="bq">MED</button><button id="bm">♪</button></div>
+  <div id="prompt"></div>
+  <div id="verse"></div>
+  <div id="stats" hidden></div>
+</div>
+<div id="ctl" hidden>
+  <div id="zone-l"></div><div id="zone-r"></div>
+  <div id="stick"><div id="knob"></div></div>
+  <button class="act" id="b-sling"><span>SLING</span></button>
+  <button class="act" id="b-atk"><span>STRIKE</span></button>
+  <button class="act sm" id="b-roll"><span>ROLL</span></button>
+</div>
+<div id="title"><div class="tt"></div><div class="ts"></div></div>
+<div id="qmenu" hidden><div class="qh">GRAPHICS</div><button data-q="low">LOW</button><button data-q="med">MEDIUM</button><button data-q="high">HIGH</button><button data-q="auto">AUTO</button><div class="qn">Changes apply instantly.</div></div>
+<div id="end" hidden><div class="et">THE GIANT HAS FALLEN</div><div class="ev">“And he fell upon his face to the earth.” <b>1 Samuel 17:49</b></div><div class="en">Realism pack from the 6-level build, merged into the 12-level ELAH WARRIOR. Return to the full game: index.html</div><button id="again">PLAY AGAIN</button></div>
+<script type="module" src="js/realism.js"></script>
+</body></html>

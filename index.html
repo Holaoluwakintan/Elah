@@ -1,0 +1,378 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#1a120b">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>ELAH WARRIOR · Bible combat in 3D · A Blossom game</title>
+<meta name="description" content="Level 1: David, from the Valley of Elah to the cave of Adullam. Level 2: Abram rescues Lot. Level 3: Benaiah, the lion in the pit. Level 4: Deborah and Barak at the river Kishon. Level 5: Samson. Level 6: David and his three mighty men. A story-driven 3D Bible combat demo by Blossom.">
+<meta property="og:title" content="ELAH WARRIOR">
+<meta property="og:description" content="Playable 3D Bible story game. Level 1: David, from Elah to Adullam. Level 2: Abram rescues Lot. Level 3: Benaiah. Level 4: Deborah and Barak. Level 5: Samson. Level 6: David's mighty men.">
+<meta property="og:image" content="og.jpg">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="preload" href="assets/hero2.glb" as="fetch" crossorigin>
+<link rel="stylesheet" href="style.css">
+<script>
+  // Service Worker registration
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  }
+  // PWA install prompt
+  let _deferredInstall = null;
+  window.addEventListener('beforeinstallprompt', e => {
+    e.preventDefault();
+    _deferredInstall = e;
+    const banner = document.getElementById('pwa-banner');
+    if (banner) banner.classList.remove('hidden');
+  });
+  window.addEventListener('appinstalled', () => {
+    const banner = document.getElementById('pwa-banner');
+    if (banner) banner.classList.add('hidden');
+  });
+</script>
+<script type="importmap">{"imports":{"three":"./vendor/three.module.min.js","three/addons/":"./vendor/addons/"}}</script>
+</head>
+<body>
+<canvas id="c"></canvas>
+<!-- PWA Install Banner -->
+<div id="pwa-banner" class="pwa-banner hidden">
+  <div class="pwa-banner-icon">⚔️</div>
+  <div class="pwa-banner-text">
+    <b>ELAH WARRIOR</b>
+    <span>Add to Home Screen for the best battle experience</span>
+  </div>
+  <button id="pwa-install-btn" class="pwa-install-btn">INSTALL</button>
+  <button id="pwa-dismiss-btn" class="pwa-dismiss-btn">✕</button>
+</div>
+<div id="vignette"></div>
+<div id="flash"></div>
+<div id="bars"><div class="bar top"></div><div class="bar bot"></div></div>
+
+<!-- HUD -->
+<div id="hud" class="hidden">
+  <div id="fps-badge" title="Press F9 for performance details"></div>
+  <div id="mp-hud-roster" class="hidden"></div>
+  <div id="hp-wrap">
+    <div class="who"><span id="who-name">DAVID</span> <span id="angel-ico" title="Angel rescue ready">✦</span> <span id="hp-badge" class="hp-badge">♥ 100 HP</span></div>
+    <div class="hpbar"><div id="hp-fill"></div><div id="hp-ghost"></div></div>
+    <div id="sp-wrap" class="hidden"><div class="splabel">SPIRIT</div><div class="spbar"><div id="sp-fill"></div></div></div>
+    <div id="purse"><span class="coin"></span><b id="coins">0</b><span class="armour"></span><b id="armour">0</b></div>
+    <div id="relic-hud"></div>
+  </div>
+  <div id="wave"></div>
+  <div id="goal" class="hidden"><i id="goal-arrow">▲</i><span>CAVE OF ADULLAM</span><b id="goal-d"></b></div>
+  <div id="boss-wrap" class="hidden"><div class="bname" id="bname">GOLIATH OF GATH</div><div class="hpbar boss"><div id="boss-fill"></div></div><div id="boss-badge" class="boss-badge">👑 PHASE 1 · ARMOURED</div></div>
+  <div id="topbtns"><button id="btn-mute" aria-label="Sound">♪</button><button id="btn-pause" aria-label="Pause">❚❚</button></div>
+  <div id="prompt"></div>
+  <div id="combo"><b>×2</b><span>COMBO</span></div>
+</div>
+
+<!-- Touch controls -->
+<div id="touch" class="hidden">
+  <div id="stick-zone"></div>
+  <div id="stick"><div id="knob"></div></div>
+  <button class="act" id="b-attack" aria-label="Staff attack"><svg viewBox="0 0 64 64"><path d="M14 52 L50 12" stroke="#f3e2c0" stroke-width="6" stroke-linecap="round"/><path d="M44 10 q8 -2 10 6" stroke="#f3e2c0" stroke-width="4" fill="none" stroke-linecap="round"/></svg><span>STAFF</span></button>
+  <button class="act" id="b-sling" aria-label="Sling"><svg viewBox="0 0 64 64"><circle cx="32" cy="30" r="11" fill="#d9d2c4"/><path d="M10 46 Q32 64 54 46" stroke="#c49a5a" stroke-width="4" fill="none"/><path d="M10 46 L18 20 M54 46 L46 20" stroke="#c49a5a" stroke-width="3"/></svg><span>SLING</span><i id="sling-cd"></i></button>
+  <button class="act" id="b-push" aria-label="Push the pillars"><svg viewBox="0 0 64 64"><rect x="6" y="8" width="10" height="50" rx="2" fill="#e8d6b0"/><rect x="48" y="8" width="10" height="50" rx="2" fill="#e8d6b0"/><path d="M18 32 L28 32 M46 32 L36 32" stroke="#ffcf6a" stroke-width="6" stroke-linecap="round"/><circle cx="32" cy="22" r="5" fill="#ffcf6a"/></svg><span>HOLD · PUSH</span></button>
+  <button class="act" id="b-dodge" aria-label="Dodge"><svg viewBox="0 0 64 64"><path d="M14 40 a18 18 0 1 1 30 6" stroke="#f3e2c0" stroke-width="5" fill="none" stroke-linecap="round"/><path d="M38 50 l7 -5 l1 9" fill="#f3e2c0"/></svg><span>DODGE</span></button>
+  <button class="act" id="b-parry" aria-label="Parry strike"><svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="22" stroke="#ffcf6a" stroke-width="4" fill="none"/><path d="M22 32 L42 32 M32 22 L32 42" stroke="#ffcf6a" stroke-width="4" stroke-linecap="round"/></svg><span>PARRY</span></button>
+  <button class="act hidden" id="b-exec" aria-label="Cinematic Execution"><svg viewBox="0 0 64 64"><polygon points="32,6 40,24 60,24 44,36 50,56 32,44 14,56 20,36 4,24 24,24" fill="#ffd36a"/></svg><span>EXECUTE</span></button>
+  <button class="act" id="b-lock" aria-label="Lock on target"><svg viewBox="0 0 64 64"><rect x="14" y="14" width="36" height="36" rx="6" stroke="#e8d6b0" stroke-width="4" fill="none"/><circle cx="32" cy="32" r="6" fill="#ffd36a"/></svg><span>LOCK</span></button>
+</div>
+
+<!-- Screens -->
+<div id="loading" class="screen show"><div class="brand">BLOSSOM PRESENTS</div><div class="logo"><span class="l1">ELAH</span><span class="l2">WARRIOR</span></div><div class="lbar"><div id="lfill"></div></div><div id="ltext">Loading the valley…</div><div id="ltip"></div></div>
+
+<div id="menu" class="screen">
+  <div class="mbox">
+    <div class="tbrand">BLOSSOM PRESENTS</div>
+    <div class="logo big"><span class="l1">ELAH</span><span class="l2">WARRIOR</span></div>
+    <div class="mtag">A BIBLE COMBAT SAGA</div>
+    <button id="btn-play" class="gold">PLAY CAMPAIGN</button>
+    <button id="btn-endless" class="gold" style="background:linear-gradient(180deg,#8b2a1a,#4a1208);box-shadow:0 4px 18px rgba(220,60,30,.45);margin-top:2px;">⚔️ DAVID'S TEN THOUSANDS · ENDLESS</button>
+    <button id="btn-liveops" class="gold" style="background:linear-gradient(180deg,#244e6b,#122938);box-shadow:0 4px 18px rgba(36,78,107,.5);margin-top:2px;letter-spacing:.08em;">📜 SEASON 1 · RELIC WAR BONDS</button>
+    <button id="btn-adullam" class="gold" style="margin-top:2px;letter-spacing:.12em;background:linear-gradient(180deg,#7a5220,#3d240a);box-shadow:0 4px 18px rgba(180,110,30,.4);">🏛️ CAVE OF ADULLAM · SANCTUM</button>
+    <button id="btn-mp" class="gold mp-btn" style="margin-top:2px;box-shadow:0 6px 24px rgba(220,150,40,.45);">⚔️ MULTIPLAYER REALM</button>
+    <button id="btn-leaderboard" class="gold" style="margin-top:2px;background:linear-gradient(180deg,#5a3a1a,#2a1a08);box-shadow:0 4px 18px rgba(180,120,30,.4);letter-spacing:.1em;">🏆 HALL OF VALOR · RANKINGS</button>
+    <div class="mcont" id="mcont"></div>
+    <div class="mrow"><button id="btn-levels" class="ghost">LEVELS</button><button id="btn-feats" class="ghost">🏆 FEATS</button><button id="btn-settings" class="ghost">SETTINGS</button><a class="ghost" href="realism.html" style="text-decoration:none;display:inline-flex;align-items:center;justify-content:center">REALISM PREVIEW</a></div>
+    <div class="tfoot"><a href="credits.html" target="_blank" rel="noopener">Credits</a> · <a href="#" id="btn-reset">Reset progress</a></div>
+  </div>
+</div>
+
+<div id="settings" class="screen">
+  <div class="setbox">
+    <h3>SETTINGS</h3>
+    <div class="srow"><label>Graphics</label><div class="seg" id="set-q"><button data-q="auto">AUTO</button><button data-q="low">LOW</button><button data-q="med">MEDIUM</button><button data-q="high">HIGH</button></div></div>
+    <div class="snote" id="set-qnote"></div>
+    <div class="srow"><label>Music</label><input type="range" id="set-music" min="0" max="100" step="5"></div>
+    <div class="srow"><label>Sound</label><input type="range" id="set-sfx" min="0" max="100" step="5"></div>
+    <div class="srow"><label>Vibration</label><button class="tog" id="set-vib"></button></div>
+    <div class="srow"><label>Narrator</label><button class="tog" id="set-narr"></button></div>
+    <div class="snote" id="set-nnote"></div>
+    <div class="srow"><label>Camera Shake</label><button class="tog" id="set-shake"></button></div>
+    <div class="srow"><label>Gyro Aim</label><button class="tog" id="set-gyro"></button></div>
+    <div class="srow"><label>Subtitles</label><button class="tog" id="set-subs"></button></div>
+    <div class="srow"><label>Touch Controls</label><div class="seg" id="set-touch-layout"><button data-tl="standard">DEFAULT</button><button data-tl="large">LARGE</button><button data-tl="left">SOUTHPAW</button></div></div>
+    <div class="srow save-backup-row">
+      <label>Save Backup</label>
+      <div class="seg save-seg">
+        <button id="set-export-save">📤 EXPORT</button>
+        <button id="set-import-save">📥 IMPORT</button>
+      </div>
+    </div>
+    <div class="cbtns"><button id="set-apply" class="ghost" style="display:none">RESTART TO APPLY</button><button id="set-done" class="gold">DONE</button></div>
+  </div>
+</div>
+
+<div id="title" class="screen">
+  <div class="thead"><button id="btn-back" class="back" aria-label="Back">‹</button><div><div class="tbrand">ELAH WARRIOR</div><div class="ttl">CHOOSE YOUR BATTLE</div></div></div>
+  <div class="tsel" id="tsel"></div>
+  <div class="tsub" id="tsub">RISE OF THE SHEPHERD</div>
+  <button id="btn-start" class="gold">TAP TO BEGIN</button>
+  <div class="tcontrols" id="tcontrols"></div>
+</div>
+
+<div id="card" class="screen">
+  <div class="cardbox">
+    <div class="cwho" id="card-who"></div>
+    <div class="ctext" id="card-text"></div>
+    <div class="cverse" id="card-verse"></div>
+    <div class="cref" id="card-ref"></div>
+    <div class="ctips" id="card-tips"></div>
+    <div class="cbtns"><button id="card-btn2" class="ghost" style="display:none"></button><button id="card-btn" class="gold">CONTINUE</button></div>
+  </div>
+</div>
+
+
+<!-- Season 1: Relic War Bonds Live-Ops Modal -->
+<div id="liveops-modal" class="screen">
+  <div class="lo-box">
+    <div class="thead" style="margin-bottom:8px;">
+      <div>
+        <div class="tbrand" id="lo-season">SEASON 1 · THE SIFTING OF GIDEON</div>
+        <div class="ttl">CHRONICLES OF THE COVENANT</div>
+      </div>
+    </div>
+    <div class="lo-verse" id="lo-verse"></div>
+    
+    <div class="lo-global">
+      <div class="lo-gl-title">COMMUNITY CRUSADE OBJECTIVE</div>
+      <div class="lo-prog-bar"><div class="lo-prog-fill" id="lo-prog-fill"></div></div>
+      <div class="lo-prog-text" id="lo-prog-text"></div>
+    </div>
+
+    <div class="lo-medals">YOUR RANK: <b id="lo-xp">0 WAR BOND MEDALS</b></div>
+
+    <div class="lo-tiers" id="lo-tiers"></div>
+    
+    <div class="cbtns" style="margin-top:16px;">
+      <button id="lo-close" class="gold">RETURN TO BATTLE</button>
+    </div>
+  </div>
+</div>
+
+<!-- Scroll of Mighty Acts (Achievements Modal) -->
+<div id="feats-modal" class="screen">
+  <div class="fhead">
+    <div class="ftitle">SCROLL OF MIGHTY ACTS</div>
+    <div class="fsub">“These be the names of the mighty men whom David had…” · <i>2 Samuel 23:8 (KJV)</i></div>
+    <div class="fstats" id="feats-stats">Unlocked: 0 / 16 · High Kills: 0</div>
+  </div>
+  <div class="fgrid" id="feats-grid"></div>
+  <button id="feats-close" class="gold" style="margin-top:16px;">CLOSE SCROLL</button>
+</div>
+
+<div id="upgrade" class="screen">
+  <div class="uphead"><div class="uptitle">SPOILS OF THE FALLEN</div><div class="upsub">Spend what you gathered. <span class="coin"></span><b id="u-coins">0</b> <span class="armour"></span><b id="u-armour">0</b></div></div>
+
+<div id="covenant-screen" class="screen">
+  <div class="cvhead">
+    <div class="cvtitle">DIVINE COVENANTS</div>
+    <div class="cvsub">Choose a holy vow to bless your crusade across this realm.</div>
+  </div>
+  <div class="cvcards" id="covenant-cards"></div>
+</div>
+
+<div id="relic-screen" class="screen">
+  <div class="rlhead">
+    <div class="rltitle">SACRED RELIC CLAIMED</div>
+    <div class="rlsub">The fallen have yielded a sacred artifact. Select your relic:</div>
+  </div>
+  <div class="rlcards" id="relic-cards"></div>
+  <button id="relic-skip" class="ghost">FORGO RELIC</button>
+</div>
+  <div class="upcards" id="upcards"></div>
+  <button id="up-go" class="gold">NEXT WAVE</button>
+</div>
+
+
+<!-- Endless Horde Defeat / Summary Screen -->
+<div id="horde-over-screen" class="screen">
+  <div class="wtag" id="ho-rank">SLAYER OF THOUSANDS</div>
+  <h2 id="ho-title">The Sword Rested Not</h2>
+  <div class="wverse" id="ho-verse">“Saul hath slain his thousands, and David his ten thousands.”<span>1 Samuel 18:7 (KJV)</span></div>
+  <div class="wstats" id="ho-stats"></div>
+  <div class="cbtns">
+    <button id="ho-btn-again" class="gold">FIGHT AGAIN</button>
+    <button id="ho-btn-adullam" class="ghost">RETURN TO ADULLAM</button>
+  </div>
+</div>
+
+<div id="win" class="screen">
+  <div class="wtag" id="wtag">LEVEL 1 COMPLETE</div>
+  <h2 id="wh2">The battle is the LORD’S</h2>
+  <div class="wverse" id="wverse">“So David prevailed over the Philistine with a sling and with a stone, and smote the Philistine, and slew him; but there was no sword in the hand of David.”<span>1 Samuel 17:50 (KJV)</span></div>
+  <div class="wstats" id="wstats"></div>
+  <div class="wnext" id="wnext">NEXT: <b>SAMSON</b></div>
+  <div class="cbtns"><button id="btn-again" class="ghost">PLAY AGAIN</button><button id="btn-win-adullam" class="ghost">CAVE OF ADULLAM</button><button id="btn-next" class="gold">PLAY LEVEL 2</button></div>
+  <div class="credits"><a href="credits.html" target="_blank" rel="noopener">Credits</a> · ELAH WARRIOR · A Blossom game</div>
+</div>
+
+<div id="lose" class="screen">
+  <h2>You have fallen</h2>
+  <div class="wverse" id="lverse">“The LORD that delivered me out of the paw of the lion, and out of the paw of the bear, he will deliver me out of the hand of this Philistine.”<span>1 Samuel 17:37 (KJV)</span></div>
+  <button id="btn-retry" class="gold">RISE AGAIN</button>
+</div>
+
+<div id="paused" class="screen"><h2>Paused</h2><button id="btn-resume" class="gold">RESUME</button><button id="btn-pause-adullam" class="ghost" style="margin-top:4px">RETURN TO ADULLAM</button><div class="mrow"><button id="btn-restart" class="ghost">RESTART LEVEL</button><button id="btn-psettings" class="ghost">SETTINGS</button><button id="btn-menu" class="ghost">MAIN MENU</button></div></div>
+
+<div id="rotate"><div class="phone"></div><div>Turn your phone sideways to play</div></div>
+<div id="fade"></div>
+<div id="story"><div class="sbox"><div id="s-head"></div><div id="s-text"></div><div id="s-ref"></div></div><div class="sskip">TAP TO SKIP ▸</div></div>
+<div id="seq"><div id="seq-n"></div><div id="seq-t"></div></div>
+<div id="vcard"></div>
+<div id="toast"></div>
+<div id="dmg-layer"></div>
+<noscript>This game needs JavaScript.</noscript>
+<script type="module" src="js/game.js"></script>
+
+<div id="mp-modal" class="hidden">
+  <div class="mp-box">
+    <div class="mp-header">
+      <div class="mp-title">ELAH · MULTIPLAYER REALM</div>
+      <button id="mp-btn-close" class="mp-close-btn" aria-label="Close">✕</button>
+    </div>
+    
+    <!-- Tab 1: Lobby Browser / Create -->
+    <div id="mp-view-browser" class="mp-view">
+      <div class="mp-name-bar">
+        <label>WARRIOR NAME:</label>
+        <input type="text" id="mp-name-input" maxlength="15" value="David" placeholder="Your Name" />
+      </div>
+
+      <div class="mp-mode-cards">
+        <div class="mp-mode-card active" data-mode="coop" id="card-mode-coop">
+          <div class="mp-mode-badge">CO-OPERATIVE</div>
+          <h3>BROTHERS IN ARMS</h3>
+          <p>2–4 players join together against enemy hordes, giant champions, and legendary bosses.</p>
+        </div>
+        <div class="mp-mode-card" data-mode="pvp" id="card-mode-pvp">
+          <div class="mp-mode-badge">PVP DUEL</div>
+          <h3>TRIAL OF CHAMPIONS</h3>
+          <p>1v1 duel in the Valley of Elah. Strike, dodge, parry, and unleash divine power against your rival.</p>
+        </div>
+      </div>
+
+      <div class="mp-actions-row">
+        <button id="mp-btn-create" class="gold">CREATE REALM</button>
+        <div class="mp-join-group">
+          <input type="text" id="mp-code-input" maxlength="8" placeholder="ROOM CODE" />
+          <button id="mp-btn-join" class="ghost gold-border">JOIN</button>
+        </div>
+      </div>
+
+      <div class="mp-rooms-header">
+        <span>ACTIVE REALMS</span>
+        <button id="mp-btn-refresh" class="ghost-sm">↻ REFRESH</button>
+      </div>
+      <div id="mp-rooms-list" class="mp-rooms-list">
+        <div class="mp-empty-rooms">No open realms found. Create one to begin!</div>
+      </div>
+    </div>
+
+    <!-- Tab 2: Inside Room Lobby -->
+    <div id="mp-view-room" class="mp-view hidden">
+      <div class="mp-room-info-bar">
+        <div>REALM CODE: <b id="mp-room-code" class="mp-code-display">ELAH</b></div>
+        <div id="mp-room-mode-tag" class="mp-mode-tag">CO-OP CAMPAIGN</div>
+      </div>
+
+      <div class="mp-lobby-cols">
+        <!-- Left Column: Players in Room -->
+        <div class="mp-players-col">
+          <h4>COVENANT WARRIORS (<span id="mp-player-count">1</span>/4)</h4>
+          <div id="mp-players-roster" class="mp-roster-list">
+            <!-- Player items rendered dynamically -->
+          </div>
+        </div>
+
+        <!-- Right Column: Settings & Hero Selection -->
+        <div class="mp-settings-col">
+          <h4>CHOOSE YOUR HERO</h4>
+          <div id="mp-hero-select" class="mp-hero-grid">
+            <!-- Hero cards: David, Benaiah, Joshua, Gideon, Elijah, Samson, Hezekiah, Jonah -->
+          </div>
+
+          <div id="mp-level-select-wrap" class="mp-select-group">
+            <label>CAMPAIGN BATTLEGROUND:</label>
+            <select id="mp-level-dropdown">
+              <!-- Populated from LEVEL_ORDER -->
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <div class="mp-room-footer">
+        <button id="mp-btn-leave" class="ghost">LEAVE REALM</button>
+        <button id="mp-btn-ready" class="ghost gold-border">READY</button>
+        <button id="mp-btn-start" class="gold mp-host-only">START BATTLE</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+
+<!-- Adullam Hub Interactive Prompt -->
+<div id="hub-prompt" class="hidden">
+  <span class="hp-key">E</span>
+  <span class="hp-text" id="hp-text">INTERACT</span>
+</div>
+
+
+<script>
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  });
+}
+</script>
+
+<!-- Hall of Valor Leaderboard Modal -->
+<div id="lb-modal" class="hidden" style="position:fixed;inset:0;z-index:1200;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,0.88);backdrop-filter:blur(6px);">
+  <div style="background:linear-gradient(180deg,#1a0e04,#0d0804);border:1.5px solid rgba(220,170,80,0.4);border-radius:14px;width:min(560px,96vw);max-height:88vh;overflow-y:auto;padding:28px 24px;">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:18px;">
+      <div>
+        <div style="font-size:11px;letter-spacing:.18em;color:#a09070;margin-bottom:4px;">BLOSSOM PRESENTS</div>
+        <div style="font-size:22px;font-weight:bold;color:#ffd36a;letter-spacing:.12em;">🏆 HALL OF VALOR</div>
+      </div>
+      <button id="lb-close" style="background:none;border:none;color:#a09070;font-size:22px;cursor:pointer;">✕</button>
+    </div>
+    <div style="font-size:11px;color:#8a7050;margin-bottom:14px;text-align:center;letter-spacing:.08em;">"The LORD is a man of war." — Exodus 15:3</div>
+    <div id="lb-tabs" style="display:flex;gap:8px;margin-bottom:16px;">
+      <button class="lb-tab active" data-tab="kills" style="flex:1;padding:7px;border:1px solid rgba(220,170,80,0.35);border-radius:7px;background:rgba(255,211,106,0.12);color:#ffd36a;font-size:12px;letter-spacing:.08em;cursor:pointer;">⚔️ MOST KILLS</button>
+      <button class="lb-tab" data-tab="speed" style="flex:1;padding:7px;border:1px solid rgba(255,255,255,0.1);border-radius:7px;background:rgba(255,255,255,0.03);color:#a09070;font-size:12px;letter-spacing:.08em;cursor:pointer;">⚡ SPEED RUN</button>
+    </div>
+    <div id="lb-list" style="min-height:200px;">
+      <div style="text-align:center;color:#6a5a40;padding:40px;">Loading the chronicles…</div>
+    </div>
+    <div id="lb-my-rank" style="margin-top:14px;padding:10px 14px;background:rgba(255,211,106,0.07);border:1px solid rgba(220,170,80,0.2);border-radius:8px;font-size:12px;color:#c8b98a;text-align:center;display:none;"></div>
+  </div>
+</div>
+<!-- FPS Performance Monitor HUD (F9 to toggle) -->
+<div id="fps-hud" style="display:none;position:fixed;top:8px;left:50%;transform:translateX(-50%);z-index:9999;background:rgba(0,0,0,0.75);color:#e8c46a;font:700 11px/1.5 monospace;padding:6px 12px;border-radius:8px;border:1px solid rgba(220,170,80,0.5);text-align:center;pointer-events:none;white-space:nowrap;" aria-hidden="true"></div>
+</body>
+</html>

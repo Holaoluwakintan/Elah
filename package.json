@@ -1,0 +1,26 @@
+{
+  "name": "elah-warrior",
+  "version": "2.0.0",
+  "description": "ELAH WARRIOR — 3D Biblical Combat Saga with Real-Time Multiplayer Realm",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --experimental-vm-modules scripts/verify_boot.js && node scripts/check_perf_budget.js",
+    "build:mobile": "node scripts/build_mobile.js && npx cap sync android",
+    "open:android": "npx cap open android"
+  },
+  "keywords": [
+    "threejs",
+    "webgl",
+    "multiplayer",
+    "combat",
+    "bible-game"
+  ],
+  "author": "Holaoluwakintan",
+  "license": "MIT",
+  "dependencies": {
+    "@capacitor/android": "^8.6.2",
+    "@capacitor/cli": "^8.6.2",
+    "@capacitor/core": "^8.6.2"
+  }
+}
