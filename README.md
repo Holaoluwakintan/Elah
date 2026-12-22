@@ -26,7 +26,7 @@ Levels are listed in the order they appear on the title screen and unlock:
 11. **Hezekiah** — Jerusalem and Rabshakeh (2 Kings 18–19)
 12. **Jonah** — the deep (Jonah 1–2)
 
-Levels unlock strictly in this order: finish a level to open the next. There is no preview entry for locked levels. Multiplayer and the public leaderboard are disabled until the Phase 7/8 security and fairness rebuild; the realism page is an explicitly labelled optional standalone preview, not a main mode.
+Levels unlock strictly in this order: finish a level to open the next. There is no preview entry for locked levels. Multiplayer and the public leaderboard are disabled by default: Phase 7 rebuilt the server security foundation locally, but Phase 8 fairness plus hosting/account/moderation decisions still gate going public (see `docs/PHASE7-SECURITY.md`); the realism page is an explicitly labelled optional standalone preview, not a main mode.
 
 Progress (which levels are unlocked, spoils and upgrades) is saved in the browser's `localStorage`.
 
@@ -64,6 +64,20 @@ python3 -m http.server 8791
 ```
 
 `npx serve .` works too.
+
+Online features (multiplayer/leaderboard) are **off by default** and not
+approved for public launch. For local development only, run the Node
+server with an explicit opt-in and a long random secret:
+
+```bash
+ELAH_ONLINE=1 ELAH_HMAC_SECRET='<at least 32 random characters>' node server.js
+# then open http://localhost:8791/?online=1
+```
+
+Without `ELAH_ONLINE=1`, or without a valid secret, the API and
+WebSocket fail closed (503) while single-player keeps working. See
+`docs/PHASE7-SECURITY.md` for the threat model, environment variables
+and the hosting/account/moderation decisions still to make.
 
 These URL flags are useful while testing:
 

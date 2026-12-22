@@ -57,3 +57,19 @@ for v1 (lazy gate, genuinely low tier, excluded from the mobile
 bundle), not integrating it into the campaign and not deleting it
 yet. Evidence and options: `docs/PHASE6-REALISM-DECISION.md`. This
 is a recommendation, not a locked decision, until delight approves.
+
+## Phase 7 security foundation (2026-12-22, pending public-launch decisions)
+
+Implemented locally, online still disabled by default: single router
+with allowlisted static files, security headers, exact-origin CORS,
+HttpOnly guest-session cookies, signed single-use run tokens bound to
+session+level with plausibility checks, atomic leaderboard storage
+outside the web root (`ELAH_DATA_DIR`), rate/size limits, and an
+allowlisted/validated WebSocket protocol with no generic relay.
+Evidence and threat model: `docs/PHASE7-SECURITY.md`.
+
+Not decided (delight): production hosting/database and account
+ownership, guest vs real accounts for ranked play, privacy/moderation
+policy, and whether/when leaderboard or multiplayer go public. Until
+Phase 8 fairness passes and those are decided, `ELAH_ONLINE=1` +
+`?online=1` remain local-development only, never a launch switch.

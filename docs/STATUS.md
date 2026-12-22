@@ -47,8 +47,14 @@ and the mobile bundle excludes the whole preview consistently
 (keep preview / integrate / remove, menu prominence) is pending —
 see `docs/PHASE6-REALISM-DECISION.md`.
 
-Online/multiplayer/leaderboard remain **disabled by default** until
-Phase 7/8. Feature freeze remains in force.
+Phase 7 server/security foundation is implemented locally (below):
+single router, allowlisted static files, security headers, exact-origin
+CORS, HttpOnly guest sessions, signed single-use run tokens, atomic
+storage outside the web root, rate/size limits, allowlisted WebSocket
+protocol with no generic relay, and XSS-safe client rendering.
+Online/multiplayer/leaderboard remain **disabled by default** and not
+approved for public launch until Phase 8 fairness passes and delight
+decides hosting/accounts/moderation. Feature freeze remains in force.
 
 ## Commits
 
@@ -81,6 +87,9 @@ Phase 7/8. Feature freeze remains in force.
 - `a4ab670` Phase 5: lazy post/art/narration/SFX, deferred SW, single manifest, texture disposal
 - `424711c` Phase 5: gzip, ETag/cache headers and Range for static server
 - `fe8bd24` Phase 5: measured perf budgets and quality-tier browser runs
+- `d49d1f5` Docs: Phase 5 performance evidence and remaining device-testing needs
+- `f325c29` Phase 6: honest lazy realism preview, genuinely low tier, web-only mobile exclusion
+- `9fe75e3` Docs: Phase 6 realism evidence, decision brief, status
 
 ## Test evidence (2026-12-22, after Phase 4 refactor slices)
 
@@ -428,7 +437,7 @@ Batch 3 (`9683f58`):
 - `js/game.js` monolith refactor: Phase 4 in progress, gradual only (see docs/ARCHITECTURE.md).
 - Performance/asset budgets and device testing: Phase 5.
 - Realism preview load/GPU cost and integration decision: Phase 6.
-- Server security rebuild; online stays off: Phase 7.
+- Server security foundation done locally (Phase 7 below); online stays off until Phase 8 + hosting/account/moderation decisions.
 - Multiplayer correctness/fairness: Phase 8.
 - PWA/Android release engineering, duplicate manifest: Phase 9.
 - Beta/playtest/launch gate: Phase 10.
@@ -449,7 +458,7 @@ Batch 3 (`9683f58`):
 - [ ] Phase 4 — gradual architecture refactor (pure core/data slices + script archive + precache coverage done; game.js monolith debt in docs/ARCHITECTURE.md)
 - [ ] Phase 5 — main-game performance and assets (safe slice done + measured; real-device FPS/target decision remain)
 - [ ] Phase 6 — realism honest preview or integration (honest lazy preview + evidence done; delight keep/integrate/remove decision + device test remain)
-- [ ] Phase 7 — server and security rebuild
+- [ ] Phase 7 — server and security rebuild (foundation + abuse tests done locally; hosting/account/privacy/moderation decisions + Phase 8 still gate public online)
 - [ ] Phase 8 — multiplayer correctness and fairness
 - [ ] Phase 9 — PWA, Android and release engineering
 - [ ] Phase 10 — beta, polish and launch gate
@@ -572,3 +581,58 @@ and risks in `docs/PHASE6-REALISM-DECISION.md`. Still needed:
 real-device test (low/mid Android + iPhone Safari) before any FPS or
 "runs on phones" claim; Medium's ~101 MiB texture estimate is the
 main remaining risk.
+
+## Phase 7 server/security evidence (2026-12-22)
+
+Implemented locally from `9fe75e3`; nothing pushed or deployed, online
+disabled by default (`ELAH_ONLINE=1` + `?online=1` are local-dev only,
+and the API/WebSocket fail closed without a >=32-char
+`ELAH_HMAC_SECRET`). Full threat model, design and delight decisions:
+`docs/PHASE7-SECURITY.md`.
+
+What changed: one HTTP router (double-listener crash class removed);
+static files served only from an allowlist (named root files + `js/`,
+`assets/`, `audio/`, `vendor/`) with traversal/dotfile/symlink
+confinement, so server source, docs, scripts, tests and data are never
+web-readable; CSP and other security headers on every response; no
+wildcard CORS (same-origin or exact `ELAH_ALLOWED_ORIGINS`); CSRF
+defence via allowed Origin + `X-ELAH-Client` header + `SameSite=Lax`;
+signed HttpOnly guest-session cookies; signed run tokens bound to
+session+level with nonce/expiry, requested by the client at level
+start and consumed exactly once on score submission, with
+plausibility checks (kill ceiling, minimum time, server-observed run
+age, kill rate); strict input validation and 8 KB body cap; per-IP
+rate limits with `Retry-After`; atomic leaderboard/nonce storage in
+`ELAH_DATA_DIR` (default `.elah-data/`, outside the web allowlist)
+with backup fallback and corrupt-store fail-closed; WebSocket on
+`/ws` requiring origin + session, masked/fragmentation/size/UTF-8
+frame enforcement, heartbeat/idle timeout, connection/room caps,
+unpredictable room codes, private-by-default rooms, and an
+allowlisted message protocol with strict schemas and per-type rate
+limits — no generic relay, forged victory/spawn/death events rejected,
+chat names server-stamped, damage bounded; client chat/roster/HUD/
+leaderboard/room-list rendering moved to `textContent`/DOM nodes;
+Dockerfile hardened (Node 22, runtime-only copy, non-root, `/data`,
+healthcheck) with `.dockerignore`; graceful shutdown; `/healthz`.
+
+Evidence: `tests/server_security.test.mjs` (in `npm test`;
+`npm run test:server`) — 7 abuse tests pass: disabled/missing-secret
+fail-closed, traversal/source/data 404s + headers, honest score
+accepted once with forged/replayed/other-session/implausible/XSS
+submissions rejected, oversized/wrong-type/rate-limit handling,
+WebSocket auth/origin/allowlist/name-stamping/join-after-start/leave,
+unmasked/oversized frame disconnects, store atomicity/backup/
+corrupt-fail-closed. `npm test` green overall (149 honest project
+checks, 1 shared-level-art warning; 17 Node tests). Browser smoke
+after the client changes (menu, strict locking, level 1 play,
+pause/resume, lose/retry; multiplayer/leaderboard still hidden):
+zero console errors/exceptions/failed requests.
+
+Still needed before any public online claim: Phase 8 multiplayer
+correctness/fairness (server-authoritative outcomes, position/
+cooldown/range checks, reconnect snapshots, load/abuse testing),
+delight's hosting/database/account-ownership decision, guest-vs-account
+identity policy, privacy/retention/moderation (name/chat filtering,
+block/report) and store UGC compliance, plus a staging deployment
+test on the chosen host. CSP still allows inline script/style until
+the HTML inline boot code is extracted (Phase 9).
