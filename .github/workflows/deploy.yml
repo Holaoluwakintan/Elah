@@ -32,13 +32,18 @@ jobs:
       - name: Verify Release & Performance Gates
         run: npm test
 
+      - name: Build allowlisted web bundle (never publish the repo root)
+        run: |
+          node scripts/build_web.js
+          node scripts/build_web.js --check
+
       - name: Setup Pages
         uses: actions/configure-pages@v5
 
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
         with:
-          path: '.'
+          path: 'dist-web'
 
       - name: Deploy to GitHub Pages
         id: deployment

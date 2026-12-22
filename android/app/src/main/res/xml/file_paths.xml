@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Narrowed Phase 9: was external-path "." (whole shared storage).
+     Nothing in the game shares files today; cache/files only if it does. -->
 <paths xmlns:android="http://schemas.android.com/apk/res/android">
-    <external-path name="my_images" path="." />
-    <cache-path name="my_cache_images" path="." />
+    <cache-path name="elah_cache" path="." />
+    <files-path name="elah_files" path="." />
 </paths>

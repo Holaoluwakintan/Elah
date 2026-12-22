@@ -370,7 +370,7 @@ check('save upgrade tracks clamped to panel caps; stale execute press cannot fir
 // optional realism preview, so extracted modules work offline too.
 {
   const sw = read('sw.js');
-  const missing = moduleFiles.filter(rel => rel !== 'js/realism.js' && !sw.includes(`'./${rel}'`));
+  const missing = moduleFiles.filter(rel => rel !== 'js/realism.js' && rel !== 'js/realism-gate.js' && !sw.includes(`'./${rel}'`)); // realism page+gate runtime-cached on first visit
   check('sw precache covers all runtime js modules', missing.length === 0, `missing: ${missing.join(', ')}`);
 }
 
@@ -392,7 +392,7 @@ check('save upgrade tracks clamped to panel caps; stale execute press cannot fir
   check('realism heavy module is lazy behind explicit start gate',
     /id="start-preview"/.test(realismHtml)
     && !/<script type="module" src="js\/realism\.js">/.test(realismHtml)
-    && /qs\.has\('start'\)/.test(realismHtml));
+    && /qs\.has\('start'\)/.test(read('js/realism-gate.js')));
   check('realism Low tier is genuinely low',
     /low:\s*\{ dpr: 0\.75, shadow: 0,\s+post: false/.test(realismJs)
     && /terrainN: 96/.test(realismJs) && /grass: 1500/.test(realismJs)
@@ -415,6 +415,61 @@ check('save upgrade tracks clamped to panel caps; stale execute press cannot fir
     && /'assets\/realism-low\/'/.test(mobile) && /'assets\/real\/'/.test(mobile)
     && /isNativePlatform/.test(features)
     && /btn-realism/.test(gameJs) && /FEATURES\.realismPreview/.test(gameJs));
+}
+
+// Phase 9: PWA/Android/release engineering.
+{
+  const pkg = JSON.parse(read('package.json'));
+  const manifest = JSON.parse(read('manifest.webmanifest'));
+  const sw = read('sw.js');
+  const pwa = read('js/pwa.js');
+  const cap = JSON.parse(read('capacitor.config.json'));
+  const androidManifest = read('android/app/src/main/AndroidManifest.xml');
+  const gradle = read('android/app/build.gradle');
+  const crypto2 = require('crypto');
+  const importMapText = indexHtml.match(/<script type="importmap">([\s\S]*?)<\/script>/)[1];
+  const importMapHash = crypto2.createHash('sha256').update(importMapText).digest('base64');
+  check('manifest truthful: 12 levels, id/lang, theme matches index, maskable icons exist',
+    /12-level/.test(manifest.description) && manifest.id === './index.html' && manifest.lang === 'en'
+    && indexHtml.includes(`name="theme-color" content="${manifest.theme_color}"`)
+    && manifest.icons.some(i => i.purpose === 'maskable' && i.sizes === '512x512' && exists(i.src))
+    && manifest.icons.some(i => i.purpose === 'any' && i.sizes === '192x192' && exists(i.src))
+    && !manifest.screenshots); // no fake screenshots; real captures pending
+  check('no inline boot/gate scripts; CSP script-src has no unsafe-inline, importmap hash exact',
+    !/<script>\s/.test(indexHtml) && !/<script>\s/.test(read('realism.html'))
+    && /js\/pwa\.js/.test(indexHtml) && /js\/realism-gate\.js/.test(read('realism.html'))
+    && !/"script-src[^"]*unsafe-inline/.test(read('server.js'))
+    && read('server.js').includes(`'sha256-${importMapHash}'`));
+  check('SW update contract: no install skipWaiting, prompt message, versioned cache, offline fallback',
+    !/addEventListener\('install'[\s\S]*?skipWaiting\(\)[\s\S]*?\}\);/.test(sw.split("addEventListener('message'")[0])
+    && /SKIP_WAITING/.test(sw) && /SKIP_WAITING/.test(pwa)
+    && sw.includes(`elah-v5-${pkg.version}`)
+    && /mode === 'navigate'/.test(sw) && /caches\.match\('\.\/index\.html'\)/.test(sw)
+    && /update-banner/.test(indexHtml) && /controllerchange/.test(pwa));
+  check('install prompt reaches handler; dismissed/standalone/native honoured',
+    /beforeinstallprompt/.test(pwa) && /deferredInstall\.prompt\(\)|promptEvent\.prompt\(\)/.test(pwa)
+    && !/_deferredInstall/.test(gameJs) && /elah-pwa-dismissed-at/.test(pwa)
+    && /display-mode: standalone/.test(pwa) && /isNativePlatform/.test(pwa));
+  check('capacitor release hardening: no cleartext/mixed/debug',
+    cap.server.cleartext === false && cap.android.allowMixedContent === false
+    && cap.android.webContentsDebuggingEnabled === false && cap.appId === 'com.blossom.elahwarrior');
+  check('android manifest: no backup/cleartext/wake-lock, narrow file provider, version sync',
+    /allowBackup="false"/.test(androidManifest) && /usesCleartextTraffic="false"/.test(androidManifest)
+    && !/android.permission.WAKE_LOCK/.test(androidManifest)
+    && !/<external-path/.test(read('android/app/src/main/res/xml/file_paths.xml'))
+    && gradle.includes(`versionName "${pkg.version}"`)
+    && /minifyEnabled true/.test(gradle) && /shrinkResources true/.test(gradle));
+  check('lifecycle + android back: hide pauses/silences, back sentinel in native shell',
+    /function lifecycleHide\(\)/.test(gameJs) && /AU\.ctx\.suspend/.test(gameJs)
+    && /pagehide/.test(gameJs) && /back-sentinel/.test(gameJs));
+  check('release bundles allowlisted + reproducible; workflows least-privilege, no masked ci',
+    /dist-web/.test(read('scripts/build_web.js')) && /build-manifest\.json/.test(read('scripts/build_web.js'))
+    && /build-manifest\.json/.test(read('scripts/build_mobile.js'))
+    && /path: 'dist-web'/.test(read('.github/workflows/deploy.yml'))
+    && !/contents: write/.test(read('.github/workflows/build-apk.yml'))
+    && !/npm ci \|\|/.test(read('.github/workflows/build-apk.yml'))
+    && exists('CHANGELOG.md'));
+  check('credits page truthful about 12 levels', /twelve levels/.test(read('credits.html')) && !/six levels/.test(read('credits.html')));
 }
 
 // 12. Warnings: known quality issues that should not silently grow.

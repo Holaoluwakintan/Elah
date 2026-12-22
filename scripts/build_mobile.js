@@ -14,6 +14,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 
 const ROOT = path.join(__dirname, '..');
 const WWW  = path.join(ROOT, 'www');
@@ -101,6 +102,25 @@ for (const d of DIRS) {
   }
 }
 
-console.log(`✓ Mobile bundle: ${copiedFiles} files, ${(copiedBytes / 1048576).toFixed(2)} MiB`);
+// Required runtime files must be present; forbidden ones must not be.
+for (const f of ['index.html', 'style.css', 'js/game.js', 'js/pwa.js', 'manifest.webmanifest', 'assets/hero2.glb']) {
+  if (!fs.existsSync(path.join(WWW, f))) { console.error(`✗ required mobile file missing from www/: ${f}`); process.exit(1); }
+}
+for (const f of ['realism.html', 'realism.css', 'js/realism.js', 'server.js', 'package.json']) {
+  if (fs.existsSync(path.join(WWW, f))) { console.error(`✗ forbidden file in mobile bundle: ${f}`); process.exit(1); }
+}
+// Deterministic hash manifest (sorted, no timestamps): the same commit
+// rebuilds byte-identically and www/ can be verified before cap sync.
+const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
+const manifestFiles = [];
+(function walk(dir, base) {
+  for (const e of fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+    const p = path.join(dir, e.name);
+    if (e.isDirectory()) walk(p, base);
+    else manifestFiles.push({ path: path.relative(base, p).split(path.sep).join('/'), bytes: fs.statSync(p).size, sha256: crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex') });
+  }
+})(WWW, WWW);
+fs.writeFileSync(path.join(WWW, 'build-manifest.json'), JSON.stringify({ name: pkg.name, version: pkg.version, totalBytes: copiedBytes, files: manifestFiles }, null, 2) + '\n');
+console.log(`✓ Mobile bundle: ${copiedFiles} files, ${(copiedBytes / 1048576).toFixed(2)} MiB, version ${pkg.version}`);
 console.log(`✓ Realism preview excluded (web-only): ${excludedFiles} files, ${(excludedBytes / 1048576).toFixed(2)} MiB kept out`);
 console.log('🎉 Mobile bundle ready at www/');

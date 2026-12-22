@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build-apk:
@@ -33,7 +33,7 @@ jobs:
           cache: 'npm'
 
       - name: 📦 Install Node Dependencies
-        run: npm ci || npm install
+        run: npm ci
 
       - name: 🧪 Run Release & Performance Gates
         run: npm test
@@ -44,15 +44,17 @@ jobs:
       - name: 🔑 Grant Execute Permission for Gradle Wrapper
         run: chmod +x android/gradlew
 
-      - name: 🏗️ Compile Android Debug APK
+      - name: 🏗️ Compile Android Debug APK + unsigned release AAB
         run: |
           cd android
-          ./gradlew assembleDebug --stacktrace
+          ./gradlew assembleDebug bundleRelease --stacktrace
 
       - name: 📤 Upload Compiled APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Elah-Warrior-Android-APK
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: Elah-Warrior-Android-debug-APK-and-unsigned-AAB
+          path: |
+            android/app/build/outputs/apk/debug/app-debug.apk
+            android/app/build/outputs/bundle/release/app-release.aab
           if-no-files-found: error
           retention-days: 30

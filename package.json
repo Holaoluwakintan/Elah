@@ -15,7 +15,11 @@
     "test:server": "node --test tests/server_security.test.mjs",
     "test:mp": "node --test tests/multiplayer.test.mjs",
     "test:mp-load": "node tests/multiplayer_load.mjs",
-    "test:mp-browser": "node tests/multiplayer_browser.js"
+    "test:mp-browser": "node tests/multiplayer_browser.js",
+    "build:web": "node scripts/build_web.js",
+    "build:web:check": "node scripts/build_web.js --check",
+    "build:mobile:www": "node scripts/build_mobile.js",
+    "test:pwa-browser": "node tests/pwa_browser.js"
   },
   "keywords": [
     "threejs",
