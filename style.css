@@ -968,3 +968,4 @@ body.high-contrast .hp-badge,body.high-contrast .boss-badge{background:#000;colo
 .remap-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0}.remap-grid button,#remap-reset{min-height:44px;border-radius:10px;border:1px solid rgba(232,194,122,.55);background:rgba(0,0,0,.35);color:#fff6df;font:800 12px system-ui,sans-serif}.remap-grid button.listening{outline:3px solid #ffd36a;background:#4a2c08}
 input,textarea{user-select:text;-webkit-user-select:text}
 .setbox .cbtns{position:sticky;bottom:0;background:rgba(20,12,4,.96);padding:10px 0 4px;z-index:2}
+#settings,#paused{z-index:3100}
