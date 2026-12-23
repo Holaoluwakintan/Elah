@@ -571,6 +571,10 @@ check('public serving is stripped dist-web only; source needs explicit dev opt-i
 check('hero presentation: sculpted GLB costume only, no primitive face overlays',
   !/nose bridge \+ ears/.test(gameJs) && /costume layers on sculpted base/.test(gameJs)
   && exists('docs/hero-presentation/david-face-closeup.png') && exists('tests/hero_presentation_browser.js'));
+check('david/goliath slice: youth+rugged morphs on sculpted base, style bible, no copied marking',
+  /uFaceB\.y/.test(gameJs) && /youth: 1/.test(gameJs) && /rugged: 1/.test(gameJs)
+  && exists('docs/david-goliath/README.md') && exists('docs/david-goliath/versus.png')
+  && exists('tests/david_goliath_browser.js'));
 check('a11y flash gate + progressbars + pause report',
   /SETTINGS\.flashReduction \? BLM\.base/.test(gameJs) && /role="progressbar"/.test(indexHtml)
   && /btn-pause-report/.test(indexHtml) && /caption\.bossTell/.test(gameJs));

@@ -1277,9 +1277,9 @@ bool skinHere = col == skinC;
 if (skinHere && p.y > 1.55 && p.y < 1.75 && p.z > 0.0) {
   // face pass: eye sockets for depth, warmer lips, a shaved-beard shadow on the jaw and upper lip (heroes and soldiers)
   float sock = (1.0 - smoothstep(0.0, 1.0, pow((ax - 0.034) / 0.03, 2.0) + pow((p.y - 1.697) / 0.017, 2.0))) * smoothstep(0.05, 0.08, p.z);
-  col *= 1.0 - 0.16 * sock;
+  col *= 1.0 - (0.16 * (1.0 - 0.45 * uYouth) + 0.07 * uRugged) * sock;
   float cheek = (1.0 - smoothstep(0.0, 1.0, pow((ax - 0.045) / 0.026, 2.0) + pow((p.y - 1.652) / 0.02, 2.0))) * smoothstep(0.045, 0.075, p.z);
-  col = mix(col, col * vec3(1.05, 0.88, 0.82), 0.28 * cheek);
+  col = mix(col, col * vec3(1.05, 0.88, 0.82), (0.28 + 0.08 * uYouth) * cheek);
   float lip = (1.0 - smoothstep(0.012, 0.026, ax)) * smoothstep(1.612, 1.618, p.y) * (1.0 - smoothstep(1.628, 1.636, p.y)) * smoothstep(0.07, 0.085, p.z);
   col = mix(col, col * vec3(1.02, 0.72, 0.68), 0.55 * lip);
   float stub = smoothstep(1.553, 1.578, p.y) * (1.0 - smoothstep(1.642, 1.658, p.y)) * smoothstep(-0.01, 0.035, p.z) * (1.0 - lip) * (1.0 - smoothstep(0.075, 0.095, ax));
@@ -1287,8 +1287,26 @@ if (skinHere && p.y > 1.55 && p.y < 1.75 && p.z > 0.0) {
   float sn = fract(sin(dot(floor(p*900.0), vec3(12.9898,78.233,37.719)))*43758.5453);
   col = mix(col, mix(col, uHair, 0.55) * 0.8, uStub * stub * (0.65 + 0.35 * sn));
 }
+if (skinHere && uYouth > 0.0) col = mix(col, col * vec3(1.05, 0.98, 0.93), 0.6 * uYouth);
+if (skinHere && uRugged > 0.0) {
+  // weathered skin, scalp stubble, original scars (no copied marking)
+  float mot = fract(sin(dot(floor(p * 160.0), vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+  float mot2 = fract(sin(dot(floor(p * 38.0 + 7.3), vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+  col *= (0.93 + 0.09 * mot2 + 0.05 * mot) * uRugged + (1.0 - uRugged);
+  float front = smoothstep(0.055, 0.085, p.z) * (1.0 - smoothstep(1.76, 1.82, p.y));
+  float scalp = smoothstep(1.735, 1.79, p.y) * (1.0 - front);
+  col = mix(col, col * 0.7, scalp * 0.5 * uRugged * (0.6 + 0.4 * mot));
+  vec2 q2 = vec2(p.x, p.y);
+  vec2 a1 = vec2(-0.036, 1.686), b1 = vec2(-0.06, 1.65);
+  float h1 = clamp(dot(q2 - a1, b1 - a1) / dot(b1 - a1, b1 - a1), 0.0, 1.0);
+  float scar1 = smoothstep(0.0024, 0.0009, length(q2 - a1 - (b1 - a1) * h1)) * smoothstep(0.05, 0.075, p.z);
+  vec2 a2 = vec2(0.028, 1.728), b2 = vec2(0.045, 1.706);
+  float h2 = clamp(dot(q2 - a2, b2 - a2) / dot(b2 - a2, b2 - a2), 0.0, 1.0);
+  float scar2 = smoothstep(0.002, 0.0008, length(q2 - a2 - (b2 - a2) * h2)) * smoothstep(0.055, 0.08, p.z);
+  col = mix(col, col * vec3(1.22, 0.94, 0.86), max(scar1, scar2) * 0.85 * uRugged);
+}
 if (!skinHere) {
-  clothK = 1.0; float weave = 0.5 + 0.5*sin(p.x*420.0)*sin(p.y*420.0); col *= 0.92 + 0.08*nz + 0.035*weave;
+  clothK = 1.0; float weave = 0.5 + 0.5*sin(p.x*420.0)*sin(p.y*420.0); col *= 0.92 + 0.08*nz + 0.035*weave*(1.0-0.55*uYouth); if (uYouth > 0.0 && p.y > 0.9 && isMetal < 0.5) { float drape = 0.5 + 0.5*sin(atan(p.x, p.z + 0.02) * 7.0 + p.y * 2.0); col *= 0.95 + 0.07 * drape * uYouth; }
   if (isMetal < 0.5) {
     // woven cloth: soft large-scale mottling, darker folds running down the skirt, dust at the hem
     float m1 = fract(sin(dot(floor(p*22.0), vec3(12.9898,78.233,37.719)))*43758.5453), m2 = fract(sin(dot(floor(p*9.0 + 3.1), vec3(12.9898,78.233,37.719)))*43758.5453);
@@ -1324,6 +1342,21 @@ vec3 faceDelta(vec3 p, float jawW) {
   d.z += uFaceA.w * 0.0045 * browBand * head;
   vec3 kq = vec3(ax - 0.052, p.y - 1.667, p.z - 0.072); float wk = exp(-dot(kq, kq) / 0.0005) * head;
   d += vec3(sx * 0.5, 0.15, 1.0) * uFaceB.x * 0.0045 * wk;
+  // youth (David) / rugged (Goliath) morphs, original characters
+  float youth = uFaceB.y, rugged = uFaceB.z;
+  float hm = smoothstep(1.545, 1.60, p.y) * (1.0 - smoothstep(0.13, 0.17, ax));
+  d += (p - vec3(0.0, 1.585, 0.0)) * 0.11 * youth * hm;
+  d += vec3(sx * 0.6, -0.1, 0.8) * 0.006 * youth * wk;
+  d.x += p.x * 0.10 * youth * lower;
+  d.y += 0.007 * youth * wc; d.z -= 0.004 * youth * wc;
+  d -= (p - vec3(0.0, 1.658, 0.088)) * 0.22 * youth * wn;
+  vec3 eq = vec3(ax - 0.0338, p.y - 1.6985, p.z - 0.082); float we = exp(-dot(eq, eq) / 0.00045) * head;
+  d += vec3(sx * (ax - 0.0338), p.y - 1.6985, (p.z - 0.082) * 0.4) * 0.30 * youth * we;
+  d.z -= 0.0035 * youth * browBand * head; d.y += 0.004 * youth * browBand * head - (p.y - 1.718) * 0.62 * youth * browBand;
+  float fh = smoothstep(1.72, 1.78, p.y) * smoothstep(0.03, 0.07, p.z) * (1.0 - smoothstep(0.05, 0.09, ax));
+  d.z += 0.004 * youth * fh * head;
+  d.x += 0.0035 * rugged * wn; d.z += 0.002 * rugged * browBand * head;
+  d.x += p.x * 0.05 * rugged * lower;
   // expression: jaw (open), brows (+ anger / - pain), mouth corners (wide, smile/frown)
   d.y -= uExpr.x * 0.016 * jawW; d.z -= uExpr.x * 0.004 * jawW;
   float inner = 1.0 - smoothstep(0.012, 0.05, ax);
@@ -1382,13 +1415,13 @@ function setupFaceRig() {
 }
 // per-character face shapes; soldiers get a seeded variation so a line of them stops looking like clones
 const FACES = {
-  david: [-0.07, -0.35, -0.2, -0.5, 0.45], abram: [0.04, 0.2, 0.3, 0.6, -0.2], benaiah: [0.1, 0.45, 0.15, 0.9, 0.3], samson: [0.12, 0.35, 0.2, 0.8, 0.35],
+  david: [-0.02, -0.15, -0.1, -0.7, 0.55], abram: [0.04, 0.2, 0.3, 0.6, -0.2], benaiah: [0.1, 0.45, 0.15, 0.9, 0.3], samson: [0.12, 0.35, 0.2, 0.8, 0.35],
   davidking: [0.03, 0.15, 0.05, 0.4, 0.2], barak: [0.06, -0.1, 0.35, 0.5, 0.1], eleazar: [0.08, 0.3, -0.1, 0.6, 0.2], shammah: [0.1, 0.1, 0.3, 0.7, 0], adino: [0.12, 0.5, 0.2, 0.9, 0.3],
   deborah: [-0.12, -0.25, -0.3, -0.7, 0.5], jael: [-0.1, -0.2, -0.25, -0.6, 0.5], woman: [-0.12, -0.25, -0.3, -0.7, 0.5], woman2: [-0.11, -0.3, -0.25, -0.7, 0.4], woman3: [-0.12, -0.2, -0.35, -0.7, 0.5],
-  moses: [0.0, 0.1, 0.4, 0.7, -0.3], melch: [0.0, 0.0, 0.25, 0.4, 0], saul: [0.05, 0.3, 0.35, 0.6, 0.1], goliath: [0.16, 0.7, 0.35, 1.2, 0.4], ched: [0.12, 0.4, 0.3, 1.0, 0.3], sisera: [0.1, 0.35, 0.3, 0.9, 0.3],
+  moses: [0.0, 0.1, 0.4, 0.7, -0.3], melch: [0.0, 0.0, 0.25, 0.4, 0], saul: [0.05, 0.3, 0.35, 0.6, 0.1], goliath: [0.20, 0.85, 0.45, 1.45, 0.3], ched: [0.12, 0.4, 0.3, 1.0, 0.3], sisera: [0.1, 0.35, 0.3, 0.9, 0.3],
   egypt: [0.08, 0.2, 0.3, 0.6, 0.5], lionman: [0.16, 0.5, 0.4, 1.2, 0.5], angel: [-0.05, -0.1, -0.15, -0.3, 0.3], lot: [0.02, 0.0, 0.2, 0.3, 0],
 };
-const BUILD = { david: 0.14, woman: 0.1, deborah: 0.1, jael: 0.1, woman2: 0.1, woman3: 0.1 };
+const BUILD = { david: 0.20, goliath: -0.12, woman: 0.1, deborah: 0.1, jael: 0.1, woman2: 0.1, woman3: 0.1 };
 function faceMat(src, key, actor, eyes) {
   const m = src.clone(); m.userData.u = actor.fu;
   m.onBeforeCompile = (sh) => {
@@ -1416,10 +1449,10 @@ function faceSetup(actor, look, isEnemy) {
   const r = (k) => (((seed * (k + 3) * 16807) % 2147483647) / 2147483647) * 2 - 1;
   const v = f || [0.06 * r(1), 0.35 * r(2), 0.3 * r(3), 0.55 + 0.35 * r(4), 0.3 * r(5)];
   actor.fu = {
-    uFaceA: { value: new THREE.Vector4(v[0], v[1], v[2], v[3]) }, uFaceB: { value: new THREE.Vector4(v[4], 0, 0, 0) }, uExpr: { value: new THREE.Vector4() },
+    uFaceA: { value: new THREE.Vector4(v[0], v[1], v[2], v[3]) }, uFaceB: { value: new THREE.Vector4(v[4], LOOKS[look].youth || 0, LOOKS[look].rugged || 0, 0) }, uExpr: { value: new THREE.Vector4() },
     uLid: { value: new THREE.Vector2(0.14, 0.04) }, uLidC: { value: new THREE.Color(LOOKS[look].skin).multiplyScalar(0.82) }, uBuild: { value: BUILD[look] || 0 },
   };
-  actor.face = { bt: 0.5 + Math.random() * 3, blink: 0, e: new THREE.Vector4(), lu: 0.14, ll: 0.04, base: isEnemy ? 0.35 : 0.12 };
+  actor.face = { bt: 0.5 + Math.random() * 3, blink: 0, e: new THREE.Vector4(), lu: 0.14, ll: 0.04, base: look === 'david' ? -0.08 : isEnemy ? 0.35 : 0.12 };
 }
 const ANGRY_ST = new Set(['attack', 'charge', 'chargeWind', 'slamWind', 'sling', 'spirit', 'push', 'aim', 'grab']), PAIN_ST = new Set(['hit', 'reel', 'stun', 'stunned', 'dazed', 'swept']);
 const ANGRY_CL = new Set(['Sword_Attack', 'Punch_Cross', 'Spell_Simple_Shoot', 'Push_Loop']);
@@ -1435,7 +1468,7 @@ function faceUpdate(a, dt) {
   else if (ANGRY_ST.has(st) || ANGRY_CL.has(cn)) { _eT.set(0.38, 1, 0.7, -0.5); lu = 0.36; ll = 0.3; }
   else if (cn === 'Idle_Talking_Loop') { const t = now(); _eT.set(0.18 + 0.16 * Math.max(0, Math.sin(t * 9.5) * Math.sin(t * 3.1)), 0.1, 0.1, 0.1); }
   else if (cn === 'Sprint_Loop' || cn === 'Jog_Fwd_Loop') { _eT.set(0.16, F.base, 0.2, -0.1); lu = 0.2; }
-  else { _eT.set(0, F.base, 0, a.kind === 'angel' || /woman|deborah|jael/.test(a.look) ? 0.35 : 0); lu = 0.14 + F.base * 0.3; }
+  else { _eT.set(0, F.base, 0, a.look === 'david' ? 0.45 : a.kind === 'angel' || /woman|deborah|jael/.test(a.look) ? 0.35 : 0); lu = 0.14 + F.base * 0.3; }
   const k = Math.min(1, dt * 14); F.e.lerp(_eT, k); F.lu += (lu - F.lu) * k; F.ll += (ll - F.ll) * k;
   a.fu.uExpr.value.copy(F.e); a.fu.uLid.value.set(Math.max(F.lu, blink), F.ll);
 }
@@ -1452,29 +1485,29 @@ function paintMat(L) {
     uSkin: { value: new THREE.Color(L.skin).multiply(SKIN_REF_INV) }, uTunic: { value: new THREE.Color(L.tunic) }, uTrim: { value: new THREE.Color(L.trim) },
     uHair: { value: new THREE.Color(L.hair) }, uMetal: { value: new THREE.Color(L.metal || 0xb07a3a) }, uShoe: { value: new THREE.Color(L.shoe || 0x4a321c) },
     uSkirt: { value: L.skirt ?? 0.55 }, uSleeve: { value: L.sleeve ?? 0.0 }, uArmor: { value: L.armor ? 1 : 0 }, uGreaves: { value: L.greaves ? 1 : 0 },
-    uRimC: RIM, uBeard: { value: L.beard ? 1 : 0 }, uNeck: { value: L.neck ?? 1.545 }, uSash: { value: L.sash || 0 }, uFlash: { value: 0 }, uGlow: { value: L.glow || 0 }, uAge: { value: L.age || 0 }, uStub: { value: L.stub ?? 0.55 },
+    uRimC: RIM, uYouth: { value: L.youth || 0 }, uRugged: { value: L.rugged || 0 }, uBeard: { value: L.beard ? 1 : 0 }, uNeck: { value: L.neck ?? 1.545 }, uSash: { value: L.sash || 0 }, uFlash: { value: 0 }, uGlow: { value: L.glow || 0 }, uAge: { value: L.age || 0 }, uStub: { value: L.stub ?? 0.55 },
   };
   m.userData.u = u;
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, u);
     if (m.userData.fu) Object.assign(sh.uniforms, m.userData.fu, { uB2L: FACEU.body });
     sh.vertexShader = 'varying vec3 vBind;\n' + (m.userData.fu ? faceVS(sh.vertexShader, true) : 'attribute vec3 aBind;\n' + sh.vertexShader).replace('#include <begin_vertex>', '#include <begin_vertex>\n vBind = aBind;');
-    sh.fragmentShader = 'varying vec3 vBind;\nuniform vec3 uSkin,uTunic,uTrim,uHair,uMetal,uShoe,uRimC;\nuniform float uSkirt,uSleeve,uArmor,uGreaves,uBeard,uNeck,uSash,uFlash,uGlow,uAge,uStub;\n' +
+    sh.fragmentShader = 'varying vec3 vBind;\nuniform vec3 uSkin,uTunic,uTrim,uHair,uMetal,uShoe,uRimC;\nuniform float uSkirt,uSleeve,uArmor,uGreaves,uBeard,uNeck,uSash,uFlash,uGlow,uAge,uStub,uYouth,uRugged;\n' +
       sh.fragmentShader
         .replace('#include <color_fragment>', '#include <color_fragment>\n' + PAINT + MOUTH_GLSL)
         .replace('#include <normal_fragment_maps>', 'vec3 nBefore = normal;\n#include <normal_fragment_maps>\n normal = normalize(mix(normal, nBefore, clothK * 0.8));')
-        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = mix(roughnessFactor * 0.82, 0.95, clothK); roughnessFactor = mix(roughnessFactor, 0.31, isMetal);')
+        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = mix(roughnessFactor * 0.82, 0.95, clothK); roughnessFactor = mix(roughnessFactor, 0.31, isMetal); roughnessFactor = mix(roughnessFactor, 0.4, uRugged * (skinHere ? 0.55 : 0.0)); roughnessFactor = mix(roughnessFactor, 0.6, uYouth * (skinHere ? 0.4 : 0.0));')
         .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n metalnessFactor = mix(metalnessFactor, 0.9, isMetal);')
         .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += uFlash*vec3(1.0,0.45,0.3) + uGlow*diffuseColor.rgb;\n float rimF = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 3.0); totalEmissiveRadiance += uRimC * rimF * (0.55 - 0.25*isMetal) + uRimC * 0.12 * isMetal;');
   };
-  m.customProgramCacheKey = () => m.userData.fu ? 'paint-v7f' : 'paint-v7';
+  m.customProgramCacheKey = () => m.userData.fu ? 'paint-v8f' : 'paint-v8';
   return m;
 }
 const LOOKS = {
-  david: { hairStyle: 'SimpleParted', skin: 0xc98a5e, tunic: 0xd8c39a, trim: 0x8a4b2a, hair: 0x241610, curls: 26, eye: 0x4a3018, shoe: 0x5a3a1e, skirt: 0.6, sleeve: 0.0 },
+  david: { hairStyle: 'SimpleParted', youth: 1, skin: 0xba7c54, tunic: 0xd9bf92, trim: 0x96582f, hair: 0x3d2416, curls: 26, eye: 0x4a3018, shoe: 0x5a3a1e, skirt: 0.58, sleeve: 0.38, cloak: 0x7d5a3c, stub: 0.06 },
   phil: { hairStyle: 'Buzzed', beardS: 0.9, skin: 0xb27a52, tunic: 0x8e2c22, trim: 0xd9b56a, hair: 0x1c130c, beardLen: 0.6, metal: 0xb4823e, skirt: 0.52, sleeve: 0.32, greaves: true },
   captain: { hairStyle: 'Buzzed', beardS: 1.1, skin: 0xa8704a, tunic: 0x3b2a5a, trim: 0xe0c070, hair: 0x15100a, beardLen: 1, cloak: 0x4a2a6a, metal: 0xc0904a, skirt: 0.52, sleeve: 0.3, armor: true, greaves: true },
-  goliath: { hairStyle: 'Buzzed', beardS: 1.35, skin: 0x9a6644, tunic: 0x5a2418, trim: 0xd6a650, hair: 0x120c08, beardLen: 1.6, cloak: 0x6a1a10, metal: 0xc28a40, skirt: 0.5, sleeve: 0.34, armor: true, greaves: true },
+  goliath: { hairStyle: 'None', rugged: 1, age: 0.85, beardS: 1.55, skin: 0x8a5636, tunic: 0x5e2a1c, trim: 0xd6a650, hair: 0x1d130c, beardC: 0x35241a, beardLen: 1.6, cloak: 0x57150e, metal: 0xb57f38, skirt: 0.5, sleeve: 0.34, armor: true, greaves: true, stub: 0.85 },
   moses: { hairStyle: 'Long', beardS: 2.1, skin: 0xb98260, tunic: 0x6d5a8a, trim: 0x8a6a3a, hair: 0xe9e4da, beardLen: 2.4, curls: 10, shoe: 0x4a321c, skirt: 0.06, sleeve: 0.8 },
   samson: { hairStyle: 'Long', beardS: 1.25, skin: 0xb07448, tunic: 0x5e3f24, trim: 0xc9a25a, hair: 0x140c06, beardLen: 1.5, shoe: 0x4a321c, skirt: 0.62, sleeve: 0.0, beard: true, sash: 0.035 },
   archer: { hairStyle: 'Buzzed', beardS: 0.85, skin: 0xb07a50, tunic: 0x6b5a2c, trim: 0xd9b56a, hair: 0x1c130c, beardLen: 0.5, metal: 0xb4823e, skirt: 0.52, sleeve: 0.3 },
@@ -1543,7 +1576,7 @@ const LOOKS = {
 // ------------------------------------------------------------------ weapon / gear meshes
 const MAT = {
   wood: new THREE.MeshStandardMaterial({ color: 0x6b4a2a, roughness: 0.9 }),
-  bronze: new THREE.MeshStandardMaterial({ color: 0xc08a45, roughness: 0.35, metalness: 0.9 }),
+  bronze: new THREE.MeshStandardMaterial({ color: 0x9c7136, roughness: 0.48, metalness: 0.9, envMapIntensity: 0.65 }),
   iron: new THREE.MeshStandardMaterial({ color: 0x8a8a8f, roughness: 0.35, metalness: 0.9 }),
   leather: new THREE.MeshStandardMaterial({ color: 0x6a4226, roughness: 0.95 }),
   reed: new THREE.MeshStandardMaterial({ color: 0xc79a6a, roughness: 0.9 }),
@@ -1587,11 +1620,13 @@ function G_cap() {
   return merged([new THREE.SphereGeometry(0.122, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.52).scale(0.98, 1.18, 1.1).translate(0, 1.742, -0.014), new THREE.TorusGeometry(0.118, 0.012, 4, 18).rotateX(Math.PI / 2).scale(0.98, 1, 1.1).translate(0, 1.752, -0.014)]);
 }
 function G_helmet() {
-  const dome = new THREE.SphereGeometry(0.135, 12, 7, 0, Math.PI * 2, 0, Math.PI * 0.55).toNonIndexed();
-  const crest = new THREE.BoxGeometry(0.03, 0.09, 0.26).translate(0, 0.15, -0.01).toNonIndexed();
-  const cheekL = new THREE.BoxGeometry(0.02, 0.1, 0.07).translate(0.12, -0.05, 0.04).toNonIndexed();
-  const cheekR = cheekL.clone().translate(-0.24, 0, 0);
-  return mergeGeometries([dome, crest, cheekL, cheekR]);
+  // helmet seated above the brow line (origin ~1.755): face stays readable
+  const dome = new THREE.SphereGeometry(0.132, 24, 12, 0, Math.PI * 2, 0, Math.PI * 0.52).scale(1, 1.06, 1.1).translate(0, 0.015, -0.008).toNonIndexed();
+  const band = new THREE.TorusGeometry(0.13, 0.011, 5, 20).rotateX(Math.PI / 2).scale(1, 1, 1.1).translate(0, 0.012, -0.008).toNonIndexed();
+  const crest = new THREE.BoxGeometry(0.024, 0.055, 0.24).translate(0, 0.155, -0.015).toNonIndexed();
+  const cheekL = new THREE.BoxGeometry(0.016, 0.11, 0.075).translate(0.118, -0.055, 0.03).toNonIndexed();
+  const cheekR = cheekL.clone().translate(-0.236, 0, 0);
+  return mergeGeometries([dome, band, crest, cheekL, cheekR]);
 }
 function G_shield(r = 0.34) { return mergeGeometries([new THREE.CylinderGeometry(r, r, 0.035, 16).toNonIndexed(), new THREE.SphereGeometry(r * 0.22, 8, 4, 0, Math.PI * 2, 0, Math.PI / 2).translate(0, 0.017, 0).toNonIndexed()]); }
 function G_jaw() {
@@ -1620,9 +1655,23 @@ const BONE_ALIAS = { 'DEF-head': 'Head', 'DEF-handR': 'hand_r', 'DEF-handL': 'ha
 let BODY_MAT = null, HAIR_MAT = {}; const SKIN_REF_INV = (() => { const c = new THREE.Color(0xa97250); return new THREE.Color(1 / c.r, 1 / c.g, 1 / c.b); })();
 function findBone(root, name) { const n = BONE_ALIAS[name] || name; let b = null; root.traverse(o => { if (o.name === n && (o.isBone || !b)) b = o; }); return b; }
 const HMC = {};
-function hairMat(src, hex, glow) { const k = src.uuid + hex + (glow ? 'g' : ''); if (!HMC[k]) { const m = src.clone(); const c = new THREE.Color(hex); m.color.setRGB(Math.min(1.15, c.r / 0.26), Math.min(1.15, c.g / 0.26), Math.min(1.15, c.b / 0.26)); m.roughness = 0.64; m.envMapIntensity = 0.55; m.side = THREE.DoubleSide; if (glow) { m.emissive = new THREE.Color(0x6a5a30); }
-    // a soft sheen on the rim, so black hair reads as hair and not as a hole
-    m.onBeforeCompile = (sh) => { sh.uniforms.uRimC = RIM; sh.fragmentShader = 'uniform vec3 uRimC;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += uRimC * 0.3 * pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 2.5);'); }; m.customProgramCacheKey = () => 'hair-rim';
+function hairMat(src, hex, glow, style) { const k = src.uuid + hex + (glow ? 'g' : '') + (style || ''); if (!HMC[k]) { const m = src.clone(); const c = new THREE.Color(hex); m.color.setRGB(Math.min(1.15, c.r / 0.26), Math.min(1.15, c.g / 0.26), Math.min(1.15, c.b / 0.26)); m.roughness = style === 'curls' ? 0.84 : style === 'beard' ? 0.92 : 0.64; m.envMapIntensity = style ? 0.38 : 0.55; m.side = THREE.DoubleSide; if (glow) { m.emissive = new THREE.Color(0x6a5a30); }
+    // rim sheen; 'curls'/'beard' displace the sculpted hair mesh in
+    // clumps/strands (local positions normalised -1..1), no overlays
+    m.onBeforeCompile = (sh) => { sh.uniforms.uRimC = RIM;
+      if (style) {
+        sh.vertexShader = 'varying vec3 vHairP;\nfloat h21(vec3 q){return fract(sin(dot(q,vec3(12.9898,78.233,37.719)))*43758.5453);}\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+          vHairP = position;
+          ${style === 'curls'
+            ? 'float cn = h21(floor(position * 10.0)); float cn2 = h21(floor(position * 19.0) + 4.7); transformed += normal * (0.03 + 0.12 * cn + 0.04 * cn2); float fringe = smoothstep(0.15, 0.5, position.z) * (1.0 - smoothstep(0.0, 0.35, position.y)); transformed.y -= 0.14 * fringe * (0.55 + 0.6 * cn); transformed.z += 0.05 * fringe;'
+            : 'float bn = h21(floor(position * 11.0)); transformed += normal * (0.02 + 0.08 * bn); transformed.y -= 0.05 * (1.0 - smoothstep(-0.9, -0.2, position.y)) * bn;'}`);
+        sh.fragmentShader = 'varying vec3 vHairP;\nfloat h21f(vec3 q){return fract(sin(dot(q,vec3(12.9898,78.233,37.719)))*43758.5453);}\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+          ${style === 'curls'
+            ? 'float cc = h21f(floor(vHairP * 14.0)); float cc2 = h21f(floor(vHairP * 30.0) + 2.3); diffuseColor.rgb *= 0.78 + 0.36 * cc + 0.14 * cc2; diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.3, 1.05, 0.82), 0.4 * cc);'
+            : 'float bc = h21f(floor(vHairP * 15.0)); float strand = 0.5 + 0.5 * sin(vHairP.x * 46.0 + vHairP.y * 9.0 + bc * 6.0); diffuseColor.rgb *= 0.84 + 0.18 * bc + 0.08 * strand; float grey = step(0.96, h21f(floor(vHairP * 27.0) + 5.1)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.45, 0.43, 0.41), grey * 0.2);'}`);
+      }
+      sh.fragmentShader = 'uniform vec3 uRimC;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += uRimC * 0.3 * pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 2.5);'); };
+    m.customProgramCacheKey = () => 'hair-' + (style || 'rim');
     HMC[k] = m; } return HMC[k]; }
 function attach(root, boneName, geo, mat, worldPos, opts = {}) {
   const bone = findBone(root, boneName); const m = new THREE.Mesh(geo, mat); m.castShadow = !!opts.shadow;
@@ -1700,8 +1749,8 @@ let SCALE_TEX = null;
 function scaleTex() {
   if (SCALE_TEX) return SCALE_TEX; const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d');
   x.fillStyle = '#c8c8c8'; x.fillRect(0, 0, 64, 64);
-  for (let r = -1; r < 5; r++) for (let q = -1; q < 5; q++) { const cx = q * 16 + (r % 2 ? 8 : 0), cy = r * 13; const g = x.createRadialGradient(cx, cy + 4, 2, cx, cy, 13); g.addColorStop(0, '#ffffff'); g.addColorStop(0.75, '#d8d8d8'); g.addColorStop(1, '#5a5a5a'); x.fillStyle = g; x.beginPath(); x.arc(cx, cy, 9.5, 0, Math.PI); x.lineTo(cx - 9.5, cy - 4); x.closePath(); x.fill(); x.strokeStyle = 'rgba(40,30,20,.7)'; x.lineWidth = 1.2; x.beginPath(); x.arc(cx, cy, 9.5, 0, Math.PI); x.stroke(); }
-  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(16, 4.5); t.colorSpace = THREE.SRGBColorSpace; SCALE_TEX = t; return t;
+  for (let r = -1; r < 5; r++) for (let q = -1; q < 5; q++) { const cx = q * 16 + (r % 2 ? 8 : 0), cy = r * 13; const g = x.createRadialGradient(cx, cy + 4, 2, cx, cy, 13); g.addColorStop(0, '#ececec'); g.addColorStop(0.75, '#c9c9c9'); g.addColorStop(1, '#8a8a8a'); x.fillStyle = g; x.beginPath(); x.arc(cx, cy, 9.5, 0, Math.PI); x.lineTo(cx - 9.5, cy - 4); x.closePath(); x.fill(); x.strokeStyle = 'rgba(40,30,20,.7)'; x.lineWidth = 1.2; x.beginPath(); x.arc(cx, cy, 9.5, 0, Math.PI); x.stroke(); }
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(9, 2.6); t.colorSpace = THREE.SRGBColorSpace; SCALE_TEX = t; return t;
 }
 function stripeTex(cols, rep) { const c = document.createElement('canvas'); c.width = 4; c.height = 8 * cols.length; const x = c.getContext('2d'); cols.forEach((s, i) => { x.fillStyle = s; x.fillRect(0, i * 8, 4, 8); }); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(1, rep); t.colorSpace = THREE.SRGBColorSpace; t.magFilter = THREE.NearestFilter; return t; }
 function scaleMat(hex) { return smat(hex, 0.36, 0.85, { map: scaleTex(), key: 'scale' }); }
@@ -1715,12 +1764,13 @@ function armourKit(root, kind, L, rnd, look) {
     const bands = []; for (let i = 0; i < 5; i++) bands.push(new THREE.CylinderGeometry(0.168 - i * 0.004, 0.172 - i * 0.004, 0.06, 16, 1, true).scale(1, 1, 0.88).translate(0, 1.04 + i * 0.075, -0.012));
     attach(root, 'DEF-spine003', merged(bands), heavy ? metal : leather, new THREE.Vector3(), { shadow: true });
     // shoulder guards
-    attach(root, 'DEF-upper_armL', new THREE.SphereGeometry(0.085, 12, 6, 0, Math.PI * 2, 0, Math.PI * 0.5).scale(1.1, 0.7, 1.05).rotateZ(-0.35).translate(0.215, 1.47, -0.03), heavy ? metal : leather, new THREE.Vector3(), { shadow: true });
-    attach(root, 'DEF-upper_armR', new THREE.SphereGeometry(0.085, 12, 6, 0, Math.PI * 2, 0, Math.PI * 0.5).scale(1.1, 0.7, 1.05).rotateZ(0.35).translate(-0.215, 1.47, -0.03), heavy ? metal : leather, new THREE.Vector3(), { shadow: true });
+    const pr = kind === 'goliath' ? 0.118 : 0.085, px = kind === 'goliath' ? 0.235 : 0.215;
+    attach(root, 'DEF-upper_armL', new THREE.SphereGeometry(pr, 14, 7, 0, Math.PI * 2, 0, Math.PI * 0.5).scale(1.1, 0.7, 1.05).rotateZ(-0.35).translate(px, 1.47, -0.03), heavy ? metal : leather, new THREE.Vector3(), { shadow: true });
+    attach(root, 'DEF-upper_armR', new THREE.SphereGeometry(pr, 14, 7, 0, Math.PI * 2, 0, Math.PI * 0.5).scale(1.1, 0.7, 1.05).rotateZ(0.35).translate(-px, 1.47, -0.03), heavy ? metal : leather, new THREE.Vector3(), { shadow: true });
   }
   if (heavy) {
     // bronze breastplate with a raised boss, and a cloak hanging from the shoulders
-    attach(root, 'DEF-spine003', merged([new THREE.CylinderGeometry(0.178, 0.17, 0.3, 16, 1, true, -1.15, 2.3).scale(1, 1, 0.92).translate(0, 1.29, -0.004), ell(0.04, 1, 1, 0.4, 0, 1.3, 0.155)]), metal, new THREE.Vector3(), { shadow: true });
+    attach(root, 'DEF-spine003', merged([new THREE.CylinderGeometry(kind === 'goliath' ? 0.198 : 0.178, kind === 'goliath' ? 0.188 : 0.17, 0.3, 18, 1, true, -1.15, 2.3).scale(1, 1, 0.92).translate(0, 1.29, -0.004), ell(0.04, 1, 1, 0.4, 0, 1.3, kind === 'goliath' ? 0.175 : 0.155)]), metal, new THREE.Vector3(), { shadow: true });
     const cloakC = L.cloak || 0x5a1a14;
     const cl = new THREE.CylinderGeometry(0.19, 0.3, kind === 'goliath' || kind === 'ched' || kind === 'saul' ? 0.95 : 0.8, 20, 4, true, Math.PI - 1.35, 2.7);
     const p = cl.attributes.position; for (let i = 0; i < p.count; i++) { const yy = p.getY(i), xx = p.getX(i), zz = p.getZ(i), aa = Math.atan2(zz, xx), ff = THREE.MathUtils.clamp(0.5 - yy / (kind === 'goliath' || kind === 'ched' || kind === 'saul' ? 0.95 : 0.8), 0, 1), fo = 1 + Math.sin(aa * 9) * 0.05 * ff; p.setX(i, xx * fo); p.setZ(i, zz * fo - 0.03 - (0.4 - yy) * 0.06); if (ff > 0.98) p.setY(i, yy + Math.sin(aa * 7) * 0.025); } cl.computeVertexNormals();
@@ -1734,7 +1784,7 @@ function armourKit(root, kind, L, rnd, look) {
     // 1 Sam 17:6: "a target of brass between his shoulders" (a bronze javelin slung across the back)
     attach(root, 'DEF-spine003', merged([new THREE.CylinderGeometry(0.022, 0.022, 1.3, 8).rotateZ(0.85).translate(0, 1.25, -0.2), new THREE.ConeGeometry(0.045, 0.2, 8).rotateZ(0.85).translate(0.54, 1.72, -0.2)]), bronze, new THREE.Vector3(), { shadow: true });
     // horsehair crest on the helmet
-    attach(root, 'DEF-head', new THREE.BoxGeometry(0.03, 0.09, 0.26).translate(0, 1.9, -0.03), smat(0x9a1e14, 1), new THREE.Vector3(), { shadow: true });
+    attach(root, 'DEF-head', new THREE.BoxGeometry(0.026, 0.07, 0.25).translate(0, 1.925, -0.03), smat(0x7a1a10, 1), new THREE.Vector3(), { shadow: true });
   }
   if (kind === 'samson') {
     attach(root, 'DEF-forearmL', new THREE.CylinderGeometry(0.044, 0.042, 0.1, 10, 1, true).rotateZ(Math.PI / 2).translate(0.6, 1.45, -0.02), bronze, new THREE.Vector3());
@@ -1840,7 +1890,7 @@ class Actor {
       if (!o.isMesh) return; o.frustumCulled = false;
       if (o.name === 'SuperHero_Male') { o.material = this.mat; o.castShadow = true; }
       else if (o.name === 'Eyebrows' && (HD & 4)) { o.visible = false; }
-      else if (o.name === 'Eyebrows') { o.material = faceMat(hairMat(o.material, L0.hair, kind === 'angel'), 'brows', this, false); o.material.color.multiplyScalar(1.05); o.material.roughness = 0.95; }
+      else if (o.name === 'Eyebrows') { o.material = faceMat(hairMat(o.material, L0.hair, kind === 'angel'), 'brows', this, false); o.material.color.multiplyScalar(L0.youth ? 0.4 : L0.rugged ? 1.12 : 1.05); o.material.roughness = 0.95; }
       else if (o.name === 'Eyes') { o.material = faceMat(o.material, 'eyes', this, true); if('roughness' in o.material)o.material.roughness=.16; if('envMapIntensity' in o.material)o.material.envMapIntensity=1.35; }
       else if (/^HAIR_/.test(o.name)) hairs[o.name.slice(5)] = o;
     });
@@ -1853,8 +1903,9 @@ class Actor {
     for (const [nm, h] of Object.entries(hairs)) {
       const keep = nm === L0.hairStyle || (nm === 'Buzzed' && L0.hairStyle === 'Long') || (nm === 'Beard' && L0.beardS);
       if (!keep || (HD & 2 && nm === 'Long') || (HD & 8 && nm === 'Buzzed')) { h.parent.remove(h); continue; }
-      h.material = hairMat(h.material, nm === 'Beard' && L0.beardC ? L0.beardC : L0.hair, kind === 'angel'); h.castShadow = true;
-      if (nm === 'Beard' && L0.beardS !== 1) { const s = L0.beardS*this.variation.beard; h.scale.y *= s; h.scale.z *= 1 + (s - 1) * 0.35; h.position.y -= 0.07 * (s - 1); h.position.z += 0.012 * (s - 1); }
+      h.material = hairMat(h.material, nm === 'Beard' && L0.beardC ? L0.beardC : L0.hair, kind === 'angel', nm === 'Beard' && L0.rugged ? 'beard' : L0.youth && nm === L0.hairStyle ? 'curls' : null); h.castShadow = true;
+      if (L0.youth && nm === L0.hairStyle) { h.scale.x *= 1.32; h.scale.y *= 1.18; h.scale.z *= 1.3; h.position.y -= 0.008; h.position.z += 0.016; }
+      if (nm === 'Beard' && L0.beardS !== 1) { const s = L0.beardS*this.variation.beard; h.scale.y *= s; h.scale.z *= 1 + (s - 1) * 0.35; if (L0.rugged) h.scale.x *= 1.22; h.position.y -= 0.07 * (s - 1); h.position.z += 0.012 * (s - 1); }
       head.attach(h);
     }
     if (kind === 'david' || kind === 'benaiah') {
@@ -1869,9 +1920,9 @@ class Actor {
       // "a spear like a weaver's beam" (1 Chr 11:23)
       this.weapon = attach(root, 'DEF-handR', mergeGeometries(G_spear(3.2, 0.055, 0.5)), MAT.wood, grip, { shadow: true });
     } else if (kind === 'goliath') {
-      this.weapon = attach(root, 'DEF-handR', mergeGeometries(G_spear(2.6, 0.045, 0.42)), MAT.iron, grip, { shadow: true });
-      attach(root, 'DEF-head', merged([G_helmet(), ...Array.from({ length: 9 }, (_, i) => { const a = (i - 4) * 0.2; return new THREE.ConeGeometry(0.016, 0.15, 4).scale(1, 1, 0.3).translate(0, 0.075, 0).rotateX(-0.25 + a * 0.4).translate(0, 0.17, -0.02 + a * 0.06); })]), MAT.bronze, new THREE.Vector3(0, 1.7, -0.005));
-      attach(root, 'DEF-handL', G_shield(0.36), MAT.bronze, hLp.clone().add(new THREE.Vector3(-0.15 * Math.sign(hLp.x), 0.07, 0)), { shadow: true });
+      { const [shaft, head] = G_spear(2.6, 0.045, 0.42); this.weapon = attach(root, 'DEF-handR', shaft, MAT.wood, grip, { shadow: true }); attach(root, 'DEF-handR', head, MAT.iron, grip, { shadow: true }); }
+      attach(root, 'DEF-head', merged([G_helmet(), ...Array.from({ length: 9 }, (_, i) => { const a = (i - 4) * 0.2; return new THREE.ConeGeometry(0.014, 0.1, 4).scale(1, 1, 0.3).translate(0, 0.05, 0).rotateX(-0.25 + a * 0.4).translate(0, 0.165, -0.02 + a * 0.05); })]), MAT.bronze, new THREE.Vector3(0, 1.755, -0.005));
+      attach(root, 'DEF-handL', G_shield(0.4), MAT.bronze, hLp.clone().add(new THREE.Vector3(-0.15 * Math.sign(hLp.x), 0.07, 0)), { shadow: true });
 } else if (kind === 'samson') {
       this.weapon = attach(root, 'DEF-handR', G_jaw(), MAT.bone, grip, { shadow: true }); this.weapon.visible = false;
       // the seven locks of his head (Judges 16:13)
@@ -1892,7 +1943,7 @@ class Actor {
       if (!headgear(root, this.look, L0, kind)) { if (L0.cap) attach(root, 'DEF-head', G_cap(), smat(L0.cap, 0.9, 0, { key: 'cap' }), new THREE.Vector3(), { shadow: true }); else attach(root, 'DEF-head', G_crown(), MAT.reed, new THREE.Vector3(0, 1.765, -0.01)); }
     } else if (kind === 'shield') {
       this.weapon = attach(root, 'DEF-handR', G_sword(), MAT.iron, grip, { shadow: true });
-      if (!headgear(root, this.look, L0, kind)) attach(root, 'DEF-head', G_helmet(), MAT.bronze, new THREE.Vector3(0, 1.7, -0.005));
+      if (!headgear(root, this.look, L0, kind)) attach(root, 'DEF-head', G_helmet(), MAT.bronze, new THREE.Vector3(0, 1.755, -0.005));
       this.shieldMesh = attach(root, 'DEF-spine003', mergeGeometries([new THREE.BoxGeometry(0.62, 0.98, 0.05).toNonIndexed(), new THREE.SphereGeometry(0.09, 8, 4, 0, Math.PI * 2, 0, Math.PI / 2).rotateX(Math.PI / 2).translate(0, 0.05, 0.02).toNonIndexed()]).rotateY(0.3), MAT.bronze, new THREE.Vector3(Math.sign(hLp.x) * 0.2, 1.08, 0.3), { shadow: true }); // tower shield carried before the body
     } else if (kind === 'gideon') {
       this.weapon = attach(root, 'DEF-handR', G_sword().scale(1.15, 1.15, 1.25), MAT.iron, grip, { shadow: true });
@@ -2015,7 +2066,7 @@ class Actor {
         this.trail=attach(root,'DEF-handR',new THREE.PlaneGeometry(.16,1.25).translate(0,.55,0),tm,grip.clone().add(new THREE.Vector3(0,.08,0)));this.trail.renderOrder=6;}
     }
   { let seed = (kind.length * 9301 + (Actor.n = (Actor.n || 0) + 1) * 49297) % 233280; const rnd = () => (seed = (seed * 9301 + 49297) % 233280) / 233280; armourKit(root, kind, L, rnd, this.look); }
-    this.obj = new THREE.Group(); this.obj.add(root); root.scale.setScalar(scale); if (kind === 'samson') root.scale.set(scale * 1.1, scale, scale * 1.08); if (kind === 'david') root.scale.set(scale * 0.95, scale * 0.985, scale * 0.95); if (kind === 'woman') root.scale.set(scale * 0.92, scale, scale * 0.93); if (kind === 'benaiah' || kind === 'barak') root.scale.set(scale * 1.04, scale, scale * 1.03); if (kind === 'joshua') root.scale.set(scale * 1.08, scale * 1.04, scale * 1.06); if (kind === 'gideon') root.scale.set(scale * 1.04, scale * 1.02, scale * 1.03); root.scale.x*=this.variation.build;root.scale.z*=this.variation.build;root.scale.y*=this.variation.height; if(kind==='archer')root.scale.x*=.94; if(kind==='shield')root.scale.x*=1.09; if(kind==='captain')root.scale.y*=1.035; if(kind==='goliath')root.scale.x*=1.12;this.scale = scale; this.root = root; this.baseScale=root.scale.clone(); this.lifePhase=Math.random()*Math.PI*2;
+    this.obj = new THREE.Group(); this.obj.add(root); root.scale.setScalar(scale); if (kind === 'samson') root.scale.set(scale * 1.1, scale, scale * 1.08); if (kind === 'david') root.scale.set(scale * 0.95, scale * 0.985, scale * 0.95); if (kind === 'woman') root.scale.set(scale * 0.92, scale, scale * 0.93); if (kind === 'benaiah' || kind === 'barak') root.scale.set(scale * 1.04, scale, scale * 1.03); if (kind === 'joshua') root.scale.set(scale * 1.08, scale * 1.04, scale * 1.06); if (kind === 'gideon') root.scale.set(scale * 1.04, scale * 1.02, scale * 1.03); root.scale.x*=this.variation.build;root.scale.z*=this.variation.build;root.scale.y*=this.variation.height; if(kind==='archer')root.scale.x*=.94; if(kind==='shield')root.scale.x*=1.09; if(kind==='captain')root.scale.y*=1.035; if(kind==='goliath'){root.scale.x*=1.17;root.scale.z*=1.10;}this.scale = scale; this.root = root; this.baseScale=root.scale.clone(); this.lifePhase=Math.random()*Math.PI*2;
     scene.add(this.obj);
     { const b = new THREE.Mesh(blobGeo(), blobMat()); b.position.y = 0.035; b.scale.setScalar(scale); b.renderOrder = 2; this.obj.add(b); this.blob = b; }
     this.mixer = new THREE.AnimationMixer(root);
@@ -7343,8 +7394,8 @@ $('btn-reset').onclick = () => { if (!confirm('Reset all saved progress?')) retu
 // QA hook
 window.__elah = { G, camera, scene, version:BUILD_VERSION, settings:()=>SETTINGS, errors:()=>ERROR_RING.slice(), diagnostics: () => betaDiagnostics(), overlay: () => BOOK2_OVERLAY ? { terrain: BOOK2_OVERLAY.userData.terrain, stats: BOOK2_OVERLAY.userData.stats, hazardZones: BOOK2_OVERLAY.userData.hazardZones } : null, growth: () => ({ mode:G.endlessMode, variant:G.endlessVariant, nonCombat:!!G.nonCombat, seed:G.endlessSeed, wave:G.hordeWave, score:typeof endlessScore==='function'?endlessScore(!!G.extracted):0, challenge:typeof currentChallenge==='function'?currentChallenge():null, card:typeof makeRecordCard==='function'?(()=>{const c=makeRecordCard();return {w:c.width,h:c.height,data:c.toDataURL('image/png').length}})():null, save:SAVE.growth, objective:G.objective||null, perf:perfSummary(G.frameMs||[]) }), get calls() { G.wantCalls = true; return G.calls || null; }, get quality() { return QUALITY; }, bindStats() { let a = null; BASE.traverse(o => { if (o.isSkinnedMesh && o.name === 'SuperHero_Male') a = o.geometry.attributes.aBind; }); const rows = {}; for (let i = 0; i < a.count; i++) { const y = a.getY(i), z = a.getZ(i), x = a.getX(i); if (y < 1.45 || Math.abs(x) > 0.12) continue; const k = y.toFixed(2); const r = rows[k] || (rows[k] = { zmax: -9, zmin: 9, xmax: 0, n: 0 }); r.zmax = Math.max(r.zmax, z); r.zmin = Math.min(r.zmin, z); r.xmax = Math.max(r.xmax, Math.abs(x)); r.n++; } return rows; }, faceshot(kind, look, sc) {
     // QA: one character, close on the face, in this world's light
-    if (window._fs) window._fs.remove(); const a = new Actor(kind, sc || 1, look); window._fs = a; a.pos.set(P.pos.x + 30, 0, P.pos.z); ground(a); a.yaw = 0; a.play('Idle_Loop'); a.update(0.01);
-    const h = a.headPos(new THREE.Vector3()); G.phase = 'cine'; const d = (window._fsd || 0.5) * (sc || 1); G.cine = { pos: new THREE.Vector3(h.x + d * 0.3, h.y + (window._fsy || 0) * (sc || 1), h.z + d), look: h.clone().add(new THREE.Vector3(0, -0.07 * (sc || 1) + (window._fsy || 0) * 0.5 * (sc || 1), 0)), snap: true }; return h.toArray(); }, get audio() { return { ctx: AU.ctx && AU.ctx.state, track: TRACK.cur, playing: !!(TRACK.el && !TRACK.el.paused), t: TRACK.el ? +TRACK.el.currentTime.toFixed(1) : 0, failed: Object.keys(TRACK.failed), smp: Object.keys(SMP.buf) }; }, get tris() { return renderer.info.render.triangles; }, get chariots() { return CH.list.map(c => c.state + ':' + Math.round(c.d || 0) + '/' + Math.round(c.stuckAt < 1e8 ? c.stuckAt : -1)); }, get moses() { return MOSES && MOSES.pos.toArray(); }, get player() { return P && { hp: P.hp, state: P.state, pos: P.pos.toArray().map(v => +v.toFixed(2)) }; }, get boss() { return G.boss && { hp: G.boss.hp, state: G.boss.state, dist: +G.boss.pos.distanceTo(P.pos).toFixed(1) }; }, hurt(n) { G.angel = null; G.angelUsed = true; if (P.state === 'dodge' || P.state === 'spirit' || P.state === 'parry') P.state = 'idle'; damagePlayer(n, P.pos.clone().add(new THREE.Vector3(0, 0, 1))); }, win() { winGame(); }, get angel() { return !!G.angel; }, get dpr() { return DPR; }, renderer, get level() { return LEVEL; }, get fin() { return G.fin && { prog: +G.fin.prog.toFixed(3), collapsing: G.fin.collapsing }; }, get spirit() { return G.spirit; }, get world() { return WORLD; }, get allies() { return ALLIES.map(a => ({ hp: Math.round(a.hp), down: a.down, st: a.state })); }, get captives() { return (G.captives || []).map(c => ({ n: c.name, freed: c.freed, prog: +c.prog.toFixed(2) })); }, get spoils() { return spoils.filter(x => x.live).map(x => ({ type: x.type, t: +(x.t || 0).toFixed(1), pos: x.m.position.toArray().map(v => +v.toFixed(1)) })); }, get enemiesTotal() { return G.enemies.length; }, get stage() { return G.stage; }, get esc() { return ESC && { stamina: Math.round(ESC.stamina), hidden: ESC.hidden, hiding: ESC.hiding, near: +ESC.near.toFixed(1), hunters: ESC.hunters.length, chasing: ESC.hunters.filter(h => h.state === 'chase' || h.state === 'grab').length, caught: ESC.caught, toCave: WILD ? +Math.hypot(WILD.cave.x - P.pos.x, WILD.cave.z - P.pos.z).toFixed(1) : null, won: ESC.won }; }, get seq() { return G.seq; }, get l6() { return LEVEL === 6 ? { hold: +L6.hold.toFixed(1), field: Math.round(L6.field), run: L6.run, drawn: +L6.drawn.toFixed(1), hero: P.look, horde: G.horde } : null; }, dbgHide() { const r = WILD.rocks[3]; P.pos.set(r.x + r.s + 0.9, 0, r.z); ground(P); BOTI.x = BOTI.y = 0; ESC.hiding = true; return [r.x, r.z]; }, dbgH() { return ESC && { esc: this.esc, p: P.pos.toArray().map(v => +v.toFixed(1)), pst: P.state, hp: Math.round(P.hp), hs: ESC.hunters.map(h => [h.state, +h.pos.distanceTo(P.pos).toFixed(2), +h.cd.toFixed(1)]).sort((a, b) => a[1] - b[1]).slice(0, 4), log: G.log.slice(-4).map(l => l.type) }; }, devFin(p) { if (G.fin) G.fin.prog = p; }, lineup(kinds, close) { show('title', false); kinds = kinds || ['david', 'phil', 'archer', 'captain', 'shield', 'samson', 'moses']; const base = P.pos.clone(); const out = kinds.map((k, i) => { const a = new Actor(k, k === 'goliath' ? 2.25 : 1); a.pos.set(base.x + (i - (kinds.length - 1) / 2) * 0.9, 0, base.z - 3); ground(a); a.yaw = 0; a.play('Idle_Loop'); a.update(0.6); a.obj.updateMatrixWorld(true); return a; }); const c = out[0].pos; G.cine = close ? { pos: new THREE.Vector3(c.x + 0.25, c.y + close, c.z + 0.75), look: new THREE.Vector3(c.x, c.y + close - 0.05, c.z), snap: true } : { pos: new THREE.Vector3(base.x, base.y + 1.5, base.z + 1.2), look: new THREE.Vector3(base.x, base.y + 1.1, base.z - 3), snap: true }; P.obj.visible = false; MOSES.obj.visible = false; return kinds.length; }, get tdbg() { const T = TEMPLE; return T && T.collapse && { t: +T.collapse.t.toFixed(2), f: T.falling.slice(0, 6).map(f => +f.m.position.y.toFixed(2)), c0: T.crowdBase[0][4].p.y.toFixed(2), slow: G.slow, hs: G.hitstop }; }, bindDump() { const out = {}; BASE.updateMatrixWorld(true); BASE.traverse(o => { if (!o.isSkinnedMesh) return; const pa = o.geometry.attributes.position, v = new THREE.Vector3(), arr = []; for (let i = 0; i < pa.count; i++) { v.fromBufferAttribute(pa, i); o.applyBoneTransform(i, v); v.applyMatrix4(o.matrixWorld); if (v.y > (window._bdy ?? 1.45)) arr.push([+v.x.toFixed(4), +v.y.toFixed(4), +v.z.toFixed(4)]); } out[o.name] = { n: pa.count, head: arr, mw: o.matrixWorld.elements.map(x => +x.toFixed(5)), norm: pa.normalized, type: pa.array.constructor.name }; }); return out; }, sceneStats() { const res = {}; let n = 0, inst = 0; scene.traverse(o => { if (!(o.isMesh || o.isSprite || o.isPoints || o.isLine) || !o.visible) return; let p = o, vis = true; while (p) { if (!p.visible) vis = false; p = p.parent; } if (!vis) return; let a = o; while (a.parent && a.parent !== scene) a = a.parent; const isActor = !!a.children.find(c => c.isBone || (c.children && c.children.find && c.children.find(cc => cc.isBone))) || a.userData.actor; const key = (a.userData.actor ? 'ACTOR ' : isActor ? 'ACT? ' : '') + (o.isInstancedMesh ? 'I:' : '') + o.type + ' ' + (o.material && (o.material.name || o.material.type)) + ' ' + (o.geometry && o.geometry.type) + ' p=' + (a.name || a.type); res[key] = (res[key] || 0) + 1; n++; }); return { n, res: Object.entries(res).sort((x, y) => y[1] - x[1]).slice(0, 40) }; }, narr: () => ({ files: [...NARR.files], last: NARR.last, on: SETTINGS.narr }), narrScript: () => ({ L1: STORY_L1, L3: STORY_L3, L4: STORY_L4, L5: STORY_L5, L6: STORY_L6, L2: typeof STORY_L2 !== 'undefined' ? STORY_L2 : null }), narrId, save: () => SAVE, musicRenderTest, get music() { return { step: MUSIC.step, mode: MUSIC.mode, inten: +MUSIC.inten.toFixed(2), ctx: AU.ctx && AU.ctx.state }; } };
+    if (window._fs) window._fs.remove(); if (window._vs) { window._vs.forEach(x => x.remove()); window._vs = null; } const a = new Actor(kind, sc || 1, look); window._fs = a; a.pos.set(P.pos.x + 30, 0, P.pos.z); ground(a); a.yaw = 0; a.play('Idle_Loop'); a.update(0.6);
+    const h = a.headPos(new THREE.Vector3()); G.phase = 'cine'; const d = (window._fsd || 0.5) * (sc || 1); G.cine = { pos: new THREE.Vector3(h.x + d * 0.3, h.y + (window._fsy || 0) * (sc || 1), h.z + d), look: h.clone().add(new THREE.Vector3(0, -0.07 * (sc || 1) + (window._fsy || 0) * 0.5 * (sc || 1), 0)), snap: true }; return h.toArray(); }, get audio() { return { ctx: AU.ctx && AU.ctx.state, track: TRACK.cur, playing: !!(TRACK.el && !TRACK.el.paused), t: TRACK.el ? +TRACK.el.currentTime.toFixed(1) : 0, failed: Object.keys(TRACK.failed), smp: Object.keys(SMP.buf) }; }, get tris() { return renderer.info.render.triangles; }, get chariots() { return CH.list.map(c => c.state + ':' + Math.round(c.d || 0) + '/' + Math.round(c.stuckAt < 1e8 ? c.stuckAt : -1)); }, get moses() { return MOSES && MOSES.pos.toArray(); }, get player() { return P && { hp: P.hp, state: P.state, pos: P.pos.toArray().map(v => +v.toFixed(2)) }; }, get boss() { return G.boss && { hp: G.boss.hp, state: G.boss.state, dist: +G.boss.pos.distanceTo(P.pos).toFixed(1) }; }, hurt(n) { G.angel = null; G.angelUsed = true; if (P.state === 'dodge' || P.state === 'spirit' || P.state === 'parry') P.state = 'idle'; damagePlayer(n, P.pos.clone().add(new THREE.Vector3(0, 0, 1))); }, win() { winGame(); }, get angel() { return !!G.angel; }, get dpr() { return DPR; }, renderer, get level() { return LEVEL; }, get fin() { return G.fin && { prog: +G.fin.prog.toFixed(3), collapsing: G.fin.collapsing }; }, get spirit() { return G.spirit; }, get world() { return WORLD; }, get allies() { return ALLIES.map(a => ({ hp: Math.round(a.hp), down: a.down, st: a.state })); }, get captives() { return (G.captives || []).map(c => ({ n: c.name, freed: c.freed, prog: +c.prog.toFixed(2) })); }, get spoils() { return spoils.filter(x => x.live).map(x => ({ type: x.type, t: +(x.t || 0).toFixed(1), pos: x.m.position.toArray().map(v => +v.toFixed(1)) })); }, get enemiesTotal() { return G.enemies.length; }, get stage() { return G.stage; }, get esc() { return ESC && { stamina: Math.round(ESC.stamina), hidden: ESC.hidden, hiding: ESC.hiding, near: +ESC.near.toFixed(1), hunters: ESC.hunters.length, chasing: ESC.hunters.filter(h => h.state === 'chase' || h.state === 'grab').length, caught: ESC.caught, toCave: WILD ? +Math.hypot(WILD.cave.x - P.pos.x, WILD.cave.z - P.pos.z).toFixed(1) : null, won: ESC.won }; }, get seq() { return G.seq; }, get l6() { return LEVEL === 6 ? { hold: +L6.hold.toFixed(1), field: Math.round(L6.field), run: L6.run, drawn: +L6.drawn.toFixed(1), hero: P.look, horde: G.horde } : null; }, dbgHide() { const r = WILD.rocks[3]; P.pos.set(r.x + r.s + 0.9, 0, r.z); ground(P); BOTI.x = BOTI.y = 0; ESC.hiding = true; return [r.x, r.z]; }, dbgH() { return ESC && { esc: this.esc, p: P.pos.toArray().map(v => +v.toFixed(1)), pst: P.state, hp: Math.round(P.hp), hs: ESC.hunters.map(h => [h.state, +h.pos.distanceTo(P.pos).toFixed(2), +h.cd.toFixed(1)]).sort((a, b) => a[1] - b[1]).slice(0, 4), log: G.log.slice(-4).map(l => l.type) }; }, devFin(p) { if (G.fin) G.fin.prog = p; }, lineup(kinds, close) { show('title', false); kinds = kinds || ['david', 'phil', 'archer', 'captain', 'shield', 'samson', 'moses']; const base = P.pos.clone(); const out = kinds.map((k, i) => { const a = new Actor(k, k === 'goliath' ? 2.25 : 1); a.pos.set(base.x + (i - (kinds.length - 1) / 2) * 0.9, 0, base.z - 3); ground(a); a.yaw = 0; a.play('Idle_Loop'); a.update(0.6); a.obj.updateMatrixWorld(true); return a; }); const c = out[0].pos; G.cine = close ? { pos: new THREE.Vector3(c.x + 0.25, c.y + close, c.z + 0.75), look: new THREE.Vector3(c.x, c.y + close - 0.05, c.z), snap: true } : { pos: new THREE.Vector3(base.x, base.y + 1.5, base.z + 1.2), look: new THREE.Vector3(base.x, base.y + 1.1, base.z - 3), snap: true }; P.obj.visible = false; MOSES.obj.visible = false; return kinds.length; }, versus() { show('title', false); if (window._fs) { window._fs.remove(); window._fs = null; } if (window._vs) window._vs.forEach(a => a.remove()); const bx = P.pos.x + 30, bz = P.pos.z; const d = new Actor('david', 0.94); d.pos.set(bx - 0.95, 0, bz + 1.0); ground(d); d.yaw = 0.3; d.play('Idle_Loop'); d._fx = [0.04, -0.12, 0.45, 0.65, 0.1, 0.06]; d.update(0.6); const g = new Actor('goliath', 2.25); g.pos.set(bx + 1.2, 0, bz - 0.6); ground(g); g.yaw = -0.32; g.play('Idle_Loop'); g._fx = [0.22, 1, 0.55, -0.5, 0.34, 0.28]; g.update(0.6); window._vs = [d, g]; G.phase = 'cine'; const gy = Math.min(d.pos.y, g.pos.y); G.cine = { pos: new THREE.Vector3(bx + 0.35, gy + 1.45, bz + 5.6), look: new THREE.Vector3(bx + 0.05, gy + 1.85, bz), snap: true }; P.obj.visible = false; MOSES.obj.visible = false; return [d.pos.toArray(), g.pos.toArray()]; }, get tdbg() { const T = TEMPLE; return T && T.collapse && { t: +T.collapse.t.toFixed(2), f: T.falling.slice(0, 6).map(f => +f.m.position.y.toFixed(2)), c0: T.crowdBase[0][4].p.y.toFixed(2), slow: G.slow, hs: G.hitstop }; }, bindDump() { const out = {}; BASE.updateMatrixWorld(true); BASE.traverse(o => { if (!o.isSkinnedMesh) return; const pa = o.geometry.attributes.position, v = new THREE.Vector3(), arr = []; for (let i = 0; i < pa.count; i++) { v.fromBufferAttribute(pa, i); o.applyBoneTransform(i, v); v.applyMatrix4(o.matrixWorld); if (v.y > (window._bdy ?? 1.45)) arr.push([+v.x.toFixed(4), +v.y.toFixed(4), +v.z.toFixed(4)]); } out[o.name] = { n: pa.count, head: arr, mw: o.matrixWorld.elements.map(x => +x.toFixed(5)), norm: pa.normalized, type: pa.array.constructor.name }; }); return out; }, sceneStats() { const res = {}; let n = 0, inst = 0; scene.traverse(o => { if (!(o.isMesh || o.isSprite || o.isPoints || o.isLine) || !o.visible) return; let p = o, vis = true; while (p) { if (!p.visible) vis = false; p = p.parent; } if (!vis) return; let a = o; while (a.parent && a.parent !== scene) a = a.parent; const isActor = !!a.children.find(c => c.isBone || (c.children && c.children.find && c.children.find(cc => cc.isBone))) || a.userData.actor; const key = (a.userData.actor ? 'ACTOR ' : isActor ? 'ACT? ' : '') + (o.isInstancedMesh ? 'I:' : '') + o.type + ' ' + (o.material && (o.material.name || o.material.type)) + ' ' + (o.geometry && o.geometry.type) + ' p=' + (a.name || a.type); res[key] = (res[key] || 0) + 1; n++; }); return { n, res: Object.entries(res).sort((x, y) => y[1] - x[1]).slice(0, 40) }; }, narr: () => ({ files: [...NARR.files], last: NARR.last, on: SETTINGS.narr }), narrScript: () => ({ L1: STORY_L1, L3: STORY_L3, L4: STORY_L4, L5: STORY_L5, L6: STORY_L6, L2: typeof STORY_L2 !== 'undefined' ? STORY_L2 : null }), narrId, save: () => SAVE, musicRenderTest, get music() { return { step: MUSIC.step, mode: MUSIC.mode, inten: +MUSIC.inten.toFixed(2), ctx: AU.ctx && AU.ctx.state }; } };
 
 // =====================================================================================================
 // LEVEL 7: JOSHUA AT JERICHO (Joshua 5-6)

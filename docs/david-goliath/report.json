@@ -1,0 +1,17 @@
+{
+  "when": "2026-12-23T21:24:32.148Z",
+  "renderer": "Chromium SwiftShader (software); not device evidence",
+  "consoleErrors": [],
+  "exceptions": [],
+  "failedRequests": [],
+  "shots": [
+    "david-full.png",
+    "david-face.png",
+    "goliath-face.png",
+    "goliath-bald-beard.png",
+    "versus.png"
+  ],
+  "hiddenHelmetMeshes": 3,
+  "quality": "high",
+  "ok": true
+}

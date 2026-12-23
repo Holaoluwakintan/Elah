@@ -1,11 +1,20 @@
 # Visual reference intake — ELAH art direction
 
-Status: **awaiting delight's reference example.** Delight asked whether the
-current visuals are the best Kit can do, or whether an example would help.
-Honest answer: **no, the current visuals are not the best possible, and an
-example will help.** Until a reference is chosen, speculative premium
-art-direction changes are paused; only obvious breakage (floating
-tents/hosts, egregious cone/cloak silhouettes) gets fixed.
+Status: **references received 2026-12-23; David/Goliath prototype slice
+built, awaiting delight's visual judgement** (`docs/david-goliath/README.md`
+— style bible, captures, honest gap list). Delight supplied: David
+(youthful curly stylised), Goliath (bald bearded scarred photoreal),
+Deborah (felt/clay expressive — default translated biblical, literal felt
+only if delight chooses), Esther (poised sleek layered regal — translated
+biblical queen), plus three unlabeled references (samurai cinematic
+material, caricature expression, modern-outfit personality) treated as
+material/expression/personality range only, mapping pending. Still needed
+unless mapped otherwise: Moses/Elijah, Samson, Philistine soldier, Valley
+environment. Original characters only: no copied likeness, tattoo,
+branding, modern clothing, samurai costume, or caricature proportions.
+The slice is stylised-realistic polish on the existing CC0 base, **not**
+reference fidelity; the premium ceiling still needs the licensed/
+commissioned pipeline below and delight's approval before rollout.
 
 ## Where the visuals honestly stand today
 
