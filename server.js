@@ -1310,8 +1310,9 @@ function createElahServer(options = {}) {
 
 if (require.main === module) {
   const app = createElahServer();
-  app.server.listen(app.config.port, () => {
-    console.log(`Server listening on http://localhost:${app.config.port}`);
+  const host = process.env.ELAH_HOST || '127.0.0.1';
+  app.server.listen(app.config.port, host, () => {
+    console.log(`Server listening on http://${host}:${app.config.port}`);
     if (!app.config.online) console.log('Online features disabled (set ELAH_ONLINE=1 only for local development)');
     else if (!app.config.secretOk) console.log('Online requested but ELAH_HMAC_SECRET is missing/short; API and WebSocket fail closed');
     else if (!app.store.healthy) console.log('Online requested but leaderboard storage is corrupt; API and WebSocket fail closed');

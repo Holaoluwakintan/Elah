@@ -1,10 +1,10 @@
 FROM node:22-alpine
 WORKDIR /app
-ENV NODE_ENV=production PORT=8791 ELAH_DATA_DIR=/data
+ENV NODE_ENV=production PORT=8791 ELAH_DATA_DIR=/data ELAH_HOST=0.0.0.0
 COPY package.json ./
 COPY server.js ./
 COPY server ./server
-COPY index.html realism.html credits.html style.css realism.css sw.js manifest.webmanifest icon.svg og.jpg ./
+COPY index.html credits.html style.css sw.js manifest.webmanifest icon.svg og.jpg ./
 COPY js ./js
 COPY assets ./assets
 COPY audio ./audio

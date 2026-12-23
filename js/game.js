@@ -103,7 +103,7 @@ function exportSave() {
     document.body.appendChild(a); a.click(); document.body.removeChild(a);
     URL.revokeObjectURL(url);
     toast('✅ Save exported! Keep elah-warrior-save.txt safe.', 3000);
-  } catch (e) { toast('Export failed: ' + e.message, 3000); }
+  } catch (e) { toastText('Export failed: ' + e.message, 3000); }
 }
 
 function importSave() {
@@ -120,12 +120,12 @@ function importSave() {
         if (!known.some(k => k in data)) throw new Error('That file is not an ELAH save');
         if (!confirm('Importing replaces your current progress on this device. Continue?')) { toast('Import cancelled — progress unchanged', 3000); return; }
         try { localStorage.setItem(SAVE_KEY + '-backup-before-import', JSON.stringify(SAVE)); } catch (e) {}
-        const imported = migrateSaveV1toV2(data, LEVEL_ORDER.map(l => l.run));
+        const imported = (data._v >= 2) ? normalizeSave(data) : migrateSaveV1toV2(data, LEVEL_ORDER.map(l => l.run));
         SAVE = imported;
         writeSave();
         toast('✅ Save imported! Reloading…', 2000);
         setTimeout(() => location.reload(), 2200);
-      } catch (e) { toast('❌ Import failed: ' + e.message, 4000); }
+      } catch (e) { toastText('❌ Import failed: ' + e.message, 4000); }
     };
     reader.readAsText(file);
   };
@@ -2691,7 +2691,7 @@ const GP = {
 window.addEventListener('gamepadconnected', (e) => {
   GP.connected = true;
   const name = (e.gamepad.id || 'CONTROLLER').replace(/\(.*\)/, '').trim().toUpperCase();
-  toast(`🎮 ${name.slice(0, 24)} READY`, 3500); announceSr('announce.controllerConnected');
+  toastText(`🎮 ${name.slice(0, 24)} READY`, 3500); announceSr('announce.controllerConnected');
   SFX.shofar && SFX.shofar();
 });
 window.addEventListener('gamepaddisconnected', () => {

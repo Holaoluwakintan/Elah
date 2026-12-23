@@ -1,0 +1,53 @@
+# Security/privacy audit refresh — 2026-12-23
+
+Scope: default configuration. Guardrails verified holding: public online
+hidden + fail-closed server-side (`ELAH_ONLINE=1` + ≥32-char secret +
+healthy store, else API/WS 503), realism/dev/moderation excluded from
+public web+mobile bundles, strict locking in normal play, beta
+diagnostics genuinely local-only (copy/download, no network), no secrets
+in tree, zero runtime npm dependencies. Server/moderation/multiplayer/
+PWA/unit tests 40/40 at audit base `3405cdc`. `npm audit` registry was
+unreachable in the audit environment — CVE status unverified.
+
+## Fixed this round
+
+1. **Static-host headers**: CSP/X-Frame-Options/nosniff/Referrer-Policy/
+   Permissions-Policy/COOP/CORP mirrored into `vercel.json`; CSP `<meta>`
+   (importmap SHA-256 hash, no `frame-ancestors` — meta cannot) added to
+   `index.html`/`credits.html` for Pages/preview hosts.
+2. **Loopback bind**: server binds `127.0.0.1` by default; `ELAH_HOST`
+   opt-in (Dockerfile sets `0.0.0.0` inside the container). Dev flags no
+   longer expose realism/dev/online to the LAN by accident.
+3. **Docker image**: `.dockerignore` now excludes realism/dev/moderation
+   trees and files; Dockerfile no longer copies realism HTML/CSS.
+   Provenance-gated files cannot be pulled from the image.
+4. **Save import**: v1→v2 migration (which derives `done` from
+   `unlocked`) runs only for pre-v2 saves; `_v:2` imports go through
+   `normalizeSave` alone, so a crafted `{"_v":2,"unlocked":37}` cannot
+   manufacture strict-locking progress.
+5. **Toast sinks**: gamepad ID and import/export error messages render
+   via `toastText` (textContent), not innerHTML.
+
+## Remaining / delight decisions
+
+- QA/dev query gates ship in the public bundle (`?bot` strict-locking
+  bypass, `?online=1` UI unhide — server still refuses, `?realism=1`
+  dead link, `window.__elah` console hooks). Client-side only, no server
+  trust granted, but beta integrity argues for build-time stripping in
+  public builds. **Delight decision**: strip, localhost-restrict, or
+  consciously accept as QA surface.
+- Bundle allowlists are directory-level with duplicated denylists
+  (build_web/build_mobile/server drift risk); shared exclusion module +
+  extension allowlist + mobile final-scan parity recommended.
+- Service worker precache misses statically-imported vendor addons
+  (install-then-offline before second load can break boot); cache is
+  version-keyed, not content-keyed.
+- Moderation/admin: token in sessionStorage (loopback dev page), no
+  admin rate-limit/audit log, report cap eviction, name-based mute/block
+  limits of guest identity. Public online prerequisites unchanged:
+  hosting, accounts vs guests, moderation staffing/appeals, published
+  privacy policy, realism provenance.
+- Reset clears save keys only (backup/quarantine/settings/MP lists
+  remain — shared-device privacy note).
+- Vendored three.js r160 has no update mechanism; Actions pinned by
+  major tag, not SHA (permissions minimal).

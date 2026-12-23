@@ -14,3 +14,25 @@ rooms_state.json
 *.pem
 *.jks
 *.keystore
+# Provenance-gated realism + dev-only surfaces never enter the image
+realism.html
+realism.css
+dev-arena.html
+realism-replacement.html
+character-compare.html
+moderation-dev.html
+moderation-dev.css
+js/realism.js
+js/realism-gate.js
+js/procedural-preview.js
+js/core/procedural-actor.js
+js/dev-arena.js
+js/character-compare.js
+js/moderation-dev.js
+assets/tex
+assets/mh
+assets/models
+assets/real
+assets/realism-low
+assets/realism-med
+assets/procedural
