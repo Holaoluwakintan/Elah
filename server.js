@@ -69,6 +69,7 @@ function envConfig(env = process.env) {
     dataDir: env.ELAH_DATA_DIR || path.join(ROOT, '.elah-data'),
     allowedOrigins: (env.ELAH_ALLOWED_ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean),
     trustProxy: env.ELAH_TRUST_PROXY === '1',
+    realismDev: env.ELAH_REALISM_DEV === '1',
   };
 }
 
@@ -336,6 +337,13 @@ function createElahServer(options = {}) {
       ? STATIC_ROOT_FILES.has(parts[0])
       : STATIC_DIRS.has(parts[0]);
     if (!allowed) return null;
+    // Provenance gate: realism-only files are local-dev only until every
+    // file is verified or replaced (docs/REALISM-ASSET-PROVENANCE.md).
+    const relPosix = parts.join('/');
+    const realismPath = relPosix === 'realism.html' || relPosix === 'realism.css' ||
+      relPosix === 'js/realism.js' || relPosix === 'js/realism-gate.js' ||
+      ['assets/tex/', 'assets/mh/', 'assets/models/', 'assets/real/', 'assets/realism-low/', 'assets/realism-med/'].some(p => relPosix.startsWith(p));
+    if (realismPath && !config.realismDev) return null;
     const ext = path.extname(parts[parts.length - 1]).toLowerCase();
     if (!MIME[ext]) return null;
     const candidate = path.join(ROOT, ...parts);

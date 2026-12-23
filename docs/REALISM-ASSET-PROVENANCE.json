@@ -1,0 +1,1320 @@
+{
+  "schema": 1,
+  "generatedBy": "scripts/audit_realism_assets.js",
+  "policy": "Filename/comment inference is not provenance. Unverifiable realism assets are excluded from the default public web bundle and mobile bundle.",
+  "totalFiles": 131,
+  "totalBytes": 14323933,
+  "unverifiableFiles": 131,
+  "files": [
+    {
+      "path": "assets/mh/beard_m_a.jpg",
+      "bytes": 69252,
+      "sha256": "0aac8c9b1c1bbab972fb8a669c78292cc7bce91504b568a0ac884021b4851e23",
+      "category": "MakeHuman-related texture/model; broad CC0 comment only, no per-file mapping",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/mh/brows_a.jpg",
+      "bytes": 7613,
+      "sha256": "e02f68df3b50545c2112947fcf52835e27edb71f55f851dd2ee80bfdc7900faa",
+      "category": "MakeHuman-related texture/model; broad CC0 comment only, no per-file mapping",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/mh/brows_d.jpg",
+      "bytes": 5810,
+      "sha256": "724b85cae2d606c5efd82ea18031193556fc467ce9a74151ec3968b272f86ec3",
+      "category": "MakeHuman-related texture/model; broad CC0 comment only, no per-file mapping",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/mh/eye.jpg",
+      "bytes": 7185,
+      "sha256": "921f72b1c2ed27a794830d4c4d33519aee466dca67b6dd079e95f40694025985",
+      "category": "MakeHuman-related texture/model; broad CC0 comment only, no per-file mapping",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/mh/hair_crop_a.jpg",
+      "bytes": 37770,
+      "sha256": "91f5dc087eedf20515b579c5c2eb02967396ffc9e304cf4b280636267d3244da",
+      "category": "MakeHuman-related texture/model; broad CC0 comment only, no per-file mapping",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/mh/hair_crop_d.jpg",
+      "bytes": 56978,
+      "sha256": "9231e7e278fbbcd006b8ddca752ed6d1a009136eeee74acf80c740e486687c8e",
+      "category": "MakeHuman-related texture/model; broad CC0 comment only, no per-file mapping",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/mh/hair_curly_a.jpg",
+      "bytes": 83757,
+      "sha256": "3cd1f4bbc4bad3e85ec7dbd2ae198dff3456f21ced1fd503e794ef3452ad7502",
+      "category": "MakeHuman-related texture/model; broad CC0 comment only, no per-file mapping",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/mh/hair_curly_d.jpg",
+      "bytes": 83609,
+      "sha256": "3accb2172121cdd2a52d2dc75ce55e53007348ac712241ada0332ed1dc0dc697",
+      "category": "MakeHuman-related texture/model; broad CC0 comment only, no per-file mapping",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/mh/hair_short_a.jpg",
+      "bytes": 15587,
+      "sha256": "633ebe9453b97ef6f2362eec664bcfa73e8e5a8a1258bfc67ebbddbeaf4e2d72",
+      "category": "MakeHuman-related texture/model; broad CC0 comment only, no per-file mapping",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/mh/hair_short_d.jpg",
+      "bytes": 35890,
+      "sha256": "89733a01c3c183b8a0711a9cef4bcf67ce2ca74a7c31b3d1cdcdbcbdd7ce33a1",
+      "category": "MakeHuman-related texture/model; broad CC0 comment only, no per-file mapping",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/mh/lashes_a.jpg",
+      "bytes": 15406,
+      "sha256": "d9192b1d1cbb4d2b27be418d7db856658de8804ec6c25830a00e3bf7fc5bd1ae",
+      "category": "MakeHuman-related texture/model; broad CC0 comment only, no per-file mapping",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/mh/lashes_d.jpg",
+      "bytes": 4441,
+      "sha256": "de407f63251a697fa07b0d7075866eb7e05a24cfcd1b39742ec4d7a9f90b3659",
+      "category": "MakeHuman-related texture/model; broad CC0 comment only, no per-file mapping",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/mh/skin_m.jpg",
+      "bytes": 238674,
+      "sha256": "e8ca5309f701d45397f41c53061011f795290e456e9110291200d2423adda395",
+      "category": "MakeHuman-related texture/model; broad CC0 comment only, no per-file mapping",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/mh/skin_n.jpg",
+      "bytes": 142545,
+      "sha256": "a72f9142044fd3c801f088b0d97e82e6f8651ff06226a9207a2ce6cabc11844b",
+      "category": "MakeHuman-related texture/model; broad CC0 comment only, no per-file mapping",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/mh/skin_y.jpg",
+      "bytes": 217553,
+      "sha256": "5cbb88261cd26abeb4db6a10f61e7e63ce8c2d97c16697676e0d3b3336f6c070",
+      "category": "MakeHuman-related texture/model; broad CC0 comment only, no per-file mapping",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/models/dead_tree_trunk.glb",
+      "bytes": 159080,
+      "sha256": "aeb816977d8ac121c0d51b9b77c6364a56d68a87ad2b06855446f7348bff238d",
+      "category": "environment model; filename suggests a stock-library origin, no source/licence record",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/models/dry_branches_medium_01.glb",
+      "bytes": 216872,
+      "sha256": "c44595ae8483d15a393394a672aa8b4922fb1bb43501651e897bd166450eb33b",
+      "category": "environment model; filename suggests a stock-library origin, no source/licence record",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/models/namaqualand_boulder_02.glb",
+      "bytes": 190772,
+      "sha256": "7a2f5ed7c7277725238fb0f7f82358555813598f2bb9528e59a1b8a8cacb5054",
+      "category": "environment model; filename suggests a stock-library origin, no source/licence record",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/models/namaqualand_boulder_02_lod1.glb",
+      "bytes": 174736,
+      "sha256": "1db86c641bf75b550bf24a094bcfedbfb11e446432a0a67d1e3d3aaa2c8d5aab",
+      "category": "environment model; filename suggests a stock-library origin, no source/licence record",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/models/namaqualand_boulder_05.glb",
+      "bytes": 182048,
+      "sha256": "e2e586d31e66a04cc80e4b6532643c00999fc9fd858c8c4b14f6d84812789c9c",
+      "category": "environment model; filename suggests a stock-library origin, no source/licence record",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/models/namaqualand_boulder_05_lod1.glb",
+      "bytes": 167244,
+      "sha256": "051f4e9b74889e5e6b0c5ee30966df83a1cdb09cee7a8abdf7b332d458fcbfba",
+      "category": "environment model; filename suggests a stock-library origin, no source/licence record",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/models/namaqualand_stones_01.glb",
+      "bytes": 174508,
+      "sha256": "ea294c989670ddef35801fe97316bb1083ca5a1f0f72d2b0b5facf6f857dff5d",
+      "category": "environment model; filename suggests a stock-library origin, no source/licence record",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/models/shrub_04.glb",
+      "bytes": 133036,
+      "sha256": "b312d22be234d4285489b2312557b33fd2d1117e041916d3aabcba7f8a76cfd6",
+      "category": "environment model; filename suggests a stock-library origin, no source/licence record",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/real/goegap_1k.hdr",
+      "bytes": 2097202,
+      "sha256": "e520a8e77e0ff9527945353a533c29289103032f41d3b66bb1169806a2f2caf1",
+      "category": "HDR/sky environment; no source/licence record",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/real/mh/human_lo.glb",
+      "bytes": 380144,
+      "sha256": "a6558dcae8a2fb1e02c23f92a7c79031959f012e4015592f584263718792ac52",
+      "category": "MakeHuman-related texture/model; broad CC0 comment only, no per-file mapping",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/real/mh/human_m.glb",
+      "bytes": 2254432,
+      "sha256": "8d755f8eb89cf59bd47df68dc198018c7bd51bc2706bf4ad7136b4b9bca7dbc6",
+      "category": "MakeHuman-related texture/model; broad CC0 comment only, no per-file mapping",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/real/olive_a.jpg",
+      "bytes": 165800,
+      "sha256": "589bf4f6ff6f4cfbc1aaa2e8ae99a785d16b2b053dee23a3c39e61b652b1a78f",
+      "category": "tree impostor texture; broad Poly Haven comment only, no per-file mapping",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/real/olive_d.jpg",
+      "bytes": 112320,
+      "sha256": "91b5c6c35f6306842ad330d42254c3fc548f379ab82459b43ee7f987a4c3ff7a",
+      "category": "tree impostor texture; broad Poly Haven comment only, no per-file mapping",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/real/sky_goegap.jpg",
+      "bytes": 344012,
+      "sha256": "a909e9918736a4527eafcbec60c83e6e39541b25db609e6e1bd53f1195e5ad27",
+      "category": "HDR/sky environment; no source/licence record",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/real/tex/scales_n.png",
+      "bytes": 4375,
+      "sha256": "d3879ab0d280bba39f25e869ae880fb890e172f8ee19fcbb141a2b3b925fb158",
+      "category": "PBR/material texture; no source/licence record",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/realism-low/mh/beard_m_a.jpg",
+      "bytes": 10037,
+      "sha256": "92002e8cc7188c1845b1b3d85f852dfea67b195892ad36d69849715b6631588e",
+      "category": "resized derivative of an unverified realism source",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/realism-low/mh/brows_a.jpg",
+      "bytes": 4999,
+      "sha256": "1583eaf092871000517cadc4dafc2b135fc1914f7f17b150b19d6cbae4aa19d8",
+      "category": "resized derivative of an unverified realism source",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/realism-low/mh/brows_d.jpg",
+      "bytes": 4333,
+      "sha256": "c4cc7845343637879ffa6bac86d7cd0a719598a4796a377331ff84e7fe77891c",
+      "category": "resized derivative of an unverified realism source",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/realism-low/mh/eye.jpg",
+      "bytes": 4014,
+      "sha256": "e32e336b806ce2ae52313c36135f84e2b74fabb04926bba2e80d4d6219511d85",
+      "category": "resized derivative of an unverified realism source",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/realism-low/mh/hair_crop_a.jpg",
+      "bytes": 23599,
+      "sha256": "1f9417d8595e013799782227d4734b46793700319c272b0f37c8a90854060bb7",
+      "category": "resized derivative of an unverified realism source",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/realism-low/mh/hair_crop_d.jpg",
+      "bytes": 38179,
+      "sha256": "fd7c1d51efad54d4d0ae6f14413a1202e3e4b2b4a4747cef1d296c41c453d6f5",
+      "category": "resized derivative of an unverified realism source",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/realism-low/mh/hair_curly_a.jpg",
+      "bytes": 53213,
+      "sha256": "5ad35915acf1c459d7b505a07b4be6f47e1a4d86d3803e370f309d8d97ddb22f",
+      "category": "resized derivative of an unverified realism source",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/realism-low/mh/hair_curly_d.jpg",
+      "bytes": 67000,
+      "sha256": "ef591ec8acb4de788f7333817e7de8a44c1f381bfadf14c8c4928831b6f8c381",
+      "category": "resized derivative of an unverified realism source",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/realism-low/mh/hair_short_a.jpg",
+      "bytes": 9859,
+      "sha256": "a7a3245be7dc40a13e4bfb2d7416d3fc5e8fde91a7a53ed4e8b16e255b539dbd",
+      "category": "resized derivative of an unverified realism source",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/realism-low/mh/hair_short_d.jpg",
+      "bytes": 26060,
+      "sha256": "b62f71fbff5edd1e133920cfbd70ab822e8eff53690a8d5f8afc3ffa57ff30b6",
+      "category": "resized derivative of an unverified realism source",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/realism-low/mh/lashes_a.jpg",
+      "bytes": 10040,
+      "sha256": "ce5c4c6a28df4a9a5dc0d5548a16dda5d33bd3e1f5379096dc0f394b9a014f5e",
+      "category": "resized derivative of an unverified realism source",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/realism-low/mh/lashes_d.jpg",
+      "bytes": 2750,
+      "sha256": "de8b8d33bd5b84fff3abcf8cab37fdf70edab1d83d498c35e9f8bed76eeaa752",
+      "category": "resized derivative of an unverified realism source",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/realism-low/mh/skin_m.jpg",
+      "bytes": 18542,
+      "sha256": "4c2642fc40ecd9cfce72897718f002720e4ac3980063130a4b6ffd3ed6fc73dc",
+      "category": "resized derivative of an unverified realism source",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/realism-low/mh/skin_n.jpg",
+      "bytes": 10449,
+      "sha256": "eef2148704259882f218e4ae7ff6454f5858c1da1eee98edb66b96d21f8b7ae2",
+      "category": "resized derivative of an unverified realism source",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/realism-low/mh/skin_y.jpg",
+      "bytes": 18361,
+      "sha256": "fa5d091f772f39e206ad5d070de0b3487816ff29a56d7f263eb4e8ef19cae0b1",
+      "category": "resized derivative of an unverified realism source",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/realism-low/real/olive_a.jpg",
+      "bytes": 11103,
+      "sha256": "7df2a3e04e3bcf65df897709a58870977b2cef0d220e04c99b3a03f7246488d9",
+      "category": "resized derivative of an unverified realism source",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/realism-low/real/olive_d.jpg",
+      "bytes": 7114,
+      "sha256": "6dc9d58477c89700c377584a242fec3cfeb45a88dbec4d6ae4820f3e6347a8ad",
+      "category": "resized derivative of an unverified realism source",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/realism-low/real/sky_goegap.jpg",
+      "bytes": 59683,
+      "sha256": "3d3bd7c85acc251870ec049b6a3d5d910a0f75963521ea108ffc37e3ff0c2378",
+      "category": "resized derivative of an unverified realism source",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/realism-low/real/tex/scales_n.png",
+      "bytes": 4375,
+      "sha256": "d3879ab0d280bba39f25e869ae880fb890e172f8ee19fcbb141a2b3b925fb158",
+      "category": "resized derivative of an unverified realism source",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/realism-low/tex/brook_d.jpg",
+      "bytes": 51939,
+      "sha256": "56135e0f7e3f3a4cac82819810330aab191e7ba05fc7376b93ffdc6ca015b1d8",
+      "category": "resized derivative of an unverified realism source",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/realism-low/tex/brook_n.jpg",
+      "bytes": 75535,
+      "sha256": "957d76f0d591fcc3995c364615bdf97e4c7c75379581d93fc06d4d67ffb73d51",
+      "category": "resized derivative of an unverified realism source",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/realism-low/tex/brook_r.jpg",
+      "bytes": 30136,
+      "sha256": "f69c9bd8da7d95585b9b7e406efcc0b4de3028669491915af3d1f98bfabb929e",
+      "category": "resized derivative of an unverified realism source",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/realism-low/tex/ground_d.jpg",
+      "bytes": 65990,
+      "sha256": "edde361c511d07e4e95e9d2313f2aff46967922cce92029759023ee0f8332409",
+      "category": "resized derivative of an unverified realism source",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/realism-low/tex/ground_n.jpg",
+      "bytes": 54637,
+      "sha256": "4f4b541337cca2f111c77e59e7f6ed5b0c11e533c64212870ab29220a2d34baf",
+      "category": "resized derivative of an unverified realism source",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/realism-low/tex/ground_r.jpg",
+      "bytes": 49024,
+      "sha256": "59e91c7161ec65074075b10035e3ab83cebea530362d8fd9da7f06473588f963",
+      "category": "resized derivative of an unverified realism source",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/realism-low/tex/leather_d.jpg",
+      "bytes": 31175,
+      "sha256": "b092c36f1f14374bb1e5ff98ea16788cea9637014af9b1e7a1b4da009edde187",
+      "category": "resized derivative of an unverified realism source",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/realism-low/tex/leather_n.jpg",
+      "bytes": 34189,
+      "sha256": "261d5d14519edab98a14ed710c9938125558e1790f2c07b116e681fc282825f7",
+      "category": "resized derivative of an unverified realism source",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/realism-low/tex/leather_r.jpg",
+      "bytes": 94571,
+      "sha256": "62d4153e31c57b71f38f81707326fa7c39c3a4271e439e30309561ca2bac831e",
+      "category": "resized derivative of an unverified realism source",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/realism-low/tex/linen_d.jpg",
+      "bytes": 14755,
+      "sha256": "9b37a0bdfb6b4d804add5bd51e93ad7007e1e43718a21b6b3670ce1f6db81306",
+      "category": "resized derivative of an unverified realism source",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/realism-low/tex/linen_n.jpg",
+      "bytes": 21538,
+      "sha256": "4a82c45fe19748d116ef276dccb1f130ce960e54af664136ceebf77e256020c0",
+      "category": "resized derivative of an unverified realism source",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/realism-low/tex/linen_r.jpg",
+      "bytes": 61831,
+      "sha256": "2258e5595c14baf5a01f8c31d7a918850cd7f93122d34855c305f3603e70b6e3",
+      "category": "resized derivative of an unverified realism source",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/realism-low/tex/metal_d.jpg",
+      "bytes": 46979,
+      "sha256": "ca45b51ca12f6a074bf2f16d5331acade8823709e9a4be2e66ca9a59fb1a5df6",
+      "category": "resized derivative of an unverified realism source",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/realism-low/tex/metal_n.jpg",
+      "bytes": 17143,
+      "sha256": "d21b4777559e05052c89f82f13d69a173621d95ea7a7a282d2615e96763f1421",
+      "category": "resized derivative of an unverified realism source",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/realism-low/tex/metal_r.jpg",
+      "bytes": 22497,
+      "sha256": "efee1b9026c6c8e3c88d0e07ed337f6401428931f61fc7be048c9138fff00f60",
+      "category": "resized derivative of an unverified realism source",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/realism-low/tex/slope_d.jpg",
+      "bytes": 45670,
+      "sha256": "7d88fbe5f52620b5f851a5faee83a43f859f611b814cd8ec81002d961e723a8c",
+      "category": "resized derivative of an unverified realism source",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/realism-low/tex/slope_n.jpg",
+      "bytes": 33794,
+      "sha256": "4ddf03779f7d21ab9b850bca21d2768a492f6f92416ef5cedde830846705590e",
+      "category": "resized derivative of an unverified realism source",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/realism-low/tex/slope_r.jpg",
+      "bytes": 35197,
+      "sha256": "9f77588fa1ff7d7fef1904ad34d212a4a4d3eef04abc8999c5230ceb9517ec28",
+      "category": "resized derivative of an unverified realism source",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/realism-low/tex/wool_d.jpg",
+      "bytes": 70620,
+      "sha256": "f4098a7afe39adf87dd81501ca73e1fa69836c34b96e654f4fa9464697930bba",
+      "category": "resized derivative of an unverified realism source",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/realism-low/tex/wool_n.jpg",
+      "bytes": 54323,
+      "sha256": "1b82d06abf0f54313966cb36591039d1e627d008112e06772faf8b1987546ad2",
+      "category": "resized derivative of an unverified realism source",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/realism-low/tex/wool_r.jpg",
+      "bytes": 60697,
+      "sha256": "a6c0874553aba59a1f2945a1d137b3a62e7dcea31047883d493515b4c5a48575",
+      "category": "resized derivative of an unverified realism source",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/realism-med/mh/beard_m_a.jpg",
+      "bytes": 45878,
+      "sha256": "c7d10ad64d0460971706d4976d403b9559ea454078e1202ec7ea5d2a6b50a7cb",
+      "category": "resized derivative of an unverified realism source",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/realism-med/mh/brows_a.jpg",
+      "bytes": 4999,
+      "sha256": "1583eaf092871000517cadc4dafc2b135fc1914f7f17b150b19d6cbae4aa19d8",
+      "category": "resized derivative of an unverified realism source",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/realism-med/mh/brows_d.jpg",
+      "bytes": 4333,
+      "sha256": "c4cc7845343637879ffa6bac86d7cd0a719598a4796a377331ff84e7fe77891c",
+      "category": "resized derivative of an unverified realism source",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/realism-med/mh/eye.jpg",
+      "bytes": 4014,
+      "sha256": "e32e336b806ce2ae52313c36135f84e2b74fabb04926bba2e80d4d6219511d85",
+      "category": "resized derivative of an unverified realism source",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/realism-med/mh/hair_crop_a.jpg",
+      "bytes": 23599,
+      "sha256": "1f9417d8595e013799782227d4734b46793700319c272b0f37c8a90854060bb7",
+      "category": "resized derivative of an unverified realism source",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/realism-med/mh/hair_crop_d.jpg",
+      "bytes": 38179,
+      "sha256": "fd7c1d51efad54d4d0ae6f14413a1202e3e4b2b4a4747cef1d296c41c453d6f5",
+      "category": "resized derivative of an unverified realism source",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/realism-med/mh/hair_curly_a.jpg",
+      "bytes": 53213,
+      "sha256": "5ad35915acf1c459d7b505a07b4be6f47e1a4d86d3803e370f309d8d97ddb22f",
+      "category": "resized derivative of an unverified realism source",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/realism-med/mh/hair_curly_d.jpg",
+      "bytes": 67000,
+      "sha256": "ef591ec8acb4de788f7333817e7de8a44c1f381bfadf14c8c4928831b6f8c381",
+      "category": "resized derivative of an unverified realism source",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/realism-med/mh/hair_short_a.jpg",
+      "bytes": 9859,
+      "sha256": "a7a3245be7dc40a13e4bfb2d7416d3fc5e8fde91a7a53ed4e8b16e255b539dbd",
+      "category": "resized derivative of an unverified realism source",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/realism-med/mh/hair_short_d.jpg",
+      "bytes": 26060,
+      "sha256": "b62f71fbff5edd1e133920cfbd70ab822e8eff53690a8d5f8afc3ffa57ff30b6",
+      "category": "resized derivative of an unverified realism source",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/realism-med/mh/lashes_a.jpg",
+      "bytes": 10040,
+      "sha256": "ce5c4c6a28df4a9a5dc0d5548a16dda5d33bd3e1f5379096dc0f394b9a014f5e",
+      "category": "resized derivative of an unverified realism source",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/realism-med/mh/lashes_d.jpg",
+      "bytes": 2750,
+      "sha256": "de8b8d33bd5b84fff3abcf8cab37fdf70edab1d83d498c35e9f8bed76eeaa752",
+      "category": "resized derivative of an unverified realism source",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/realism-med/mh/skin_m.jpg",
+      "bytes": 66498,
+      "sha256": "1c38ab1b480ffee76f658b93245ec6660986478c6565f4d1cc29f75df291e24c",
+      "category": "resized derivative of an unverified realism source",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/realism-med/mh/skin_n.jpg",
+      "bytes": 56913,
+      "sha256": "234f28715990ec44e4761ba4efd4888fd09f00fdb9c520c37f84d1047b3021d3",
+      "category": "resized derivative of an unverified realism source",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/realism-med/mh/skin_y.jpg",
+      "bytes": 62399,
+      "sha256": "81284de4cdea9edb1d6b9360459a8f7ffbfeeb24b32ca255611fe2bf56e7776e",
+      "category": "resized derivative of an unverified realism source",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/realism-med/real/olive_a.jpg",
+      "bytes": 35091,
+      "sha256": "556c6c572ee59b0d48b68261a7ecfed5263c27876b4420b0c9b9b6d77793aa32",
+      "category": "resized derivative of an unverified realism source",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/realism-med/real/olive_d.jpg",
+      "bytes": 21562,
+      "sha256": "2e1fc4f6993c969812144b4954cf064edd38490d0481b52038009151d358a6b8",
+      "category": "resized derivative of an unverified realism source",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/realism-med/real/sky_goegap.jpg",
+      "bytes": 276418,
+      "sha256": "51567efb3fe3f839c1dec4a3f4781dc0ecfcc21f6acdc131c2f189b5caea7c21",
+      "category": "resized derivative of an unverified realism source",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/realism-med/real/tex/scales_n.png",
+      "bytes": 4375,
+      "sha256": "d3879ab0d280bba39f25e869ae880fb890e172f8ee19fcbb141a2b3b925fb158",
+      "category": "resized derivative of an unverified realism source",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/realism-med/tex/brook_d.jpg",
+      "bytes": 198185,
+      "sha256": "bad150b42f5a984f05f233b492ac03cfd10b380d12af01ddebefb8977ee10116",
+      "category": "resized derivative of an unverified realism source",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/realism-med/tex/brook_n.jpg",
+      "bytes": 299846,
+      "sha256": "9eec7d9ddd5964e02833d22dd3bb379db2d1ca8419f3495ccb30f621948f35bf",
+      "category": "resized derivative of an unverified realism source",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/realism-med/tex/brook_r.jpg",
+      "bytes": 30136,
+      "sha256": "f69c9bd8da7d95585b9b7e406efcc0b4de3028669491915af3d1f98bfabb929e",
+      "category": "resized derivative of an unverified realism source",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/realism-med/tex/ground_d.jpg",
+      "bytes": 297225,
+      "sha256": "69cf3b667753e2ddffd822513214eec69d0064b8cf644acc917e0269653dce5c",
+      "category": "resized derivative of an unverified realism source",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/realism-med/tex/ground_n.jpg",
+      "bytes": 286222,
+      "sha256": "92e2efbf29f99848bbadf4b0f0896d1a52b1e61a59ab504d2097a98b7619635a",
+      "category": "resized derivative of an unverified realism source",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/realism-med/tex/ground_r.jpg",
+      "bytes": 49024,
+      "sha256": "59e91c7161ec65074075b10035e3ab83cebea530362d8fd9da7f06473588f963",
+      "category": "resized derivative of an unverified realism source",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/realism-med/tex/leather_d.jpg",
+      "bytes": 31175,
+      "sha256": "b092c36f1f14374bb1e5ff98ea16788cea9637014af9b1e7a1b4da009edde187",
+      "category": "resized derivative of an unverified realism source",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/realism-med/tex/leather_n.jpg",
+      "bytes": 34189,
+      "sha256": "261d5d14519edab98a14ed710c9938125558e1790f2c07b116e681fc282825f7",
+      "category": "resized derivative of an unverified realism source",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/realism-med/tex/leather_r.jpg",
+      "bytes": 94571,
+      "sha256": "62d4153e31c57b71f38f81707326fa7c39c3a4271e439e30309561ca2bac831e",
+      "category": "resized derivative of an unverified realism source",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/realism-med/tex/linen_d.jpg",
+      "bytes": 14755,
+      "sha256": "9b37a0bdfb6b4d804add5bd51e93ad7007e1e43718a21b6b3670ce1f6db81306",
+      "category": "resized derivative of an unverified realism source",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/realism-med/tex/linen_n.jpg",
+      "bytes": 21538,
+      "sha256": "4a82c45fe19748d116ef276dccb1f130ce960e54af664136ceebf77e256020c0",
+      "category": "resized derivative of an unverified realism source",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/realism-med/tex/linen_r.jpg",
+      "bytes": 61831,
+      "sha256": "2258e5595c14baf5a01f8c31d7a918850cd7f93122d34855c305f3603e70b6e3",
+      "category": "resized derivative of an unverified realism source",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/realism-med/tex/metal_d.jpg",
+      "bytes": 46979,
+      "sha256": "ca45b51ca12f6a074bf2f16d5331acade8823709e9a4be2e66ca9a59fb1a5df6",
+      "category": "resized derivative of an unverified realism source",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/realism-med/tex/metal_n.jpg",
+      "bytes": 17143,
+      "sha256": "d21b4777559e05052c89f82f13d69a173621d95ea7a7a282d2615e96763f1421",
+      "category": "resized derivative of an unverified realism source",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/realism-med/tex/metal_r.jpg",
+      "bytes": 22497,
+      "sha256": "efee1b9026c6c8e3c88d0e07ed337f6401428931f61fc7be048c9138fff00f60",
+      "category": "resized derivative of an unverified realism source",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/realism-med/tex/slope_d.jpg",
+      "bytes": 214899,
+      "sha256": "8be511ceae0876f137b79d276f79471501ef47ceac26067709dc344bb3b26076",
+      "category": "resized derivative of an unverified realism source",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/realism-med/tex/slope_n.jpg",
+      "bytes": 33794,
+      "sha256": "4ddf03779f7d21ab9b850bca21d2768a492f6f92416ef5cedde830846705590e",
+      "category": "resized derivative of an unverified realism source",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/realism-med/tex/slope_r.jpg",
+      "bytes": 35197,
+      "sha256": "9f77588fa1ff7d7fef1904ad34d212a4a4d3eef04abc8999c5230ceb9517ec28",
+      "category": "resized derivative of an unverified realism source",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/realism-med/tex/wool_d.jpg",
+      "bytes": 70620,
+      "sha256": "f4098a7afe39adf87dd81501ca73e1fa69836c34b96e654f4fa9464697930bba",
+      "category": "resized derivative of an unverified realism source",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/realism-med/tex/wool_n.jpg",
+      "bytes": 54323,
+      "sha256": "1b82d06abf0f54313966cb36591039d1e627d008112e06772faf8b1987546ad2",
+      "category": "resized derivative of an unverified realism source",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/realism-med/tex/wool_r.jpg",
+      "bytes": 60697,
+      "sha256": "a6c0874553aba59a1f2945a1d137b3a62e7dcea31047883d493515b4c5a48575",
+      "category": "resized derivative of an unverified realism source",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/tex/brook_d.jpg",
+      "bytes": 220394,
+      "sha256": "99af446c43c597d9f39de84514f23aa8b16856636734bc24f3536917e9b1632f",
+      "category": "PBR/material texture; no source/licence record",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/tex/brook_n.jpg",
+      "bytes": 385312,
+      "sha256": "79c16b9ce61edcd1d554d0178a83d071110201db11a2e98875547c8674870c57",
+      "category": "PBR/material texture; no source/licence record",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/tex/brook_r.jpg",
+      "bytes": 33842,
+      "sha256": "fdc958b7dd7a6c6fbadb5945898b6c6389f85dd3f9974e8cdaea656bd99ec60d",
+      "category": "PBR/material texture; no source/licence record",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/tex/ground_d.jpg",
+      "bytes": 330702,
+      "sha256": "6a81905151212d7d999b18c810c82d147fab43c31e50be8c4587245dfc9e548c",
+      "category": "PBR/material texture; no source/licence record",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/tex/ground_n.jpg",
+      "bytes": 394961,
+      "sha256": "84e0ec36828546937931b5077e6fac9fd63ccec93c34dd31e313d4294a54addf",
+      "category": "PBR/material texture; no source/licence record",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/tex/ground_r.jpg",
+      "bytes": 55079,
+      "sha256": "5ddb991f7798038a7084beec4c5cf4b5b07b33b5c8ffbd945347b4d1d3bfb2d4",
+      "category": "PBR/material texture; no source/licence record",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/tex/leather_d.jpg",
+      "bytes": 39031,
+      "sha256": "74b62751a01b1d587976798646ea7e63cd9695298c7b6e65715395163bccbcb8",
+      "category": "PBR/material texture; no source/licence record",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/tex/leather_n.jpg",
+      "bytes": 52889,
+      "sha256": "049e1314d0dd6327af5d14fdc60bffaf019cd0dabdcb54cdda3bb51a1cda8bd8",
+      "category": "PBR/material texture; no source/licence record",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/tex/leather_r.jpg",
+      "bytes": 105092,
+      "sha256": "8b81e9da05681c6a6e6f60e7ff13670c6f86b333b8766719be515d1f89ecbdcf",
+      "category": "PBR/material texture; no source/licence record",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/tex/linen_d.jpg",
+      "bytes": 20710,
+      "sha256": "026a63604a017f4c5ef5bde0f55b61cb84b9010ce73298a3669fe3495d7b4af4",
+      "category": "PBR/material texture; no source/licence record",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/tex/linen_n.jpg",
+      "bytes": 32047,
+      "sha256": "fafbbba5d52372811c6c73fdad90a6e1f4498e8cf63a66b730aa29778488a8a6",
+      "category": "PBR/material texture; no source/licence record",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/tex/linen_r.jpg",
+      "bytes": 72430,
+      "sha256": "c6e8fb8e5a1e3b56af495abe1f50181e804cd09e935c15a9869f42e8c4f819f6",
+      "category": "PBR/material texture; no source/licence record",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/tex/metal_d.jpg",
+      "bytes": 52652,
+      "sha256": "6b218b4af69f27f2a394827b77e51d95b25d4cc2324bde8ba1fa1b724cb4af6d",
+      "category": "PBR/material texture; no source/licence record",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/tex/metal_n.jpg",
+      "bytes": 26555,
+      "sha256": "c7608ef1a7758e9dd82132f332529f5e21c22187b45429fc39ad0cc7eac6abe8",
+      "category": "PBR/material texture; no source/licence record",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/tex/metal_r.jpg",
+      "bytes": 24852,
+      "sha256": "4e03b5a43462c75cac0e12e5b5efb983c6b894ca0b2b1469ef4bf3f445c4693a",
+      "category": "PBR/material texture; no source/licence record",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/tex/slope_d.jpg",
+      "bytes": 242220,
+      "sha256": "414c27af7c0b72455fcb31f80397cafd4d6fcf4705b8f7b1f7e229ae66868e87",
+      "category": "PBR/material texture; no source/licence record",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/tex/slope_n.jpg",
+      "bytes": 47004,
+      "sha256": "702cf2c9d23cd27e63beecf13ac9ab35a10d403ffca4cef0443f5e2378862316",
+      "category": "PBR/material texture; no source/licence record",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/tex/slope_r.jpg",
+      "bytes": 40805,
+      "sha256": "b9f7c500ba81405ca7936e75e15e978c3edf01bc7042e80808b4bf34f14d021a",
+      "category": "PBR/material texture; no source/licence record",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/tex/wool_d.jpg",
+      "bytes": 79294,
+      "sha256": "d81d298f22a315af78bb639c5418441d0464acfa199608ab84b8e561983b5501",
+      "category": "PBR/material texture; no source/licence record",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/tex/wool_n.jpg",
+      "bytes": 77403,
+      "sha256": "1131a7110bde30234a92ea23f54b8da4672abd14ddd8ff7e32f4e59f220ecc1a",
+      "category": "PBR/material texture; no source/licence record",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    },
+    {
+      "path": "assets/tex/wool_r.jpg",
+      "bytes": 68032,
+      "sha256": "499e9d83ca99100ef066bab70f06ace71ce77f8afe6d25a48943bc5171c7b9b7",
+      "category": "PBR/material texture; no source/licence record",
+      "evidence": "No per-file source URL, author, licence snapshot, or creation record in repository.",
+      "status": "unverifiable",
+      "publicBundleAction": "exclude",
+      "replacement": "Replace with an original procedural equivalent or record complete provenance before public inclusion."
+    }
+  ]
+}

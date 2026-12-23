@@ -15,10 +15,10 @@ export const FEATURES = Object.freeze({
   online: devOnline,
   multiplayer: devOnline,
   leaderboard: devOnline,
-  // Realism is an explicitly labelled optional preview, not a main mode,
-  // until Phase 6 decides integration vs preview vs removal. Phase 6
-  // decision (pending delight approval): web-only preview; the mobile
-  // bundle excludes it consistently (scripts/build_mobile.js), so the
-  // link is hidden inside the Capacitor native shell.
-  realismPreview: !(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()),
+  // Realism is an explicitly labelled optional preview, not a main mode.
+  // Per-file provenance is incomplete, so the public web/mobile bundles
+  // exclude it. Local development may reveal the source preview with
+  // ?realism=1; that flag is not a public launch switch.
+  realismPreview: params.get('realism') === '1' &&
+    !(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()),
 });

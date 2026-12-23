@@ -131,7 +131,7 @@ icon.svg, og.jpg      icon and share image
 
 ## Credits
 
-See [CREDITS.md](CREDITS.md) and the in-game [credits page](credits.html). The campaign's third-party assets are CC0 (Quaternius characters/animations, OpenGameArt music, Kenney SFX) or MIT (three.js); costumes, weapons, worlds and effects are made in code. **Open item:** the realism preview's textures/models/HDR still need a full provenance/licence list in the credits before launch — see `docs/DECISION-PACK.md`.
+See [CREDITS.md](CREDITS.md) and the in-game [credits page](credits.html). The campaign's third-party assets are CC0 (Quaternius characters/animations, OpenGameArt music, Kenney SFX) or MIT (three.js); costumes, weapons, worlds and effects are made in code. **Provenance gate:** every realism-preview file is audited in `docs/REALISM-ASSET-PROVENANCE.md`; because per-file licences are unverifiable, the default public web/mobile bundles exclude the preview until files are verified or replaced.
 
 
 ## Historical notes — premium passes (2026-10-19)

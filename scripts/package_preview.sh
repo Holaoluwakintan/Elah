@@ -24,7 +24,7 @@ ELAH local preview — read this first
 5. Phone on same Wi-Fi: use your computer's local IP instead of localhost.
 
 Strict chapter locking is on. Public online is hidden/disabled.
-Realism is an optional preview, not the main campaign.
+Realism is excluded from this public-safe preview pending per-file asset provenance; it remains a local-dev optional preview in source.
 Nothing is sent automatically; beta reports are copy/download only.
 TXT
 (cd "$WORK/$NAME" && find . -type f ! -name SHA256SUMS.txt -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS.txt)

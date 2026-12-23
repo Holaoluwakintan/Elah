@@ -12,8 +12,14 @@ const ROOT = path.join(__dirname, '..');
 const OUT = path.join(ROOT, 'dist-web');
 const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
 
-const ROOT_FILES = ['index.html', 'style.css', 'credits.html', 'realism.html', 'realism.css', 'sw.js', 'manifest.webmanifest', 'icon.svg', 'og.jpg'];
+const INCLUDE_REALISM_DEV = process.argv.includes('--include-realism-dev');
+const ROOT_FILES = ['index.html', 'style.css', 'credits.html', ...(INCLUDE_REALISM_DEV ? ['realism.html', 'realism.css'] : []), 'sw.js', 'manifest.webmanifest', 'icon.svg', 'og.jpg'];
 const DIRS = ['js', 'audio', 'assets', 'vendor'];
+// Provenance gate: realism-only files have no complete per-file licence
+// record (docs/REALISM-ASSET-PROVENANCE.md), so the default public bundle
+// excludes the whole preview. --include-realism-dev is local-only.
+const REALISM_EXCLUDE_PREFIXES = ['js/realism.js', 'js/realism-gate.js', 'assets/tex/', 'assets/mh/', 'assets/models/', 'assets/real/', 'assets/realism-low/', 'assets/realism-med/'];
+const excluded = rel => !INCLUDE_REALISM_DEV && REALISM_EXCLUDE_PREFIXES.some(p => rel === p || rel.startsWith(p));
 // Internal working files inside runtime dirs must never ship (Phase 10):
 // the narrator recording script is production notes, not game content.
 const EXCLUDE_FILES = new Set(['audio/narration/narrator_script.txt']);
@@ -57,7 +63,7 @@ for (const f of ROOT_FILES) {
 for (const d of DIRS) {
   const srcDir = path.join(ROOT, d);
   for (const rel of listFiles(srcDir)) {
-    if (EXCLUDE_FILES.has(`${d}/${rel}`)) continue;
+    if (EXCLUDE_FILES.has(`${d}/${rel}`) || excluded(`${d}/${rel}`)) continue;
     const dest = path.join(OUT, d, rel);
     fs.mkdirSync(path.dirname(dest), { recursive: true });
     fs.copyFileSync(path.join(srcDir, rel), dest); files++; bytes += fs.statSync(dest).size;
@@ -66,13 +72,13 @@ for (const d of DIRS) {
 // Defence in depth: nothing server-side may ever enter the web bundle.
 for (const rel of listFiles(OUT)) {
   if (/^(server|scripts|android|docs|tests|\.github)\//.test(rel) || rel === 'server.js' || rel === 'package.json'
-      || EXCLUDE_FILES.has(rel) || /(^|\/)\./.test(rel) || /\.(env|key|pem|jks|keystore)$/.test(rel)) {
+      || EXCLUDE_FILES.has(rel) || excluded(rel) || (!INCLUDE_REALISM_DEV && (rel === 'realism.html' || rel === 'realism.css')) || /(^|\/)\./.test(rel) || /\.(env|key|pem|jks|keystore)$/.test(rel)) {
     console.error(`✗ forbidden file in web bundle: ${rel}`); process.exit(1);
   }
 }
 const manifest = {
-  name: pkg.name, version: pkg.version, totalBytes: bytes,
+  name: pkg.name, version: pkg.version, totalBytes: bytes, realismIncluded: INCLUDE_REALISM_DEV,
   files: listFiles(OUT).map(rel => ({ path: rel, bytes: fs.statSync(path.join(OUT, rel)).size, sha256: sha256(path.join(OUT, rel)) })),
 };
 fs.writeFileSync(path.join(OUT, 'build-manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
-console.log(`✓ Web bundle: ${files} files, ${(bytes / 1048576).toFixed(2)} MiB, version ${pkg.version} -> dist-web/ (allowlist only)`);
+console.log(`✓ Web bundle: ${files} files, ${(bytes / 1048576).toFixed(2)} MiB, version ${pkg.version} -> dist-web/ (allowlist only; realism ${INCLUDE_REALISM_DEV ? 'DEV-ONLY included' : 'excluded pending provenance'})`);

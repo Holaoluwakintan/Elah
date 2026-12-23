@@ -34,11 +34,15 @@ Files: audio/music_menu.mp3 and music_l1..l6.mp3 (l = internal run number of the
 ## Scripture
 King James Version (public domain).
 
-## Realism preview assets — provenance to complete before launch
+## Realism preview assets — provenance audit complete; public gate in force
 The optional realism preview (realism.html) uses additional textures,
 models and an HDR environment under assets/tex, assets/mh, assets/models,
 assets/real and the resized derivatives in assets/realism-low|med.
-Code comments note a MakeHuman body (CC0) and Poly Haven material, but a
-full per-file provenance/licence list has not been recorded yet. This must
-be completed (or the assets replaced/removed) before any public launch
-that ships the preview. Tracked in docs/DECISION-PACK.md.
+`docs/REALISM-ASSET-PROVENANCE.md` now audits every file with size and
+SHA-256. Broad comments note MakeHuman (CC0) and Poly Haven material, but
+no complete per-file source/author/licence record exists, so every file is
+classified unverifiable. The default public web bundle and the mobile
+bundle therefore exclude the realism preview and all realism-only assets.
+Local development can explicitly reveal/build it; it must not ship
+publicly until each file is verified or replaced with an original
+procedural equivalent.

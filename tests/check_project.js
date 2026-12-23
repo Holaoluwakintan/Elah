@@ -483,9 +483,16 @@ check('save upgrade tracks clamped to panel caps; stale execute press cannot fir
   check('README deploy publishes allowlisted bundle, never repo root',
     /build_web\.js/.test(readme) && /Output Directory `dist-web`/.test(readme)
     && !/Output Directory to `\.`/.test(readme) && !/repo root is the website/.test(readme));
-  check('credits truthful: twelve levels, music reuse + realism provenance open item named',
+  check('credits truthful: twelve levels, music reuse + realism provenance gate named',
     /Twelve levels/.test(read('CREDITS.md')) && !/^Six levels/m.test(read('CREDITS.md'))
-    && /intentionally reuse/.test(read('CREDITS.md')) && /provenance to complete/.test(read('CREDITS.md')));
+    && /intentionally reuse/.test(read('CREDITS.md')) && /provenance audit complete; public gate in force/.test(read('CREDITS.md')));
+  check('realism provenance audit + public bundle gate',
+    exists('docs/REALISM-ASSET-PROVENANCE.md') && exists('docs/REALISM-ASSET-PROVENANCE.json')
+    && /131\/131/.test(read('docs/REALISM-ASSET-PROVENANCE.md'))
+    && /--include-realism-dev/.test(read('scripts/build_web.js'))
+    && /realismIncluded/.test(read('scripts/build_web.js'))
+    && /params\.get\('realism'\) === '1'/.test(read('js/features.js'))
+    && /ELAH_REALISM_DEV/.test(read('server.js')));
   check('internal narrator script excluded from web + mobile bundles',
     /narrator_script\.txt/.test(read('scripts/build_web.js'))
     && /narrator_script\.txt/.test(read('scripts/build_mobile.js'))
