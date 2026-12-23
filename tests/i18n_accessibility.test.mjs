@@ -161,3 +161,34 @@ test('applyLanguage wiring targets exist and referenced-key floor holds', async 
     .filter((k) => STRINGS.en[k]));
   assert.ok(referenced.size >= 74, `referenced i18n keys ${referenced.size} below floor 74`);
 });
+
+test('static surface: dialogs labelled, decorative layers hidden, security meta parity', async () => {
+  const fs = await import('node:fs');
+  const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const css = fs.readFileSync(new URL('../style.css', import.meta.url), 'utf8');
+  // Leaderboard + multiplayer (still hidden/public-online-off) are real dialogs.
+  assert.match(html, /id="lb-modal"[^>]*role="dialog"[^>]*aria-modal="true"[^>]*aria-labelledby="lb-title"/);
+  assert.match(html, /id="lb-close" aria-label="Close leaderboard"/);
+  assert.match(html, /id="mp-modal"[^>]*role="dialog"[^>]*aria-modal="true"[^>]*aria-labelledby="mp-title"/);
+  for (const id of ['mp-name-input', 'mp-visibility', 'mp-level-dropdown']) {
+    assert.ok(html.includes(`<label for="${id}"`), `label for ${id}`);
+  }
+  assert.match(html, /id="mp-code-input"[^>]*aria-label="Room code"/);
+  assert.match(html, /id="angel-ico" role="img" aria-label="Angel rescue ready"/);
+  // Static-hosting security parity with server.js headers.
+  assert.match(html, /<meta name="referrer" content="no-referrer">/);
+  assert.match(html, /frame-src 'none'/);
+  assert.ok(!/<iframe/i.test(html), 'frame-src none assumes no embeds');
+  // Guardrails untouched: online/leaderboard entry points stay hidden.
+  assert.match(html, /id="btn-mp" class="gold mp-btn hidden"/);
+  assert.match(html, /id="btn-leaderboard" class="gold hidden"/);
+  // Forced-colors completeness + contrast preference.
+  for (const sel of ['#hp-fill', 'button:disabled', '.tog.on', 'scroll-behavior:auto!important']) {
+    assert.ok(css.includes(sel), `css missing ${sel}`);
+  }
+  assert.match(css, /@media \(forced-colors: active\)\{[^}]*#c\{forced-color-adjust:none\}/s);
+  // New static-surface keys exist in both locales (parity test covers equality).
+  for (const key of ['a11y.closeLeaderboard']) {
+    assert.ok(STRINGS.en[key] && STRINGS.yo[key], key);
+  }
+});

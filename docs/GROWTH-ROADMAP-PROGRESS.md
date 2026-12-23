@@ -468,3 +468,28 @@ separate launch blocker if that preview ships publicly.
   one needs delight approval (no spend/install in this round). Gate
   and success criterion remain in `docs/ASSET-COMPRESSION.md`;
   hero2.glb untouched.
+
+## 22. Character-reference pass, CC0 base prototypes, a11y/beta/security
+
+- David/Goliath second iteration on existing CC0 sculpted base: David
+  younger/finer curls/slimmer, Goliath beard strand breakup, quieter larger
+  armour plates, neutralised Valley exposure/saturation, grounded versus
+  staging, spear ~3.4m, consistent named-hero identity. Still not reference
+  fidelity: adult base face, displaced hair/beard masses, scalloped pauldrons.
+- Deborah translated default and Esther regal translation applied to
+  looks/gear/captures; no felt/glasses/phone/modern fashion. Delight can
+  overrule Deborah toward literal felt.
+- Blender/MakeHuman/MPFB not installed; Blender/MPFB direct downloads 403
+  and /tmp too small. MPFB v2.0.18 source clone succeeded; only CC0 bundled
+  assets read. Original generator produced dev-only David/Goliath base
+  prototypes (youthful 1.65m / massive 2.55m, 53 bones, 8 clips, LOD0/1/2,
+  hair/beard cards, PBR-ish procedural textures, manifest/hashes, three.js
+  posed validation). Base prototypes only, not final/wired/public/mobile.
+- Accessibility/i18n/security: labelled leaderboard/multiplayer dialogs and
+  controls, forced-colors completeness, referrer/CSP frame-src parity,
+  one EN/Yorùbá-draft key. Beta triage redacts secrets/invite codes/URL
+  queries, Unicode fingerprints, bounded hostile input, clean CLI errors.
+- Verification: npm test green (70 Node tests, 241 project checks, contrast,
+  perf/asset budgets); character/public-bundle browser evidence in report.
+  Remaining references: Moses/Elijah, Samson, Philistine soldier, Valley
+  environment; unlabeled mapping and Deborah literal choice remain delight's.

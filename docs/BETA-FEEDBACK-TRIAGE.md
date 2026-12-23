@@ -255,3 +255,17 @@ closest matrix row.
 parses in-game reports locally (no network/tracker), redacts contacts,
 classifies category/severity, dedupes by fingerprint. IDs restart each
 run: pass `--start` past the last issued ID for the wave.
+
+Hardening 2026-12-23 (`scripts/beta_triage.js` + tests): redaction now
+also strips labelled secrets (password/token/api-key), Bearer/JWT/long-hex
+blobs, room/invite codes (invite credentials — never collect them, §1),
+and URL query strings; phone redaction no longer eats ISO dates from
+diagnostics. Negated defects ("no crash, love it") no longer page as S0;
+flashing-health wording (seizure/migraine) escalates to
+accessibility/S0. Fingerprints are Unicode-aware (Yorùbá feedback no
+longer false-dupes) and blank reports key on errors+version. Markdown
+output escapes HTML/backticks as well as pipes (CSV formula guard
+already existed). Input is capped at 200k chars with bounded regexes
+(a 500k paste previously backtracked the email pattern); CLI rejects
+unknown/missing-value flags, unreadable files and empty input with a
+clean usage error (exit 2), never a stack trace.

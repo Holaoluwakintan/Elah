@@ -263,3 +263,26 @@ Run: `node --test tests/i18n_accessibility.test.mjs` → 12/12 pass.
    Reduced Motion? Default on for first run?
 4. One-hand mode worth building, or southpaw+large split enough?
 5. Store-copy honesty line on screen-reader gameplay until §2.2 lands.
+
+## 8. Batch 2026-12-23 (static surface, no game.js changes)
+
+- `index.html`: leaderboard + multiplayer modals are now
+  `role=dialog aria-modal` with labelled titles (both stay hidden;
+  public online unchanged); `lb-close` labelled; multiplayer form
+  controls have real `label for` / aria-labels; angel-rescue icon
+  is `role=img`
+  with a label instead of title-only.
+- `style.css`: forced-colors completeness merged into the existing
+  block (disabled/toggled states, HP/boss fills via
+  `Highlight`, bar borders, game canvas exempted); duplicate
+  reduced-motion blocks merged. `prefers-contrast: more` was cut
+  to fit the shell perf budget (~500B headroom at base) rather
+  than raising the ceiling — revisit if budget is re-based.
+- `js/core/i18n.js`: +1 en/yo-draft key for the newly labelled
+  static surface (`a11y.closeLeaderboard`). English fallback is in
+  `index.html`; wiring them through `applyLanguage()` needs a
+  `js/game.js` follow-up (not in this batch's ownership). Yorùbá
+  remains DRAFT pending delight/native review.
+- Limits: dialog semantics without focus-trap changes (game.js
+  owns focus), no screen-reader device pass yet — §6 checklist
+  still applies before claiming SR support.

@@ -255,6 +255,7 @@ const en = {
   'settings.touchSouthpawLarge': 'SOUTHPAW + LARGE',
   'settings.refreshDiagnostics': 'REFRESH DIAGNOSTICS',
   'settings.betaPrivacyNote': 'Nothing is sent automatically. Copy or download a report and share it with the Blossom team yourself.',
+  'a11y.closeLeaderboard': 'Close leaderboard',
 };
 
 // DRAFT Yorùbá — delight / native-speaker review required for every line.
@@ -477,6 +478,7 @@ const yo = {
   'settings.touchSouthpawLarge': 'ÒSÌ + ŃLÁ',
   'settings.refreshDiagnostics': 'TÚN ÀYẸ̀WÒ ṢE',
   'settings.betaPrivacyNote': 'Kò sí ohun tí a fi ránṣẹ́ fúnra rẹ̀. Da ìròyìn kọ tàbí gbà á, kí o sì pín in pẹ̀lú ẹgbẹ́ Blossom fúnra rẹ.',
+  'a11y.closeLeaderboard': 'Pa àtòjọ àmì náà dé',
 };
 
 export const STRINGS = Object.freeze({ en: Object.freeze(en), yo: Object.freeze(yo) });

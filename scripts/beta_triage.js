@@ -9,14 +9,28 @@
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 
+const MAX_REPORT_CHARS = 200_000; // paste-bomb guard; real reports are ~1-2k
+
 export function redact(text) {
-  return String(text)
-    .replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, '[email redacted]')
-    .replace(/\+?\d[\d\s-]{8,}\d/g, '[number redacted]');
+  return String(text ?? '')
+    // Labelled secrets first: passwords, tokens, API keys, room/invite codes
+    // (a room code is an invite credential — handbook §1: never collect codes).
+    .replace(/\b(password|passwd|pwd|token|api[-_ ]?key|secret|invite code|room code|code)\s*[:=]\s*\S{1,200}/gi, '$1: [redacted]')
+    .replace(/\bBearer\s+[A-Za-z0-9._~+/-]{1,500}=*/gi, 'Bearer [redacted]')
+    // JWT-shaped and long hex/base64 blobs (session/save dumps).
+    .replace(/\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g, '[token redacted]')
+    .replace(/\b[A-Fa-f0-9]{32,}\b/g, '[hex redacted]')
+    // URLs carrying a query string may embed tokens/codes; keep the host path.
+    .replace(/(https?:\/\/[^\s?#]{1,500})\?[^\s]{0,2000}/gi, '$1?[redacted]')
+    .replace(/[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]{1,255}\.[A-Za-z]{2,24}/g, '[email redacted]')
+    // Phone-like runs only: >=10 digits, and never an ISO date (diagnostics
+    // date/time must survive triage; the old pattern ate 2026-12-23).
+    .replace(/\+?\d[\d\s-]{8,}\d/g, (m) =>
+      (/^\d{4}-\d{2}-\d{2}/.test(m) || m.replace(/\D/g, '').length < 10) ? m : '[number redacted]');
 }
 
 export function parseReport(raw) {
-  const text = redact(raw);
+  const text = redact(String(raw ?? '').slice(0, MAX_REPORT_CHARS));
   const grab = (re) => { const m = text.match(re); return m ? m[1].trim() : ''; };
   return {
     version: grab(/version:\s*([^\s·]+)/),
@@ -38,7 +52,7 @@ export function parseReport(raw) {
     screen: grab(/screen=(\d+x\d+)/),
     touch: grab(/touch=(\w+)/),
     errors: grab(/errors:\s*(.+)/),
-    feedback: grab(/feedback:\s*([\s\S]+)$/) || text.trim().slice(0, 400),
+    feedback: grab(/\*{0,2}feedback:\*{0,2}\s*([\s\S]+)$/i) || text.trim().slice(0, 400),
     raw: text,
   };
 }
@@ -57,8 +71,19 @@ const RULES = [
   ['suggestion', 'S3', /add |please add|would be nice|suggestion|idea|love|great|amazing|chills/i],
 ];
 
+// "no crash, love it" must not page as S0: strip common negated defect
+// phrases before rule matching (praise/suggestion rules still see the rest).
+function deNegate(text) {
+  return String(text ?? '').replace(
+    /\b(no|not|never|didn'?t|doesn'?t|without|zero)\s+(a\s+|any\s+)?(crash(es|ed)?|freeze|frozen|lag|stutter|bugs?|glitch(es)?|softlock|black screen)\b/gi,
+    ' ');
+}
+
 export function classify(report) {
-  const hay = `${report.feedback} ${report.errors}`;
+  const hay = deNegate(`${report.feedback ?? ''} ${report.errors ?? ''}`);
+  if (/seizure|epilep|migraine|made me (sick|dizzy|vomit)/i.test(hay)) {
+    return { category: 'accessibility', severity: 'S0' };
+  }
   for (const [category, severity, re] of RULES) {
     if (re.test(hay)) return { category, severity };
   }
@@ -68,11 +93,20 @@ export function classify(report) {
 }
 
 export function fingerprint(report) {
-  const norm = `${report.level}|${report.stage}|${report.feedback.toLowerCase().replace(/[^a-z0-9 ]/g, '').split(/\s+/).slice(0, 12).join(' ')}`;
+  // Unicode-aware: Yorùbá feedback must not collapse to empty (false dupes).
+  // Short/empty feedback falls back to errors+version so distinct blank
+  // reports are not merged into one duplicate.
+  const words = String(report.feedback ?? '').toLowerCase()
+    .replace(/[^\p{L}\p{N} ]/gu, '').split(/\s+/).filter(Boolean).slice(0, 12).join(' ');
+  const basis = words.length >= 12 ? words : `${words}|${report.errors ?? ''}|${report.version ?? ''}`;
+  const norm = `${report.level}|${report.stage}|${basis}`;
   return createHash('sha256').update(norm).digest('hex').slice(0, 10);
 }
 
 export function triage(reports, { wave = 1, start = 1 } = {}) {
+  if (!Array.isArray(reports)) return [];
+  wave = Number.isInteger(wave) && wave >= 1 ? wave : 1;
+  start = Number.isInteger(start) && start >= 1 ? start : 1;
   const seen = new Map();
   return reports.map((raw, i) => {
     const r = parseReport(raw);
@@ -86,7 +120,7 @@ export function triage(reports, { wave = 1, start = 1 } = {}) {
       fps: r.fps, quality: r.quality || '-', screen: r.screen || '-', touch: r.touch || '-', dpr: r.dpr || '-', frameP95: r.frameP95 || '-', settings: r.settings || '', standalone: r.standalone || '-', input: r.input || '-', endlessVariant: r.endlessVariant || '-', boss: r.boss || '-',
       category, severity, fingerprint: fp, duplicateOf,
       status: duplicateOf ? 'duplicate' : 'new',
-      summary: r.feedback.replace(/\s+/g, ' ').slice(0, 120),
+      summary: [...r.feedback.replace(/\s+/g, ' ')].slice(0, 120).join(''),
     };
   });
 }
@@ -100,18 +134,36 @@ export function formatRows(rows, format = 'md') {
   }
   const head = `| ${cols.join(' | ')} |`;
   const sep = `|${cols.map(() => '---').join('|')}|`;
-  const body = rows.map((r) => `| ${cols.map((c) => String(r[c] ?? '').replace(/\|/g, '\\|')).join(' | ')} |`);
+  const mdEsc = (v) => String(v ?? '').replace(/\|/g, '\\|').replace(/`/g, '\\`').replace(/</g, '&lt;');
+  const body = rows.map((r) => `| ${cols.map((c) => mdEsc(r[c])).join(' | ')} |`);
   return [head, sep, ...body].join('\n');
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
   const args = process.argv.slice(2);
   const opt = (name, dflt) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : dflt; };
+  const KNOWN = ['--wave', '--start', '--format', '--summary', '--stdin'];
+  const unknown = args.filter((a) => a.startsWith('--') && !KNOWN.includes(a));
+  const missingValue = ['--wave', '--start', '--format'].some((f) => {
+    const i = args.indexOf(f); return i >= 0 && (args[i + 1] === undefined || args[i + 1].startsWith('--'));
+  });
+  if (unknown.length || missingValue) {
+    console.error(`Unknown or incomplete option: ${unknown.join(' ') || 'missing value'}`);
+    console.error('Usage: beta_triage.js [files...] [--wave N>=1] [--start N>=1] [--format md|csv|json] [--summary] [--stdin]');
+    process.exit(2);
+  }
   const files = args.filter((a, i) => !a.startsWith('--') && !['--wave', '--start', '--format'].includes(args[i - 1]));
-  let reports = files.map((f) => readFileSync(f, 'utf8'));
+  let reports;
+  try {
+    reports = files.map((f) => readFileSync(f, 'utf8'));
+  } catch (err) {
+    console.error(`Cannot read report file: ${err.path || ''} (${err.code || err.message})`);
+    process.exit(2);
+  }
   if (args.includes('--stdin') || !reports.length) reports = [readFileSync(0, 'utf8')];
   // Split a pasted bundle on the report header.
   reports = reports.flatMap((t) => t.split(/(?=ELAH WARRIOR beta report)/).filter((s) => s.trim()));
+  if (!reports.length) { console.error('No report text supplied (empty input).'); process.exit(2); }
   const wave = Number(opt('--wave', 1)), start = Number(opt('--start', 1)), format = opt('--format', 'md');
   if (!Number.isInteger(wave) || wave < 1 || !Number.isInteger(start) || start < 1 || !['md', 'csv', 'json'].includes(format)) {
     console.error('Usage: beta_triage.js [files...] [--wave N>=1] [--start N>=1] [--format md|csv|json] [--summary] [--stdin]');

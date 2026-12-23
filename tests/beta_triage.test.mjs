@@ -61,3 +61,49 @@ test('csv output guards formula injection', () => {
   const rows = triage([`ELAH WARRIOR beta report\nfeedback: =cmd|calc`], { wave: 1, start: 1 });
   assert.match(formatRows(rows, 'csv'), /"'=cmd/);
 });
+
+test('redact strips labelled secrets, tokens, invite codes and URL queries', () => {
+  const out = redact('password: hunter2 token=abc123 room code: ELAH42 Bearer xyz.123 ' +
+    'see https://example.com/join?code=ELAH42&x=1 mail a@b.com call +234 801 234 5678');
+  for (const secret of ['hunter2', 'abc123', 'ELAH42', 'xyz.123', 'a@b.com', '801']) {
+    assert.ok(!out.includes(secret), `leaked ${secret}: ${out}`);
+  }
+  assert.match(out, /example\.com\/join\?\[redacted\]/);
+  // Diagnostics survive: ISO dates and short numbers are not phone numbers.
+  assert.match(redact('date/time: 2026-12-23T20:00:00.000Z fps: 30'), /2026-12-23/);
+  const r = parseReport('ELAH WARRIOR beta report\ndate/time: 2026-12-23T20:00:00.000Z · wave: 1\nfeedback: ok');
+  assert.equal(r.dateTime, '2026-12-23T20:00:00.000Z');
+});
+
+test('negated defects do not page as S0; flashing-health reports do', () => {
+  assert.notEqual(classify({ feedback: 'no crash, no lag, love it', errors: '' }).severity, 'S0');
+  assert.equal(classify({ feedback: "didn't crash once, great", errors: '' }).severity, 'S3');
+  assert.deepEqual(classify({ feedback: 'the flashes gave me a migraine', errors: '' }),
+    { category: 'accessibility', severity: 'S0' });
+  assert.equal(classify({ feedback: 'game froze, had to kill it', errors: '' }).severity, 'S0');
+});
+
+test('fingerprint is unicode-aware and blank reports do not false-dupe', () => {
+  const yo1 = triage(['feedback: Ìmọ́lẹ̀ náà pọ̀ jù, kò ṣeé kà rárá ní ojú ìwé yìí'], {})[0];
+  const yo2 = triage(['feedback: Ohùn orin náà dákẹ́ pátápátá ní ìpele kẹta'], {})[0];
+  assert.notEqual(yo1.fingerprint, yo2.fingerprint);
+  const blanks = triage([
+    'version: 1\nerrors: TypeError: a\nfeedback: ',
+    'version: 1\nerrors: RangeError: b\nfeedback: ',
+  ], {});
+  assert.equal(blanks[1].status, 'new');
+});
+
+test('triage/formatRows survive hostile and malformed input', () => {
+  assert.deepEqual(triage('nope'), []);
+  assert.deepEqual(triage(null), []);
+  const rows = triage([null, 42, 'feedback: <script>alert(1)</script> | `tick`'], { wave: -3, start: 'x' });
+  assert.equal(rows[0].id, 'ELAH-B1-001');
+  const md = formatRows(rows, 'md');
+  assert.ok(!md.includes('<script>'), md);
+  assert.match(md, /&lt;script>/);
+  assert.ok(!md.includes(' | `tick`'), md);
+  // Oversized paste is capped, not hung on.
+  const big = parseReport('feedback: ' + 'x'.repeat(500_000));
+  assert.ok(big.feedback.length <= 200_000);
+});

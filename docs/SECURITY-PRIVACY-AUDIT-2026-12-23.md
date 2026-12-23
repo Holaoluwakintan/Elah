@@ -51,3 +51,17 @@ unreachable in the audit environment — CVE status unverified.
   remain — shared-device privacy note).
 - Vendored three.js r160 has no update mechanism; Actions pinned by
   major tag, not SHA (permissions minimal).
+
+## Addendum 2026-12-23 (static-surface parity batch)
+
+- `index.html` (static hosting has no server headers): added
+  `<meta name="referrer" content="no-referrer">` matching server.js,
+  and CSP `frame-src 'none'` (no iframes exist).
+  Note: `frame-ancestors`/HSTS cannot be set via meta — hosting-level
+  headers remain the real fix where the host supports them.
+- Beta triage redaction/robustness hardened (see
+  `docs/BETA-FEEDBACK-TRIAGE.md` Tool section): secrets/invite codes
+  stripped before any shared log, paste-bomb cap + bounded regexes.
+- Guardrails re-verified by test: multiplayer/leaderboard entry
+  points still `hidden`, strict locking and realism dev-only
+  untouched (no `js/game.js` changes in this batch).

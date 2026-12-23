@@ -1,7 +1,8 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-ysRZfogXlxawiIWfKBuUvk70uo71lbSjpW3k4AQhWl8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self' data:; connect-src 'self' blob:; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-ysRZfogXlxawiIWfKBuUvk70uo71lbSjpW3k4AQhWl8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self' data:; connect-src 'self' blob:; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-src 'none'">
+<meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1a120b">
 <meta name="apple-mobile-web-app-title" content="ELAH">
@@ -52,7 +53,7 @@
   <div id="fps-badge" title="Press F9 for performance details"></div>
   <div id="mp-hud-roster" class="hidden"></div>
   <div id="hp-wrap">
-    <div class="who"><span id="who-name">DAVID</span> <span id="angel-ico" title="Angel rescue ready">✦</span> <span id="hp-badge" class="hp-badge">♥ 100 HP</span></div>
+    <div class="who"><span id="who-name">DAVID</span> <span id="angel-ico" role="img" aria-label="Angel rescue ready">✦</span> <span id="hp-badge" class="hp-badge">♥ 100 HP</span></div>
     <div class="hpbar" id="hp-bar" role="progressbar" aria-label="Health" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><div id="hp-fill"></div><div id="hp-ghost"></div></div>
     <div id="sp-wrap" class="hidden"><div class="splabel">SPIRIT</div><div class="spbar"><div id="sp-fill"></div></div></div>
     <div id="purse"><span class="coin"></span><b id="coins">0</b><span class="armour"></span><b id="armour">0</b></div>
@@ -291,17 +292,17 @@
 <noscript>This game needs JavaScript.</noscript>
 <script type="module" src="js/game.js"></script>
 
-<div id="mp-modal" class="hidden">
+<div id="mp-modal" class="hidden" role="dialog" aria-modal="true" aria-labelledby="mp-title">
   <div class="mp-box">
     <div class="mp-header">
-      <div class="mp-title">ELAH · MULTIPLAYER REALM</div>
+      <div class="mp-title" id="mp-title">ELAH · MULTIPLAYER REALM</div>
       <button id="mp-btn-close" class="mp-close-btn" aria-label="Close">✕</button>
     </div>
     
     <!-- Tab 1: Lobby Browser / Create -->
     <div id="mp-view-browser" class="mp-view">
       <div class="mp-name-bar">
-        <label>WARRIOR NAME:</label>
+        <label for="mp-name-input">WARRIOR NAME:</label>
         <input type="text" id="mp-name-input" maxlength="15" value="David" placeholder="Your Name" />
       </div>
 
@@ -324,10 +325,10 @@
       </div>
 
       <div class="mp-actions-row">
-        <label>ROOM: <select id="mp-visibility"><option value="private" selected>PRIVATE (invite code)</option><option value="public">PUBLIC (listed)</option></select></label>
+        <label for="mp-visibility">ROOM:</label> <select id="mp-visibility"><option value="private" selected>PRIVATE (invite code)</option><option value="public">PUBLIC (listed)</option></select>
         <button id="mp-btn-create" class="gold">CREATE REALM</button>
         <div class="mp-join-group">
-          <input type="text" id="mp-code-input" maxlength="8" placeholder="ROOM CODE" />
+          <input type="text" id="mp-code-input" maxlength="8" placeholder="ROOM CODE" aria-label="Room code" />
           <button id="mp-btn-join" class="ghost gold-border">JOIN</button>
         </div>
       </div>
@@ -365,7 +366,7 @@
           </div>
 
           <div id="mp-level-select-wrap" class="mp-select-group">
-            <label>CAMPAIGN BATTLEGROUND:</label>
+            <label for="mp-level-dropdown">CAMPAIGN BATTLEGROUND:</label>
             <select id="mp-level-dropdown">
               <!-- Populated from LEVEL_ORDER -->
             </select>
@@ -391,14 +392,14 @@
 
 
 <!-- Hall of Valor Leaderboard Modal -->
-<div id="lb-modal" class="hidden" style="position:fixed;inset:0;z-index:1200;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,0.88);backdrop-filter:blur(6px);">
+<div id="lb-modal" class="hidden" role="dialog" aria-modal="true" aria-labelledby="lb-title" style="position:fixed;inset:0;z-index:1200;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,0.88);backdrop-filter:blur(6px);">
   <div style="background:linear-gradient(180deg,#1a0e04,#0d0804);border:1.5px solid rgba(220,170,80,0.4);border-radius:14px;width:min(560px,96vw);max-height:88vh;overflow-y:auto;padding:28px 24px;">
     <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:18px;">
       <div>
         <div style="font-size:11px;letter-spacing:.18em;color:#a09070;margin-bottom:4px;">BLOSSOM PRESENTS</div>
-        <div style="font-size:22px;font-weight:bold;color:#ffd36a;letter-spacing:.12em;">🏆 HALL OF VALOR</div>
+        <div id="lb-title" style="font-size:22px;font-weight:bold;color:#ffd36a;letter-spacing:.12em;">🏆 HALL OF VALOR</div>
       </div>
-      <button id="lb-close" style="background:none;border:none;color:#a09070;font-size:22px;cursor:pointer;">✕</button>
+      <button id="lb-close" aria-label="Close leaderboard" style="background:none;border:none;color:#a09070;font-size:22px;cursor:pointer;">✕</button>
     </div>
     <div style="font-size:11px;color:#8a7050;margin-bottom:14px;text-align:center;letter-spacing:.08em;">"The LORD is a man of war." — Exodus 15:3</div>
     <div id="lb-tabs" style="display:flex;gap:8px;margin-bottom:16px;">
