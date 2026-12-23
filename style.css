@@ -969,3 +969,4 @@ body.high-contrast .hp-badge,body.high-contrast .boss-badge{background:#000;colo
 input,textarea{user-select:text;-webkit-user-select:text}
 .setbox .cbtns{position:sticky;bottom:0;background:rgba(20,12,4,.96);padding:10px 0 4px;z-index:2}
 #settings,#paused{z-index:3100}
+@media (max-height:760px){#menu{justify-content:flex-start;overflow-y:auto;padding-bottom:96px}#menu .mbox{padding-top:2px}.logo.big .l1{font-size:clamp(36px,6vw,58px)}#menu .mtag{margin:2px 0 4px}#menu .gold{padding:8px 24px;margin:3px}#menu .ghost{padding:7px 16px;margin:3px}.next-goal{padding:4px 8px;font-size:11px}.growth-summary{font-size:10px;margin:1px auto}.tfoot{margin-top:4px}}
