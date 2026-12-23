@@ -127,3 +127,31 @@ dev-only ≤15.4 MB, duplicate redundancy ≤1.0 MB). It passes on
 the current tree. Raise a ceiling only with the measured reason
 recorded here; a breach means a new asset needs compression
 review before it ships, not a silent budget bump.
+
+## Meshopt/KTX2 derivative evaluation (2026-12-23): defer both
+
+Measured prototypes in /tmp only; no derivative adopted, hero2.glb
+untouched. Only one public GLB exists (hero2.glb 1,706,612 B; realism
+models already meshopt but dev-only) and public images are just og.jpg
++ manifest icons.
+
+- **Meshopt-only geometry**: empirical ratios from the 8 existing
+  meshopt models (indices 0.189, position 0.644, normal 0.772) imply
+  net wire saving ≈0–30 KB vs current brotli (754,385 B), minus the
+  6,112 B brotli decoder fetch — wire-neutral (<0.5% of public
+  brotli-mix). Raw file would drop ~269 KB (SW storage/APK), not
+  first-load wire. No encoder is installed locally (no gltfpack/
+  gltf-transform); decoder is vendored but main loader does not wire it.
+- **KTX2/Basis**: hero embedded JPEGs 214,596 B → ETC1S 248,004 B
+  (+15.6%, no mipmaps); UASTC 1.87 MB. VRAM would drop (~15.5 MB →
+  ~2–4 MB) for one shared-texture model — not worth +33 KB wire plus
+  vendoring KTX2Loader/transcoder. Revisit only if realism ships
+  (117 dev-only JPEGs, 8.18 MB).
+- **Only worthwhile experiment**: gltfpack-style animation quantization
+  (349,952 B float32 animation is the prize; speculative wire
+  ~480–560 KB). Lossy and animation-risky: requires pinned dev-tool
+  install approval and a QA gate — structural clip/node/skin checks,
+  numeric joint sampling vs original (max/RMS error, foot-slide check),
+  visual screenshots, bot smoke, encoded-bytes measurement. Success
+  criterion: ≤600 KB wire including decoder, else abandon. Current
+  hero2.glb stays the untouched source either way.
