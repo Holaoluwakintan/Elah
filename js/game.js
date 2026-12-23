@@ -6688,7 +6688,7 @@ function betaDiagnostics(){
   const done = Object.keys(SAVE.done || {}).filter(k => SAVE.done[k]).length;
   return [
     'ELAH WARRIOR beta report',
-    `version: ${BUILD_VERSION} · chapters: 36 · online: hidden/disabled by default · realism: optional preview`,
+    `version: ${BUILD_VERSION} · chapters: 36 · online: hidden/disabled by default · realism: dev-only, not in public build`,
     `level/world: ${LEVEL}/${WORLD} · phase: ${G.phase} · stage: ${G.stage || '-'} · chapters done: ${done}/36`,
     `fps: ${G.fps || 0} · quality: ${QUALITY} · DPR: ${DPR.toFixed(2)} · draw calls: ${renderer.info.render.calls} · tris: ${renderer.info.render.triangles}`,
     `cpu update/render ms: ${(G.cpuU || 0).toFixed(1)}/${(G.cpuR || 0).toFixed(1)} · frame median/p95/long/worst: ${perfSummary(G.frameMs||[]).medianMs}/${perfSummary(G.frameMs||[]).p95Ms}/${perfSummary(G.frameMs||[]).longFrames}/${perfSummary(G.frameMs||[]).worstMs}ms · load ms: ${nav ? Math.round(nav.duration) : 'n/a'}`,
