@@ -112,3 +112,22 @@ separate launch blocker if that preview ships publicly.
 - Browser evidence: `~/workspace/games/elah-qa/2026-12-23/growth2-book3-endless/`
   — visible variant menu, Lions' Den play with nonCombat=true, Daily
   rotation to Valley on 2026-12-23, zero console/exception/failed requests.
+
+## 8. Premium/human + environment depth — built within asset ceiling
+
+- Deterministic per-actor variation: skin/tunic/hair/trim colour jitter,
+  build/height silhouette variation, beard-length variation, headband or
+  sash accessories; existing face shapes, blinking, brows, jaw, hair/beard
+  meshes and costume/armour kits remain the base.
+- Eye material glint (lower roughness, higher environment intensity),
+  subtle idle gaze/head sway, hit/death head and torso recoil, existing
+  breathing/weight-shift/cloth sway and animation crossfades retained.
+- Hero face/rim fill now follows play in campaign and endless variants.
+- Book II/III overlays gained instanced backdrop pillars, arena ring and
+  drifting atmosphere particles (90 Low / 220 higher), plus existing tint
+  light and prop kits. Perf budgets still pass.
+- Honest ceiling unchanged: one shared hero GLB/animation library and
+  procedural costume/face system cannot equal COD/photoreal humans.
+  Licensed/original hero sculpts, PBR sets, facial blendshapes, hair cards,
+  mocap/authored animation, cloth simulation, bespoke biome kits and device
+  lab evidence remain required for that claim. No unlicensed assets added.

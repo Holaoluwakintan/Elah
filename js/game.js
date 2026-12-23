@@ -1069,7 +1069,7 @@ function buildWorld(name) {
 function collide(p, r) { let hit = false; for (const c of COL) { const dx = p.x - c.x, dz = p.z - c.z, R = r + c.r, d2 = dx * dx + dz * dz; if (d2 < R * R) { const d = Math.sqrt(d2) || 0.001; p.x = c.x + dx / d * R; p.z = c.z + dz / d * R; hit = true; } } return hit; }
 function updateWorld(dt) {
   const t = now();
-  if(heroFill){const on=WORLD==='elah'&&P&&P.obj.visible;heroFill.intensity=on?(LOWQ?2.2:5.5):0;if(on)heroFill.position.set(P.pos.x-Math.sin(P.yaw)*1.6,P.pos.y+2.15,P.pos.z-Math.cos(P.yaw)*1.6);}
+  if(heroFill){const on=P&&P.obj.visible&&G.phase==='play';heroFill.intensity=on?(LOWQ?2.2:5.5):0;if(on)heroFill.position.set(P.pos.x-Math.sin(P.yaw)*1.6,P.pos.y+2.15,P.pos.z-Math.cos(P.yaw)*1.6); if(typeof BOOK2_OVERLAY!=='undefined'&&BOOK2_OVERLAY&&BOOK2_OVERLAY.userData.pts&&!reducedMotion()){const pts=BOOK2_OVERLAY.userData.pts;pts.rotation.y+=0.00045;pts.position.y=Math.sin(now()*.7)*.12;}}
   updateFires(t);
   if (LEHI_HORDE) updateLehi(dt);
   if (ADULLAM) updateAdullam(dt);
@@ -1823,7 +1823,11 @@ class Actor {
     this.kind = kind; this.look = look || kind;
     const root = SkeletonUtils.clone(BASE);
     root.updateMatrixWorld(true);
-    const L0 = LOOKS[this.look], hairs = {};
+    const L0base = LOOKS[this.look], hairs = {};
+    const vSeed=((Actor.n=(Actor.n||0)+1)*2654435761>>>0); const vr=k=>(((vSeed>>>(k*5))&31)/31-.5);
+    const jitter=(hex,h,l)=>{const c=new THREE.Color(hex);c.offsetHSL(h*vr(1),.025*vr(2),l*vr(3));return c.getHex()};
+    const L0={...L0base,skin:jitter(L0base.skin,.012,.045),tunic:jitter(L0base.tunic,.025,.055),hair:jitter(L0base.hair,.01,.035),trim:jitter(L0base.trim,.02,.04)};
+    this.variation={seed:vSeed,build:1+vr(4)*.07,height:1+vr(5)*.025,beard:1+vr(6)*.22,accessory:vSeed%3};
     this.mat = paintMat(L0);
     faceSetup(this, this.look, /^(e_|m_|k_)|phil|archer|captain|shield|goliath|ched|egypt|canaan|sisera|lionman/.test(this.look)); this.mat.userData.fu = this.fu;
     if (L0.stub === undefined && (/woman|deborah|jael|angel|captive/.test(this.look) || kind === 'angel')) this.mat.userData.u.uStub.value = 0; else if (L0.stub === undefined && this.look === 'david') this.mat.userData.u.uStub.value = 0.22;
@@ -1833,7 +1837,7 @@ class Actor {
       if (o.name === 'SuperHero_Male') { o.material = this.mat; o.castShadow = true; }
       else if (o.name === 'Eyebrows' && (HD & 4)) { o.visible = false; }
       else if (o.name === 'Eyebrows') { o.material = faceMat(hairMat(o.material, L0.hair, kind === 'angel'), 'brows', this, false); }
-      else if (o.name === 'Eyes') { o.material = faceMat(o.material, 'eyes', this, true); }
+      else if (o.name === 'Eyes') { o.material = faceMat(o.material, 'eyes', this, true); if('roughness' in o.material)o.material.roughness=.16; if('envMapIntensity' in o.material)o.material.envMapIntensity=1.35; }
       else if (/^HAIR_/.test(o.name)) hairs[o.name.slice(5)] = o;
     });
     // gear, placed in world space at bind (T) pose then parented to bones
@@ -1846,7 +1850,7 @@ class Actor {
       const keep = nm === L0.hairStyle || (nm === 'Buzzed' && L0.hairStyle === 'Long') || (nm === 'Beard' && L0.beardS);
       if (!keep || (HD & 2 && nm === 'Long') || (HD & 8 && nm === 'Buzzed')) { h.parent.remove(h); continue; }
       h.material = hairMat(h.material, nm === 'Beard' && L0.beardC ? L0.beardC : L0.hair, kind === 'angel'); h.castShadow = true;
-      if (nm === 'Beard' && L0.beardS !== 1) { const s = L0.beardS; h.scale.y *= s; h.scale.z *= 1 + (s - 1) * 0.35; h.position.y -= 0.07 * (s - 1); h.position.z += 0.012 * (s - 1); }
+      if (nm === 'Beard' && L0.beardS !== 1) { const s = L0.beardS*this.variation.beard; h.scale.y *= s; h.scale.z *= 1 + (s - 1) * 0.35; h.position.y -= 0.07 * (s - 1); h.position.z += 0.012 * (s - 1); }
       head.attach(h);
     }
     if (kind === 'david' || kind === 'benaiah') {
@@ -1968,8 +1972,10 @@ class Actor {
       const sk = attach(root, 'DEF-hips', sg, cm, new THREE.Vector3(0, 0, 0.0), { shadow: true }); this.skirt = sk;
       const belt = attach(root, 'DEF-hips', new THREE.CylinderGeometry(rt + 0.012, rt + 0.014, 0.06, 14, 1, true).translate(0, top - 0.02, 0), new THREE.MeshStandardMaterial({ color: L.trim, roughness: 0.6, side: THREE.DoubleSide }), new THREE.Vector3());
     }
+    { if(this.variation.accessory===0&&!/woman|deborah|jael|esther|angel/.test(this.look))attach(root,'DEF-head',new THREE.TorusGeometry(.122,.014,5,18).rotateX(Math.PI/2).scale(.98,1,1.08),smat(L0.trim,.72,0,{key:'headband'}),new THREE.Vector3(0,1.765,-.012),{shadow:true});
+      else if(this.variation.accessory===1)attach(root,'DEF-hips',new THREE.TorusGeometry(.205,.018,5,18).rotateX(Math.PI/2).scale(1,1,.82),smat(L0.trim,.8,0,{key:'sash'}),new THREE.Vector3(0,1.02,0),{shadow:true}); }
     { let seed = (kind.length * 9301 + (Actor.n = (Actor.n || 0) + 1) * 49297) % 233280; const rnd = () => (seed = (seed * 9301 + 49297) % 233280) / 233280; armourKit(root, kind, L, rnd, this.look); }
-    this.obj = new THREE.Group(); this.obj.add(root); root.scale.setScalar(scale); if (kind === 'samson') root.scale.set(scale * 1.1, scale, scale * 1.08); if (kind === 'david') root.scale.set(scale * 0.95, scale * 0.985, scale * 0.95); if (kind === 'woman') root.scale.set(scale * 0.92, scale, scale * 0.93); if (kind === 'benaiah' || kind === 'barak') root.scale.set(scale * 1.04, scale, scale * 1.03); if (kind === 'joshua') root.scale.set(scale * 1.08, scale * 1.04, scale * 1.06); if (kind === 'gideon') root.scale.set(scale * 1.04, scale * 1.02, scale * 1.03); this.scale = scale; this.root = root; this.baseScale=root.scale.clone(); this.lifePhase=Math.random()*Math.PI*2;
+    this.obj = new THREE.Group(); this.obj.add(root); root.scale.setScalar(scale); if (kind === 'samson') root.scale.set(scale * 1.1, scale, scale * 1.08); if (kind === 'david') root.scale.set(scale * 0.95, scale * 0.985, scale * 0.95); if (kind === 'woman') root.scale.set(scale * 0.92, scale, scale * 0.93); if (kind === 'benaiah' || kind === 'barak') root.scale.set(scale * 1.04, scale, scale * 1.03); if (kind === 'joshua') root.scale.set(scale * 1.08, scale * 1.04, scale * 1.06); if (kind === 'gideon') root.scale.set(scale * 1.04, scale * 1.02, scale * 1.03); root.scale.x*=this.variation.build;root.scale.z*=this.variation.build;root.scale.y*=this.variation.height;this.scale = scale; this.root = root; this.baseScale=root.scale.clone(); this.lifePhase=Math.random()*Math.PI*2;
     scene.add(this.obj);
     { const b = new THREE.Mesh(blobGeo(), blobMat()); b.position.y = 0.035; b.scale.setScalar(scale); b.renderOrder = 2; this.obj.add(b); this.blob = b; }
     this.mixer = new THREE.AnimationMixer(root);
@@ -1993,6 +1999,7 @@ class Actor {
   dur(name) { return CLIPS[name] ? CLIPS[name].duration : 1; }
   update(dt) {
     this.mixer.update(dt);
+    if(this.head&&!reducedMotion()){const t=now()+this.lifePhase;const pain=/Hit|Death/.test(this.curName||'')||this.state==='hit'||this.state==='dead';this.head.rotation.y+=pain?0:Math.sin(t*.43)*.025;this.head.rotation.x+=pain?.08:Math.sin(t*.31)*.012;this.root.rotation.x=pain?-.035:0;}
     if(this.baseScale&&!reducedMotion()){const idle=/Idle/.test(this.curName||'');const t=now()+this.lifePhase;const breath=idle?Math.sin(t*1.55)*0.006:Math.sin(t*2.4)*0.002;this.root.scale.set(this.baseScale.x*(1-breath*.45),this.baseScale.y*(1+breath),this.baseScale.z*(1-breath*.45));this.root.rotation.z=idle?Math.sin(t*.62)*0.008:0;if(this.skirt)this.skirt.rotation.x=Math.sin(t*2.1)*0.018;}
     if (this.armBones) { this.poseW += (this.poseT - this.poseW) * Math.min(1, dt * 7); if (this.poseW > 0.01) for (const [b, q] of this.armBones) b.quaternion.slerp(q, this.poseW); }
     if (this.locks) { const t = now(); for (const L of this.locks) { L.m.rotation.x = L.rx + Math.sin(t * 3.1 + L.ph) * 0.07; L.m.rotation.z = L.rz + Math.sin(t * 2.3 + L.ph) * 0.05; } }
@@ -6764,6 +6771,10 @@ function growthOverlay(ch){
   const im=new THREE.InstancedMesh(geo,mat,LOWQ?22:44);const m4=new THREE.Matrix4(),q=new THREE.Quaternion(),e=new THREE.Euler();
   for(let i=0;i<im.count;i++){const side=i%2?1:-1,x=side*(13+(i%7)*2.2),z=14-Math.floor(i/2)*2.4,s=.7+((i*37)%10)/14;e.set(0,i*1.7,ch.prop==='banner'?.12:0);q.setFromEuler(e);m4.compose(new THREE.Vector3(x,hgt(x,z)+s*.55,z),q,new THREE.Vector3(s,s*(ch.prop==='banner'?2.4:1),s));im.setMatrixAt(i,m4)}
   im.instanceMatrix.needsUpdate=true;g.add(im);
+  const back=new THREE.InstancedMesh(new THREE.CylinderGeometry(.55,.8,7,7),new THREE.MeshLambertMaterial({color:ch.tint,flatShading:true,transparent:true,opacity:.72}),LOWQ?10:18);
+  for(let i=0;i<back.count;i++){const a=(i/back.count)*Math.PI*1.25-Math.PI*.62,x=Math.sin(a)*30,z=-Math.cos(a)*30+4,s=.8+((i*29)%7)/10;e.set(0,a,0);q.setFromEuler(e);m4.compose(new THREE.Vector3(x,hgt(x,z)+3.2*s,z),q,new THREE.Vector3(s,s,s));back.setMatrixAt(i,m4)}back.instanceMatrix.needsUpdate=true;g.add(back);
+  const ring=new THREE.Mesh(new THREE.RingGeometry(7.6,8.05,48).rotateX(-Math.PI/2),new THREE.MeshBasicMaterial({color:ch.tint,transparent:true,opacity:.34,depthWrite:false,side:THREE.DoubleSide}));ring.position.set(0,hgt(0,-4)+.06,-4);g.add(ring);
+  const pn=LOWQ?90:220,pos=new Float32Array(pn*3);for(let i=0;i<pn;i++){const a=i*2.399,r=3+((i*37)%100)/100*22;pos[i*3]=Math.cos(a)*r;pos[i*3+1]=.5+((i*53)%100)/100*5;pos[i*3+2]=-4+Math.sin(a)*r}const pg=new THREE.BufferGeometry();pg.setAttribute('position',new THREE.BufferAttribute(pos,3));const pts=new THREE.Points(pg,new THREE.PointsMaterial({color:ch.tint,size:LOWQ?.07:.09,transparent:true,opacity:.62,depthWrite:false}));g.add(pts);g.userData.pts=pts;
   const light=new THREE.PointLight(ch.tint,LOWQ?8:18,34,1.8);light.position.set(0,hgt(0,-12)+5,-12);g.add(light);W.add(g);BOOK2_OVERLAY=g;
 }
 async function flowGrowthChapter(retry=false){
