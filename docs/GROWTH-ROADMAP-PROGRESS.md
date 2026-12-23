@@ -328,3 +328,36 @@ separate launch blocker if that preview ships publicly.
 - Local preview package: `npm run package:preview` builds an allowlisted web
   bundle zip + instructions + beta pack + SHA256SUMS into
   `~/workspace/your_files`. No public deploy.
+
+## 18. Provenance, moderation, procedural pipeline, Android/history audits
+
+- Realism provenance audit completed per file: 131/131 realism-only files
+  (13.66 MiB) are unverifiable from repository evidence, so the default
+  public web bundle now excludes the realism preview and all realism-only
+  assets, matching mobile. Source preview remains local/dev only
+  (`?realism=1`, `ELAH_REALISM_DEV=1`, or `--include-realism-dev` bundle);
+  it must not ship publicly until files are verified or replaced.
+  Evidence: `docs/REALISM-ASSET-PROVENANCE.md`.
+- Moderation/admin local/dev tools built without public enablement:
+  persistent hashed-session reports, name/chat filters with separator/leet
+  variants, server mute/block enforcement, client block/mute/unblock/
+  unmute commands, leaderboard flag/hide/restore review, loopback-only
+  token-gated admin API and explicit-opt-in local CLI. Public online
+  remains hidden/disabled. Evidence: `docs/MODERATION-ADMIN.md`.
+- Original procedural actor pipeline prototypes built: parametric
+  hero/enemy/champion/witness rigs, 12-clip animation library with
+  sampling/blending/additive life, deterministic original hero/enemy GLB
+  generation (5,668/5,836 triangles, 12 clips each), and a dev preview
+  that parses both GLBs. Preview/GLBs are excluded from public/mobile
+  bundles pending visual/device integration approval. This is stylised
+  pipeline work, not photoreal/COD fidelity.
+- Android CI readiness audit: 13 pass, 4 warnings, 1 blocker. Workflow,
+  SDK/version/hardening/bundle gates are ready; dispatch was not attempted
+  because the stored token lacks Actions: Read and write. Signing,
+  package-id confirmation, versionCode bump and device evidence remain.
+- History reconciliation dry-run script/docs only: read-only comparison
+  and options, no refs/index/worktree/commits/merges/pushes written.
+  Main and roadmap histories remain unreconciled pending delight's choice.
+- Regression at this stage: `npm test` green (232 honest project checks,
+  40 Node tests, perf budgets pass); public web and mobile bundles both
+  61 files / 7.93 MiB with realism/procedural prototypes excluded.

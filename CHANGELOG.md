@@ -6,6 +6,12 @@ every store upload and never decreases. The service-worker cache name
 embeds the version so PWA updates cannot be trapped on a stale build.
 
 ## 2.0.0 — unreleased (roadmap Phases 0–10 + growth build, 2026-12-23)
+- Provenance/moderation/pipeline audits: realism assets audited per file
+  and gated out of public bundles pending verification; local/dev
+  moderation reports/filters/mute/block/leaderboard review; original
+  procedural actor/animation/GLB prototypes (dev-only); Android CI
+  readiness audit (dispatch blocked on Actions permission); history
+  reconciliation dry-run docs only. Public online remains hidden.
 - Growth round 3: Book I unique procedural SVG card art + motifs +
   dressing (shared JPG art deleted, shared-art warning gone); terrain
   overlays/crowd/hazard zones all chapters; premium character pass 2
