@@ -189,8 +189,8 @@ function swList(name) {
   return block ? [...block[1].matchAll(/'\.\/([^']+)'/g)].map(m => m[1]).filter(f => fs.existsSync(path.join(ROOT, f))) : [];
 }
 const precache = swList('PRECACHE');
-budget('service-worker critical precache raw', precache.reduce((n, f) => n + fileBytes(f), 0), 1720000); // +growth2 biome/card/motif module
-budget('service-worker critical precache files', precache.length, 21, 'files');
+budget('service-worker critical precache raw', precache.reduce((n, f) => n + fileBytes(f), 0), 1870000); // +vendor addons already downloaded at boot; precache only stores them
+budget('service-worker critical precache files', precache.length, 24, 'files'); // +3 statically-imported vendor addons (offline boot)
 const precacheOptional = swList('PRECACHE_OPTIONAL');
 budget('service-worker optional precache raw (hero/icons, post-load)', precacheOptional.reduce((n, f) => n + fileBytes(f), 0), 1850000);
 budget('service-worker optional precache files', precacheOptional.length, 6, 'files');

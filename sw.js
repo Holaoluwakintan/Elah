@@ -33,6 +33,9 @@ const PRECACHE = [
   './js/features.js',
   './js/game.js',
   './vendor/three.module.min.js',
+  './vendor/addons/loaders/GLTFLoader.js',
+  './vendor/addons/utils/SkeletonUtils.js',
+  './vendor/addons/utils/BufferGeometryUtils.js',
   './manifest.webmanifest'
 ];
 // Best-effort: the menu needs the hero model and icons, but a failed
