@@ -297,3 +297,34 @@ separate launch blocker if that preview ships publicly.
   and removed from critical SW precache (online hidden by default).
 - Save migration, PWA update (install waits → SKIP_WAITING → activate
   clears old caches) and co-op endless reconnect/host-migration tests.
+
+## Sequential QA/objective pass (2026-12-23)
+
+- Objective mechanics are now real systems, not labels: protect companions are
+  genuinely targeted and can be rallied by standing beside them; hold requires
+  staying in the ring (contested = slower, outside = decay); ambush flankers
+  reveal after 7s for Spirit; assault momentum rewards 3 kills in 9s; Stephen
+  endurance uses a prayer ring/composure and non-combat Spirit prayer (heal,
+  clear arrows, no damage). Execute/posture-break/ally kills are blocked in
+  non-combat chapters/variants.
+- Six boss patterns (guard-caller, shield-wall, archer-rain, charger, duelist,
+  zealot) trigger on phase changes in chapters 13–36 and endless champions;
+  growth boss HP is on the HUD and remaining adds rout when the champion falls.
+- Procedural non-verbal effort voice layer (swing/hurt/dodge/parry/execute/
+  boss/rally/prayer) — WebAudio only, no samples, no synthetic speech.
+- Performance: frame median/p95/long/worst in beta diagnostics, squared-distance
+  enemy separation, preallocated biome crowd temps. Initial shell budget was
+  raised ~12KB raw/+~3KB gzip for these systems; precache budget still passes.
+  SwiftShader timings are not device FPS evidence.
+- Honest bot/QA evidence (`tests/growth_wins_browser.js`, seeded mid upgrades
+  sword/bow/bronze/men/staff/sling level 2, visible card/covenant/blessing/
+  extraction clicks, documented `?bot&l=N`, `qaSpeed`, `qaRender`, `botMenu`;
+  no win/hurt hooks): **chapters 13–36 all won** (Stephen 0 kills), zero
+  console errors/exceptions/failed requests in every batch. Endless variants
+  laststand/adullam/valley/lions/jericho/dagon each reached wave 3 (Lions'
+  Den 0 kills), zero errors. This is bot evidence only — human/device beta
+  balance and feel remain required, especially hold chapters 15/35 where the
+  bot finished on low HP.
+- Local preview package: `npm run package:preview` builds an allowlisted web
+  bundle zip + instructions + beta pack + SHA256SUMS into
+  `~/workspace/your_files`. No public deploy.

@@ -156,7 +156,7 @@ test('upgrade/wave tables: run mapping preserved, runs 7-12 have no waves', () =
   for (let run = 1; run <= 6; run++) assert.ok(wavesForRun(run).length >= 2);
 });
 
-import { blessingChoices, dailySeed, endlessWavePlan, runScore, masteryStars, encodeChallenge, decodeChallenge, weeklyBoss, seasonFor, sortGroupScores, analyticsEvent, BOOK2_CHAPTERS, BOOK3_CHAPTERS, GROWTH_CHAPTERS, ENDLESS_VARIANTS, dailyVariant, endlessVariant, seasonObjectives, cosmeticTitle, encodeGroup, decodeGroup, mergeGroupScores, analyticsFunnel } from '../js/core/growth.js';
+import { blessingChoices, dailySeed, endlessWavePlan, runScore, masteryStars, encodeChallenge, decodeChallenge, weeklyBoss, seasonFor, sortGroupScores, analyticsEvent, BOOK2_CHAPTERS, BOOK3_CHAPTERS, GROWTH_CHAPTERS, ENDLESS_VARIANTS, dailyVariant, endlessVariant, seasonObjectives, cosmeticTitle, encodeGroup, decodeGroup, mergeGroupScores, analyticsFunnel, OBJECTIVE_SPECS, objectiveSpec, objectiveTick, bossPatternFor, effortProfile, perfSummary } from '../js/core/growth.js';
 test('growth: deterministic daily/endless/blessings and scoring', () => {
   assert.equal(dailySeed(new Date('2026-12-23T12:00:00Z')), 'elah-daily-2026-12-23');
   assert.deepEqual(endlessWavePlan('seed',5), endlessWavePlan('seed',5));
@@ -172,6 +172,18 @@ test('growth: challenge/social/season/analytics/book2 data', () => {
   assert.deepEqual(sortGroupScores([{name:'b',score:2},{name:'a',score:9}]).map(r=>r.name),['a','b']);
   assert.equal(analyticsEvent('share_record',{score:3,evil:{}}).data.score,3);
   assert.equal(BOOK2_CHAPTERS.length,12); assert.deepEqual(BOOK2_CHAPTERS.map(c=>c.run),[13,14,15,16,17,18,19,20,21,22,23,24]); assert.equal(BOOK3_CHAPTERS.length,12); assert.deepEqual(BOOK3_CHAPTERS.map(c=>c.run),[25,26,27,28,29,30,31,32,33,34,35,36]); assert.equal(GROWTH_CHAPTERS.length,24); assert.equal(BOOK3_CHAPTERS.find(c=>c.run===34).nonCombat,true); const nav=createLevelNav(LEVEL_ORDER); assert.equal(nav.isOpen({24:true},25),true); assert.equal(nav.isOpen({},25),false); assert.equal(nav.isOpen({35:true},36),true);
+});
+
+test('growth objectives, boss patterns, effort audio and perf summary', () => {
+  assert.deepEqual(Object.keys(OBJECTIVE_SPECS).sort(), ['ambush','assault','endurance','hold','protect']);
+  assert.ok(objectiveSpec('protect').allyBias > 2);
+  let hold={type:'hold',progress:31.8}; hold=objectiveTick(hold,{inZone:true,contested:false},.35); assert.equal(hold.complete,true);
+  let protect={type:'protect',rally:3.8}; protect=objectiveTick(protect,{nearDownAlly:true},.35); assert.equal(protect.rallyReady,true);
+  let endure=objectiveTick({type:'endurance',composure:50},{inZone:true},1); assert.ok(endure.composure>50&&endure.timerRate>1);
+  let assault=objectiveTick({type:'assault',momentum:2},{kill:true},.1); assert.equal(assault.momentumReady,true);
+  const patterns=new Set(GROWTH_CHAPTERS.map(c=>bossPatternFor(c).id)); assert.ok(patterns.size>=5);
+  assert.ok(effortProfile('boss',1).gain>effortProfile('swing',.2).gain);
+  assert.deepEqual(perfSummary([10,16,40,20]),{count:4,medianMs:20,p95Ms:40,longFrames:1,worstMs:40});
 });
 
 test('growth2: 36 bespoke biomes, unique card art, motifs, i18n, next goal', () => {

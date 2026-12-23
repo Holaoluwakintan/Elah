@@ -44,3 +44,10 @@ embeds the version so PWA updates cannot be trapped on a stale build.
   two-client/PWA/realism/smoke evidence green (173 checks + 26 tests).
   Human beta, device evidence and launch decisions still required;
   not a launch claim.
+- Sequential QA/objective pass: Books II–III objective mechanics deepened
+  (protect targeting + rally, hold ring/contested progress, ambush reveal,
+  assault momentum, Stephen prayer-ring composure with non-combat guards),
+  six boss patterns with phase triggers and add rout on boss death,
+  procedural non-verbal effort-voice layer, frame-time profiling in beta
+  diagnostics, and a chapters 13–36 + endless variants bot/QA win harness.
+  Bot evidence only; human/device beta still required.

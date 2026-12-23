@@ -154,8 +154,10 @@ const shellRaw = shell.reduce((n, f) => n + fileBytes(f), 0);
 const shellGzip = shell.reduce((n, f) => n + gzipBytes(f), 0);
 // +Book I procedural art/motifs, beta diagnostics, Yoruba: shell +~14KB raw,
 // offset by deleting 165KB shared card JPGs from the bundle.
-budget('initial shell+code raw', shellRaw, 1770000);
-budget('initial shell+code gzip', shellGzip, 486000);
+// +objective mechanics/boss patterns/procedural effort/perf diagnostics
+// (2026-12-23): +~12KB raw/+~3KB gzip; precache budget below still passes.
+budget('initial shell+code raw', shellRaw, 1790000);
+budget('initial shell+code gzip', shellGzip, 492000);
 budget('initial static modules', graph.size, 20, 'files');
 if ([...graph].some(f => f.includes('postprocessing'))) { console.error('  ✗ post-processing leaked into static import graph (Low must not download it)'); errors++; }
 else console.log('  ✓ post-processing is dynamic-import only (Low initial graph excludes it)');

@@ -66,6 +66,60 @@ export const GROWTH_CHAPTERS=[...BOOK2_CHAPTERS,...BOOK3_CHAPTERS];
 const OBJECTIVE_BY_RUN={13:'protect',14:'hold',15:'hold',16:'protect',17:'ambush',18:'assault',19:'assault',20:'ambush',21:'hold',22:'protect',23:'assault',24:'hold',25:'protect',26:'protect',27:'hold',28:'hold',29:'assault',30:'ambush',31:'ambush',32:'protect',33:'ambush',35:'hold',36:'hold'};
 for(const ch of GROWTH_CHAPTERS)ch.objectiveType=ch.nonCombat?'endurance':(OBJECTIVE_BY_RUN[ch.run]||'assault');
 export const BOSS_PROFILES={captain:{hp:3.2,dmg:1.35,speed:1.08,scale:1.18,adds:2},ched:{hp:3.8,dmg:1.45,speed:1.04,scale:1.28,adds:2},egypt:{hp:3.5,dmg:1.55,speed:1.14,scale:1.22,adds:3},goliath:{hp:4.6,dmg:1.65,speed:.96,scale:1.42,adds:2}};
+// Objective mechanics are data, not labels: each type changes targeting,
+// positioning, timing or recovery in the runtime flow.
+export const OBJECTIVE_SPECS={
+ protect:{label:'Protect your companions',zoneRadius:7.5,allyBias:2.8,rallySeconds:4,rallyRadius:3.2,standingReward:25},
+ hold:{label:'Hold the marked ground',zoneRadius:6.5,holdSeconds:32,contestedRate:.45,outsideDecay:.35},
+ ambush:{label:'Survive the ambush',revealSeconds:7,flankSpeed:1.18,firstStrikeSpirit:12},
+ assault:{label:'Break the host',momentumWindow:9,momentumKills:3,momentumSpirit:18},
+ endurance:{label:'Stand and witness',zoneRadius:5.5,composureGain:16,composureDrain:7,timerBoost:1.3},
+};
+export const objectiveSpec=type=>OBJECTIVE_SPECS[type]||OBJECTIVE_SPECS.assault;
+export function objectiveTick(state,input={},dt=.35){
+ const s={progress:0,composure:60,momentum:0,momentumT:0,rally:0,...state},spec=objectiveSpec(s.type);
+ if(s.type==='hold'){
+   if(input.inZone)s.progress+=dt*(input.contested?spec.contestedRate:1);
+   else s.progress=Math.max(0,s.progress-dt*spec.outsideDecay);
+   s.complete=s.progress>=spec.holdSeconds;
+ }else if(s.type==='protect'){
+   s.rally=input.nearDownAlly?Math.min(spec.rallySeconds,(s.rally||0)+dt):Math.max(0,(s.rally||0)-dt*1.5);
+   s.rallyReady=s.rally>=spec.rallySeconds;
+ }else if(s.type==='endurance'){
+   s.composure=Math.max(0,Math.min(100,s.composure+dt*(input.inZone?spec.composureGain:-spec.composureDrain)));
+   s.timerRate=input.inZone?spec.timerBoost:(s.composure>0?.82:.62);
+ }else if(s.type==='assault'){
+   if(input.kill){s.momentum=(s.momentum||0)+1;s.momentumT=spec.momentumWindow;s.momentumReady=s.momentum>=spec.momentumKills;if(s.momentumReady)s.momentum=0;}
+   else{s.momentumT=Math.max(0,(s.momentumT||0)-dt);if(s.momentumT===0)s.momentum=0;}
+ }else if(s.type==='ambush'){
+   s.elapsed=(s.elapsed||0)+dt;s.revealed=s.elapsed>=spec.revealSeconds;
+ }
+ return s;
+}
+const BOSS_PATTERNS=[
+ {id:'guard-caller',name:'Guard Caller',tell:'Calls fresh guards when pressed.',phase2:'adds',phase3:'adds'},
+ {id:'shield-wall',name:'Shield Wall',tell:'Raises shield bearers around him.',phase2:'shields',phase3:'charger'},
+ {id:'archer-rain',name:'Archer Rain',tell:'Signals archers to loose from the wings.',phase2:'archers',phase3:'archers'},
+ {id:'charger',name:'Charger',tell:'Lowers his shoulder and rushes the line.',phase2:'charger',phase3:'charger'},
+ {id:'duelist',name:'Duelist',tell:'Quickens his committed strikes.',phase2:'duelist',phase3:'duelist'},
+ {id:'zealot',name:'Zealot',tell:'Fury makes him faster and heavier.',phase2:'zealot',phase3:'zealot'},
+];
+export function bossPatternFor(chapter={}){
+ const run=Math.max(13,Math.floor(chapter.run||13));
+ const preferred={protect:0,hold:1,ambush:2,assault:3,endurance:4}[chapter.objectiveType];
+ return BOSS_PATTERNS[(preferred==null?run:preferred+Math.floor((run-13)/6))%BOSS_PATTERNS.length];
+}
+export function effortProfile(kind='swing',intensity=.6,seed=0){
+ const i=Math.max(0,Math.min(1,intensity)),vary=((Math.floor(seed)%7)-3)*4;
+ const base={swing:[132,92,.18],hurt:[96,64,.28],dodge:[118,84,.16],parry:[150,112,.2],execute:[82,52,.42],boss:[74,48,.55],rally:[126,168,.34]}[kind]||[120,88,.2];
+ return {kind,f0:Math.round(base[0]*(0.92+i*.28)+vary),f1:Math.round(base[1]*(0.94+i*.18)+vary),duration:+(base[2]*(0.85+i*.35)).toFixed(3),gain:+(0.035+i*.075).toFixed(3),formant:Math.round(520+i*620+Math.abs(vary)*8),breath:+(0.025+i*.06).toFixed(3)};
+}
+export function perfSummary(samples=[]){
+ const clean=samples.map(Number).filter(x=>Number.isFinite(x)&&x>0).sort((a,b)=>a-b);
+ if(!clean.length)return {count:0,medianMs:0,p95Ms:0,longFrames:0,worstMs:0};
+ const at=q=>clean[Math.min(clean.length-1,Math.floor(q*clean.length))];
+ return {count:clean.length,medianMs:+at(.5).toFixed(2),p95Ms:+at(.95).toFixed(2),longFrames:clean.filter(x=>x>33.4).length,worstMs:+clean[clean.length-1].toFixed(2)};
+}
 export function chapterStages(ch){
  const book=ch.run>=25?1:0, late=ch.run>=31?1:0;
  const byType={

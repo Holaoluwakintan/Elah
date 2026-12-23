@@ -26,7 +26,7 @@ Files: audio/music_menu.mp3 and music_l1..l6.mp3 (l = internal run number of the
 
 ## Sound effects
 - Impact Sounds and RPG Audio by Kenney (https://kenney.nl), CC0: audio/sfx_*.mp3.
-- Other effects are synthesised in the browser.
+- Other effects are synthesised in the browser. Short non-verbal effort sounds are procedural WebAudio (filtered oscillator + breath noise); no voice samples and no synthetic speech/narration.
 
 ## Engine
 - three.js r160 (MIT).

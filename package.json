@@ -23,7 +23,9 @@
     "test:growth-browser": "node tests/growth_browser.js",
     "test:growth2-browser": "node tests/growth2_browser.js",
     "test:balance": "node tests/balance_sim.mjs",
-    "test:pwa-update": "node --test tests/pwa_update.test.mjs"
+    "test:pwa-update": "node --test tests/pwa_update.test.mjs",
+    "test:growth-wins": "node tests/growth_wins_browser.js",
+    "package:preview": "bash scripts/package_preview.sh"
   },
   "keywords": [
     "threejs",

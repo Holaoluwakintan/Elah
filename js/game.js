@@ -20,11 +20,14 @@ import { createFlowTimers } from './core/timers.js';
 import { QP, PITH, PITD, ARENA_BY, MUSIC_CFG } from './data/config.js';
 import { UPG1, WAVES6, upgradeTableForRun, wavesForRun } from './data/tables.js';
 import { BIOMES, biomeFor, chapterCardArt, motifFor, STRINGS, t as tr, nextGoal, masteryTitle } from './core/growth2.js';
-import { blessingChoices, dailySeed, dateKey, endlessWavePlan, runScore, masteryStars, encodeChallenge, decodeChallenge, weeklyBoss, seasonFor, sortGroupScores, analyticsEvent, BOOK2_CHAPTERS, BOOK3_CHAPTERS, GROWTH_CHAPTERS, growthChapter, ENDLESS_VARIANTS, endlessVariant, dailyVariant, seasonObjectives, cosmeticTitle, chapterStages, BOSS_PROFILES, encodeGroup, decodeGroup, mergeGroupScores, analyticsFunnel } from './core/growth.js';
+import { blessingChoices, dailySeed, dateKey, endlessWavePlan, runScore, masteryStars, encodeChallenge, decodeChallenge, weeklyBoss, seasonFor, sortGroupScores, analyticsEvent, BOOK2_CHAPTERS, BOOK3_CHAPTERS, GROWTH_CHAPTERS, growthChapter, ENDLESS_VARIANTS, endlessVariant, dailyVariant, seasonObjectives, cosmeticTitle, chapterStages, BOSS_PROFILES, encodeGroup, decodeGroup, mergeGroupScores, analyticsFunnel, objectiveSpec, objectiveTick, bossPatternFor, effortProfile, perfSummary } from './core/growth.js';
 
 // ------------------------------------------------------------------ setup
 const Q = new URLSearchParams(location.search);
 const BOT = Q.has('bot');
+const QA_SPEED = BOT ? Math.max(1, Math.min(4, +Q.get('qaSpeed') || 1)) : 1; // documented QA-only uniform time scale; never active in normal play
+const BOT_MENU = BOT && Q.has('botMenu'); // QA-only: bot fights, but boot stays on menu for visible endless clicks
+const QA_RENDER = BOT ? Math.max(1, Math.min(6, +Q.get('qaRender') || 1)) : 1; // QA-only: render 1 of N frames under SwiftShader
 const BUILD_VERSION='2.0.0-beta.1';
 const ERROR_RING=(()=>{try{const a=JSON.parse(sessionStorage.getItem('elah-errors')||'[]');return Array.isArray(a)?a.slice(-20):[]}catch(e){return[]}})();
 function captureLocalError(kind,err){try{const msg=String((err&&err.message)||err||'unknown').slice(0,300);const stack=String((err&&err.stack)||'').split('\n').slice(0,3).join(' | ').slice(0,500);ERROR_RING.push({at:new Date().toISOString(),kind,msg,stack,level:typeof LEVEL!=='undefined'?LEVEL:null,phase:typeof G!=='undefined'?G.phase:null});while(ERROR_RING.length>20)ERROR_RING.shift();sessionStorage.setItem('elah-errors',JSON.stringify(ERROR_RING));}catch(e){}}
@@ -2399,8 +2402,20 @@ function motifTick(c){
   }
   if(MUSIC.bus)MUSIC.bus.gain.setTargetAtTime(0.34,c.currentTime,0.4);
 }
+function bossPatternTrigger(e,phase){
+  const pattern=e.bossPattern;if(!pattern)return;const action=phase===2?pattern.phase2:pattern.phase3;
+  const spawn=(kind,x,z,delay=0)=>{const a=spawnEnemy(kind,x,z,delay);a.objectiveAdd=true;return a;};
+  if(action==='adds'){for(let i=0;i<(e.growthBoss?.adds||2);i++)spawn(i%2?'archer':'phil',e.pos.x+(i?5:-5),e.pos.z-4,i*.35);}
+  else if(action==='shields'){spawn('shield',e.pos.x-3.2,e.pos.z-2);spawn('shield',e.pos.x+3.2,e.pos.z-2,.25);}
+  else if(action==='archers'){spawn('archer',e.pos.x-10,e.pos.z-7);spawn('archer',e.pos.x+10,e.pos.z-7,.3);if(phase===3)spawn('archer',e.pos.x,e.pos.z-12,.55);}
+  else if(action==='charger'){e.speed*=1.22;e.dmg*=1.08;e.atkCd=Math.min(e.atkCd||1,.25);e.vel.addScaledVector(tmpV.copy(P.pos).sub(e.pos).setY(0).normalize(),5.5);}
+  else if(action==='duelist'){e.atkCd=Math.min(e.atkCd||1,.2);e.speed*=1.1;}
+  else if(action==='zealot'){e.speed*=1.16;e.dmg*=1.14;}
+  toastText(`${pattern.name}: ${pattern.tell}`,2600);effortVoice('boss',phase===3?1:.8);
+  LOG('boss_pattern',{pattern:pattern.id,action,phase,level:LEVEL});
+}
 function bossPhase(e,phase,name){
-  if(!e||e._phaseShown>=phase)return;e._phaseShown=phase;e.speed=(e.speed||3)*(phase===2?1.07:1.12);e.dmg=(e.dmg||10)*(phase===2?1.08:1.14);
+  if(!e||e._phaseShown>=phase)return;e._phaseShown=phase;e.speed=(e.speed||3)*(phase===2?1.07:1.12);e.dmg=(e.dmg||10)*(phase===2?1.08:1.14);bossPatternTrigger(e,phase);
   SFX.horn&&SFX.horn();shake(reducedMotion()?.1:.4);flashAt(e.pos.clone().setY(e.pos.y+2.3),3.6,.55,phase===2?0xffd98a:0xff7a40);
   toast(`<b>${(name||e.kind||'BOSS').toUpperCase()} · PHASE ${phase}</b><br><i>${phase===2?'He presses harder — watch the tell.':'Final fury — dodge, parry, finish him.'}</i>`,3200);
   LOG('boss_phase',{kind:e.kind,phase});
@@ -2440,10 +2455,26 @@ function noise(dur, f0, f1, vol = 0.3, type = 'bandpass', q = 1, delay = 0) {
   if (!AU.ctx || !AU.on) return; const c = AU.ctx, t = c.currentTime + delay; const s = c.createBufferSource(); s.buffer = AU.noise; const f = c.createBiquadFilter(); f.type = type; f.Q.value = q; f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(f1, t + dur);
   const g = c.createGain(); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur); s.connect(f); f.connect(g); g.connect(AU.master); s.start(t, Math.random()); s.stop(t + dur + 0.02);
 }
+// Original procedural effort-voice layer: filtered saw + breath noise.
+// It suggests exertion without pretending to be recorded speech/narration.
+let _effortAt=0,_effortSeed=0;
+function effortVoice(kind='swing',intensity=.6){
+  if(!AU.ctx||!AU.on||G.paused)return;const nowMs=performance.now();if(nowMs-_effortAt<170)return;_effortAt=nowMs;
+  const p=effortProfile(kind,intensity,++_effortSeed),c=AU.ctx,t=c.currentTime;
+  const o=c.createOscillator(),f=c.createBiquadFilter(),g=c.createGain();
+  o.type='sawtooth';o.frequency.setValueAtTime(p.f0,t);o.frequency.exponentialRampToValueAtTime(Math.max(35,p.f1),t+p.duration);
+  f.type='bandpass';f.frequency.setValueAtTime(p.formant,t);f.frequency.exponentialRampToValueAtTime(p.formant*.72,t+p.duration);f.Q.value=2.4;
+  g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(p.gain,t+.025);g.gain.exponentialRampToValueAtTime(.0001,t+p.duration);
+  o.connect(f);f.connect(g);g.connect(AU.master);o.start(t);o.stop(t+p.duration+.03);
+  noise(p.duration*.8,p.formant*1.7,p.formant*.8,p.breath,'bandpass',1.1);
+  LOG('effort_voice',{kind,intensity:+intensity.toFixed(2)});
+}
 const SFX = {
-  swing: () => noise(0.22, 1800, 500, 0.25, 'bandpass', 1.2),
+  effort: effortVoice,
+  swing: () => { noise(0.22, 1800, 500, 0.25, 'bandpass', 1.2); effortVoice('swing',.55); },
   swoosh: () => noise(0.18, 2200, 800, 0.2, 'bandpass', 1.5),
   parry: () => {
+    effortVoice('parry',.75);
     tone('square', 1400, 1150, 0.28, 0.2);
     tone('triangle', 2200, 1900, 0.35, 0.16);
     noise(0.14, 6000, 3000, 0.3, 'highpass');
@@ -2454,6 +2485,7 @@ const SFX = {
     tone('sawtooth', 320, 90, 0.35, 0.15);
   },
   execute: () => {
+    effortVoice('execute',.95);
     tone('sawtooth', 80, 40, 1.2, 0.3);
     noise(0.6, 1200, 100, 0.5, 'lowpass');
     [523, 784, 1046].forEach((f, i) => tone('sine', f, f, 0.8, 0.1, i * 0.08));
@@ -2462,12 +2494,12 @@ const SFX = {
   clang: () => { if (smp('metal', 0.8)) return; tone('square', 820, 760, 0.25, 0.08); tone('triangle', 1240, 1180, 0.4, 0.12); noise(0.08, 4000, 2500, 0.15, 'highpass'); },
   sling: () => { noise(0.35, 300, 2400, 0.22, 'bandpass', 3); tone('sine', 300, 900, 0.25, 0.05); },
   coin: () => { if (smp('coin', 0.7)) return; tone('triangle', 1320, 1320, 0.12, 0.12); tone('triangle', 1980, 1980, 0.2, 0.1, 0.06); },
-  hurt: () => { tone('sawtooth', 220, 110, 0.25, 0.12); noise(0.15, 600, 200, 0.3, 'lowpass'); },
+  hurt: () => { effortVoice('hurt',.8); tone('sawtooth', 220, 110, 0.25, 0.12); noise(0.15, 600, 200, 0.3, 'lowpass'); },
   roar: () => { tone('sawtooth', 95, 55, 1.2, 0.22); tone('sawtooth', 71, 45, 1.3, 0.18); noise(1.0, 500, 150, 0.25, 'lowpass'); },
   slam: () => { tone('sine', 70, 28, 0.7, 0.8); noise(0.6, 400, 60, 0.6, 'lowpass'); },
   angel: () => { [523, 659, 784, 1046].forEach((f, i) => tone('sine', f, f, 1.6, 0.09, i * 0.12)); },
   win: () => { [392, 523, 659, 784].forEach((f, i) => tone('triangle', f, f, 0.9, 0.12, i * 0.16)); },
-  dodge: () => noise(0.25, 600, 200, 0.18, 'bandpass', 0.7),
+  dodge: () => { noise(0.25, 600, 200, 0.18, 'bandpass', 0.7); effortVoice('dodge',.45); },
   buy: () => { tone('triangle', 660, 660, 0.1, 0.12); tone('triangle', 990, 990, 0.25, 0.12, 0.08); },
   spirit: () => { tone('sine', 55, 30, 1.4, 0.7); noise(1.2, 300, 60, 0.5, 'lowpass'); [392, 494, 587, 784].forEach((f, i) => tone('triangle', f, f * 1.01, 1.3, 0.07, 0.05 + i * 0.05)); },
   bow: () => { tone('triangle', 180, 120, 0.12, 0.12); noise(0.25, 2500, 900, 0.12, 'bandpass', 4, 0.03); },
@@ -3186,6 +3218,7 @@ function tryJaelMilk() {
 }
 
 function trySpirit() {
+  if (G.nonCombat) { if (G.spirit < spiritCost()) { toastText('Prayer is gathering — endure a little longer.',1600); return false; } spendSpirit(); P.hp=Math.min(STATS().maxHp,P.hp+18); if(G.objective)G.objective.composure=Math.min(100,(G.objective.composure||60)+35); for(const a of arrows)if(a.life>0&&a.m.position.distanceTo(P.pos)<9){a.life=0;a.m.visible=false;} flashAt(P.pos.clone().setY(P.pos.y+1.2),3.2,.5,0xffe9a8); effortVoice('rally',.35); toastText('Prayer: composure restored, arrows turned aside.',2200); LOG('noncombat_prayer',{level:LEVEL}); return true; }
   if (P && P.look === 'jael') return tryJaelMilk();
   if (G.spirit < spiritCost()) { if (now() - (G.spNag || 0) > 1.5) { G.spNag = now(); dmgText(P.headPos(new THREE.Vector3()), 'SPIRIT ' + Math.floor(G.spirit) + '%', ''); } return false; }
   spendSpirit();
@@ -3414,7 +3447,7 @@ function hurtEnemy(e, dmg, dir, src, crit = false, from = P) {
       return;
     }
   }
-  e.hp -= dmg; e.flash = 1; e.impactT = crit ? 1 : 0.65; if(e.maxHp>=420&&e.hp>0){const f=e.hp/e.maxHp; if(f<=0.34)bossPhase(e,3,e.kind); else if(f<=0.67)bossPhase(e,2,e.kind); if(e.growthBoss&&!e._addsSpawned&&f<=0.67){e._addsSpawned=true;for(let i=0;i<(e.growthBoss.adds||2);i++)spawnEnemy(i%2?'archer':'phil',e.pos.x+(i?5:-5),e.pos.z-4,i*.4);toastText('The champion calls his guard!',2200);LOG('growth_boss_adds',{level:LEVEL});}} LOG('enemy_hit', { src, dmg: Math.round(dmg), hp: Math.round(e.hp), kind: e.kind }); if (from === P) comboHit();
+  e.hp -= dmg; e.flash = 1; e.impactT = crit ? 1 : 0.65; if(e.maxHp>=420&&e.hp>0){const f=e.hp/e.maxHp; if(f<=0.34)bossPhase(e,3,e.bossName||e.kind); else if(f<=0.67)bossPhase(e,2,e.bossName||e.kind);} LOG('enemy_hit', { src, dmg: Math.round(dmg), hp: Math.round(e.hp), kind: e.kind }); if (from === P) comboHit();
   const poiseDmg = (src === 'staff' ? 35 : src === 'sling' ? 25 : src === 'spirit' ? 100 : 22) * (crit ? 1.8 : 1.0);
   e.poise = Math.max(0, (e.poise ?? e.maxPoise) - poiseDmg);
   if (e.poise <= 0 && e.stagger <= 0 && e.alive) {
@@ -3443,7 +3476,7 @@ function hurtEnemy(e, dmg, dir, src, crit = false, from = P) {
   e.state = 'hit'; e.st = 0; e.play(Math.random() < 0.5 ? 'Hit_Chest' : 'Hit_Head', { loop: false, ts: 1.3, restart: true, fade: 0.06 });
 }
 function killEnemy(e) {
-  e.alive = false; e.state = 'dead'; e.st = 0; G.kills++; cvOnKill(e); releaseAttackToken(e); gainSpirit(10); if (WORLD === 'lehi') onLehiKill(e);
+  const wasGrowthBoss=!!e.growthBoss; e.alive = false; if(wasGrowthBoss){G.growthBossRef=null;for(const o of G.enemies)if(o!==e&&o.alive){o.state='flee';o.fleeing=true;o.fleeX=o.pos.x*0.6;o.st=0;releaseAttackToken(o);}toastText('The champion falls — his host routs!',2600);LOG('growth_boss_rout',{level:LEVEL});} e.state = 'dead'; e.st = 0; G.kills++; cvOnKill(e); releaseAttackToken(e); gainSpirit(10); if (WORLD === 'lehi') onLehiKill(e);
   e.play('Death01', { loop: false, ts: 1.1, fade: 0.1, restart: true }); e.bar.visible = false; LOG('enemy_dead', { kind: e.kind });
   if (!NET.isMultiplayer && !G.boss && G.enemies.every(x => !x.alive) && captivesLeft() === 0 && LEVEL !== 6) finisher(e, false);
 }
@@ -3457,7 +3490,7 @@ function updateEnemy(e, dt) {
   let T = P;
   if ((LEVEL === 3 || LEVEL >= 5) && ALLIES.length && e.alive) {
     e.foeT = (e.foeT || 0) - dt;
-    if (e.foeT <= 0 || !e.foe || e.foe.down) { e.foeT = 1.1 + Math.random() * 0.6; let best = P, bd = P.pos.distanceTo(e.pos) * (P.state === 'dead' ? 99 : 1); for (const a of ALLIES) { if (a.down || a.benched) continue; const d = a.pos.distanceTo(e.pos) * 1.7; if (d < bd) { bd = d; best = a; } } e.foe = best; }
+    if (e.foeT <= 0 || !e.foe || e.foe.down) { e.foeT = 1.1 + Math.random() * 0.6; let best = P, bd = P.pos.distanceTo(e.pos) * (P.state === 'dead' ? 99 : 1); for (const a of ALLIES) { if (a.down || a.benched) continue; const d = a.pos.distanceTo(e.pos) * (G.objective?.type==='protect' ? 1/objectiveSpec('protect').allyBias : 1.7); if (d < bd) { bd = d; best = a; } } e.foe = best; }
     T = e.foe || P;
   }
   const dx = T.pos.x - e.pos.x, dz = T.pos.z - e.pos.z, d = Math.hypot(dx, dz) || 0.001, face = Math.atan2(dx, dz);
@@ -3477,7 +3510,7 @@ function updateEnemy(e, dt) {
       e.yaw = turnTo(e.yaw, face, dt * 6);
       const MAXA = (G.wave >= 3 ? 4 : G.wave >= 2 ? 3 : 2) + (LEVEL === 2 ? STORY_L2.hard.attackers : LEVEL === 3 ? STORY_L3.hard.attackers : LEVEL === 4 ? STORY_L4.hard.attackers : LEVEL === 5 ? STORY_L5.hard.attackers : LEVEL === 6 ? STORY_L6.hard.attackers : 0); const want = P.bound ? 4.2 : (tok || attackers < MAXA) ? 1.6 : 3.6;
       sepV.set(0, 0, 0);
-      for (const o of G.enemies) { if (o === e || !o.alive) continue; const ox = e.pos.x - o.pos.x, oz = e.pos.z - o.pos.z, od = Math.hypot(ox, oz); if (od < 1.4 && od > 0.01) { sepV.x += ox / od * (1.4 - od); sepV.z += oz / od * (1.4 - od); } }
+      for (const o of G.enemies) { if (o === e || !o.alive) continue; const ox = e.pos.x - o.pos.x, oz = e.pos.z - o.pos.z, od2 = ox*ox + oz*oz; if (od2 < 1.96 && od2 > 0.0001) { const od = Math.sqrt(od2); sepV.x += ox / od * (1.4 - od); sepV.z += oz / od * (1.4 - od); } }
       let mv = 0;
       if (!playerDown && d > want + 0.3) { mv = d > 6 ? 1 : 0.7; e.pos.x += (dx / d) * e.speed * mv * dt; e.pos.z += (dz / d) * e.speed * mv * dt; }
       else if (!playerDown && d < want - 0.5) { e.pos.x -= (dx / d) * 1.5 * dt; e.pos.z -= (dz / d) * 1.5 * dt; mv = 0.3; }
@@ -3572,7 +3605,7 @@ function updateAlly(a, dt) {
   if (a.state === 'down') { if (a.st > 9 && G.phase === 'play') { a.down = false; a.state = 'follow'; a.hp = a.maxHp * 0.5; a.play('Idle_Loop', { fade: 0.5 }); if (a.flame) a.flame.visible = true; dmgText(a.pos.clone().setY(a.pos.y + 2), 'BACK ON HIS FEET', 'heal'); LOG('ally_up', { i: a.slot }); } ground(a); a.update(dt); return; }
   const live = G.phase === 'play' && !G.cine;
   let tg = null, td = 1e9;
-  if (live) for (const e of G.enemies) { if (!e.alive || !e.obj.visible || (e.state === 'spawn' && e.st < 0.6)) continue; const d = e.pos.distanceTo(a.pos) + e.pos.distanceTo(P.pos) * 0.35 - (e.foe === a ? 2 : 0); if (d < td && e.pos.distanceTo(P.pos) < 16) { td = d; tg = e; } }
+  if (live && !G.nonCombat) for (const e of G.enemies) { if (!e.alive || !e.obj.visible || (e.state === 'spawn' && e.st < 0.6)) continue; const d = e.pos.distanceTo(a.pos) + e.pos.distanceTo(P.pos) * 0.35 - (e.foe === a ? 2 : 0); if (d < td && e.pos.distanceTo(P.pos) < 16) { td = d; tg = e; } }
   switch (a.state) {
     case 'hit': if (a.st > 0.4) a.state = 'follow'; break;
     case 'attack': {
@@ -4593,7 +4626,7 @@ function resetRun(full) {
   for (const s of spoils) { s.live = false; s.m.visible = false; } for (const a of arrows) { a.life = 0; a.m.visible = false; } prompt('');
   if (G.jawItem) { scene.remove(G.jawItem.m); scene.remove(G.jawItem.gl); G.jawItem = null; }
   if (full) { G.coins = SAVE.coins; G.armour = SAVE.armour; G.up = Object.assign(UP0(), SAVE.up); updateHeroArmorVisuals(); G.kills = 0; G.covenant = null; G.relics = []; G._joshuaCoins = false; G._jawKills = 0; G._chariotT = 0; G._brookStoneReady = false; updateRelicHUD && updateRelicHUD(); }
-  G.nonCombat=false;G.angelUsed = false; $('angel-ico').classList.remove('used'); if (G.angel) { G.angel = null; if (ANGEL) ANGEL.obj.visible = false; FX.pillar.visible = false; } G.fin = null; G.stage = null; G.wave = 0; G.spirit = 0; if (typeof LOCKED_TARGET !== 'undefined') LOCKED_TARGET = null;
+  G.nonCombat=false;G.objective=null;G.growthBossRef=null;if(typeof clearObjectiveRing==='function')clearObjectiveRing();G.angelUsed = false; $('angel-ico').classList.remove('used'); if (G.angel) { G.angel = null; if (ANGEL) ANGEL.obj.visible = false; FX.pillar.visible = false; } G.fin = null; G.stage = null; G.wave = 0; G.spirit = 0; if (typeof LOCKED_TARGET !== 'undefined') LOCKED_TARGET = null;
   if (LEVEL === 2 && WORLD !== 'lehi' && full) buildWorld('lehi');
   if (LEVEL === 3 && WORLD !== 'dan') buildWorld('dan');
   if (LEVEL === 4 && WORLD !== 'moab') buildWorld('moab'); if (LEVEL === 4) benaiahWeapon(false);
@@ -6122,6 +6155,14 @@ function bot(dt) {
     if (near && nd <= 2.45) { P.yaw = Math.atan2(near.pos.x - P.pos.x, near.pos.z - P.pos.z); press('attack'); if (near.state === 'attack' && near.st > near.hitT * 0.55 && near.st < near.hitT) press('dodge'); return; }
     toInput(-P.pos.x * 0.6, 10); return;
   }
+  if (G.nonCombat) { // Stephen / Lions' Den: witness, kite inside objective ring, never strike
+    let near=null,nd=1e9;for(const e of G.enemies){if(!e.alive)continue;const d=e.pos.distanceTo(P.pos);if(d<nd){nd=d;near=e;}}
+    const z=G.objectiveRing;let vx=z?z.x-P.pos.x:-P.pos.x,vz=z?z.z-P.pos.z:-4-P.pos.z;
+    if(near&&nd<5){vx+=(P.pos.x-near.pos.x)*.9;vz+=(P.pos.z-near.pos.z)*.9;if(near.state==='attack'&&nd<2.6&&near.st>near.hitT*.45)press('dodge');}
+    if(Math.hypot(vx,vz)>.7)toInput(vx,vz);return;
+  }
+  if (G.objective?.type==='protect') { const down=ALLIES.find(a=>a.down); if(down&&Math.hypot(down.pos.x-P.pos.x,down.pos.z-P.pos.z)>2.4){toInput(down.pos.x-P.pos.x,down.pos.z-P.pos.z);return;} }
+  if (G.objective?.type==='hold'&&G.objectiveRing&&Math.hypot(P.pos.x-G.objectiveRing.x,P.pos.z-G.objectiveRing.z)>G.objectiveRing.r*.72){toInput(G.objectiveRing.x-P.pos.x,G.objectiveRing.z-P.pos.z);return;}
   if (LEVEL === 2) return bot2(toInput);
   if (LEVEL === 5 && CH.list.length) for (const c of CH.list) {
     if (c.state !== 'warn' && c.state !== 'run') continue; const rel = P.pos.clone().sub(c.pos), along = rel.dot(c.dir), lat = rel.x * c.dir.z - rel.z * c.dir.x;
@@ -6233,7 +6274,7 @@ let lastHud = '';
 function updateHud() {
   if (G.combo && now() - G.comboT > 1.8) { G.combo = 0; $('combo').classList.remove('on'); }
   const st = STATS(); const hpP = Math.max(0, P.hp / st.maxHp * 100).toFixed(1);
-  const bp = G.fin ? (G.fin.prog * 100).toFixed(1) : G.boss ? (G.boss.hp / G.boss.maxHp * 100).toFixed(1) : 0;
+  const _hb=G.boss||((G.growthBossRef&&G.growthBossRef.alive)?G.growthBossRef:null); const bp = G.fin ? (G.fin.prog * 100).toFixed(1) : _hb ? Math.max(0,_hb.hp / _hb.maxHp * 100).toFixed(1) : 0;
   const cd = LEVEL === 2 ? (100 - G.spirit).toFixed(0) : (P.slingCd / st.slingCd * 100 || 0).toFixed(0);
   const pushOn = !!(G.fin && !G.fin.collapsing && TEMPLE && Math.hypot(P.pos.x - TEMPLE.spot.x, P.pos.z - TEMPLE.spot.z) < 3.2);
   const key = hpP + '|' + G.coins + '|' + G.armour + '|' + bp + '|' + cd + '|' + pushOn; if (key === lastHud) return; lastHud = key;
@@ -6277,7 +6318,7 @@ function updateHud() {
 
 // ------------------------------------------------------------------ loop
 const clock = new THREE.Clock();
-let frames = 0, fpsAcc = 0, fpsT = 0;
+let frames = 0, fpsAcc = 0, fpsT = 0, _lastFrameAt = 0;
 const ADAPT = !Q.has('noadapt');
 
 // ── Adaptive Quality Engine ───────────────────────────────────
@@ -6371,6 +6412,7 @@ const AQE = {
 
 function frame() {
   requestAnimationFrame(frame);
+  const _frameAt = performance.now(); if (_lastFrameAt) { G.frameMs = G.frameMs || []; G.frameMs.push(_frameAt - _lastFrameAt); if (G.frameMs.length > 600) G.frameMs.shift(); } _lastFrameAt = _frameAt;
   let rdt = Math.min(clock.getDelta(), 0.05);
   frames++; fpsAcc += rdt; fpsT += rdt;
   if (fpsT >= 1) {  // evaluate every 1 second (more responsive than 2s)
@@ -6399,7 +6441,7 @@ function frame() {
   if (G.paused) { pollGamepad(rdt); return; } // controller must still reach pause/menu UI
   if (G.hitstop > 0) { G.hitstop -= rdt; rdt *= reducedMotion() ? 0.55 : 0.05; }
   if (G.slowT > 0) { G.slowT -= rdt; if (G.slowT <= 0) G.slow = 1; }
-  const dt = rdt * (reducedMotion() ? Math.max(G.slow, 0.78) : G.slow);
+  const dt = rdt * QA_SPEED * (reducedMotion() ? Math.max(G.slow, 0.78) : G.slow);
   skyMat.uniforms.uTime.value += rdt;
   const _t0 = performance.now();
   if (BOT) bot(dt);
@@ -6420,10 +6462,11 @@ function frame() {
     sun.position.copy(P.pos).addScaledVector(SUN_DIR, 40); sun.target.position.copy(P.pos);
     // dust follows the camera area
     dust.position.set(Math.round(P.pos.x / 25) * 25, P.pos.y, Math.round(P.pos.z / 25) * 25); dust.rotation.y += dt * 0.01;
-    updateCamera(rdt); updateDmg(rdt); if (G.phase === 'play') updateHud();
+    updateCamera(rdt*QA_SPEED); updateDmg(rdt*QA_SPEED); if (G.phase === 'play') updateHud();
     if (toastT > 0) { toastT -= rdt; if (toastT <= 0) $('toast').classList.remove('on'); }
   }
   const _t1 = performance.now();
+  G.qaFrame=(G.qaFrame||0)+1; if(QA_RENDER>1 && G.qaFrame%QA_RENDER!==0){G.cpuU=(G.cpuU||0)*.95+(_t1-_t0)*.05;return;}
   renderer.info.reset();
   if (POST && composer) {
     const gu = gradePass.uniforms;
@@ -6582,7 +6625,7 @@ async function runEndlessLoop(){
     const variant=endlessVariant(G.endlessVariant);$('wave').textContent=`${G.endlessMode==='daily'?'DAILY · '+variant.short:G.endlessMode==='weekly'?'WEEKLY BOSS':variant.short} · WAVE ${G.hordeWave}${plan.boss?' · CHAMPION':plan.elite?' · ELITE':''} · ${plan.modifier.toUpperCase()} · SCORE ${endlessScore().toLocaleString()}`; if(variant.id==='dagon'){shake(.35);toastText('The pillars tremble — keep moving!',1800);} if(variant.id==='jericho')toastText('Dust falls from the broken wall.',1600);
     toast(`<b>${plan.name}</b><br>${plan.modifier} · Rank: <i>${rank.title}</i>`,2800);SFX.horn();
     G.waveSpawned=plan.list.length;
-    plan.list.forEach(([k0,x,z],j)=>{const k=variant.bias&&j%3===1&&!plan.boss?variant.bias:k0;const e=spawnEnemy(k,x,z,j*.45);if(e){let scale=1+(G.hordeWave-1)*.08;if(plan.modifier==='Armoured host')scale*=1.25;e.hp=e.maxHp=Math.round(e.maxHp*scale);e.dmg=Math.round((e.dmg||14)*(1+(G.hordeWave-1)*.04)*(plan.modifier==='Champion’s pride'?1.2:1));if(plan.modifier==='Swift host')e.speed*=1.18;}});
+    plan.list.forEach(([k0,x,z],j)=>{const k=variant.bias&&j%3===1&&!plan.boss?variant.bias:k0;const e=spawnEnemy(k,x,z,j*.45);if(e){let scale=1+(G.hordeWave-1)*.08;if(plan.modifier==='Armoured host')scale*=1.25;e.hp=e.maxHp=Math.round(e.maxHp*scale);e.dmg=Math.round((e.dmg||14)*(1+(G.hordeWave-1)*.04)*(plan.modifier==='Champion’s pride'?1.2:1));if(plan.modifier==='Swift host')e.speed*=1.18;if(plan.boss&&j===0){const profile=BOSS_PROFILES[k]||BOSS_PROFILES.captain;e.growthBoss=profile;e.bossPattern=bossPatternFor({run:13+G.hordeWave,objectiveType:'assault'});e.bossName='Champion of Wave '+G.hordeWave;G.growthBossRef=e;e.hp=e.maxHp=Math.round(Math.max(e.maxHp,420)*profile.hp/3.2);e.dmg*=profile.dmg;e.speed*=profile.speed;e.obj.scale.multiplyScalar(profile.scale);bossIntro(e,e.bossName);}}});
     if(variant.timedWave){let waited=0;while(waited<variant.timedWave&&G.phase!=='lost'&&G.isEndless){prompt(`Lions’ Den: endure ${Math.ceil(variant.timedWave-waited)}s · no weapons`);await sleep(500);waited+=.5;}G.enemies.forEach(e=>e.alive=false);prompt('');}else await until(()=>waveCleared()||G.phase==='lost');if(G.phase==='lost'||!G.isEndless)break; if(P.hp>STATS().maxHp*.5)G.variantBonus=(G.variantBonus||0)+250;
     await sleep(650);clearDead();recordEndlessBest(false);
     if(G.kills>=100)unlockFeat('horde_100');
@@ -6640,7 +6683,7 @@ function betaDiagnostics(){
     `version: ${BUILD_VERSION} · chapters: 36 · online: hidden/disabled by default · realism: optional preview`,
     `level/world: ${LEVEL}/${WORLD} · phase: ${G.phase} · stage: ${G.stage || '-'} · chapters done: ${done}/36`,
     `fps: ${G.fps || 0} · quality: ${QUALITY} · DPR: ${DPR.toFixed(2)} · draw calls: ${renderer.info.render.calls} · tris: ${renderer.info.render.triangles}`,
-    `cpu update/render ms: ${(G.cpuU || 0).toFixed(1)}/${(G.cpuR || 0).toFixed(1)} · load ms: ${nav ? Math.round(nav.duration) : 'n/a'}`,
+    `cpu update/render ms: ${(G.cpuU || 0).toFixed(1)}/${(G.cpuR || 0).toFixed(1)} · frame median/p95/long/worst: ${perfSummary(G.frameMs||[]).medianMs}/${perfSummary(G.frameMs||[]).p95Ms}/${perfSummary(G.frameMs||[]).longFrames}/${perfSummary(G.frameMs||[]).worstMs}ms · load ms: ${nav ? Math.round(nav.duration) : 'n/a'}`,
     `device: touch=${isTouch} cores=${navigator.hardwareConcurrency || '?'} memoryGB=${navigator.deviceMemory || '?'} screen=${innerWidth}x${innerHeight}`,
     `settings: difficulty=${SETTINGS.difficulty} cameraSens=${SETTINGS.cameraSens} subtitleSize=${SETTINGS.subtitleSize} highContrast=${!!SETTINGS.highContrast} lang=${SETTINGS.lang || 'en'} reducedMotion=${!!SETTINGS.reducedMotion} shake=${!!SETTINGS.shake} touch=${SETTINGS.touchLayout || 'standard'} remap=${JSON.stringify(SETTINGS.remap)}`,
     `errors: ${ERROR_RING.length?ERROR_RING.slice(-5).map(e=>e.at+' '+e.kind+': '+e.msg).join(' || '):'none captured'}`,
@@ -6822,10 +6865,10 @@ async function boot() {
   const tmp = [new Actor('phil'), new Actor('captain'), new Actor('goliath', 2.25), new Actor('archer'), new Actor('shield'), new Actor(LEVEL === 2 ? 'david' : 'samson'), new Actor('servant'), new Actor('phil', 1, 'e_phil'), new Actor('captive', 1, 'lot')].concat(LEVEL === 4 ? [new Actor('benaiah', 1), new Actor('goliath', 1.75, 'egypt'), new Actor('phil', 1, 'm_phil'), new Actor('captain', 1.2, 'lionman')] : LEVEL === 5 ? [new Actor('barak', 1), new Actor('phil', 1, 'k_phil'), new Actor('captain', 1, 'k_captain'), new Actor('servant', 1, 'isr_ally'), new Actor('moses', 1, 'deborah')] : LEVEL === 6 ? [new Actor('barak', 1.04, 'davidking'), new Actor('barak', 1, 'adino'), new Actor('servant', 1, 'eleazar'), new Actor('servant', 1, 'shammah'), new Actor('servant', 1, 'adino')] : []); tmp.forEach((a, i) => a.pos.set(i * 3, -50, 0));
   renderer.compile(scene, camera); renderer.render(scene, camera); tmp.forEach(a => a.remove());
   $('ltext').textContent = 'Ready';
-  show('loading', false); show(LQO || BOT ? 'title' : 'menu'); G.phase = 'title';
+  show('loading', false); show((LQO || BOT) && !BOT_MENU ? 'title' : 'menu'); G.phase = 'title';
   setLevelUI(); renderTitle(); renderMenu();
   requestAnimationFrame(frame);
-  if (BOT) after(600, () => $('btn-start').click());
+  if (BOT && !BOT_MENU) after(600, () => $('btn-start').click());
 }
 // ============================================================
 // CINEMATIC SCRIPTURE INTRO
@@ -6972,34 +7015,92 @@ async function book1Dressing(){
     LOG('book1_dressing',{run:lvl,terrain:kit.userData.terrain,meshes:kit.userData.stats.meshes,tris:kit.userData.stats.tris});
   }catch(e){ LOG('book1_dressing_failed',{run:lvl}); }
 }
+function objectiveRing(spec,color=0xffd36a){
+  clearObjectiveRing();
+  const r=spec.zoneRadius||6;
+  const ring=new THREE.Mesh(new THREE.RingGeometry(r-.18,r,56).rotateX(-Math.PI/2),new THREE.MeshBasicMaterial({color,transparent:true,opacity:.72,depthWrite:false,side:THREE.DoubleSide}));
+  const fill=new THREE.Mesh(new THREE.CircleGeometry(r-.18,56).rotateX(-Math.PI/2),new THREE.MeshBasicMaterial({color,transparent:true,opacity:.08,depthWrite:false,side:THREE.DoubleSide}));
+  ring.position.set(0,hgt(0,-4)+.07,-4);fill.position.set(0,hgt(0,-4)+.06,-4);scene.add(ring,fill);
+  G.objectiveRing={ring,fill,x:0,z:-4,r};return G.objectiveRing;
+}
+function clearObjectiveRing(){
+  if(!G.objectiveRing)return;scene.remove(G.objectiveRing.ring,G.objectiveRing.fill);
+  G.objectiveRing.ring.geometry.dispose();G.objectiveRing.fill.geometry.dispose();G.objectiveRing.ring.material.dispose();G.objectiveRing.fill.material.dispose();G.objectiveRing=null;
+}
 async function flowGrowthChapter(retry=false){
-  const ch=growthChapter(LEVEL);if(!ch)return;const flow=G.flowId||0;G.t0=now();G.phase='play';G.stage='growth';G.nonCombat=!!ch.nonCombat;await growthOverlay(ch);if((G.flowId||0)!==flow)return;
-  if(!retry){await card({who:`${LEVEL>=25?'BOOK III':'BOOK II'} · LEVEL ${NUM(LEVEL)} · ${ch.name.toUpperCase()}`,text:`<b>${ch.place}</b><br>${ch.objective}${ch.hazard?`<br><i>Hazard: ${ch.hazard}</i>`:''}`,verse:ch.verse,ref:ch.ref,tips:ch.nonCombat?'<b>Dodge/parry</b> and endure. <b>Do not strike back.</b> Allies witness beside you.':'<b>Sword/staff</b> up close · <b>bow/sling</b> at range · <b>dodge/parry</b> · allies fight beside you.',btn:'BEGIN'});if((G.flowId||0)!==flow)return;await covenantPanel();if((G.flowId||0)!==flow)return;}
+  const ch=growthChapter(LEVEL);if(!ch)return;const flow=G.flowId||0,spec=objectiveSpec(ch.objectiveType),pattern=bossPatternFor(ch);
+  G.t0=now();G.phase='play';G.stage='growth';G.nonCombat=!!ch.nonCombat;
+  G.objective={type:ch.objectiveType,progress:0,composure:60,momentum:0,momentumT:0,rally:0,elapsed:0,pattern:pattern.id};
+  await growthOverlay(ch);if((G.flowId||0)!==flow)return;
+  if(!retry){await card({who:`${LEVEL>=25?'BOOK III':'BOOK II'} · LEVEL ${NUM(LEVEL)} · ${ch.name.toUpperCase()}`,text:`<b>${ch.place}</b><br>${ch.objective}${ch.hazard?`<br><i>Hazard: ${ch.hazard}</i>`:''}<br><i>Champion pattern: ${pattern.name} — ${pattern.tell}</i>`,verse:ch.verse,ref:ch.ref,tips:ch.nonCombat?'<b>Dodge/parry</b> and endure inside the prayer ring. <b>Do not strike back.</b>':'<b>Sword/staff</b> up close · <b>bow/sling</b> at range · <b>dodge/parry</b> · allies fight beside you.',btn:'BEGIN'});if((G.flowId||0)!==flow)return;await covenantPanel();if((G.flowId||0)!==flow)return;}
   if(ch.nonCombat){
-    const total=ch.endurance||50;let elapsed=0,nextWave=0;
+    const total=ch.endurance||50;let elapsed=0,nextWave=0;const zone=objectiveRing(spec,0xffe9a8);
     while((G.flowId||0)===flow&&G.phase!=='lost'&&elapsed<total){
-      if(elapsed>=nextWave){const kinds=elapsed<18?['phil','archer']:elapsed<36?['shield','phil','archer']:['captain','shield','archer'];kinds.forEach((kind,i)=>spawnEnemy(kind,((i%4)-1.5)*6,-13-i*3,i*.35));nextWave+=17;toast(`<b>STEPHEN · WITNESS ${Math.ceil(total-elapsed)}s</b><br>Dodge, parry, pray — do not strike back.`,2400);}
-      prompt(`Stephen: endure ${Math.max(0,Math.ceil(total-elapsed))}s · do not strike back`);await sleep(500);elapsed+=.5;
+      if(elapsed>=nextWave){const kinds=elapsed<18?['phil','archer']:elapsed<36?['shield','phil','archer']:['captain','shield','archer'];kinds.forEach((kind,i)=>spawnEnemy(kind,((i%4)-1.5)*6,-13-i*3,i*.35));nextWave+=17;toast(`<b>STEPHEN · WITNESS ${Math.ceil(total-elapsed)}s</b><br>Stand in the prayer ring; dodge, parry, pray — do not strike back.`,2400);}
+      const inZone=Math.hypot(P.pos.x-zone.x,P.pos.z-zone.z)<=zone.r;
+      G.objective=objectiveTick(G.objective,{inZone},.5);
+      prompt(`Stephen: endure ${Math.max(0,Math.ceil(total-elapsed))}s · composure ${Math.round(G.objective.composure)}% · ${inZone?'in the prayer ring':'return to the ring'} · do not strike back`);
+      await sleep(500);elapsed+=.5*(G.objective.timerRate||1);
     }
+    clearObjectiveRing();
     if(G.phase==='lost'||(G.flowId||0)!==flow)return;G.enemies.forEach(e=>e.alive=false);prompt('');
   }else{
     const stages=ch.stages||chapterStages(ch); const profile=BOSS_PROFILES[ch.boss]||BOSS_PROFILES.captain;
     for(let si=0;si<stages.length;si++){
-      if((G.flowId||0)!==flow||G.phase==='lost')return;G.wave=si+1;
-      const objectiveLabel=si===2?'Face '+ch.bossName:ch.objectiveType==='protect'?'Protect your companions':ch.objectiveType==='hold'?'Hold your ground':ch.objectiveType==='ambush'?'Survive the ambush':ch.objective;
-      prompt(`${ch.name}: ${objectiveLabel} · Stage ${si+1}/3`);toast(`<b>${ch.name.toUpperCase()} · STAGE ${si+1}</b><br>${si===2?ch.bossName:(ch.hazard||ch.objective)}`,2600);
-      stages[si].forEach((kind,i)=>{const ambush=ch.objectiveType==='ambush'&&si<2;const x=ambush?(i%2?11:-11):((i%4)-1.5)*6;const z=ambush?(2-Math.floor(i/2)*5):(-13-Math.floor(i/4)*6);const e=spawnEnemy(kind,x,z,i*.35);if(si===2&&i===0){e.growthBoss=profile;e.maxHp=e.hp*=profile.hp;e.dmg*=profile.dmg;e.speed*=profile.speed;e.radius=.55;e.obj.scale.multiplyScalar(profile.scale);dmgText(e.pos.clone().setY(e.pos.y+2.6),ch.bossName.toUpperCase(),'crit');bossIntro(e,ch.bossName);}});
-      let stageElapsed=0, protectWarned=false;
+      if((G.flowId||0)!==flow||G.phase==='lost'){clearObjectiveRing();return;}G.wave=si+1;
+      G.objective={type:ch.objectiveType,progress:0,composure:60,momentum:0,momentumT:0,rally:0,elapsed:0,pattern:pattern.id,stage:si+1};
+      const zone=(si===1&&['hold','protect'].includes(ch.objectiveType))?objectiveRing(spec,ch.objectiveType==='protect'?0x7ae8a0:0xffd36a):null;
+      if(!zone)clearObjectiveRing();
+      const objectiveLabel=si===2?'Face '+ch.bossName+' · '+pattern.name:spec.label;
+      prompt(`${ch.name}: ${objectiveLabel} · Stage ${si+1}/3`);toast(`<b>${ch.name.toUpperCase()} · STAGE ${si+1}</b><br>${si===2?ch.bossName+' — '+pattern.tell:(ch.hazard||ch.objective)}`,2600);
+      stages[si].forEach((kind,i)=>{
+        const ambush=ch.objectiveType==='ambush'&&si<2;
+        const x=ambush?(i%2?11:-11):((i%4)-1.5)*6;
+        const z=ambush?(2-Math.floor(i/2)*5):(-13-Math.floor(i/4)*6);
+        const e=spawnEnemy(kind,x,z,i*.35);
+        if(ambush)e.speed*=spec.flankSpeed;
+        if(si===2&&i===0){e.growthBoss=profile;e.bossPattern=pattern;e.bossName=ch.bossName;G.growthBossRef=e;e.maxHp=e.hp*=profile.hp;e.dmg*=profile.dmg;e.speed*=profile.speed;e.radius=.55;e.obj.scale.multiplyScalar(profile.scale);dmgText(e.pos.clone().setY(e.pos.y+2.6),ch.bossName.toUpperCase(),'crit');bossIntro(e,ch.bossName);}
+      });
+      let stageElapsed=0,protectWarned=false,ambushTold=false,lastKills=G.kills;
       while((G.flowId||0)===flow&&G.phase!=='lost'&&G.enemies.some(e=>e.alive)){
         await sleep(350);stageElapsed+=.35;
-        if(si===1&&ch.objectiveType==='hold'){prompt(`${ch.name}: hold ${Math.max(0,Math.ceil(40-stageElapsed))}s or clear the host · Stage 2/3`);if(stageElapsed>=40){G.enemies.forEach(e=>e.alive=false);toastText('The host breaks — you held your ground.',2600);break;}}
-        if(si===1&&ch.objectiveType==='protect'&&ALLIES.length&&ALLIES.every(a=>a.down)&&!protectWarned){protectWarned=true;toastText('Your companions are down — finish the stage to rally them.',3200);}
+        const alive=G.enemies.filter(e=>e.alive);
+        if(si===1&&ch.objectiveType==='hold'&&zone){
+          const inZone=Math.hypot(P.pos.x-zone.x,P.pos.z-zone.z)<=zone.r;
+          const contested=alive.some(e=>Math.hypot(e.pos.x-zone.x,e.pos.z-zone.z)<=zone.r);
+          G.objective=objectiveTick(G.objective,{inZone,contested},.35);
+          prompt(`${ch.name}: hold the ring ${Math.min(100,Math.round(G.objective.progress/spec.holdSeconds*100))}% · ${!inZone?'return to the ring':contested?'contested — clear them out':'ground held'} · Stage 2/3`);
+          if(G.objective.complete){G.enemies.forEach(e=>e.alive=false);toastText('The host breaks — you held your ground.',2600);break;}
+        }else if(si===1&&ch.objectiveType==='protect'){
+          const down=ALLIES.find(a=>a.down);
+          const nearDownAlly=!!down&&Math.hypot(P.pos.x-down.pos.x,P.pos.z-down.pos.z)<=spec.rallyRadius;
+          G.objective=objectiveTick(G.objective,{nearDownAlly},.35);
+          if(G.objective.rallyReady&&down){down.st=99;G.objective.rally=0;effortVoice('rally',.8);toastText('Rallied — your companion rises sooner.',2200);LOG('objective_rally',{level:LEVEL});}
+          const standing=ALLIES.filter(a=>!a.down).length;
+          prompt(`${ch.name}: protect companions ${standing}/${ALLIES.length} standing${down?' · stand by the fallen to rally '+Math.round((G.objective.rally||0)/spec.rallySeconds*100)+'%':''} · Stage 2/3`);
+          if(ALLIES.length&&ALLIES.every(a=>a.down)&&!protectWarned){protectWarned=true;toastText('Your companions are down — stand beside one to rally them.',3200);}
+        }else if(si<2&&ch.objectiveType==='ambush'){
+          G.objective=objectiveTick(G.objective,{},.35);
+          prompt(`${ch.name}: ${G.objective.revealed?'ambush revealed — break the flankers':'flankers closing — watch both sides'} · Stage ${si+1}/3`);
+          if(G.objective.revealed&&!ambushTold){ambushTold=true;gainSpirit(spec.firstStrikeSpirit);toastText('Ambush read — Spirit rises.',2200);LOG('objective_ambush_revealed',{level:LEVEL,stage:si+1});}
+        }else if(si<2&&ch.objectiveType==='assault'){
+          const kills=G.kills-lastKills;lastKills=G.kills;
+          for(let i=0;i<kills;i++)G.objective=objectiveTick(G.objective,{kill:true},0);
+          G.objective=objectiveTick(G.objective,{},.35);
+          if(G.objective.momentumReady){G.objective.momentumReady=false;gainSpirit(spec.momentumSpirit);toastText('Momentum — the host recoils.',2200);LOG('objective_momentum',{level:LEVEL,stage:si+1});}
+          prompt(`${ch.name}: break the host · momentum ${G.objective.momentum||0}/${spec.momentumKills} · Stage ${si+1}/3`);
+        }
       }
+      clearObjectiveRing();
       if(G.phase==='lost')return;
-      if(si===1&&ch.objectiveType==='protect'&&ALLIES.some(a=>!a.down)){G.coins+=25;toastText('Companions protected · +25 spoils',2200);}
+      if(si===1&&ch.objectiveType==='protect'){
+        const standing=ALLIES.filter(a=>!a.down).length;
+        if(standing){const reward=spec.standingReward*standing;G.coins+=reward;toastText(`Companions protected · +${reward} spoils`,2200);}
+      }
       prompt('');await sleep(500);
     }
   }
+  G.objective=null;clearObjectiveRing();
   await card({who:ch.name.toUpperCase()+' · VICTORY',text:ch.objective,verse:ch.verse,ref:ch.ref,btn:'CONTINUE'});if((G.flowId||0)===flow)winGame();
 }
 const flowBook2=flowGrowthChapter;const book2Overlay=growthOverlay;
@@ -7225,7 +7326,7 @@ const bImport = $('set-import-save'); if (bImport) bImport.onclick = importSave;
 $('btn-reset').onclick = () => { if (!confirm('Reset all saved progress?')) return; try { localStorage.removeItem(SAVE_KEY); localStorage.removeItem(SAVE_KEY_V1); } catch (e) { } location.href = location.pathname; };
 
 // QA hook
-window.__elah = { G, camera, scene, version:BUILD_VERSION, settings:()=>SETTINGS, errors:()=>ERROR_RING.slice(), diagnostics: () => betaDiagnostics(), overlay: () => BOOK2_OVERLAY ? { terrain: BOOK2_OVERLAY.userData.terrain, stats: BOOK2_OVERLAY.userData.stats, hazardZones: BOOK2_OVERLAY.userData.hazardZones } : null, growth: () => ({ mode:G.endlessMode, variant:G.endlessVariant, nonCombat:!!G.nonCombat, seed:G.endlessSeed, wave:G.hordeWave, score:typeof endlessScore==='function'?endlessScore(!!G.extracted):0, challenge:typeof currentChallenge==='function'?currentChallenge():null, card:typeof makeRecordCard==='function'?(()=>{const c=makeRecordCard();return {w:c.width,h:c.height,data:c.toDataURL('image/png').length}})():null, save:SAVE.growth }), get calls() { G.wantCalls = true; return G.calls || null; }, get quality() { return QUALITY; }, bindStats() { let a = null; BASE.traverse(o => { if (o.isSkinnedMesh && o.name === 'SuperHero_Male') a = o.geometry.attributes.aBind; }); const rows = {}; for (let i = 0; i < a.count; i++) { const y = a.getY(i), z = a.getZ(i), x = a.getX(i); if (y < 1.45 || Math.abs(x) > 0.12) continue; const k = y.toFixed(2); const r = rows[k] || (rows[k] = { zmax: -9, zmin: 9, xmax: 0, n: 0 }); r.zmax = Math.max(r.zmax, z); r.zmin = Math.min(r.zmin, z); r.xmax = Math.max(r.xmax, Math.abs(x)); r.n++; } return rows; }, faceshot(kind, look, sc) {
+window.__elah = { G, camera, scene, version:BUILD_VERSION, settings:()=>SETTINGS, errors:()=>ERROR_RING.slice(), diagnostics: () => betaDiagnostics(), overlay: () => BOOK2_OVERLAY ? { terrain: BOOK2_OVERLAY.userData.terrain, stats: BOOK2_OVERLAY.userData.stats, hazardZones: BOOK2_OVERLAY.userData.hazardZones } : null, growth: () => ({ mode:G.endlessMode, variant:G.endlessVariant, nonCombat:!!G.nonCombat, seed:G.endlessSeed, wave:G.hordeWave, score:typeof endlessScore==='function'?endlessScore(!!G.extracted):0, challenge:typeof currentChallenge==='function'?currentChallenge():null, card:typeof makeRecordCard==='function'?(()=>{const c=makeRecordCard();return {w:c.width,h:c.height,data:c.toDataURL('image/png').length}})():null, save:SAVE.growth, objective:G.objective||null, perf:perfSummary(G.frameMs||[]) }), get calls() { G.wantCalls = true; return G.calls || null; }, get quality() { return QUALITY; }, bindStats() { let a = null; BASE.traverse(o => { if (o.isSkinnedMesh && o.name === 'SuperHero_Male') a = o.geometry.attributes.aBind; }); const rows = {}; for (let i = 0; i < a.count; i++) { const y = a.getY(i), z = a.getZ(i), x = a.getX(i); if (y < 1.45 || Math.abs(x) > 0.12) continue; const k = y.toFixed(2); const r = rows[k] || (rows[k] = { zmax: -9, zmin: 9, xmax: 0, n: 0 }); r.zmax = Math.max(r.zmax, z); r.zmin = Math.min(r.zmin, z); r.xmax = Math.max(r.xmax, Math.abs(x)); r.n++; } return rows; }, faceshot(kind, look, sc) {
     // QA: one character, close on the face, in this world's light
     if (window._fs) window._fs.remove(); const a = new Actor(kind, sc || 1, look); window._fs = a; a.pos.set(P.pos.x + 30, 0, P.pos.z); ground(a); a.yaw = 0; a.play('Idle_Loop'); a.update(0.01);
     const h = a.headPos(new THREE.Vector3()); G.phase = 'cine'; const d = (window._fsd || 0.5) * (sc || 1); G.cine = { pos: new THREE.Vector3(h.x + d * 0.3, h.y + (window._fsy || 0) * (sc || 1), h.z + d), look: h.clone().add(new THREE.Vector3(0, -0.07 * (sc || 1) + (window._fsy || 0) * 0.5 * (sc || 1), 0)), snap: true }; return h.toArray(); }, get audio() { return { ctx: AU.ctx && AU.ctx.state, track: TRACK.cur, playing: !!(TRACK.el && !TRACK.el.paused), t: TRACK.el ? +TRACK.el.currentTime.toFixed(1) : 0, failed: Object.keys(TRACK.failed), smp: Object.keys(SMP.buf) }; }, get tris() { return renderer.info.render.triangles; }, get chariots() { return CH.list.map(c => c.state + ':' + Math.round(c.d || 0) + '/' + Math.round(c.stuckAt < 1e8 ? c.stuckAt : -1)); }, get moses() { return MOSES && MOSES.pos.toArray(); }, get player() { return P && { hp: P.hp, state: P.state, pos: P.pos.toArray().map(v => +v.toFixed(2)) }; }, get boss() { return G.boss && { hp: G.boss.hp, state: G.boss.state, dist: +G.boss.pos.distanceTo(P.pos).toFixed(1) }; }, hurt(n) { G.angel = null; G.angelUsed = true; if (P.state === 'dodge' || P.state === 'spirit' || P.state === 'parry') P.state = 'idle'; damagePlayer(n, P.pos.clone().add(new THREE.Vector3(0, 0, 1))); }, win() { winGame(); }, get angel() { return !!G.angel; }, get dpr() { return DPR; }, renderer, get level() { return LEVEL; }, get fin() { return G.fin && { prog: +G.fin.prog.toFixed(3), collapsing: G.fin.collapsing }; }, get spirit() { return G.spirit; }, get world() { return WORLD; }, get allies() { return ALLIES.map(a => ({ hp: Math.round(a.hp), down: a.down, st: a.state })); }, get captives() { return (G.captives || []).map(c => ({ n: c.name, freed: c.freed, prog: +c.prog.toFixed(2) })); }, get spoils() { return spoils.filter(x => x.live).map(x => ({ type: x.type, t: +(x.t || 0).toFixed(1), pos: x.m.position.toArray().map(v => +v.toFixed(1)) })); }, get enemiesTotal() { return G.enemies.length; }, get stage() { return G.stage; }, get esc() { return ESC && { stamina: Math.round(ESC.stamina), hidden: ESC.hidden, hiding: ESC.hiding, near: +ESC.near.toFixed(1), hunters: ESC.hunters.length, chasing: ESC.hunters.filter(h => h.state === 'chase' || h.state === 'grab').length, caught: ESC.caught, toCave: WILD ? +Math.hypot(WILD.cave.x - P.pos.x, WILD.cave.z - P.pos.z).toFixed(1) : null, won: ESC.won }; }, get seq() { return G.seq; }, get l6() { return LEVEL === 6 ? { hold: +L6.hold.toFixed(1), field: Math.round(L6.field), run: L6.run, drawn: +L6.drawn.toFixed(1), hero: P.look, horde: G.horde } : null; }, dbgHide() { const r = WILD.rocks[3]; P.pos.set(r.x + r.s + 0.9, 0, r.z); ground(P); BOTI.x = BOTI.y = 0; ESC.hiding = true; return [r.x, r.z]; }, dbgH() { return ESC && { esc: this.esc, p: P.pos.toArray().map(v => +v.toFixed(1)), pst: P.state, hp: Math.round(P.hp), hs: ESC.hunters.map(h => [h.state, +h.pos.distanceTo(P.pos).toFixed(2), +h.cd.toFixed(1)]).sort((a, b) => a[1] - b[1]).slice(0, 4), log: G.log.slice(-4).map(l => l.type) }; }, devFin(p) { if (G.fin) G.fin.prog = p; }, lineup(kinds, close) { show('title', false); kinds = kinds || ['david', 'phil', 'archer', 'captain', 'shield', 'samson', 'moses']; const base = P.pos.clone(); const out = kinds.map((k, i) => { const a = new Actor(k, k === 'goliath' ? 2.25 : 1); a.pos.set(base.x + (i - (kinds.length - 1) / 2) * 0.9, 0, base.z - 3); ground(a); a.yaw = 0; a.play('Idle_Loop'); a.update(0.6); a.obj.updateMatrixWorld(true); return a; }); const c = out[0].pos; G.cine = close ? { pos: new THREE.Vector3(c.x + 0.25, c.y + close, c.z + 0.75), look: new THREE.Vector3(c.x, c.y + close - 0.05, c.z), snap: true } : { pos: new THREE.Vector3(base.x, base.y + 1.5, base.z + 1.2), look: new THREE.Vector3(base.x, base.y + 1.1, base.z - 3), snap: true }; P.obj.visible = false; MOSES.obj.visible = false; return kinds.length; }, get tdbg() { const T = TEMPLE; return T && T.collapse && { t: +T.collapse.t.toFixed(2), f: T.falling.slice(0, 6).map(f => +f.m.position.y.toFixed(2)), c0: T.crowdBase[0][4].p.y.toFixed(2), slow: G.slow, hs: G.hitstop }; }, bindDump() { const out = {}; BASE.updateMatrixWorld(true); BASE.traverse(o => { if (!o.isSkinnedMesh) return; const pa = o.geometry.attributes.position, v = new THREE.Vector3(), arr = []; for (let i = 0; i < pa.count; i++) { v.fromBufferAttribute(pa, i); o.applyBoneTransform(i, v); v.applyMatrix4(o.matrixWorld); if (v.y > (window._bdy ?? 1.45)) arr.push([+v.x.toFixed(4), +v.y.toFixed(4), +v.z.toFixed(4)]); } out[o.name] = { n: pa.count, head: arr, mw: o.matrixWorld.elements.map(x => +x.toFixed(5)), norm: pa.normalized, type: pa.array.constructor.name }; }); return out; }, sceneStats() { const res = {}; let n = 0, inst = 0; scene.traverse(o => { if (!(o.isMesh || o.isSprite || o.isPoints || o.isLine) || !o.visible) return; let p = o, vis = true; while (p) { if (!p.visible) vis = false; p = p.parent; } if (!vis) return; let a = o; while (a.parent && a.parent !== scene) a = a.parent; const isActor = !!a.children.find(c => c.isBone || (c.children && c.children.find && c.children.find(cc => cc.isBone))) || a.userData.actor; const key = (a.userData.actor ? 'ACTOR ' : isActor ? 'ACT? ' : '') + (o.isInstancedMesh ? 'I:' : '') + o.type + ' ' + (o.material && (o.material.name || o.material.type)) + ' ' + (o.geometry && o.geometry.type) + ' p=' + (a.name || a.type); res[key] = (res[key] || 0) + 1; n++; }); return { n, res: Object.entries(res).sort((x, y) => y[1] - x[1]).slice(0, 40) }; }, narr: () => ({ files: [...NARR.files], last: NARR.last, on: SETTINGS.narr }), narrScript: () => ({ L1: STORY_L1, L3: STORY_L3, L4: STORY_L4, L5: STORY_L5, L6: STORY_L6, L2: typeof STORY_L2 !== 'undefined' ? STORY_L2 : null }), narrId, save: () => SAVE, musicRenderTest, get music() { return { step: MUSIC.step, mode: MUSIC.mode, inten: +MUSIC.inten.toFixed(2), ctx: AU.ctx && AU.ctx.state }; } };
@@ -9931,7 +10032,7 @@ function handlePerfectParry(from) { G.parries=(G.parries||0)+1; cvOnParry();
     attacker.stun = 1.3;
     attacker.play('Hit_Chest', { loop: false, restart: true, ts: 0.55 });
 
-    if (attacker.poise <= 0) {
+    if (attacker.poise <= 0 && !G.nonCombat) {
       triggerPostureBreak(attacker);
     }
   }
@@ -9957,6 +10058,7 @@ function triggerPostureBreak(e) { if (!e || e.isBoss) return; bloomPulse(0.9, 0.
 }
 
 function tryExecute() {
+  if (G.nonCombat) return false;
   const vulnEnemy = targets().find(e => e.alive && !e.isBoss && e.vulnerable && e.pos.distanceTo(P.pos) < 3.4);
   if (vulnEnemy) {
     triggerExecution(vulnEnemy);

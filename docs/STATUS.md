@@ -835,3 +835,12 @@ blocker if it ships), device budgets E1, release/store D1–D5
 (push + CI first run, signing, privacy, screenshots/icon), online
 C1–C5 if advertised, naming F1, and delight playing the release
 candidate. **Phase 10 local gate: complete. Launch gate: not met.**
+
+## Sequential QA/objective pass (2026-12-23)
+
+Chapters 13–36 bot-won and all six endless variants reached wave 3 with zero
+console/exception/failed-request errors (seeded upgrades, documented QA flags;
+see GROWTH-ROADMAP-PROGRESS.md). Objective/boss/effort/perf systems landed.
+Human/device beta, realism licence, signing/store, online launch and main
+history reconciliation remain delight decisions. Public online stays hidden;
+strict locking and optional realism unchanged.

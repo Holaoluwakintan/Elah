@@ -533,6 +533,7 @@ check('local season/social depth', /seasonObjectives/.test(gameJs) && /encodeGro
 check('premium human variation and atmosphere', /this\.variation/.test(gameJs) && /userData\.pts/.test(gameJs) && /envMapIntensity=1\.35/.test(gameJs));
 check('endless variants dispatch', /ENDLESS_VARIANTS/.test(gameJs) && /data-variant/.test(indexHtml) && /dailyVariant/.test(gameJs) && /variantBest/.test(gameJs));
 check('Book II/III chapters playable dispatch', /flowGrowthChapter/.test(gameJs) && /BOOK3_CHAPTERS/.test(gameJs) && /growthOverlay/.test(gameJs) && /nonCombat/.test(gameJs));
+check('objective mechanics + boss patterns + effort voice + perf profile', /objectiveTick/.test(gameJs) && /objectiveRing/.test(gameJs) && /bossPatternTrigger/.test(gameJs) && /effortVoice/.test(gameJs) && /perfSummary/.test(gameJs) && /frameMs/.test(gameJs));
 
 check('beta P1: visible version, local errors, 44px chrome, difficulty/remap/disconnect pause, lazy net',
   /data-build-version/.test(indexHtml) && /BUILD_VERSION='2\.0\.0-beta\.1'/.test(gameJs)

@@ -117,3 +117,47 @@ boss attempts, angel rescue used?, spoils earned/spent, confusion.
   combat ≥30 FPS feel (measured where possible), no thermal shutdown
 - Offline/update/install checks pass on Android + iPhone Safari
 - Delight plays the release candidate and approves story/feel
+
+## Books II–III + endless beta script (added 2026-12-23)
+
+Use a fresh save and strict locking for campaign evidence. Do not use
+`?bot`, `?online=1`, or QA level jumps in a human beta link. Record chapter,
+attempts, deaths, time, objective confusion, boss pattern, and whether the
+player understood the prompt without help.
+
+### Objective mechanics to judge
+- [ ] Protect chapters (13, 16, 22, 25, 26, 32): enemies visibly pressure
+      companions; standing by a fallen companion rallies them; reward feels
+      earned, not mandatory grinding.
+- [ ] Hold chapters (14, 15, 21, 24, 27, 28, 35, 36): ring is readable;
+      progress only inside, slower when contested, decays outside; clearing
+      the host also completes the stage.
+- [ ] Ambush chapters (17, 20, 30, 31, 33): flankers are readable, reveal
+      moment is clear, first-strike pressure is fair on touch controls.
+- [ ] Assault chapters (18, 19, 23, 29): momentum (3 kills quickly) is
+      noticed and feels rewarding without forcing reckless play.
+- [ ] Stephen (34): non-combat is absolute — attack/execute/Spirit do not
+      damage enemies, allies witness rather than kill, prayer restores
+      composure, prayer ring and timer are understood.
+- [ ] Boss patterns: Guard Caller / Shield Wall / Archer Rain / Charger /
+      Duelist / Zealot tells are readable; phase 2/3 changes are noticed;
+      boss death routing remaining adds feels like a climax, not a skip.
+
+### Endless variants
+For Last Stand, Adullam Defence, Valley Waves, Lions' Den, Jericho Breach,
+Dagon's House and Daily Trial record: wave reached, time, score, kills,
+parries, blessing choices, extraction decision, and “one more run?” yes/no.
+- [ ] Blessing choice understood in under 10 seconds.
+- [ ] Extraction at champion waves creates a real risk/reward decision.
+- [ ] Lions' Den timed endurance is fair without weapons.
+- [ ] Daily Trial seed/challenge sharing is understood; no public online
+      buttons appear.
+
+### Audio / performance report fields
+- [ ] Effort voice layer: helpful, too quiet, too frequent, or annoying?
+      Note hero/chapter and whether it sounds like exertion, not speech.
+- [ ] Copy Settings → Beta Feedback & Diagnostics after any freeze,
+      slideshow, softlock or crash. It now includes frame median/p95/long/
+      worst ms plus FPS, quality, DPR, draw calls/tris and CPU ms.
+- [ ] Record exact phone model, RAM class if known, browser, network,
+      quality tier, heat/battery after 15 minutes, and chapter/wave.

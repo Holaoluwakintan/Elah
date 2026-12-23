@@ -233,14 +233,16 @@ export function updateBiomeKit(g, t, dt, reduced = false) {
   if (u.ring) u.ring.material.opacity = 0.3 + Math.sin(t * 2.4) * 0.13;
   if (u.lightning) u.lightning.intensity = (!reduced && Math.sin(t * 0.7) > 0.985) ? 160 : Math.max(0, u.lightning.intensity - dt * 900);
   if (u.crowd && u.crowdBase) {
-    const T3 = u.THREE; if (!T3) return; const m4 = new T3.Matrix4(), q = new T3.Quaternion(), e = new T3.Euler();
+    const T3 = u.THREE; if (!T3) return;
+    // Preallocated temps: crowd bob must not allocate per member per frame.
+    const tmp=u._crowdTmp||(u._crowdTmp={m4:new T3.Matrix4(),q:new T3.Quaternion(),e:new T3.Euler(),pos:new T3.Vector3(),scale:new T3.Vector3()});
     u.crowdBase.forEach((c, i) => {
       const bob = reduced ? 0 : Math.abs(Math.sin(t * 2.1 + c.ph)) * 0.09;
-      e.set(0, Math.atan2(-c.x, 8 - c.z), reduced ? 0 : Math.sin(t * 1.4 + c.ph) * 0.04); q.setFromEuler(e);
-      m4.compose(new T3.Vector3(c.x, 1.0 * c.s + bob, c.z), q, new T3.Vector3(c.s, c.s, c.s));
-      u.crowd.bodies.setMatrixAt(i, m4);
-      m4.compose(new T3.Vector3(c.x, 1.92 * c.s + bob, c.z), q, new T3.Vector3(c.s, c.s, c.s));
-      u.crowd.heads.setMatrixAt(i, m4);
+      tmp.e.set(0, Math.atan2(-c.x, 8 - c.z), reduced ? 0 : Math.sin(t * 1.4 + c.ph) * 0.04); tmp.q.setFromEuler(tmp.e); tmp.scale.set(c.s,c.s,c.s);
+      tmp.pos.set(c.x, 1.0 * c.s + bob, c.z); tmp.m4.compose(tmp.pos, tmp.q, tmp.scale);
+      u.crowd.bodies.setMatrixAt(i, tmp.m4);
+      tmp.pos.set(c.x, 1.92 * c.s + bob, c.z); tmp.m4.compose(tmp.pos, tmp.q, tmp.scale);
+      u.crowd.heads.setMatrixAt(i, tmp.m4);
     });
     u.crowd.bodies.instanceMatrix.needsUpdate = true;
     u.crowd.heads.instanceMatrix.needsUpdate = true;
