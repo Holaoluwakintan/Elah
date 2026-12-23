@@ -536,4 +536,5 @@ check('growth retention: Last Stand/daily/blessing/extraction/share wired',
   && /extractionPanel/.test(gameJs) && /makeRecordCard/.test(gameJs) && /navigator\.share/.test(gameJs)
   && /dailySeed/.test(gameJs) && /masteryStars/.test(gameJs) && /encodeChallenge/.test(gameJs));
 
+check('endless variants dispatch', /ENDLESS_VARIANTS/.test(gameJs) && /data-variant/.test(indexHtml) && /dailyVariant/.test(gameJs) && /variantBest/.test(gameJs));
 check('Book II/III chapters playable dispatch', /flowGrowthChapter/.test(gameJs) && /BOOK3_CHAPTERS/.test(gameJs) && /growthOverlay/.test(gameJs) && /nonCombat/.test(gameJs));

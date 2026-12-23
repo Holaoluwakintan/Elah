@@ -143,7 +143,7 @@ test('upgrade/wave tables: run mapping preserved, runs 7-12 have no waves', () =
   for (let run = 1; run <= 6; run++) assert.ok(wavesForRun(run).length >= 2);
 });
 
-import { blessingChoices, dailySeed, endlessWavePlan, runScore, masteryStars, encodeChallenge, decodeChallenge, weeklyBoss, seasonFor, sortGroupScores, analyticsEvent, BOOK2_CHAPTERS, BOOK3_CHAPTERS, GROWTH_CHAPTERS } from '../js/core/growth.js';
+import { blessingChoices, dailySeed, endlessWavePlan, runScore, masteryStars, encodeChallenge, decodeChallenge, weeklyBoss, seasonFor, sortGroupScores, analyticsEvent, BOOK2_CHAPTERS, BOOK3_CHAPTERS, GROWTH_CHAPTERS, ENDLESS_VARIANTS, dailyVariant, endlessVariant } from '../js/core/growth.js';
 test('growth: deterministic daily/endless/blessings and scoring', () => {
   assert.equal(dailySeed(new Date('2026-12-23T12:00:00Z')), 'elah-daily-2026-12-23');
   assert.deepEqual(endlessWavePlan('seed',5), endlessWavePlan('seed',5));
@@ -154,7 +154,7 @@ test('growth: deterministic daily/endless/blessings and scoring', () => {
 });
 test('growth: challenge/social/season/analytics/book2 data', () => {
   const code=encodeChallenge({mode:'daily',seed:'elah-daily-2026-12-23',score:1234,wave:5,kills:40,seconds:300,name:'Tester'});
-  assert.equal(decodeChallenge(code).score,1234); assert.equal(decodeChallenge('bad'),null);
+  assert.equal(decodeChallenge(code).score,1234); assert.equal(ENDLESS_VARIANTS.length,6); assert.equal(endlessVariant('lions').nonCombat,true); assert.ok(dailyVariant(new Date('2026-12-23')).id); assert.equal(decodeChallenge(encodeChallenge({mode:'daily',variant:'jericho',seed:'x',score:1})).variant,'jericho'); assert.equal(decodeChallenge('bad'),null);
   assert.ok(weeklyBoss(new Date('2026-12-23')).name); assert.equal(seasonFor(new Date('2026-12-23')).id,1);
   assert.deepEqual(sortGroupScores([{name:'b',score:2},{name:'a',score:9}]).map(r=>r.name),['a','b']);
   assert.equal(analyticsEvent('share_record',{score:3,evil:{}}).data.score,3);

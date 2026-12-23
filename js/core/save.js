@@ -47,7 +47,7 @@ export function normalizeSave(raw) {
   const scoreMap=(v)=>{const out={};if(v&&typeof v==='object'&&!Array.isArray(v))for(const [k,val] of Object.entries(v).slice(0,90))if(/^[a-z0-9_-]{1,32}$/i.test(k))out[k]=int(val,0,0,100000000);return out};
   const growth={
     bestScore:int(growthSrc.bestScore,0,0,100000000),bestSeconds:int(growthSrc.bestSeconds,0,0,1000000),bestParries:int(growthSrc.bestParries,0,0,1000000),runs:int(growthSrc.runs,0,0,1000000),extractions:int(growthSrc.extractions,0,0,1000000),
-    dailyBest:scoreMap(growthSrc.dailyBest),mastery:scoreMap(growthSrc.mastery),
+    dailyBest:scoreMap(growthSrc.dailyBest),variantBest:scoreMap(growthSrc.variantBest),mastery:scoreMap(growthSrc.mastery),
     playerName:typeof growthSrc.playerName==='string'?growthSrc.playerName.replace(/[<>]/g,'').slice(0,24):'',
     groupName:typeof growthSrc.groupName==='string'?growthSrc.groupName.replace(/[<>]/g,'').slice(0,32):'',
     groupCode:typeof growthSrc.groupCode==='string'?growthSrc.groupCode.replace(/[^A-Z0-9-]/gi,'').slice(0,16).toUpperCase():'',

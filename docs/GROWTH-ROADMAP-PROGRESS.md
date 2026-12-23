@@ -97,3 +97,18 @@ separate launch blocker if that preview ships publicly.
 - Browser evidence: `~/workspace/games/elah-qa/2026-12-23/growth2-book3/`
   — 36 cards, chapters 25/36 locked on fresh save, play reached in 25, 36
   and Stephen with nonCombat=true, zero console/exception/failed requests.
+
+## 7. Endless variety — built
+
+- Menu variants: Adullam Defence (wild/cave, shield bias), Valley Waves
+  (archer bias), Lions' Den Endurance (den, Daniel, no weapons, 35-second
+  timed waves), Jericho Breach (captain bias/dust), Dagon's House (temple,
+  Samson, pillar tremors), plus original Last Stand.
+- Distinct objective/hazard text, hero/world/allies, enemy bias, score
+  multiplier and healthy-wave bonus. Daily Trial rotates variant by UTC
+  date while keeping the same daily seed for everyone.
+- Per-variant best records; share card, challenge code/link and results
+  carry variant identity and remain backward-compatible with old codes.
+- Browser evidence: `~/workspace/games/elah-qa/2026-12-23/growth2-book3-endless/`
+  — visible variant menu, Lions' Den play with nonCombat=true, Daily
+  rotation to Valley on 2026-12-23, zero console/exception/failed requests.

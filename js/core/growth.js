@@ -28,7 +28,7 @@ export function runScore({kills=0,wave=1,seconds=0,parries=0,extracted=false}={}
 export function masteryStars({done=false,seconds=0,kills=0,deaths=0}={}){if(!done)return 0;let s=1;if(seconds>0&&seconds<=900)s++;if(deaths===0||kills>=20)s++;return Math.min(3,s)}
 const b64url=s=>{const b=typeof btoa==='function'?btoa(unescape(encodeURIComponent(s))):Buffer.from(s,'utf8').toString('base64');return b.replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')};
 const unb64url=s=>{s=String(s).replace(/-/g,'+').replace(/_/g,'/');while(s.length%4)s+='=';return typeof atob==='function'?decodeURIComponent(escape(atob(s))):Buffer.from(s,'base64').toString('utf8')};
-export function encodeChallenge(c){return 'ELAH1.'+b64url(JSON.stringify({v:1,mode:c.mode||'laststand',seed:String(c.seed||'').slice(0,64),score:Math.max(0,Math.floor(c.score||0)),wave:Math.max(1,Math.floor(c.wave||1)),kills:Math.max(0,Math.floor(c.kills||0)),seconds:Math.max(0,Math.floor(c.seconds||0)),name:String(c.name||'A Mighty Man').slice(0,24)}))}
+export function encodeChallenge(c){return 'ELAH1.'+b64url(JSON.stringify({v:1,mode:c.mode||'laststand',variant:String(c.variant||'laststand').slice(0,24),seed:String(c.seed||'').slice(0,64),score:Math.max(0,Math.floor(c.score||0)),wave:Math.max(1,Math.floor(c.wave||1)),kills:Math.max(0,Math.floor(c.kills||0)),seconds:Math.max(0,Math.floor(c.seconds||0)),name:String(c.name||'A Mighty Man').slice(0,24)}))}
 export function decodeChallenge(code){try{if(!String(code).startsWith('ELAH1.'))return null;const c=JSON.parse(unb64url(String(code).slice(6)));if(c.v!==1||!c.seed)return null;return {...c,score:Math.max(0,Math.floor(c.score||0)),wave:Math.max(1,Math.floor(c.wave||1)),kills:Math.max(0,Math.floor(c.kills||0)),seconds:Math.max(0,Math.floor(c.seconds||0)),name:String(c.name||'A Mighty Man').slice(0,24)}}catch{return null}}
 export function weeklyBoss(date=new Date()){const bosses=[['goliath','Goliath of Gath'],['ched','Chedorlaomer'],['egypt','The Egyptian Champion'],['captain','Captain of the Host']];const week=Math.floor(Date.UTC(date.getUTCFullYear(),date.getUTCMonth(),date.getUTCDate())/604800000);const [kind,name]=bosses[Math.abs(week)%bosses.length];return {week,kind,name,seed:`elah-week-${week}`}}
 export function seasonFor(date=new Date()){const start=Date.UTC(2026,11,23);const n=Math.max(1,Math.floor((date.getTime()-start)/(90*86400000))+1);return {id:n,name:n===1?'Season 1 · The Sifting of Gideon':`Season ${n} · Chronicles of the Covenant`,ends:new Date(start+n*90*86400000).toISOString().slice(0,10)}}
@@ -64,3 +64,14 @@ export const BOOK3_CHAPTERS=[
 ];
 export const GROWTH_CHAPTERS=[...BOOK2_CHAPTERS,...BOOK3_CHAPTERS];
 export const growthChapter=run=>GROWTH_CHAPTERS.find(c=>c.run===run)||null;
+
+export const ENDLESS_VARIANTS=[
+ {id:'laststand',name:'Mighty Men: Last Stand',short:'LAST STAND',world:'elah',hero:'davidking',objective:'Stand with the Mighty Men against escalating waves.',hazard:'Champions every fifth wave.',scoreMult:1,allies:2},
+ {id:'adullam',name:'Adullam Defence',short:'ADULLAM DEFENCE',world:'wild',hero:'davidking',objective:'Defend the cave mouth while the four hundred gather.',hazard:'Shield hosts press the cave entrance.',scoreMult:1.1,allies:3,bias:'shield'},
+ {id:'valley',name:'Valley of Elah Waves',short:'VALLEY WAVES',world:'elah',hero:'david',objective:'Hold the brook line against Philistine waves.',hazard:'Archers rain from the far slope.',scoreMult:1.05,allies:2,bias:'archer'},
+ {id:'lions',name:'Lions’ Den Endurance',short:'LIONS’ DEN',world:'den',hero:'daniel',objective:'No weapons: dodge, parry and endure each timed wave.',hazard:'Lionlike captains circle in the den.',scoreMult:1.35,allies:0,nonCombat:true,timedWave:35,bias:'lionman'},
+ {id:'jericho',name:'Jericho Breach',short:'JERICHO BREACH',world:'jericho',hero:'joshua',objective:'Hold the breach while the walls fall around you.',hazard:'Captains counter-attack through dust and rubble.',scoreMult:1.15,allies:3,bias:'captain'},
+ {id:'dagon',name:'Dagon’s House',short:'DAGON’S HOUSE',world:'temple',hero:'samson',objective:'Stand between the pillars against the Philistine lords.',hazard:'Pillar tremors shake the house each wave.',scoreMult:1.2,allies:0,bias:'shield'},
+];
+export const endlessVariant=id=>ENDLESS_VARIANTS.find(v=>v.id===id)||ENDLESS_VARIANTS[0];
+export function dailyVariant(date=new Date()){const day=Math.floor(Date.UTC(date.getUTCFullYear(),date.getUTCMonth(),date.getUTCDate())/86400000);return ENDLESS_VARIANTS[Math.abs(day)%ENDLESS_VARIANTS.length]}
