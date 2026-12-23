@@ -354,3 +354,21 @@ test('unit: endless plan is deterministic, boss every 5, score formula', () => {
   assert.equal(MP.endlessBlessingChoices('ROOMCODE', 1).length, 3);
   assert.equal(MP.endlessScore({ kills: 10, wave: 5, seconds: 120, revives: 1 }), 5690);
 });
+
+test('coop-endless: guest resume, host migration, host resume keeps score/wave', async t => {
+  const { ctx, a, b, cookieA, cookieB, code, idA, idB } = await pair(t, 'coop-endless');
+  a.send({ type: 'start_game' });
+  await a.waitFor(m => m.type === 'game_started'); await b.waitFor(m => m.type === 'game_started');
+  const wave = await a.waitFor(m => m.type === 'server_wave_spawn');
+  const room=[...ctx.app.rooms.values()][0]; room.kills=12;room.revives=1;
+  b.destroy(); await a.waitFor(m=>m.type==='player_disconnected'&&m.playerId===idB);
+  const b2=await wsConnect(ctx,{cookie:cookieB}); t.after(()=>b2.destroy()); b2.seq=b.seq;
+  b2.send({type:'resume_room',code,name:'Bob',hero:'benaiah'});
+  const resumed=await b2.waitFor(m=>m.type==='room_resumed');
+  assert.equal(resumed.playerId,idB);assert.equal(resumed.snapshot.room.mode,'coop-endless');assert.equal(resumed.snapshot.score,1450);assert.equal(resumed.snapshot.wave,wave.waveIndex+1);
+  a.destroy(); const hostChanged=await b2.waitFor(m=>m.type==='host_changed');assert.equal(hostChanged.hostId,idB);
+  const a2=await wsConnect(ctx,{cookie:cookieA});t.after(()=>a2.destroy());a2.seq=a.seq;
+  a2.send({type:'resume_room',code,name:'Alice',hero:'david'});
+  const resumedA=await a2.waitFor(m=>m.type==='room_resumed');
+  assert.equal(resumedA.playerId,idA);assert.equal(resumedA.room.hostId,idB);assert.equal(resumedA.snapshot.score,1450);
+});

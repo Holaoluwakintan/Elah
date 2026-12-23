@@ -63,6 +63,22 @@ export const BOOK3_CHAPTERS=[
  {run:36,key:'new_jerusalem',name:'New Jerusalem',place:'City of light · Symbolic finale',world:'jerusalem',hero:'john',boss:'ched',verse:'“And God shall wipe away all tears from their eyes…”',ref:'Revelation 21:4 (KJV)',objective:'Symbolic finale: defend the gates of light until the last shadow breaks.',bossName:'Captain of the Last Shadow (symbolic)',tint:0x9ad8e8,prop:'crystal',hazard:'Shadows gather outside the crystal gates.'},
 ];
 export const GROWTH_CHAPTERS=[...BOOK2_CHAPTERS,...BOOK3_CHAPTERS];
+const OBJECTIVE_BY_RUN={13:'protect',14:'hold',15:'hold',16:'protect',17:'ambush',18:'assault',19:'assault',20:'ambush',21:'hold',22:'protect',23:'assault',24:'hold',25:'protect',26:'protect',27:'hold',28:'hold',29:'assault',30:'ambush',31:'ambush',32:'protect',33:'ambush',35:'hold',36:'hold'};
+for(const ch of GROWTH_CHAPTERS)ch.objectiveType=ch.nonCombat?'endurance':(OBJECTIVE_BY_RUN[ch.run]||'assault');
+export const BOSS_PROFILES={captain:{hp:3.2,dmg:1.35,speed:1.08,scale:1.18,adds:2},ched:{hp:3.8,dmg:1.45,speed:1.04,scale:1.28,adds:2},egypt:{hp:3.5,dmg:1.55,speed:1.14,scale:1.22,adds:3},goliath:{hp:4.6,dmg:1.65,speed:.96,scale:1.42,adds:2}};
+export function chapterStages(ch){
+ const book=ch.run>=25?1:0, late=ch.run>=31?1:0;
+ const byType={
+  protect:[['phil','archer','phil','phil'],['shield','archer','phil','captain','archer'],['captain','shield','archer']],
+  hold:[['phil','phil','shield','archer'],['shield','phil','captain','archer','phil','shield'],['captain','shield','phil']],
+  ambush:[['archer','phil','archer','phil'],['phil','captain','archer','shield','phil'],['captain','archer','shield']],
+  assault:[['phil','phil','archer','captain'],['shield','archer','phil','captain','phil'],['captain','shield','archer','phil']],
+  endurance:[['phil','archer'],['shield','phil','archer'],['captain','shield','archer']],
+ };
+ const stages=(byType[ch.objectiveType]||byType.assault).map(x=>[...x]);
+ if(book)stages[1].push('archer'); if(late)stages[0].push('shield');
+ return stages;
+}
 export const growthChapter=run=>GROWTH_CHAPTERS.find(c=>c.run===run)||null;
 
 export const ENDLESS_VARIANTS=[

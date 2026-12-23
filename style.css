@@ -920,7 +920,7 @@ body.post:not(.vision):not(.dark) #vignette{background:none}
 
 /* Accessibility basics (Phase 3) */
 button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid #ffd36a;outline-offset:2px}
-body.subs-off #toast,body.subs-off #s-text,body.subs-off #s-ref,body.subs-off .cinema-verse,body.subs-off .cinema-ref{display:none!important}
+body.subs-off #s-text,body.subs-off #s-ref,body.subs-off .cinema-verse,body.subs-off .cinema-ref{display:none!important}
 @media (prefers-reduced-motion: reduce){
   *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
 }
@@ -953,3 +953,18 @@ body.reduced-motion *,body.reduced-motion *::before,body.reduced-motion *::after
 #touch button{touch-action:none;-webkit-tap-highlight-color:transparent}
 @media (pointer:coarse){.ghost,.gold{min-height:48px}.lvc{min-height:112px}}
 @media (prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
+
+/* Beta P1: chrome targets, readable text, subtitle/accessibility options */
+#topbtns button,.back,.pwa-dismiss-btn,.mp-close-btn{min-width:44px;min-height:44px;width:44px;height:44px}
+.ghost-sm,.lo-social button,.save-seg button{min-height:44px}
+.seg button,.tog{font-size:12px}.snote,.beta-label{font-size:12px;line-height:1.45}.build-version{font:800 12px system-ui,sans-serif;letter-spacing:.08em;color:#ffe2a0}
+.pwa-dismiss-btn{color:#f1e1bf}.tfoot{opacity:.92}.cinema-location{color:#e8cfa0}
+body.subs-large #s-text,body.subs-large .cinema-verse{font-size:1.18em;line-height:1.45}
+body.subs-xlarge #s-text,body.subs-xlarge .cinema-verse{font-size:1.38em;line-height:1.5}
+#s-text,.cinema-verse{background:rgba(8,4,1,.58);border-radius:10px;padding:.35em .55em}
+body.high-contrast #hud,body.high-contrast #toast,body.high-contrast #prompt,body.high-contrast .next-goal{filter:contrast(1.18)}
+body.high-contrast #toast,body.high-contrast #prompt{background:#000;color:#fff;border:2px solid #ffd36a}
+body.high-contrast .hp-badge,body.high-contrast .boss-badge{background:#000;color:#fff;border:1px solid #ffd36a}
+.remap-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0}.remap-grid button,#remap-reset{min-height:44px;border-radius:10px;border:1px solid rgba(232,194,122,.55);background:rgba(0,0,0,.35);color:#fff6df;font:800 12px system-ui,sans-serif}.remap-grid button.listening{outline:3px solid #ffd36a;background:#4a2c08}
+input,textarea{user-select:text;-webkit-user-select:text}
+.setbox .cbtns{position:sticky;bottom:0;background:rgba(20,12,4,.96);padding:10px 0 4px;z-index:2}

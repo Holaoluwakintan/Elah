@@ -98,7 +98,7 @@
     <button id="btn-leaderboard" class="gold hidden" style="margin-top:2px;background:linear-gradient(180deg,#5a3a1a,#2a1a08);box-shadow:0 4px 18px rgba(180,120,30,.4);letter-spacing:.1em;">🏆 HALL OF VALOR · RANKINGS</button>
     <div class="mcont" id="mcont"></div>
     <div class="mrow"><button id="btn-levels" class="ghost">LEVELS</button><button id="btn-feats" class="ghost">🏆 FEATS</button><button id="btn-settings" class="ghost">SETTINGS</button><a id="btn-realism" class="ghost" href="realism.html" style="text-decoration:none;display:inline-flex;align-items:center;justify-content:center" title="Optional standalone preview scene — not the main campaign">OPTIONAL REALISM PREVIEW</a></div>
-    <div class="tfoot"><a href="credits.html" target="_blank" rel="noopener">Credits</a> · <a href="#" id="btn-reset">Reset progress</a></div>
+    <div class="tfoot"><span class="build-version" data-build-version>ELAH WARRIOR v2.0.0-beta.1</span> · <a href="credits.html" target="_blank" rel="noopener">Credits</a> · <a href="#" id="btn-reset">Reset progress</a></div>
   </div>
 </div>
 
@@ -117,6 +117,14 @@
     <div class="srow"><label for="set-shake" id="set-shake-label">Camera Shake</label><button class="tog" id="set-shake" aria-label="Camera shake" aria-pressed="false"></button></div>
     <div class="srow"><label for="set-gyro">Gyro Aim</label><button class="tog" id="set-gyro" aria-label="Gyro aim" aria-pressed="false"></button></div>
     <div class="srow"><label for="set-subs" id="set-subs-label">Subtitles</label><button class="tog" id="set-subs" aria-label="Subtitles" aria-pressed="false"></button></div>
+    <div class="snote">Subtitles cover story text and verses. Gameplay toasts and prompts always stay visible.</div>
+    <div class="srow"><label id="set-difficulty-label">Difficulty</label><div class="seg" id="set-difficulty" role="group" aria-labelledby="set-difficulty-label"><button data-difficulty="story">STORY</button><button data-difficulty="warrior">WARRIOR</button><button data-difficulty="mighty">MIGHTY</button></div></div>
+    <div class="snote" id="set-difficulty-note">Story softens damage taken; Mighty is for mastery runs. Progress and unlocks are the same.</div>
+    <div class="srow"><label for="set-camera">Camera Sensitivity</label><input type="range" id="set-camera" aria-label="Camera sensitivity" min="40" max="200" step="5"><b id="set-camera-value">100%</b></div>
+    <div class="srow"><label id="set-subsize-label">Subtitle Size</label><div class="seg" id="set-subsize" role="group" aria-labelledby="set-subsize-label"><button data-subsize="normal">NORMAL</button><button data-subsize="large">LARGE</button><button data-subsize="xlarge">XL</button></div></div>
+    <div class="srow"><label for="set-contrast">High Contrast HUD</label><button class="tog" id="set-contrast" aria-label="High contrast HUD" aria-pressed="false"></button></div>
+    <details class="beta-box" id="remap-box"><summary>KEYBOARD CONTROLS · TAP TO REMAP</summary><div class="snote">Choose an action, then press a key. Escape cancels. Movement stays WASD/arrows; Q/E turn camera.</div><div class="remap-grid" id="remap-grid"></div><button id="remap-reset" type="button">RESET KEYS</button></details>
+    <div class="snote build-version" data-build-version>ELAH WARRIOR v2.0.0-beta.1</div>
     <div class="srow"><label id="set-lang-label">Language / Èdè</label><div class="seg" id="set-lang" role="group" aria-labelledby="set-lang-label"><button data-lang="en">ENGLISH</button><button data-lang="yo">YORÙBÁ</button></div></div><div class="snote" id="set-lang-note"></div>
     <div class="srow"><label id="set-touch-label">Touch Controls</label><div class="seg" id="set-touch-layout" role="group" aria-labelledby="set-touch-label"><button data-tl="standard">DEFAULT</button><button data-tl="large">LARGE</button><button data-tl="left">SOUTHPAW</button></div></div>
     <div class="srow save-backup-row">

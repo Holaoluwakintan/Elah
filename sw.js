@@ -1,7 +1,6 @@
 // ELAH WARRIOR Service Worker — offline shell + safe updates (Phase 9).
-// PRECACHE must list every runtime module game.js imports (checked in
-// tests/check_project.js); realism.js is an optional preview page and is
-// runtime-cached on first visit instead of precached.
+// PRECACHE lists the critical single-player shell. net.js (multiplayer,
+// hidden by default) and realism.js are lazy/runtime-cached only.
 //
 // Update contract: a new worker does NOT skipWaiting on install. It waits
 // until the player accepts the in-game update prompt (js/pwa.js posts
@@ -32,7 +31,6 @@ const PRECACHE = [
   './js/data/tables.js',
   './js/features.js',
   './js/game.js',
-  './js/net.js',
   './vendor/three.module.min.js',
   './manifest.webmanifest'
 ];

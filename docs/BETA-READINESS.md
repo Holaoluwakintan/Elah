@@ -106,7 +106,7 @@ evidence. Each item: gap → fix → acceptance check.
   Acceptance: from a frozen/softlocked-feeling state, player reaches
   Pause → Report → Copy in ≤3 taps; pasted text contains every field in
   "Exact bug report fields" below; works offline and in the PWA.
-- [ ] **P0-2 · Visible build identity.** `package.json` says `2.0.0` and
+- [x] **P0-2 · Visible build identity.** `package.json` says `2.0.0` and
   the SW cache is `elah-v5-2.0.0` (`sw.js:12`), but **no version is
   rendered anywhere in the UI** — menu footer is only Credits · Reset
   (`index.html:101`). Two testers on different builds are
@@ -114,7 +114,7 @@ evidence. Each item: gap → fix → acceptance check.
   or date>)` in the menu footer and Settings, from one constant also
   used by the report export. Acceptance: tester can read the version off
   the menu in a screenshot; it matches the frozen beta build.
-- [ ] **P0-3 · Error capture into the report.** There is no
+- [x] **P0-3 · Error capture into the report.** There is no
   `window.onerror` / `unhandledrejection` handler; failures surface only
   as `console.warn/error` (`js/game.js:209,233,2004`) and boot failure
   replaces loading text with `Could not load: <message>`
@@ -168,7 +168,7 @@ evidence. Each item: gap → fix → acceptance check.
 
 Accessibility:
 
-- [ ] **P1-1 · Target sizes below 44px.** Combat buttons are generous
+- [x] **P1-1 · Target sizes below 44px.** Combat buttons are generous
   (attack 92, sling 78, dodge/parry 66, push 104, exec 80 —
   `style.css:47-49,128,458-489`) but chrome is not: mute/pause 38×38
   (`style.css:32`), back 40×40 (`style.css:205`), lock-on 52×52 is fine
@@ -203,7 +203,7 @@ Accessibility:
   their actual backdrops; give `#wave`/`#goal` the same dark pill
   backing `#goal` already has. Acceptance: spot-check with a contrast
   tool on screenshots from the brightest level (Valley/Jericho).
-- [ ] **P1-4 · Subtitles scope is surprising.** The Subtitles toggle
+- [x] **P1-4 · Subtitles scope is surprising.** The Subtitles toggle
   hides `#toast`, story text/ref and cinema verse/ref
   (`style.css:923`) — i.e. turning subtitles *off* also kills toasts,
   which carry gameplay instructions ("They tear you from the pillars!…",
@@ -249,7 +249,7 @@ Accessibility:
 
 Controller / touch polish:
 
-- [ ] **P1-7 · No sensitivity / deadzone / remap options.** Camera drag
+- [x] **P1-7 · No sensitivity / deadzone / remap options.** Camera drag
   is fixed `0.006`/px horizontal-only (`js/game.js:2558-2560`), gamepad
   deadzone fixed 0.18, right-stick camera fixed 2.7 rad/s, menu stick
   threshold 0.55/240ms (`js/game.js:2618-2685`), gyro fixed 0.014
@@ -269,7 +269,7 @@ Controller / touch polish:
   (`js/game.js:2555`) — undiscoverable; document in controls line
   (`js/game.js:6985-6986`) or drop. Acceptance: scripted probe results
   recorded per device; no "camera stuck" reports unexplained.
-- [ ] **P1-9 · Gamepad discoverability + edge cases.** Mapping is only
+- [x] **P1-9 · Gamepad discoverability + edge cases.** Mapping is only
   documented on the level-select controls line (`js/game.js:6986`);
   Settings has no controller section, no "press a button" test, and
   disconnect mid-combat only toasts (`js/game.js:2607-2610`) without
@@ -492,3 +492,8 @@ players, broken advertised system, unreadable controls/story, any P1
 above confirmed by ≥2 testers → fix before launch. P2 = polish/reuse/
 minor confusion → backlog unless delight promotes. Balance changes only
 from recorded attempts/deaths, one variable at a time, retest fresh.
+
+
+## Implementation update — 2026-12-23 sequential build
+
+Visible `2.0.0-beta.1`, local error ring in diagnostics, 44px chrome targets, subtitle/toast decoupling, subtitle size/high-contrast, camera sensitivity, keyboard remapping, difficulty options and gamepad-disconnect auto-pause are implemented and covered by unit/project/browser checks where available. Remaining P1/P2 items above still require human/device evidence before launch claims.

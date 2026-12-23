@@ -2,7 +2,7 @@
 // Run: node --test tests/unit_core.mjs  (also wired into npm test)
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { normalizeSave, migrateSaveV1toV2, normalizeSettings, UP0, encodeSaveText, decodeSaveText } from '../js/core/save.js';
+import { normalizeSave, migrateSaveV1toV2, normalizeSettings, UP0, DEFAULT_REMAP, DIFFICULTY, encodeSaveText, decodeSaveText } from '../js/core/save.js';
 import { createLevelNav, WORLD_OF } from '../js/core/level-nav.js';
 import { LEVEL_ORDER } from '../js/data/levels.js';
 import { hash, vnoise, fbm, angDiff, turnTo, clampArenaPoint } from '../js/core/math.js';
@@ -34,6 +34,14 @@ test('v1 migration translates unlocked-only progress; boolMap filters before sli
   assert.equal(normalizeSave({ feats: junk }).feats.goliath, true);
 });
 
+test('save migration: legacy/future/corrupt shapes stay strict-lock safe', () => {
+  const runs=LEVEL_ORDER.map(l=>l.run);
+  assert.equal(Object.keys(migrateSaveV1toV2({unlocked:99},runs).done).length,36);
+  assert.deepEqual(migrateSaveV1toV2({unlocked:1,done:{1:true}},runs).done,{1:true});
+  const future=normalizeSave({_v:99,level:36,done:{36:true,evil:true},growth:{bestScore:'x',analytics:[{type:'ok',at:1,data:{a:1,b:{}}} ]}});
+  assert.equal(future._v,2);assert.equal(future.done[36],true);assert.equal(future.growth.bestScore,0);
+  assert.deepEqual(normalizeSettings({difficulty:'easy',cameraSens:NaN,remap:null},{}).difficulty,'warrior');
+});
 test('save text codec round-trips unicode', () => {
   const save = normalizeSave({ coins: 42, activeHero: 'david' });
   assert.deepEqual(decodeSaveText(encodeSaveText(save)), save);
@@ -45,6 +53,10 @@ test('normalizeSettings validates and clamps', () => {
   assert.equal(s.vib, true); assert.equal(s.auto, 'low'); assert.equal(s.touchLayout, 'standard');
   assert.equal(normalizeSettings(null, { shake: false, reducedMotion: true }).reducedMotion, true);
   assert.equal(normalizeSettings([], {}).q, 'auto');
+  const custom=normalizeSettings({difficulty:'mighty',cameraSens:9,subtitleSize:'xlarge',highContrast:true,remap:{attack:'KeyU',sling:'KeyU',parry:'bad'}},{});
+  assert.equal(custom.difficulty,'mighty');assert.equal(custom.cameraSens,2);assert.equal(custom.subtitleSize,'xlarge');assert.equal(custom.highContrast,true);
+  assert.equal(custom.remap.attack,'KeyU');assert.notEqual(custom.remap.sling,'KeyU');assert.equal(custom.remap.parry,DEFAULT_REMAP.parry);
+  assert.ok(DIFFICULTY.story.taken<1&&DIFFICULTY.mighty.taken>1);
 });
 
 test('strict locking: previous level done only, SAVE.open grants nothing', () => {

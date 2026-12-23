@@ -231,9 +231,8 @@ check('menu music exists', exists('audio/music_menu.mp3'));
   } catch (e) { normDetail = e.message; }
   check('normalizeSave coerces malformed saves to safe shape', normOk, normDetail);
 
-  check('Q/E are camera only (no parry/execute)', !/KeyQ'\) press\('parry'\)/.test(gameJs) && !/KeyE'\) press\('execute'\)/.test(gameJs)
-    && /KeyF'\) press\('parry'\)/.test(gameJs) && /KeyX'\) press\('execute'\)/.test(gameJs));
-  check('camera rotation is delta-time based', /CAM\.yaw \+= 1\.8 \* dt/.test(gameJs) && /CAM\.yaw -= rx \* 2\.7 \* dt/.test(gameJs) && !/CAM\.yaw \+= 0\.03/.test(gameJs));
+  check('default parry/execute keys are remappable, Q/E camera preserved', /parry:'KeyF'/.test(read('js/core/save.js')) && /execute:'KeyX'/.test(read('js/core/save.js')) && /remap\.parry/.test(gameJs) && /remap\.execute/.test(gameJs));
+  check('camera rotation is delta-time + sensitivity based', /CAM\.yaw \+= 1\.8 \* SETTINGS\.cameraSens \* dt/.test(gameJs) && /CAM\.yaw -= rx \* 2\.7 \* SETTINGS\.cameraSens \* dt/.test(gameJs) && /0\.006 \* SETTINGS\.cameraSens/.test(gameJs));
   check('game keys ignored while typing', /export const isTypingTarget/.test(read('js/core/input.js')) && (gameJs.match(/isTypingTarget\(e\)/g) || []).length >= 3);
   check('attacker token release is centralised with safety net',
     /function releaseAttackToken\(e\)/.test(gameJs) && !/attackers--/.test(gameJs)
@@ -325,8 +324,8 @@ check('accessibility basics: zoom allowed, canvas labelled, live regions, focus,
   && /id="toast" aria-live="polite"/.test(indexHtml)
   && /button:focus-visible/.test(read('style.css'))
   && /prefers-reduced-motion: reduce/.test(read('style.css'))
-  && /body\.subs-off #toast/.test(read('style.css'))
-  && /classList\.toggle\('subs-off', !SETTINGS\.subs\)/.test(gameJs)
+  && !/body\.subs-off #toast/.test(read('style.css')) && /body\.subs-off #s-text/.test(read('style.css'))
+  && /classList\.toggle\('subs-off',!SETTINGS\.subs\)/.test(gameJs)
   && /aria-pressed/.test(indexHtml) && /setAttribute\('aria-pressed'/.test(gameJs));
 check('page metadata describes the real 36-level campaign',
   /36-level 3D Bible combat saga/.test(indexHtml) && !/combat demo/.test(indexHtml));
@@ -376,8 +375,8 @@ check('save upgrade tracks clamped to panel caps; stale execute press cannot fir
 // optional realism preview, so extracted modules work offline too.
 {
   const sw = read('sw.js');
-  const missing = moduleFiles.filter(rel => rel !== 'js/realism.js' && rel !== 'js/realism-gate.js' && !sw.includes(`'./${rel}'`)); // realism page+gate runtime-cached on first visit
-  check('sw precache covers all runtime js modules', missing.length === 0, `missing: ${missing.join(', ')}`);
+  const missing = moduleFiles.filter(rel => rel !== 'js/realism.js' && rel !== 'js/realism-gate.js' && rel !== 'js/net.js' && !sw.includes(`'./${rel}'`)); // realism page+gate runtime-cached on first visit
+  check('sw precache covers critical runtime js modules (net/realism lazy)', missing.length === 0, `missing: ${missing.join(', ')}`);
 }
 
 
@@ -535,6 +534,14 @@ check('premium human variation and atmosphere', /this\.variation/.test(gameJs) &
 check('endless variants dispatch', /ENDLESS_VARIANTS/.test(gameJs) && /data-variant/.test(indexHtml) && /dailyVariant/.test(gameJs) && /variantBest/.test(gameJs));
 check('Book II/III chapters playable dispatch', /flowGrowthChapter/.test(gameJs) && /BOOK3_CHAPTERS/.test(gameJs) && /growthOverlay/.test(gameJs) && /nonCombat/.test(gameJs));
 
+check('beta P1: visible version, local errors, 44px chrome, difficulty/remap/disconnect pause, lazy net',
+  /data-build-version/.test(indexHtml) && /BUILD_VERSION='2\.0\.0-beta\.1'/.test(gameJs)
+  && /unhandledrejection/.test(gameJs) && /ERROR_RING/.test(gameJs) && /errors:/.test(gameJs)
+  && /#topbtns button,\.back/.test(read('style.css')) && /min-height:44px/.test(read('style.css'))
+  && /set-difficulty/.test(indexHtml) && /difficultyProfile/.test(gameJs)
+  && /remap-grid/.test(indexHtml) && /remapListening/.test(gameJs)
+  && /CONTROLLER DISCONNECTED — PAUSED/.test(gameJs)
+  && /import\('\/net\.js'\)|import\('\.\/net\.js'\)/.test(gameJs) && !/^import \{ NET \}/m.test(gameJs));
 check('beta feedback/diagnostics/checklist wired, nothing auto-sent', /betaDiagnostics/.test(gameJs) && /beta-feedback/.test(indexHtml) && /Nothing is sent automatically/.test(indexHtml) && /downloadBetaReport/.test(gameJs));
 check('premium character pass 2 + trails + boss phases', /premium character pass 2/.test(gameJs) && /this\.trail/.test(gameJs) && /bossPhase/.test(gameJs) && /impactT/.test(gameJs));
 check('terrain hazard zones + book1 dressing', /hazardZones/.test(read('js/core/biome-kit.js')) && /book1Dressing/.test(gameJs) && /terrainSlow/.test(gameJs));

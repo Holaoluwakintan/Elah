@@ -6,9 +6,12 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 // on Medium/High, so Low never downloads them (Phase 5).
 import { LEVEL_ORDER, STORY_L1, STORY_L2, STORY_L3, STORY_L4, STORY_L5, STORY_L6, STORY_L7, STORY_L8, STORY_L9, STORY_L10, STORY_L11, STORY_L12, STORY } from './data/levels.js';
 import { FEATS } from './data/feats.js';
-import { NET } from './net.js';
+// Multiplayer is hidden/disabled by default: load net.js only if the feature gate opens.
+let NET={isMultiplayer:false,isCoop:false,isCoopEndless:false,isPvP:false,isHost:false,room:null,name:'David',playerId:null,on(){},leaveRoom(){},sendAttack(){},sendProjectile(){},sendSpirit(){},sendState(){},sendHitEnemy(){},sendHitBoss(){},sendHitPlayer(){}};
+let netLoadPromise=null;
+async function loadNet(){if(!netLoadPromise)netLoadPromise=import('./net.js').then(m=>{NET=m.NET;return NET;});return netLoadPromise;}
 import { FEATURES } from './features.js';
-import { SET_KEY, SAVE_KEY, SAVE_KEY_V1, UP0, normalizeSettings, normalizeSave, migrateSaveV1toV2, encodeSaveText, decodeSaveText } from './core/save.js';
+import { SET_KEY, SAVE_KEY, SAVE_KEY_V1, UP0, normalizeSettings, normalizeSave, DEFAULT_REMAP, DIFFICULTY, migrateSaveV1toV2, encodeSaveText, decodeSaveText } from './core/save.js';
 import { createLevelNav, WORLD_OF } from './core/level-nav.js';
 import { hash, vnoise, fbm, angDiff, turnTo, clampArenaPoint } from './core/math.js';
 import { stripTags, narrId } from './core/text.js';
@@ -17,11 +20,16 @@ import { createFlowTimers } from './core/timers.js';
 import { QP, PITH, PITD, ARENA_BY, MUSIC_CFG } from './data/config.js';
 import { UPG1, WAVES6, upgradeTableForRun, wavesForRun } from './data/tables.js';
 import { BIOMES, biomeFor, chapterCardArt, motifFor, STRINGS, t as tr, nextGoal, masteryTitle } from './core/growth2.js';
-import { blessingChoices, dailySeed, dateKey, endlessWavePlan, runScore, masteryStars, encodeChallenge, decodeChallenge, weeklyBoss, seasonFor, sortGroupScores, analyticsEvent, BOOK2_CHAPTERS, BOOK3_CHAPTERS, GROWTH_CHAPTERS, growthChapter, ENDLESS_VARIANTS, endlessVariant, dailyVariant, seasonObjectives, cosmeticTitle, encodeGroup, decodeGroup, mergeGroupScores, analyticsFunnel } from './core/growth.js';
+import { blessingChoices, dailySeed, dateKey, endlessWavePlan, runScore, masteryStars, encodeChallenge, decodeChallenge, weeklyBoss, seasonFor, sortGroupScores, analyticsEvent, BOOK2_CHAPTERS, BOOK3_CHAPTERS, GROWTH_CHAPTERS, growthChapter, ENDLESS_VARIANTS, endlessVariant, dailyVariant, seasonObjectives, cosmeticTitle, chapterStages, BOSS_PROFILES, encodeGroup, decodeGroup, mergeGroupScores, analyticsFunnel } from './core/growth.js';
 
 // ------------------------------------------------------------------ setup
 const Q = new URLSearchParams(location.search);
 const BOT = Q.has('bot');
+const BUILD_VERSION='2.0.0-beta.1';
+const ERROR_RING=(()=>{try{const a=JSON.parse(sessionStorage.getItem('elah-errors')||'[]');return Array.isArray(a)?a.slice(-20):[]}catch(e){return[]}})();
+function captureLocalError(kind,err){try{const msg=String((err&&err.message)||err||'unknown').slice(0,300);const stack=String((err&&err.stack)||'').split('\n').slice(0,3).join(' | ').slice(0,500);ERROR_RING.push({at:new Date().toISOString(),kind,msg,stack,level:typeof LEVEL!=='undefined'?LEVEL:null,phase:typeof G!=='undefined'?G.phase:null});while(ERROR_RING.length>20)ERROR_RING.shift();sessionStorage.setItem('elah-errors',JSON.stringify(ERROR_RING));}catch(e){}}
+addEventListener('error',e=>captureLocalError('error',e.error||e.message));
+addEventListener('unhandledrejection',e=>captureLocalError('unhandledrejection',e.reason));
 // ---- settings (localStorage 'elah-settings'): graphics quality, music + sound volume, vibration
 function detectQuality() {
   // a quick guess from the GPU name, memory and screen; the in-game frame-rate watch corrects it later
@@ -39,7 +47,9 @@ function detectQuality() {
 const _prefersReduced = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 const SETTINGS = normalizeSettings((() => { try { return JSON.parse(localStorage.getItem(SET_KEY) || '{}'); } catch (e) { return {}; } })(),
   { shake: !_prefersReduced, reducedMotion: _prefersReduced });
-if (typeof document !== 'undefined' && document.body) { document.body.classList.toggle('subs-off', !SETTINGS.subs); document.body.classList.toggle('reduced-motion', SETTINGS.reducedMotion); }
+function applyAccessibilitySettings(){if(!document.body)return;document.body.classList.toggle('subs-off',!SETTINGS.subs);document.body.classList.toggle('subs-large',SETTINGS.subtitleSize==='large');document.body.classList.toggle('subs-xlarge',SETTINGS.subtitleSize==='xlarge');document.body.classList.toggle('high-contrast',!!SETTINGS.highContrast);document.body.classList.toggle('reduced-motion',SETTINGS.reducedMotion);document.querySelectorAll('[data-build-version]').forEach(el=>el.textContent='ELAH WARRIOR v'+BUILD_VERSION);}
+if (typeof document !== 'undefined' && document.body) applyAccessibilitySettings();
+const difficultyProfile=()=>DIFFICULTY[SETTINGS.difficulty]||DIFFICULTY.warrior;
 const reducedMotion = () => !!SETTINGS.reducedMotion;
 function applyReducedMotion() {
   if (document.body) document.body.classList.toggle('reduced-motion', SETTINGS.reducedMotion);
@@ -2556,7 +2566,7 @@ let STATS = () => LEVEL === 11
 
 // ------------------------------------------------------------------ input
 const IN = { x: 0, y: 0, kx: 0, ky: 0, q: null, keys: {}, push: false };
-const pushHeld = () => IN.push || !!IN.keys.KeyR || (BOT && BOTI.push);
+const pushHeld = () => IN.push || !!IN.keys[SETTINGS.remap.push] || (BOT && BOTI.push);
 const now = () => performance.now() / 1000;
 const _pressQ = createPressQueue(now); IN.q = _pressQ.q;
 function press(k) { _pressQ.press(k); if (!BOT) audioInit(); }
@@ -2601,22 +2611,23 @@ const up = () => b.classList.remove('down'); b.addEventListener('pointerup', up)
   // camera drag (touch on right side / mouse anywhere on canvas)
   let did = null, lx = 0, moved = 0, downBtn = 0;
   canvas.addEventListener('pointerdown', (e) => { did = e.pointerId; lx = e.clientX; moved = 0; downBtn = e.button; canvas.setPointerCapture(did); audioInit(); });
-  canvas.addEventListener('pointermove', (e) => { if (e.pointerId !== did) return; const dx = e.clientX - lx; lx = e.clientX; moved += Math.abs(dx); if (moved > 6) { CAM.yaw -= dx * 0.006; CAM.lastDrag = now(); } });
+  canvas.addEventListener('pointermove', (e) => { if (e.pointerId !== did) return; const dx = e.clientX - lx; lx = e.clientX; moved += Math.abs(dx); if (moved > 6) { CAM.yaw -= dx * 0.006 * SETTINGS.cameraSens; CAM.lastDrag = now(); } });
   canvas.addEventListener('pointerup', (e) => { if (e.pointerId !== did) return; did = null; if (e.pointerType === 'mouse' && moved <= 6 && G.phase === 'play') press(downBtn === 2 ? 'sling' : 'attack'); });
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
   addEventListener('keydown', (e) => {
     if (isTypingTarget(e)) return; // typing a name/chat/room code must not attack/dodge/pause
     IN.keys[e.code] = true; audioInit();
     if (e.repeat) return;
-    if (e.code === 'KeyJ' || e.code === 'Enter') press('attack');
+    const remap=SETTINGS.remap;
+    if (e.code === remap.attack || e.code === 'Enter') press('attack');
     if (G.skipStory && (e.code === 'Space' || e.code === 'Enter' || e.code === 'Escape')) { G.skipStory(); e.preventDefault(); return; }
-    if (e.code === 'KeyK' || e.code === 'KeyC') press('sling');
-    if (e.code === 'KeyF') press('parry'); // Q/E are camera only in battle
-    if (e.code === 'KeyE' && G.phase === 'adullam') press('interact'); // hub interact
-    if (e.code === 'KeyX') press('execute'); // E is camera only
+    if (e.code === remap.sling || e.code === 'KeyC') press('sling');
+    if (e.code === remap.parry) press('parry'); // Q/E are camera only in battle
+    if (e.code === remap.interact && G.phase === 'adullam') press('interact'); // hub interact
+    if (e.code === remap.execute) press('execute'); // E is camera only
     if (e.code === 'Tab' && G.phase === 'play' && !G.paused) { e.preventDefault(); toggleLockOn(); } // Tab stays free for menu/dialog keyboard navigation outside play
-    if (e.code === 'Space' || (e.code === 'ShiftLeft' && G.stage !== 'escape') || e.code === 'KeyL') { press('dodge'); e.preventDefault(); }
-    if (e.code === 'Escape' || e.code === 'KeyP') togglePause();
+    if (e.code === remap.dodge || (e.code === 'ShiftLeft' && G.stage !== 'escape') || e.code === 'KeyL') { press('dodge'); e.preventDefault(); }
+    if (e.code === 'Escape' || e.code === remap.pause) togglePause();
   });
   addEventListener('keyup', (e) => { IN.keys[e.code] = false; });
 }
@@ -2650,8 +2661,10 @@ window.addEventListener('gamepadconnected', (e) => {
   SFX.shofar && SFX.shofar();
 });
 window.addEventListener('gamepaddisconnected', () => {
-  GP.connected = false;
-  toast('🎮 CONTROLLER DISCONNECTED', 2500);
+  GP.connected = false; GP.lastButtons={}; IN.kx=0; IN.ky=0; IN.push=false;
+  const wasPlaying=typeof G!=='undefined'&&(G.phase==='play'||G.phase==='adullam')&&!G.paused;
+  if(wasPlaying)togglePause(true);
+  toast(wasPlaying?'🎮 CONTROLLER DISCONNECTED — PAUSED':'🎮 CONTROLLER DISCONNECTED', 3500);
 });
 
 function pollGamepad(dt = 1 / 60) {
@@ -2672,7 +2685,7 @@ function pollGamepad(dt = 1 / 60) {
   // Right Stick: Camera Look
   const rx = gp.axes[2] || 0;
   if (Math.abs(rx) > deadzone) {
-    CAM.yaw -= rx * 2.7 * dt; // delta-time: same turn speed at any refresh rate
+    CAM.yaw -= rx * 2.7 * SETTINGS.cameraSens * dt; // delta-time: same turn speed at any refresh rate
   }
 
   // D-Pad navigation
@@ -2784,7 +2797,7 @@ function readKeys(dt = 1 / 60) {
   const typing = isTypingTarget({ target: document.activeElement });
   const k = typing ? {} : IN.keys;
   IN.kx = (k.KeyD || k.ArrowRight ? 1 : 0) - (k.KeyA || k.ArrowLeft ? 1 : 0); IN.ky = (k.KeyS || k.ArrowDown ? 1 : 0) - (k.KeyW || k.ArrowUp ? 1 : 0);
-  if (k.KeyQ) CAM.yaw += 1.8 * dt; if (k.KeyE) CAM.yaw -= 1.8 * dt; // delta-time camera
+  if (k.KeyQ) CAM.yaw += 1.8 * SETTINGS.cameraSens * dt; if (k.KeyE && G.phase!=='adullam') CAM.yaw -= 1.8 * SETTINGS.cameraSens * dt; // delta-time camera
   pollGamepad(dt);
 }
 
@@ -2902,6 +2915,7 @@ document.addEventListener('keydown', (e) => {
 
 // ------------------------------------------------------------------ player
 function damagePlayer(dmg, from) {
+  dmg*=difficultyProfile().taken;
   if (NET && NET.isMultiplayer) return; // Phase 8: server player_damaged owns HP/death
   haptic && haptic('damage');
   if (P.state === 'dead' || G.phase !== 'play') return;
@@ -3388,6 +3402,7 @@ function spawnEnemy(kind, x, z, delay = 0) {
   G.enemies.push(e); return e;
 }
 function hurtEnemy(e, dmg, dir, src, crit = false, from = P) {
+  if(from===P&&!G.nonCombat)dmg*=difficultyProfile().dealt;
   if (NET && NET.isMultiplayer && NET.isCoop) return; // Phase 8: server owns enemy/boss HP
   if (!e.alive) return;
   if (e.isBoss) return hurtBoss(e, dmg, dir, src);
@@ -3399,7 +3414,7 @@ function hurtEnemy(e, dmg, dir, src, crit = false, from = P) {
       return;
     }
   }
-  e.hp -= dmg; e.flash = 1; e.impactT = crit ? 1 : 0.65; if(e.maxHp>=420&&e.hp>0){const f=e.hp/e.maxHp; if(f<=0.34)bossPhase(e,3,e.kind); else if(f<=0.67)bossPhase(e,2,e.kind);} LOG('enemy_hit', { src, dmg: Math.round(dmg), hp: Math.round(e.hp), kind: e.kind }); if (from === P) comboHit();
+  e.hp -= dmg; e.flash = 1; e.impactT = crit ? 1 : 0.65; if(e.maxHp>=420&&e.hp>0){const f=e.hp/e.maxHp; if(f<=0.34)bossPhase(e,3,e.kind); else if(f<=0.67)bossPhase(e,2,e.kind); if(e.growthBoss&&!e._addsSpawned&&f<=0.67){e._addsSpawned=true;for(let i=0;i<(e.growthBoss.adds||2);i++)spawnEnemy(i%2?'archer':'phil',e.pos.x+(i?5:-5),e.pos.z-4,i*.4);toastText('The champion calls his guard!',2200);LOG('growth_boss_adds',{level:LEVEL});}} LOG('enemy_hit', { src, dmg: Math.round(dmg), hp: Math.round(e.hp), kind: e.kind }); if (from === P) comboHit();
   const poiseDmg = (src === 'staff' ? 35 : src === 'sling' ? 25 : src === 'spirit' ? 100 : 22) * (crit ? 1.8 : 1.0);
   e.poise = Math.max(0, (e.poise ?? e.maxPoise) - poiseDmg);
   if (e.poise <= 0 && e.stagger <= 0 && e.alive) {
@@ -6622,12 +6637,13 @@ function betaDiagnostics(){
   const done = Object.keys(SAVE.done || {}).filter(k => SAVE.done[k]).length;
   return [
     'ELAH WARRIOR beta report',
-    'version: 2.0.0 · chapters: 36 · online: hidden/disabled by default · realism: optional preview',
+    `version: ${BUILD_VERSION} · chapters: 36 · online: hidden/disabled by default · realism: optional preview`,
     `level/world: ${LEVEL}/${WORLD} · phase: ${G.phase} · stage: ${G.stage || '-'} · chapters done: ${done}/36`,
     `fps: ${G.fps || 0} · quality: ${QUALITY} · DPR: ${DPR.toFixed(2)} · draw calls: ${renderer.info.render.calls} · tris: ${renderer.info.render.triangles}`,
     `cpu update/render ms: ${(G.cpuU || 0).toFixed(1)}/${(G.cpuR || 0).toFixed(1)} · load ms: ${nav ? Math.round(nav.duration) : 'n/a'}`,
     `device: touch=${isTouch} cores=${navigator.hardwareConcurrency || '?'} memoryGB=${navigator.deviceMemory || '?'} screen=${innerWidth}x${innerHeight}`,
-    `settings: lang=${SETTINGS.lang || 'en'} reducedMotion=${!!SETTINGS.reducedMotion} shake=${!!SETTINGS.shake} touch=${SETTINGS.touchLayout || 'standard'}`,
+    `settings: difficulty=${SETTINGS.difficulty} cameraSens=${SETTINGS.cameraSens} subtitleSize=${SETTINGS.subtitleSize} highContrast=${!!SETTINGS.highContrast} lang=${SETTINGS.lang || 'en'} reducedMotion=${!!SETTINGS.reducedMotion} shake=${!!SETTINGS.shake} touch=${SETTINGS.touchLayout || 'standard'} remap=${JSON.stringify(SETTINGS.remap)}`,
+    `errors: ${ERROR_RING.length?ERROR_RING.slice(-5).map(e=>e.at+' '+e.kind+': '+e.msg).join(' || '):'none captured'}`,
     `recent log: ${(G.log || []).slice(-8).map(x => x.type).join(', ') || '-'}`,
     'feedback: ' + (($('beta-feedback') && $('beta-feedback').value.trim()) || '(none written)'),
   ].join('\n');
@@ -6967,12 +6983,21 @@ async function flowGrowthChapter(retry=false){
     }
     if(G.phase==='lost'||(G.flowId||0)!==flow)return;G.enemies.forEach(e=>e.alive=false);prompt('');
   }else{
-    const stages=ch.stages||[['phil','phil','archer','phil'],['shield','archer','phil','captain','phil'],['captain','shield','archer']];
+    const stages=ch.stages||chapterStages(ch); const profile=BOSS_PROFILES[ch.boss]||BOSS_PROFILES.captain;
     for(let si=0;si<stages.length;si++){
-      if((G.flowId||0)!==flow||G.phase==='lost')return;G.wave=si+1;prompt(`${ch.name}: ${si===2?'Face '+ch.bossName:ch.objective} · Stage ${si+1}/3`);toast(`<b>${ch.name.toUpperCase()} · STAGE ${si+1}</b><br>${si===2?ch.bossName:(ch.hazard||ch.objective)}`,2600);
-      stages[si].forEach((kind,i)=>{const e=spawnEnemy(kind,((i%4)-1.5)*6,-13-Math.floor(i/4)*6,i*.35);if(si===2&&i===0){e.maxHp=e.hp*=3.2;e.dmg*=1.35;e.speed*=1.08;e.radius=.55;e.obj.scale.multiplyScalar(1.18);dmgText(e.pos.clone().setY(e.pos.y+2.6),ch.bossName.toUpperCase(),'crit');bossIntro(e,ch.bossName);}});
-      while((G.flowId||0)===flow&&G.phase!=='lost'&&G.enemies.some(e=>e.alive))await sleep(350);
-      if(G.phase==='lost')return;prompt('');await sleep(500);
+      if((G.flowId||0)!==flow||G.phase==='lost')return;G.wave=si+1;
+      const objectiveLabel=si===2?'Face '+ch.bossName:ch.objectiveType==='protect'?'Protect your companions':ch.objectiveType==='hold'?'Hold your ground':ch.objectiveType==='ambush'?'Survive the ambush':ch.objective;
+      prompt(`${ch.name}: ${objectiveLabel} · Stage ${si+1}/3`);toast(`<b>${ch.name.toUpperCase()} · STAGE ${si+1}</b><br>${si===2?ch.bossName:(ch.hazard||ch.objective)}`,2600);
+      stages[si].forEach((kind,i)=>{const ambush=ch.objectiveType==='ambush'&&si<2;const x=ambush?(i%2?11:-11):((i%4)-1.5)*6;const z=ambush?(2-Math.floor(i/2)*5):(-13-Math.floor(i/4)*6);const e=spawnEnemy(kind,x,z,i*.35);if(si===2&&i===0){e.growthBoss=profile;e.maxHp=e.hp*=profile.hp;e.dmg*=profile.dmg;e.speed*=profile.speed;e.radius=.55;e.obj.scale.multiplyScalar(profile.scale);dmgText(e.pos.clone().setY(e.pos.y+2.6),ch.bossName.toUpperCase(),'crit');bossIntro(e,ch.bossName);}});
+      let stageElapsed=0, protectWarned=false;
+      while((G.flowId||0)===flow&&G.phase!=='lost'&&G.enemies.some(e=>e.alive)){
+        await sleep(350);stageElapsed+=.35;
+        if(si===1&&ch.objectiveType==='hold'){prompt(`${ch.name}: hold ${Math.max(0,Math.ceil(40-stageElapsed))}s or clear the host · Stage 2/3`);if(stageElapsed>=40){G.enemies.forEach(e=>e.alive=false);toastText('The host breaks — you held your ground.',2600);break;}}
+        if(si===1&&ch.objectiveType==='protect'&&ALLIES.length&&ALLIES.every(a=>a.down)&&!protectWarned){protectWarned=true;toastText('Your companions are down — finish the stage to rally them.',3200);}
+      }
+      if(G.phase==='lost')return;
+      if(si===1&&ch.objectiveType==='protect'&&ALLIES.some(a=>!a.down)){G.coins+=25;toastText('Companions protected · +25 spoils',2200);}
+      prompt('');await sleep(500);
     }
   }
   await card({who:ch.name.toUpperCase()+' · VICTORY',text:ch.objective,verse:ch.verse,ref:ch.ref,btn:'CONTINUE'});if((G.flowId||0)===flow)winGame();
@@ -7157,6 +7182,11 @@ function renderSettings() {
   const sGyro = $('set-gyro'); if (sGyro) { const gyroOk = isTouch && !!window.DeviceOrientationEvent; sGyro.textContent = gyroOk ? (SETTINGS.gyro ? 'ON' : 'OFF') : 'N/A'; sGyro.classList.toggle('on', SETTINGS.gyro && gyroOk); sGyro.setAttribute('aria-pressed', String(SETTINGS.gyro && gyroOk)); sGyro.disabled = !gyroOk; sGyro.title = gyroOk ? '' : 'Gyro aim needs a touch device with motion sensors'; }
   const sSubs = $('set-subs'); if (sSubs) { sSubs.textContent = SETTINGS.subs ? 'ON' : 'OFF'; sSubs.classList.toggle('on', SETTINGS.subs); sSubs.setAttribute('aria-pressed', String(SETTINGS.subs)); }
   document.querySelectorAll('#set-touch-layout button').forEach(b => { b.classList.toggle('on', b.dataset.tl === (SETTINGS.touchLayout || 'standard')); b.setAttribute('aria-pressed', String(b.dataset.tl === (SETTINGS.touchLayout || 'standard'))); });
+  document.querySelectorAll('#set-difficulty button').forEach(b=>{b.classList.toggle('on',b.dataset.difficulty===SETTINGS.difficulty);b.setAttribute('aria-pressed',String(b.dataset.difficulty===SETTINGS.difficulty));});
+  const cam=$('set-camera'); if(cam){cam.value=Math.round(SETTINGS.cameraSens*100);$('set-camera-value').textContent=Math.round(SETTINGS.cameraSens*100)+'%';}
+  document.querySelectorAll('#set-subsize button').forEach(b=>{b.classList.toggle('on',b.dataset.subsize===SETTINGS.subtitleSize);b.setAttribute('aria-pressed',String(b.dataset.subsize===SETTINGS.subtitleSize));});
+  const con=$('set-contrast'); if(con){con.textContent=SETTINGS.highContrast?'ON':'OFF';con.classList.toggle('on',SETTINGS.highContrast);con.setAttribute('aria-pressed',String(SETTINGS.highContrast));}
+  renderRemap(); applyAccessibilitySettings();
   // Show/hide export+import buttons (always visible in settings)
   const expBtn = $('set-export-save'); if (expBtn) expBtn.style.display = '';
   const impBtn = $('set-import-save'); if (impBtn) impBtn.style.display = '';
@@ -7175,6 +7205,14 @@ const bMotion = $('set-motion'); if (bMotion) bMotion.onclick = () => { SETTINGS
 const bShake = $('set-shake'); if (bShake) bShake.onclick = () => { SETTINGS.shake = !SETTINGS.shake; saveSettings(); renderSettings(); };
 const bGyro = $('set-gyro'); if (bGyro) bGyro.onclick = () => { SETTINGS.gyro = !SETTINGS.gyro; saveSettings(); renderSettings(); if (SETTINGS.gyro && typeof initGyro === 'function') initGyro(); };
 const bSubs = $('set-subs'); if (bSubs) bSubs.onclick = () => { SETTINGS.subs = !SETTINGS.subs; saveSettings(); renderSettings(); };
+document.querySelectorAll('#set-difficulty button').forEach(b=>b.onclick=()=>{SETTINGS.difficulty=b.dataset.difficulty;saveSettings();renderSettings();toastText('Difficulty: '+difficultyProfile().label,1800);});
+if($('set-camera'))$('set-camera').oninput=e=>{SETTINGS.cameraSens=e.target.value/100;saveSettings();$('set-camera-value').textContent=e.target.value+'%';};
+document.querySelectorAll('#set-subsize button').forEach(b=>b.onclick=()=>{SETTINGS.subtitleSize=b.dataset.subsize;saveSettings();renderSettings();});
+if($('set-contrast'))$('set-contrast').onclick=()=>{SETTINGS.highContrast=!SETTINGS.highContrast;saveSettings();renderSettings();};
+let remapListening=null;
+function renderRemap(){const grid=$('remap-grid');if(!grid)return;grid.innerHTML='';for(const action of Object.keys(DEFAULT_REMAP)){const b=document.createElement('button');b.type='button';b.dataset.remap=action;b.className=remapListening===action?'listening':'';b.textContent=(remapListening===action?'PRESS KEY · ':'')+action.toUpperCase()+' · '+SETTINGS.remap[action].replace('Key','').replace('Space','SPACE');b.onclick=()=>{remapListening=action;renderRemap();};grid.appendChild(b);}}
+addEventListener('keydown',e=>{if(!remapListening)return;e.preventDefault();e.stopImmediatePropagation();if(e.code==='Escape'){remapListening=null;renderRemap();return;}if(!/^(Key[A-Z]|Digit[0-9]|Space|ShiftLeft|ShiftRight|ArrowUp|ArrowDown|ArrowLeft|ArrowRight)$/.test(e.code)){toastText('That key cannot be used for remapping.',2200);return;}const action=remapListening;const other=Object.keys(SETTINGS.remap).find(a=>a!==action&&SETTINGS.remap[a]===e.code);if(other)SETTINGS.remap[other]=SETTINGS.remap[action];SETTINGS.remap[action]=e.code;remapListening=null;saveSettings();renderRemap();toastText(action.toUpperCase()+' is now '+e.code.replace('Key',''),1800);},true);
+if($('remap-reset'))$('remap-reset').onclick=()=>{SETTINGS.remap={...DEFAULT_REMAP};remapListening=null;saveSettings();renderRemap();};
 document.querySelectorAll('#set-touch-layout button').forEach(b => b.onclick = () => {
   SETTINGS.touchLayout = b.dataset.tl;
   saveSettings();
@@ -7187,7 +7225,7 @@ const bImport = $('set-import-save'); if (bImport) bImport.onclick = importSave;
 $('btn-reset').onclick = () => { if (!confirm('Reset all saved progress?')) return; try { localStorage.removeItem(SAVE_KEY); localStorage.removeItem(SAVE_KEY_V1); } catch (e) { } location.href = location.pathname; };
 
 // QA hook
-window.__elah = { G, camera, scene, diagnostics: () => betaDiagnostics(), overlay: () => BOOK2_OVERLAY ? { terrain: BOOK2_OVERLAY.userData.terrain, stats: BOOK2_OVERLAY.userData.stats, hazardZones: BOOK2_OVERLAY.userData.hazardZones } : null, growth: () => ({ mode:G.endlessMode, variant:G.endlessVariant, nonCombat:!!G.nonCombat, seed:G.endlessSeed, wave:G.hordeWave, score:typeof endlessScore==='function'?endlessScore(!!G.extracted):0, challenge:typeof currentChallenge==='function'?currentChallenge():null, card:typeof makeRecordCard==='function'?(()=>{const c=makeRecordCard();return {w:c.width,h:c.height,data:c.toDataURL('image/png').length}})():null, save:SAVE.growth }), get calls() { G.wantCalls = true; return G.calls || null; }, get quality() { return QUALITY; }, bindStats() { let a = null; BASE.traverse(o => { if (o.isSkinnedMesh && o.name === 'SuperHero_Male') a = o.geometry.attributes.aBind; }); const rows = {}; for (let i = 0; i < a.count; i++) { const y = a.getY(i), z = a.getZ(i), x = a.getX(i); if (y < 1.45 || Math.abs(x) > 0.12) continue; const k = y.toFixed(2); const r = rows[k] || (rows[k] = { zmax: -9, zmin: 9, xmax: 0, n: 0 }); r.zmax = Math.max(r.zmax, z); r.zmin = Math.min(r.zmin, z); r.xmax = Math.max(r.xmax, Math.abs(x)); r.n++; } return rows; }, faceshot(kind, look, sc) {
+window.__elah = { G, camera, scene, version:BUILD_VERSION, settings:()=>SETTINGS, errors:()=>ERROR_RING.slice(), diagnostics: () => betaDiagnostics(), overlay: () => BOOK2_OVERLAY ? { terrain: BOOK2_OVERLAY.userData.terrain, stats: BOOK2_OVERLAY.userData.stats, hazardZones: BOOK2_OVERLAY.userData.hazardZones } : null, growth: () => ({ mode:G.endlessMode, variant:G.endlessVariant, nonCombat:!!G.nonCombat, seed:G.endlessSeed, wave:G.hordeWave, score:typeof endlessScore==='function'?endlessScore(!!G.extracted):0, challenge:typeof currentChallenge==='function'?currentChallenge():null, card:typeof makeRecordCard==='function'?(()=>{const c=makeRecordCard();return {w:c.width,h:c.height,data:c.toDataURL('image/png').length}})():null, save:SAVE.growth }), get calls() { G.wantCalls = true; return G.calls || null; }, get quality() { return QUALITY; }, bindStats() { let a = null; BASE.traverse(o => { if (o.isSkinnedMesh && o.name === 'SuperHero_Male') a = o.geometry.attributes.aBind; }); const rows = {}; for (let i = 0; i < a.count; i++) { const y = a.getY(i), z = a.getZ(i), x = a.getX(i); if (y < 1.45 || Math.abs(x) > 0.12) continue; const k = y.toFixed(2); const r = rows[k] || (rows[k] = { zmax: -9, zmin: 9, xmax: 0, n: 0 }); r.zmax = Math.max(r.zmax, z); r.zmin = Math.min(r.zmin, z); r.xmax = Math.max(r.xmax, Math.abs(x)); r.n++; } return rows; }, faceshot(kind, look, sc) {
     // QA: one character, close on the face, in this world's light
     if (window._fs) window._fs.remove(); const a = new Actor(kind, sc || 1, look); window._fs = a; a.pos.set(P.pos.x + 30, 0, P.pos.z); ground(a); a.yaw = 0; a.play('Idle_Loop'); a.update(0.01);
     const h = a.headPos(new THREE.Vector3()); G.phase = 'cine'; const d = (window._fsd || 0.5) * (sc || 1); G.cine = { pos: new THREE.Vector3(h.x + d * 0.3, h.y + (window._fsy || 0) * (sc || 1), h.z + d), look: h.clone().add(new THREE.Vector3(0, -0.07 * (sc || 1) + (window._fsy || 0) * 0.5 * (sc || 1), 0)), snap: true }; return h.toArray(); }, get audio() { return { ctx: AU.ctx && AU.ctx.state, track: TRACK.cur, playing: !!(TRACK.el && !TRACK.el.paused), t: TRACK.el ? +TRACK.el.currentTime.toFixed(1) : 0, failed: Object.keys(TRACK.failed), smp: Object.keys(SMP.buf) }; }, get tris() { return renderer.info.render.triangles; }, get chariots() { return CH.list.map(c => c.state + ':' + Math.round(c.d || 0) + '/' + Math.round(c.stuckAt < 1e8 ? c.stuckAt : -1)); }, get moses() { return MOSES && MOSES.pos.toArray(); }, get player() { return P && { hp: P.hp, state: P.state, pos: P.pos.toArray().map(v => +v.toFixed(2)) }; }, get boss() { return G.boss && { hp: G.boss.hp, state: G.boss.state, dist: +G.boss.pos.distanceTo(P.pos).toFixed(1) }; }, hurt(n) { G.angel = null; G.angelUsed = true; if (P.state === 'dodge' || P.state === 'spirit' || P.state === 'parry') P.state = 'idle'; damagePlayer(n, P.pos.clone().add(new THREE.Vector3(0, 0, 1))); }, win() { winGame(); }, get angel() { return !!G.angel; }, get dpr() { return DPR; }, renderer, get level() { return LEVEL; }, get fin() { return G.fin && { prog: +G.fin.prog.toFixed(3), collapsing: G.fin.collapsing }; }, get spirit() { return G.spirit; }, get world() { return WORLD; }, get allies() { return ALLIES.map(a => ({ hp: Math.round(a.hp), down: a.down, st: a.state })); }, get captives() { return (G.captives || []).map(c => ({ n: c.name, freed: c.freed, prog: +c.prog.toFixed(2) })); }, get spoils() { return spoils.filter(x => x.live).map(x => ({ type: x.type, t: +(x.t || 0).toFixed(1), pos: x.m.position.toArray().map(v => +v.toFixed(1)) })); }, get enemiesTotal() { return G.enemies.length; }, get stage() { return G.stage; }, get esc() { return ESC && { stamina: Math.round(ESC.stamina), hidden: ESC.hidden, hiding: ESC.hiding, near: +ESC.near.toFixed(1), hunters: ESC.hunters.length, chasing: ESC.hunters.filter(h => h.state === 'chase' || h.state === 'grab').length, caught: ESC.caught, toCave: WILD ? +Math.hypot(WILD.cave.x - P.pos.x, WILD.cave.z - P.pos.z).toFixed(1) : null, won: ESC.won }; }, get seq() { return G.seq; }, get l6() { return LEVEL === 6 ? { hold: +L6.hold.toFixed(1), field: Math.round(L6.field), run: L6.run, drawn: +L6.drawn.toFixed(1), hero: P.look, horde: G.horde } : null; }, dbgHide() { const r = WILD.rocks[3]; P.pos.set(r.x + r.s + 0.9, 0, r.z); ground(P); BOTI.x = BOTI.y = 0; ESC.hiding = true; return [r.x, r.z]; }, dbgH() { return ESC && { esc: this.esc, p: P.pos.toArray().map(v => +v.toFixed(1)), pst: P.state, hp: Math.round(P.hp), hs: ESC.hunters.map(h => [h.state, +h.pos.distanceTo(P.pos).toFixed(2), +h.cd.toFixed(1)]).sort((a, b) => a[1] - b[1]).slice(0, 4), log: G.log.slice(-4).map(l => l.type) }; }, devFin(p) { if (G.fin) G.fin.prog = p; }, lineup(kinds, close) { show('title', false); kinds = kinds || ['david', 'phil', 'archer', 'captain', 'shield', 'samson', 'moses']; const base = P.pos.clone(); const out = kinds.map((k, i) => { const a = new Actor(k, k === 'goliath' ? 2.25 : 1); a.pos.set(base.x + (i - (kinds.length - 1) / 2) * 0.9, 0, base.z - 3); ground(a); a.yaw = 0; a.play('Idle_Loop'); a.update(0.6); a.obj.updateMatrixWorld(true); return a; }); const c = out[0].pos; G.cine = close ? { pos: new THREE.Vector3(c.x + 0.25, c.y + close, c.z + 0.75), look: new THREE.Vector3(c.x, c.y + close - 0.05, c.z), snap: true } : { pos: new THREE.Vector3(base.x, base.y + 1.5, base.z + 1.2), look: new THREE.Vector3(base.x, base.y + 1.1, base.z - 3), snap: true }; P.obj.visible = false; MOSES.obj.visible = false; return kinds.length; }, get tdbg() { const T = TEMPLE; return T && T.collapse && { t: +T.collapse.t.toFixed(2), f: T.falling.slice(0, 6).map(f => +f.m.position.y.toFixed(2)), c0: T.crowdBase[0][4].p.y.toFixed(2), slow: G.slow, hs: G.hitstop }; }, bindDump() { const out = {}; BASE.updateMatrixWorld(true); BASE.traverse(o => { if (!o.isSkinnedMesh) return; const pa = o.geometry.attributes.position, v = new THREE.Vector3(), arr = []; for (let i = 0; i < pa.count; i++) { v.fromBufferAttribute(pa, i); o.applyBoneTransform(i, v); v.applyMatrix4(o.matrixWorld); if (v.y > (window._bdy ?? 1.45)) arr.push([+v.x.toFixed(4), +v.y.toFixed(4), +v.z.toFixed(4)]); } out[o.name] = { n: pa.count, head: arr, mw: o.matrixWorld.elements.map(x => +x.toFixed(5)), norm: pa.normalized, type: pa.array.constructor.name }; }); return out; }, sceneStats() { const res = {}; let n = 0, inst = 0; scene.traverse(o => { if (!(o.isMesh || o.isSprite || o.isPoints || o.isLine) || !o.visible) return; let p = o, vis = true; while (p) { if (!p.visible) vis = false; p = p.parent; } if (!vis) return; let a = o; while (a.parent && a.parent !== scene) a = a.parent; const isActor = !!a.children.find(c => c.isBone || (c.children && c.children.find && c.children.find(cc => cc.isBone))) || a.userData.actor; const key = (a.userData.actor ? 'ACTOR ' : isActor ? 'ACT? ' : '') + (o.isInstancedMesh ? 'I:' : '') + o.type + ' ' + (o.material && (o.material.name || o.material.type)) + ' ' + (o.geometry && o.geometry.type) + ' p=' + (a.name || a.type); res[key] = (res[key] || 0) + 1; n++; }); return { n, res: Object.entries(res).sort((x, y) => y[1] - x[1]).slice(0, 40) }; }, narr: () => ({ files: [...NARR.files], last: NARR.last, on: SETTINGS.narr }), narrScript: () => ({ L1: STORY_L1, L3: STORY_L3, L4: STORY_L4, L5: STORY_L5, L6: STORY_L6, L2: typeof STORY_L2 !== 'undefined' ? STORY_L2 : null }), narrId, save: () => SAVE, musicRenderTest, get music() { return { step: MUSIC.step, mode: MUSIC.mode, inten: +MUSIC.inten.toFixed(2), ctx: AU.ctx && AU.ctx.state }; } };
@@ -8716,9 +8754,10 @@ let mpSelectedMode = 'coop';
 let mpSelectedHero = 'david';
 let mpSelectedLevel = 1;
 
-function initMultiplayerUI() {
+async function initMultiplayerUI() {
   const btnMp = $('btn-mp');
   if (!FEATURES.multiplayer) { if (btnMp) btnMp.classList.add('hidden'); return; }
+  await loadNet();
   if (btnMp) btnMp.classList.remove('hidden'); // hidden in HTML until the gate opens (no flash)
   const mpModal = $('mp-modal');
   const mpClose = $('mp-btn-close');
@@ -9694,7 +9733,7 @@ function initGyro() {
 function applyGyroAim(dt) {
   if (!SETTINGS.gyro || !GYRO.active || !P || G.phase !== 'play') return;
   if (GYRO.baseGamma === null) return;
-  const tilt = (GYRO.gamma - GYRO.baseGamma) * 0.014; // sensitivity
+  const tilt = (GYRO.gamma - GYRO.baseGamma) * 0.014 * SETTINGS.cameraSens; // sensitivity
   CAM.yaw += tilt * dt * 60;
 }
 
@@ -10051,7 +10090,7 @@ function updateCombatOverhaul(dt) {
 
 
 
-boot().catch((e) => { console.error(e); $('ltext').textContent = 'Could not load: ' + e.message; });
+boot().catch((e) => { console.error(e); captureLocalError('boot',e); const lt=$('ltext'); lt.innerHTML=''; const msg=document.createElement('div'); msg.textContent='Could not load ELAH v'+BUILD_VERSION+': '+e.message; const retry=document.createElement('button'); retry.className='gold'; retry.textContent='RETRY'; retry.onclick=()=>location.reload(); const copy=document.createElement('button'); copy.className='ghost'; copy.textContent='COPY ERROR REPORT'; copy.onclick=async()=>{try{await navigator.clipboard.writeText('ELAH '+BUILD_VERSION+' boot error\n'+ERROR_RING.map(x=>x.at+' '+x.msg+' '+x.stack).join('\n'));}catch(_){}}; lt.append(msg,retry,copy); });
 
 
 

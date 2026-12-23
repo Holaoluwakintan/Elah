@@ -5,7 +5,7 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "test": "node --experimental-vm-modules scripts/verify_boot.js && node scripts/check_perf_budget.js && node --test tests/unit_core.mjs tests/server_security.test.mjs tests/multiplayer.test.mjs && node --experimental-vm-modules tests/check_project.js",
+    "test": "node --experimental-vm-modules scripts/verify_boot.js && node scripts/check_perf_budget.js && node --test tests/unit_core.mjs tests/server_security.test.mjs tests/multiplayer.test.mjs tests/pwa_update.test.mjs && node --experimental-vm-modules tests/check_project.js && node tests/balance_sim.mjs >/dev/null",
     "build:mobile": "node scripts/build_mobile.js && npx cap sync android",
     "open:android": "npx cap open android",
     "test:project": "node --experimental-vm-modules tests/check_project.js",
@@ -21,7 +21,9 @@
     "build:mobile:www": "node scripts/build_mobile.js",
     "test:pwa-browser": "node tests/pwa_browser.js",
     "test:growth-browser": "node tests/growth_browser.js",
-    "test:growth2-browser": "node tests/growth2_browser.js"
+    "test:growth2-browser": "node tests/growth2_browser.js",
+    "test:balance": "node tests/balance_sim.mjs",
+    "test:pwa-update": "node --test tests/pwa_update.test.mjs"
   },
   "keywords": [
     "threejs",
