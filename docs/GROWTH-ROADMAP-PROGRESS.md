@@ -384,3 +384,38 @@ separate launch blocker if that preview ships publicly.
 - Asset compression audit/gate added; Node server now brotli/gzip
   compresses text/GLB/HDR with encoding-aware ETag and raw Range responses,
   saving about 868 KB on hero GLB gzip transfer (more with brotli).
+
+## 20. A11y/i18n, character quality gate, security refresh, beta triage
+
+- Accessibility gaps closed: screen-reader gameplay announcements
+  (polite status + assertive alert live regions; pause/resume, wave,
+  boss intro/phase, low health throttled, victory/defeat, level
+  unlocked, controller connect/disconnect), southpaw+large combined
+  touch layout, forced-colors (Windows High Contrast) CSS, and a WCAG
+  contrast gate (`scripts/check_contrast.js`, 15 pairs, in `npm test`).
+- i18n draft expanded 205→212 keys (EN/Yorùbá parity) and migrated to
+  more surfaces: touch/difficulty/quality/subtitle segments, pause
+  extras, rotate/story-skip, beta refresh/privacy note, gyro/camera/
+  difficulty labels, win/lose buttons. Yorùbá remains draft for review.
+- Character quality gate (`docs/CHARACTER-QUALITY-GATE.md`): delight
+  asked whether procedural arena images look human — honest answer no,
+  they are humanoid mannequin prototypes, not premium human. Dev-only
+  `character-compare.html?dev=1` close-ups (full/face/hands) compare
+  hero GLB (20,389 tris, 17 clips) vs procedural prototype (5,916 tris)
+  with proportions/face/hands/material/animation criteria and a
+  licensed/original sculpt+rig+PBR+hair+facial+mocap pipeline plan.
+  Procedural actors are NOT integrated into David/campaign; the
+  procedural scene is no longer called a realism replacement without
+  the prototype caveat. Premium characters need artist/licensed work.
+- Security/privacy audit refresh (`docs/SECURITY-PRIVACY-AUDIT-2026-12-23.md`):
+  headers mirrored to `vercel.json`, CSP meta in index/credits,
+  loopback-only bind by default (`ELAH_HOST` opt-in), Docker image
+  excludes realism/dev/moderation, save-import migration only for
+  pre-v2 saves, toastText for device/file-derived strings, SW precache
+  now includes statically-imported vendor addons (offline boot).
+  Remaining delight decision: strip vs keep QA query gates
+  (`?bot`/`?online=1`/`window.__elah`) in public builds.
+- Beta feedback import/triage local tool (`scripts/beta_triage.js`,
+  `npm run beta:triage`): parses in-game reports, redacts contacts,
+  classifies category/severity, dedupes by fingerprint, emits
+  markdown/CSV/JSON log. No network/tracker.
