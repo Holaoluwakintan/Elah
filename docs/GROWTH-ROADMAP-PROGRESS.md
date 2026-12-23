@@ -276,3 +276,24 @@ separate launch blocker if that preview ships publicly.
   (EN/YO key parity unit-tested; prompt localisation for
   stage/wave/boss/survive/protect/defeat/seconds). Review sheet for
   delight: `docs/YORUBA-REVIEW.md` — draft, not final translation.
+
+## 17. Beta P1 + balance/QA sequential pass
+
+- Visible build `2.0.0-beta.1` in menu/settings/diagnostics; local-only
+  error ring (error + unhandled rejection, sessionStorage, last 20) in
+  beta report; boot failure now offers RETRY + COPY ERROR REPORT.
+- Accessibility: 44px chrome targets, subtitle/toast decoupling,
+  subtitle size, high-contrast HUD, camera sensitivity (touch/gamepad/
+  keyboard/gyro), keyboard remapping with duplicate swap + reset,
+  gamepad-disconnect auto-pause with input clearing.
+- Difficulty: Story/Warrior/Mighty (damage taken/dealt only; progress
+  and strict locking unchanged).
+- Objective/boss audit: Books II–III protect/hold/ambush/assault/
+  endurance stage compositions and stage-2 rules; boss kind selects
+  profile; growth bosses summon guard adds at 67% HP.
+- Balance simulation across 36 chapters + endless variants:
+  `docs/BALANCE-SIMULATION.md`, `npm run test:balance` (model/bot only).
+- Performance/load split: multiplayer `net.js` is dynamic-import only
+  and removed from critical SW precache (online hidden by default).
+- Save migration, PWA update (install waits → SKIP_WAITING → activate
+  clears old caches) and co-op endless reconnect/host-migration tests.
