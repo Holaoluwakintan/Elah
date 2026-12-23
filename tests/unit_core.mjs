@@ -206,3 +206,36 @@ test('growth2: 36 bespoke biomes, unique card art, motifs, i18n, next goal', () 
   assert.equal(nextGoal({ done: { 1: true }, runs: 1, dailyDone: true, bestWave: 6 }).id, 'campaign');
   assert.ok(masteryTitle(90).includes('Champion'));
 });
+
+
+import fs from 'node:fs';
+import crypto from 'node:crypto';
+import { ACTOR_PRESETS, ANIMATION_CLIPS, JOINTS, sampleClip, blendPoses, additiveLife, actorSpec } from '../js/core/procedural-actor.js';
+test('procedural actor presets, animation library, blending and GLB manifest', () => {
+  assert.deepEqual(Object.keys(ACTOR_PRESETS).sort(), ['champion','enemy','hero','witness']);
+  assert.equal(Object.keys(ANIMATION_CLIPS).length, 12);
+  for (const name of Object.keys(ANIMATION_CLIPS)) {
+    const pose = sampleClip(name, 0.37);
+    assert.deepEqual(Object.keys(pose).sort(), [...JOINTS].sort(), name);
+    assert.ok(Object.values(pose).every(v => v.length === 3 && v.every(Number.isFinite)), name);
+  }
+  assert.deepEqual(sampleClip('idle', 0), sampleClip('idle', ANIMATION_CLIPS.idle.duration));
+  const blended = blendPoses(sampleClip('idle', 0), sampleClip('attack', 0.2), 0.5);
+  assert.ok(Number.isFinite(blended.upperArmR[0]));
+  assert.deepEqual(additiveLife(sampleClip('idle', 0), 1, 1, true), sampleClip('idle', 0));
+  assert.equal(actorSpec('enemy').weapon, 'spear');
+  const manifest = JSON.parse(fs.readFileSync(new URL('../assets/procedural/manifest.json', import.meta.url), 'utf8'));
+  assert.equal(manifest.entries.length, 2);
+  for (const entry of manifest.entries) {
+    const bytes = fs.readFileSync(new URL('../' + entry.path, import.meta.url));
+    assert.equal(bytes.length, entry.bytes);
+    assert.equal(crypto.createHash('sha256').update(bytes).digest('hex'), entry.sha256);
+    assert.equal(bytes.subarray(0, 4).toString('ascii'), 'glTF');
+    assert.equal(bytes.readUInt32LE(4), 2);
+    assert.equal(bytes.readUInt32LE(8), bytes.length);
+    const jsonLen = bytes.readUInt32LE(12);
+    const gltf = JSON.parse(bytes.subarray(20, 20 + jsonLen).toString('utf8'));
+    assert.equal(gltf.animations.length, 12);
+    assert.match(gltf.extras.provenance, /Original procedural/);
+  }
+});

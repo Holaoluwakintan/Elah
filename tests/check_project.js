@@ -375,7 +375,7 @@ check('save upgrade tracks clamped to panel caps; stale execute press cannot fir
 // optional realism preview, so extracted modules work offline too.
 {
   const sw = read('sw.js');
-  const missing = moduleFiles.filter(rel => rel !== 'js/realism.js' && rel !== 'js/realism-gate.js' && rel !== 'js/net.js' && !sw.includes(`'./${rel}'`)); // realism page+gate runtime-cached on first visit
+  const missing = moduleFiles.filter(rel => rel !== 'js/realism.js' && rel !== 'js/realism-gate.js' && rel !== 'js/net.js' && rel !== 'js/procedural-preview.js' && rel !== 'js/core/procedural-actor.js' && !sw.includes(`'./${rel}'`)); // realism page+gate runtime-cached on first visit
   check('sw precache covers critical runtime js modules (net/realism lazy)', missing.length === 0, `missing: ${missing.join(', ')}`);
 }
 
@@ -521,6 +521,12 @@ check('bespoke biome kits 1-36 lazy procedural + terrain/crowd/hazards', /BIOMES
 check('unique SVG card art 1-36 + motif layer', /chapterCardArt/.test(gameJs) && /motifTick/.test(gameJs) && /motifFor/.test(read('js/core/growth2.js')));
 check('character tells boss intro signature props', /e\.tell/.test(gameJs) && /bossIntro/.test(gameJs) && /hero signature props/.test(gameJs));
 check('retention next goal yoruba clip', /next-goal/.test(indexHtml) && /applyLanguage/.test(gameJs) && /recordClip/.test(gameJs) && /captureStream/.test(gameJs));
+check('original procedural actor pipeline + GLB prototypes gated dev-only',
+  exists('js/core/procedural-actor.js') && exists('scripts/generate_procedural_assets.js')
+  && exists('assets/procedural/hero-prototype.glb') && exists('assets/procedural/enemy-prototype.glb')
+  && exists('docs/PROCEDURAL-ACTOR-PIPELINE.md')
+  && /assets\/procedural\//.test(read('scripts/build_web.js'))
+  && /assets\/procedural\//.test(read('scripts/build_mobile.js')));
 check('moderation local/dev tools, filters, mute/block, leaderboard review',
   exists('server/moderation.js') && exists('scripts/moderation_admin.js') && exists('docs/MODERATION-ADMIN.md')
   && /ELAH_MODERATION_ADMIN/.test(read('server.js')) && /isLoopback/.test(read('server.js'))

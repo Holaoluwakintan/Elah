@@ -32,6 +32,8 @@ const EXCLUDE_PREFIXES = [
   'assets/real/',
   'assets/realism-low/',
   'assets/realism-med/',
+  'assets/procedural/',
+  'js/procedural-preview.js', 'js/core/procedural-actor.js',
 ];
 function excluded(rel) {
   const r = rel.split(path.sep).join('/');

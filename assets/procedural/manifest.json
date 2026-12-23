@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "generator": "scripts/generate_procedural_assets.js",
+  "entries": [
+    {
+      "id": "hero",
+      "path": "assets/procedural/hero-prototype.glb",
+      "bytes": 192824,
+      "sha256": "4df9466ebdca548f8d78b8bcb63c72f555e382069c5ce326b5fecb31e667522c",
+      "triangles": 5668,
+      "meshes": 15,
+      "nodes": 16,
+      "animations": [
+        "idle",
+        "walk",
+        "run",
+        "attack",
+        "parry",
+        "dodge",
+        "hit",
+        "death",
+        "victory",
+        "sling",
+        "prayer",
+        "stagger"
+      ],
+      "provenance": "Original procedural; no external assets"
+    },
+    {
+      "id": "enemy",
+      "path": "assets/procedural/enemy-prototype.glb",
+      "bytes": 199760,
+      "sha256": "a3c6c5fe64950ead9ddb977d7abb94617dc97382692030d5821771031af3c6fd",
+      "triangles": 5836,
+      "meshes": 15,
+      "nodes": 16,
+      "animations": [
+        "idle",
+        "walk",
+        "run",
+        "attack",
+        "parry",
+        "dodge",
+        "hit",
+        "death",
+        "victory",
+        "sling",
+        "prayer",
+        "stagger"
+      ],
+      "provenance": "Original procedural; no external assets"
+    }
+  ]
+}
