@@ -1,7 +1,7 @@
-# David / Goliath prototype slice + ELAH character style bible
+# Character reference slice (David / Goliath / Deborah / Esther) + style bible
 
-Status: **in-engine prototype slice built 2026-12-23, awaiting delight's
-visual judgement.** Captured by `tests/david_goliath_browser.js` in headless
+Status: **in-engine prototype slice built 2026-12-23; character-reference
+pass same day (below), awaiting delight's visual judgement.** Captured by `tests/david_goliath_browser.js` in headless
 Chromium (SwiftShader, High quality, `?nomerge=1`): shape/material/costume
 judgement only — not device FPS, not photorealism evidence.
 
@@ -10,8 +10,16 @@ judgement only — not device FPS, not photorealism evidence.
   1 Samuel 17:5, seated above the brow line so the face reads close up).
 - `goliath-bald-beard.png` — same actor, helmet hidden in the dev capture
   only: bald scalp, full beard, scars, age lines.
+- `deborah-face.png` / `deborah-full.png` — Deborah translated (delight's
+  default): adult biblical prophetess/judge, curly silhouette visible under
+  a woven headband, warm layered shawl; no felt, glasses or phone.
+- `esther-face.png` / `esther-full.png` — Esther translated: sleek dark
+  hair, low gold circlet, layered mantle volume, gold collar/jewellery and
+  a golden sceptre (Esther 4:11); no modern fashion, veil cap or weapon.
 - `versus.png` — true in-game scales (David 0.94, Goliath 2.25), David in
-  the foreground. The height ratio is the existing boss-gameplay scale,
+  the foreground, staged on the flattest nearby patch and seated on the
+  footprint-minimum ground so neither floats (foot-bone offsets and patch
+  height range are in `report.json`). The height ratio is the existing boss-gameplay scale,
   exaggerated beyond "six cubits and a span" (~2.9 m); changing it is a
   gameplay/balance decision for delight, not done here.
 
@@ -45,6 +53,45 @@ What changed in-engine:
   bigger pauldrons/breastplate/shield, wood spear shaft, darker bronze,
   larger bronze scale plates. Helmet raised off the eyes (it previously
   covered them at close range).
+
+## Character-reference pass (2026-12-23, second iteration)
+
+Against the honest flaws of the first slice (David adult/chunky hair;
+Goliath beard mass, pinecone armour, orange light, floating pose, spear
+scale), within the same CC0 base and with no new assets/draw calls:
+
+- **David younger, finer curls**: head morph +13.5%, larger eyes, shorter
+  chin, smaller nose, tapering jaw, softer brows, slimmer build (0.29) and
+  root proportions; hair volume reduced and displaced with smooth
+  continuous curl waves instead of blocky hash cells, finer fragment curl
+  shading, warmer brown hair, deeper sand tunic so cloth stops blowing out.
+- **Goliath beard/armour**: beard scale 1.55→1.44 with strand grooves carved
+  into the mass, pointed strand tips, high-frequency strand/grey-fleck
+  shading; armour plates roughly doubled in size with seams only at the
+  lower edge and far lower contrast (paint shader and canvas texture),
+  darker worn bronze, smaller pauldrons.
+- **Neutral cinematic Valley light**: Elah sun/hemi/fog/grade desaturated
+  and exposure lowered (4.55→3.95 sun, 1.17→1.09 exposure, saturation
+  1.18→1.08); hero fill light neutralised. Campaign-wide but moderate —
+  the Valley is still golden, skin/cloth keep their own colour.
+- **Grounded pose + spear scale**: versus staging scans for the flattest
+  patch away from the brook and seats each actor on footprint-minimum
+  ground; Goliath's spear went from a 5.9 m log to ~3.4 m shaft with a
+  smaller dark head, shield 1.8 m→1.5 m across, and the back-javelin cone
+  (previously floating detached) now sits on its shaft end. Named heroes
+  (David/Goliath/Deborah/Esther) no longer drift with seeded
+  build/beard/accessory variation, so their identity is consistent.
+- **Deborah/Esther translations applied** to looks/gear (see captures
+  above). This also fixed real bugs: Esther previously had a random seeded
+  face, default stubble shadow, a tall reed crown, a spear and a tabret;
+  Deborah/Esther both wore a veil cap hiding their hair.
+
+Still honest limits: the base sculpt is an adult superhero face, so David
+reads young-adult rather than a boy and Deborah/Esther share the same
+underlying face family; hair/beard are displaced sculpted masses with
+shader strands, not hair cards; the Long hair mesh reads ropey at close
+range; armour still scallops on pauldrons; no PBR skin detail. Closing
+those needs the licensed/commissioned pipeline in the gap list below.
 
 ## Style bible — one premium stylised-realistic family
 
@@ -94,13 +141,14 @@ Family rules:
 5. **Armour**: scale texture still reads patterned/pinecone on pauldrons
    close up; helmet/cheek guards are simple forms.
 6. **Scale**: Goliath 2.25× is gameplay exaggeration (see above).
-7. **Lighting**: Valley sun blows skin/cloth toward orange-white in
-   close-ups; a cinematic key/rim pass per cutscene is future work.
+7. **Lighting**: Valley grade neutralised in the reference pass; a true
+   per-cutscene key/rim pass is still future work.
 8. **Missing references** (unless delight maps the unlabeled ones):
    Moses/Elijah (older prophet), Samson, Philistine soldier, Valley of
    Elah environment. Deborah literal-vs-translated and the three unlabeled
    references' character mapping are delight's calls.
-9. **Esther/Deborah builds**: spec only here; not built final in this slice.
+9. **Esther/Deborah builds**: translated defaults now built in-engine
+   (captures above); delight can still overrule toward literal readings.
 
 Next step: delight judges these captures — approve direction, correct it,
 or choose the licensed/commissioned asset path

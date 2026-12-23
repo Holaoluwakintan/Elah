@@ -10,6 +10,10 @@ judgement only — not device FPS, not photorealism evidence.
   nose/ear/jaw/hair overlays removed per delight visual correction.
 - `hero-variants-lineup.png` — David/Moses/Joshua/Benaiah/Deborah/
   Esther variants via costume/skin/hair/accessory on the same base.
+  Refreshed 2026-12-23 after the character-reference pass
+  (`docs/david-goliath/README.md`): Deborah translated (curly silhouette,
+  woven headband, warm layers) and Esther translated (sleek hair, gold
+  circlet/collar, layered mantle, sceptre) replace the old veil caps.
 - `valley-environment.png` — Valley of Elah wide: terraced camp
   ridges, tents, banners, hosts, brook, olive trees.
 

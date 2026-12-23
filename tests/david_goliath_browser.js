@@ -1,4 +1,5 @@
-// David / Goliath prototype-slice evidence for delight review.
+// Character-reference evidence for delight review: David / Goliath /
+// Deborah (translated) / Esther (translated) / versus.
 // Headless Chromium + SwiftShader only: shape/material/costume judgement,
 // never device FPS or photorealism evidence. Uses the dev QA hook; the
 // public bundle strips that hook (scripts/strip_qa.js). ?nomerge=1 keeps
@@ -48,6 +49,8 @@ async function launch() {
     await ev(`(()=>{const st=document.createElement('style');st.textContent='#menu,#title,#hud,#touch,#pwa-banner,#pwa-update-banner,.install-banner{display:none!important}';document.head.appendChild(st);return true;})()`);
     const smile = `window._fs._fx=[0.04,-0.12,0.45,0.65,0.10,0.06];window._fs.update(0.05)`;
     const angry = `window._fs._fx=[0.22,1,0.55,-0.5,0.34,0.28];window._fs.update(0.05)`;
+    const warm = `window._fs._fx=[0.03,-0.18,0.5,0.7,0.08,0.05];window._fs.update(0.05)`;
+    const calm = `window._fs._fx=[0.01,-0.08,0.22,0.3,0.12,0.04];window._fs.update(0.05)`;
     // David full body, Valley light.
     await ev(`window._fsd=2.55;window._fsy=-0.52;window.__elah.faceshot('david');${smile}`);
     await sleep(900); await shot('david-full.png');
@@ -60,11 +63,25 @@ async function launch() {
     // Same actor, helmet hidden (dev capture only): bald scalp, beard, scars.
     report.hiddenHelmetMeshes = await ev(`(()=>{let n=0;window._fs.root.traverse(o=>{if(o.isMesh&&!o.isSkinnedMesh&&o.parent&&o.parent.name==='Head'&&!/^HAIR_/.test(o.name)){o.visible=false;n++;}});return n;})()`);
     await sleep(700); await shot('goliath-bald-beard.png');
-    // Versus at true in-game scales (David 0.94, Goliath 2.25).
+    // Deborah, translated default: adult biblical prophetess/judge, curly
+    // silhouette visible, warm woven layers; no felt/glasses/phone.
+    await ev(`window._fsd=0.85;window._fsy=-0.08;window.__elah.faceshot('moses','deborah');${warm}`);
+    await sleep(900); await shot('deborah-face.png');
+    await ev(`window._fsd=2.45;window._fsy=-0.52;window.__elah.faceshot('moses','deborah');${warm}`);
+    await sleep(900); await shot('deborah-full.png');
+    // Esther, translated: sleek dark hair, low gold circlet, layered robe
+    // volume, gold collar/jewellery/sceptre, calm authority; no modern fashion.
+    await ev(`window._fsd=0.85;window._fsy=-0.08;window.__elah.faceshot('esther','esther');${calm}`);
+    await sleep(900); await shot('esther-face.png');
+    await ev(`window._fsd=2.45;window._fsy=-0.52;window.__elah.faceshot('esther','esther');${calm}`);
+    await sleep(900); await shot('esther-full.png');
+    // Versus at true in-game scales (David 0.94, Goliath 2.25), grounded.
     await ev(`window.__elah.versus()`);
     await sleep(1100); await shot('versus.png');
+    report.versusGrounding = await ev(`window._vsGround`);
+    report.goliathSpearWorldLen = await ev(`(()=>{const g=window._vs[1];g.weapon.geometry.computeBoundingBox();const b=g.weapon.geometry.boundingBox;return +((b.max.z-b.min.z)*g.scale).toFixed(2);})()`);
     report.quality = await ev(`window.__elah.quality`);
-    report.ok = !report.consoleErrors.length && !report.exceptions.length && !report.failedRequests.length && report.hiddenHelmetMeshes > 0;
+    report.ok = !report.consoleErrors.length && !report.exceptions.length && !report.failedRequests.length && report.hiddenHelmetMeshes > 0 && report.versusGrounding && report.versusGrounding.patchHeightRange < 0.35 && report.goliathSpearWorldLen < 4.3;
   } catch (e) { report.ok = false; report.error = e.message; }
   finally { fs.writeFileSync(path.join(OUT, 'report.json'), JSON.stringify(report, null, 2)); console.log(JSON.stringify(report, null, 2)); try { chrome && chrome.proc.kill('SIGKILL'); } catch {} try { server.kill('SIGKILL'); } catch {} process.exit(report.ok ? 0 : 1); }
 })();

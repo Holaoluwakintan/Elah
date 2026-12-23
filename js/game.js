@@ -265,7 +265,7 @@ const SUN_DIR = new THREE.Vector3(-0.55, 0.42, -0.72).normalize();
 const hemi = new THREE.HemisphereLight(0xffe8cc, 0x4a3826, 0.72);
 scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xffd9ae, 2.75);
-const heroFill = new THREE.PointLight(0xffd9a8, 0, 9, 2); scene.add(heroFill); // premium slice: soft face/rim fill, follows hero in Valley/Last Stand
+const heroFill = new THREE.PointLight(0xfff0dd, 0, 9, 2); scene.add(heroFill); // premium slice: soft face/rim fill, follows hero in Valley/Last Stand
 sun.castShadow = QP[QUALITY].shadow > 0;
 sun.shadow.mapSize.set(QP[QUALITY].shadow || 512, QP[QUALITY].shadow || 512);
 const sc = sun.shadow.camera; sc.left = -16; sc.right = 16; sc.top = 16; sc.bottom = -16; sc.near = 1; sc.far = 80;
@@ -1057,7 +1057,7 @@ function updateDan(dt) {
 }
 const ENV = {
   adullam: { fog: 0x140c06, near: 6, far: 55, hemi: [0xffb060, 0x1a0e06, 0.95], sun: [0xffc880, 2.0], dir: [0.1, 0.85, -0.3], zen: [0.06, 0.08, 0.14], hor: [0.35, 0.24, 0.16], low: [0.18, 0.12, 0.08], sunC: [1.0, 0.5, 0.2], exp: 1.15, dust: 0xff9040, warm: 1, stars: 0, cloud: 0.1 },
-  elah: { fog: 0xc9a87e, near: 34, far: 235, hemi: [0xffe0b8, 0x46301a, 0.98], sun: [0xffd28a, 4.55], dir: [-0.58, 0.34, -0.74], zen: [0.20, 0.36, 0.64], hor: [1.0, 0.74, 0.44], low: [0.82, 0.60, 0.38], sunC: [1.0, 0.62, 0.22], exp: 1.17, dust: 0xffe6b8, warm: 1, cloud: 0.8 },
+  elah: { fog: 0xc7ab8a, near: 34, far: 235, hemi: [0xf2e4cc, 0x4a3826, 0.92], sun: [0xffe3c0, 3.95], dir: [-0.58, 0.34, -0.74], zen: [0.22, 0.38, 0.64], hor: [0.96, 0.76, 0.54], low: [0.80, 0.62, 0.44], sunC: [1.0, 0.72, 0.42], exp: 1.09, dust: 0xf2e2c4, warm: 1, cloud: 0.8 },
   lehi: { fog: 0xa88078, near: 50, far: 250, hemi: [0xb4b0dc, 0x6a4a30, 1.25], sun: [0xffae74, 3.4], dir: [0.62, 0.24, -0.75], zen: [0.16, 0.2, 0.42], hor: [1.0, 0.56, 0.36], low: [0.52, 0.38, 0.4], sunC: [1.0, 0.45, 0.2], exp: 1.22, dust: 0xffb070 },
   dan: { fog: 0x111a2e, near: 16, far: 125, hemi: [0x6a80bc, 0x2a1e16, 0.55], sun: [0xb4c6f0, 1.25], dir: [0.3, 0.42, -0.86], zen: [0.012, 0.02, 0.055], hor: [0.07, 0.1, 0.19], low: [0.035, 0.035, 0.05], sunC: [0.22, 0.28, 0.45], exp: 1.08, dust: 0xffa060, warm: 0, stars: 1.4 },
   moreh: { fog: 0x06090f, near: 14, far: 120, hemi: [0x405a84, 0x160e0a, 0.45], sun: [0x9ab0dc, 1.1], dir: [0.25, 0.5, -0.82], zen: [0.008, 0.014, 0.038], hor: [0.04, 0.06, 0.12], low: [0.02, 0.02, 0.03], sunC: [0.18, 0.22, 0.38], exp: 1.15, dust: 0xff9030, warm: 0, stars: 2.6, cloud: 0.15 },
@@ -1081,7 +1081,7 @@ const GRADE = {
   storm: { sh: [0.92, 0.98, 1.08], hi: [1.0, 1.0, 1.0], sat: 0.92, con: 1.12, vig: 0.42 },
   temple: { sh: [0.92, 0.95, 1.06], hi: [1.1, 0.98, 0.86], sat: 1.08, con: 1.1, vig: 0.42 },
   jericho: { sh: [0.84, 0.92, 1.12], hi: [1.22, 1.04, 0.78], sat: 1.24, con: 1.20, vig: 0.45 }, // Crimson GoT Jericho
-  elah:    { sh: [0.88, 0.95, 1.12], hi: [1.16, 1.04, 0.84],  sat: 1.18, con: 1.16, vig: 0.38 }, // Gritty GoT grading
+  elah:    { sh: [0.92, 0.97, 1.08], hi: [1.08, 1.02, 0.94],  sat: 1.08, con: 1.10, vig: 0.36 }, // neutral cinematic Valley grade: skin/cloth keep their own colour
   lehi:    { sh: [0.86, 0.91, 1.08], hi: [1.18, 1.00, 0.76],  sat: 1.22, con: 1.18, vig: 0.42 }, // Scorched GoT Lehi
   wild:    { sh: [0.93, 0.98, 1.06], hi: [1.07, 1.0, 0.91],  sat: 1.10, con: 1.09, vig: 0.32 },
   beth:    { sh: [0.86, 0.92, 1.10], hi: [1.16, 1.02, 0.82], sat: 1.20, con: 1.18, vig: 0.42 }, // Golden Wheat GoT Pas-dammim
@@ -1112,7 +1112,7 @@ function buildWorld(name) {
 function collide(p, r) { let hit = false; for (const c of COL) { const dx = p.x - c.x, dz = p.z - c.z, R = r + c.r, d2 = dx * dx + dz * dz; if (d2 < R * R) { const d = Math.sqrt(d2) || 0.001; p.x = c.x + dx / d * R; p.z = c.z + dz / d * R; hit = true; } } return hit; }
 function updateWorld(dt) {
   const t = now();
-  if(heroFill){const on=P&&P.obj.visible&&G.phase==='play';heroFill.intensity=on?(LOWQ?1.35:3.1):0;if(on){const fx=camera.position.x-P.pos.x,fz=camera.position.z-P.pos.z,fl=Math.hypot(fx,fz)||1;heroFill.position.set(P.pos.x+fx/fl*2.3-Math.cos(P.yaw)*.55,P.pos.y+2.05,P.pos.z+fz/fl*2.3+Math.sin(P.yaw)*.55);} if(typeof BOOK2_OVERLAY!=='undefined'&&BOOK2_OVERLAY&&BOOK2_OVERLAY.userData.update)BOOK2_OVERLAY.userData.update(BOOK2_OVERLAY,now(),dt,reducedMotion());}
+  if(heroFill){const on=P&&P.obj.visible&&G.phase==='play';heroFill.intensity=on?(LOWQ?1.1:2.2):0;if(on){const fx=camera.position.x-P.pos.x,fz=camera.position.z-P.pos.z,fl=Math.hypot(fx,fz)||1;heroFill.position.set(P.pos.x+fx/fl*2.3-Math.cos(P.yaw)*.55,P.pos.y+2.05,P.pos.z+fz/fl*2.3+Math.sin(P.yaw)*.55);} if(typeof BOOK2_OVERLAY!=='undefined'&&BOOK2_OVERLAY&&BOOK2_OVERLAY.userData.update)BOOK2_OVERLAY.userData.update(BOOK2_OVERLAY,now(),dt,reducedMotion());}
   updateFires(t);
   { G.terrainSlow = 1;
     const hz = (typeof BOOK2_OVERLAY !== 'undefined' && BOOK2_OVERLAY && BOOK2_OVERLAY.userData.hazardZones) || [];
@@ -1257,7 +1257,7 @@ if (arm) {
   if (p.y > 0.86 && p.y < uNeck && !(p.y > 1.47 && ax < 0.075 && p.z > -0.02) && !(p.y > 1.5 && ax < 0.085)) col = uTunic;
   if (p.y > uSkirt && p.y <= 0.86) col = uTunic;
   if (p.y > 0.86 && p.y < 0.94) col = uTrim;
-  if (uArmor > 0.5 && p.y > 0.95 && p.y < 1.47) { float row = floor(p.y*34.0); float sx = fract(p.x*26.0 + row*0.5); float sy = fract(p.y*34.0); float s = smoothstep(0.0,0.35,sy)*(1.0-0.6*abs(sx-0.5)); col = uMetal*(0.5+0.7*s); isMetal = 1.0; }
+  if (uArmor > 0.5 && p.y > 0.95 && p.y < 1.47) { float row = floor(p.y*17.0); float sx = fract(p.x*12.0 + row*0.5); float sy = fract(p.y*17.0); float s = smoothstep(0.0,0.4,sy)*(1.0-0.45*abs(sx-0.5)); float seam = smoothstep(0.06,0.0,sy); col = uMetal*(0.80+0.30*s-0.16*seam); isMetal = 1.0; }
   if (uGreaves > 0.5 && p.y > 0.12 && p.y < 0.52) { col = uMetal*(0.9+0.2*nz); isMetal = 1.0; }
   if (p.y < 0.085) col = uShoe;
   if (uSash > 0.0 && p.y > 0.94 && p.y < 1.5 && abs(p.y - 1.62 + p.x*1.1) < uSash ) col = uTrim;
@@ -1314,7 +1314,7 @@ if (!skinHere) {
     if (p.y < 0.86 && p.y > uSkirt) { float fold = 0.5 + 0.5*sin(atan(p.x, p.z + 0.02) * 9.0 + p.y * 3.0); col *= 0.86 + 0.16 * fold; col = mix(col, col * vec3(0.78, 0.7, 0.6), smoothstep(uSkirt + 0.12, uSkirt, p.y) * 0.5); }
   } else {
     // armour: worn bright edges and darker hollows
-    col *= 0.85 + 0.3 * smoothstep(0.4, 1.0, nz);
+    col *= 0.92 + 0.16 * smoothstep(0.4, 1.0, nz);
   }
 }
 diffuseColor.rgb = col;
@@ -1345,13 +1345,13 @@ vec3 faceDelta(vec3 p, float jawW) {
   // youth (David) / rugged (Goliath) morphs, original characters
   float youth = uFaceB.y, rugged = uFaceB.z;
   float hm = smoothstep(1.545, 1.60, p.y) * (1.0 - smoothstep(0.13, 0.17, ax));
-  d += (p - vec3(0.0, 1.585, 0.0)) * 0.11 * youth * hm;
-  d += vec3(sx * 0.6, -0.1, 0.8) * 0.006 * youth * wk;
-  d.x += p.x * 0.10 * youth * lower;
-  d.y += 0.007 * youth * wc; d.z -= 0.004 * youth * wc;
-  d -= (p - vec3(0.0, 1.658, 0.088)) * 0.22 * youth * wn;
+  d += (p - vec3(0.0, 1.585, 0.0)) * 0.135 * youth * hm;
+  d += vec3(sx * 0.6, -0.1, 0.8) * 0.0075 * youth * wk;
+  d.x -= p.x * 0.05 * youth * lower;
+  d.y += 0.010 * youth * wc; d.z -= 0.005 * youth * wc;
+  d -= (p - vec3(0.0, 1.658, 0.088)) * 0.28 * youth * wn;
   vec3 eq = vec3(ax - 0.0338, p.y - 1.6985, p.z - 0.082); float we = exp(-dot(eq, eq) / 0.00045) * head;
-  d += vec3(sx * (ax - 0.0338), p.y - 1.6985, (p.z - 0.082) * 0.4) * 0.30 * youth * we;
+  d += vec3(sx * (ax - 0.0338), p.y - 1.6985, (p.z - 0.082) * 0.4) * 0.36 * youth * we;
   d.z -= 0.0035 * youth * browBand * head; d.y += 0.004 * youth * browBand * head - (p.y - 1.718) * 0.62 * youth * browBand;
   float fh = smoothstep(1.72, 1.78, p.y) * smoothstep(0.03, 0.07, p.z) * (1.0 - smoothstep(0.05, 0.09, ax));
   d.z += 0.004 * youth * fh * head;
@@ -1415,13 +1415,13 @@ function setupFaceRig() {
 }
 // per-character face shapes; soldiers get a seeded variation so a line of them stops looking like clones
 const FACES = {
-  david: [-0.02, -0.15, -0.1, -0.7, 0.55], abram: [0.04, 0.2, 0.3, 0.6, -0.2], benaiah: [0.1, 0.45, 0.15, 0.9, 0.3], samson: [0.12, 0.35, 0.2, 0.8, 0.35],
+  david: [-0.10, -0.3, -0.25, -0.85, 0.6], abram: [0.04, 0.2, 0.3, 0.6, -0.2], benaiah: [0.1, 0.45, 0.15, 0.9, 0.3], samson: [0.12, 0.35, 0.2, 0.8, 0.35],
   davidking: [0.03, 0.15, 0.05, 0.4, 0.2], barak: [0.06, -0.1, 0.35, 0.5, 0.1], eleazar: [0.08, 0.3, -0.1, 0.6, 0.2], shammah: [0.1, 0.1, 0.3, 0.7, 0], adino: [0.12, 0.5, 0.2, 0.9, 0.3],
-  deborah: [-0.12, -0.25, -0.3, -0.7, 0.5], jael: [-0.1, -0.2, -0.25, -0.6, 0.5], woman: [-0.12, -0.25, -0.3, -0.7, 0.5], woman2: [-0.11, -0.3, -0.25, -0.7, 0.4], woman3: [-0.12, -0.2, -0.35, -0.7, 0.5],
+  deborah: [-0.10, -0.2, -0.25, -0.55, 0.6], jael: [-0.1, -0.2, -0.25, -0.6, 0.5], woman: [-0.12, -0.25, -0.3, -0.7, 0.5], woman2: [-0.11, -0.3, -0.25, -0.7, 0.4], woman3: [-0.12, -0.2, -0.35, -0.7, 0.5], esther: [-0.14, -0.3, -0.35, -0.85, 0.45],
   moses: [0.0, 0.1, 0.4, 0.7, -0.3], melch: [0.0, 0.0, 0.25, 0.4, 0], saul: [0.05, 0.3, 0.35, 0.6, 0.1], goliath: [0.20, 0.85, 0.45, 1.45, 0.3], ched: [0.12, 0.4, 0.3, 1.0, 0.3], sisera: [0.1, 0.35, 0.3, 0.9, 0.3],
   egypt: [0.08, 0.2, 0.3, 0.6, 0.5], lionman: [0.16, 0.5, 0.4, 1.2, 0.5], angel: [-0.05, -0.1, -0.15, -0.3, 0.3], lot: [0.02, 0.0, 0.2, 0.3, 0],
 };
-const BUILD = { david: 0.20, goliath: -0.12, woman: 0.1, deborah: 0.1, jael: 0.1, woman2: 0.1, woman3: 0.1 };
+const BUILD = { david: 0.29, goliath: -0.12, woman: 0.1, deborah: 0.13, jael: 0.1, woman2: 0.1, woman3: 0.1, esther: 0.15 };
 function faceMat(src, key, actor, eyes) {
   const m = src.clone(); m.userData.u = actor.fu;
   m.onBeforeCompile = (sh) => {
@@ -1468,7 +1468,7 @@ function faceUpdate(a, dt) {
   else if (ANGRY_ST.has(st) || ANGRY_CL.has(cn)) { _eT.set(0.38, 1, 0.7, -0.5); lu = 0.36; ll = 0.3; }
   else if (cn === 'Idle_Talking_Loop') { const t = now(); _eT.set(0.18 + 0.16 * Math.max(0, Math.sin(t * 9.5) * Math.sin(t * 3.1)), 0.1, 0.1, 0.1); }
   else if (cn === 'Sprint_Loop' || cn === 'Jog_Fwd_Loop') { _eT.set(0.16, F.base, 0.2, -0.1); lu = 0.2; }
-  else { _eT.set(0, F.base, 0, a.look === 'david' ? 0.45 : a.kind === 'angel' || /woman|deborah|jael/.test(a.look) ? 0.35 : 0); lu = 0.14 + F.base * 0.3; }
+  else { _eT.set(0, F.base, 0, a.look === 'david' ? 0.45 : a.look === 'deborah' ? 0.5 : a.look === 'esther' ? 0.22 : a.kind === 'angel' || /woman|jael/.test(a.look) ? 0.35 : 0); lu = 0.14 + F.base * 0.3; }
   const k = Math.min(1, dt * 14); F.e.lerp(_eT, k); F.lu += (lu - F.lu) * k; F.ll += (ll - F.ll) * k;
   a.fu.uExpr.value.copy(F.e); a.fu.uLid.value.set(Math.max(F.lu, blink), F.ll);
 }
@@ -1504,10 +1504,10 @@ function paintMat(L) {
   return m;
 }
 const LOOKS = {
-  david: { hairStyle: 'SimpleParted', youth: 1, skin: 0xba7c54, tunic: 0xd9bf92, trim: 0x96582f, hair: 0x3d2416, curls: 26, eye: 0x4a3018, shoe: 0x5a3a1e, skirt: 0.58, sleeve: 0.38, cloak: 0x7d5a3c, stub: 0.06 },
+  david: { hairStyle: 'SimpleParted', youth: 1, skin: 0xb2764e, tunic: 0xcdb287, trim: 0x96582f, hair: 0x4a2c18, curls: 26, eye: 0x4a3018, shoe: 0x5a3a1e, skirt: 0.58, sleeve: 0.38, cloak: 0x7d5a3c, stub: 0.03 },
   phil: { hairStyle: 'Buzzed', beardS: 0.9, skin: 0xb27a52, tunic: 0x8e2c22, trim: 0xd9b56a, hair: 0x1c130c, beardLen: 0.6, metal: 0xb4823e, skirt: 0.52, sleeve: 0.32, greaves: true },
   captain: { hairStyle: 'Buzzed', beardS: 1.1, skin: 0xa8704a, tunic: 0x3b2a5a, trim: 0xe0c070, hair: 0x15100a, beardLen: 1, cloak: 0x4a2a6a, metal: 0xc0904a, skirt: 0.52, sleeve: 0.3, armor: true, greaves: true },
-  goliath: { hairStyle: 'None', rugged: 1, age: 0.85, beardS: 1.55, skin: 0x8a5636, tunic: 0x5e2a1c, trim: 0xd6a650, hair: 0x1d130c, beardC: 0x35241a, beardLen: 1.6, cloak: 0x57150e, metal: 0xb57f38, skirt: 0.5, sleeve: 0.34, armor: true, greaves: true, stub: 0.85 },
+  goliath: { hairStyle: 'None', rugged: 1, age: 0.85, beardS: 1.44, skin: 0x8a5636, tunic: 0x5e2a1c, trim: 0xc99a4e, hair: 0x1d130c, beardC: 0x3a281c, beardLen: 1.35, cloak: 0x57150e, metal: 0x9a6c34, skirt: 0.5, sleeve: 0.34, armor: true, greaves: true, stub: 0.8 },
   moses: { hairStyle: 'Long', beardS: 2.1, skin: 0xb98260, tunic: 0x6d5a8a, trim: 0x8a6a3a, hair: 0xe9e4da, beardLen: 2.4, curls: 10, shoe: 0x4a321c, skirt: 0.06, sleeve: 0.8 },
   samson: { hairStyle: 'Long', beardS: 1.25, skin: 0xb07448, tunic: 0x5e3f24, trim: 0xc9a25a, hair: 0x140c06, beardLen: 1.5, shoe: 0x4a321c, skirt: 0.62, sleeve: 0.0, beard: true, sash: 0.035 },
   archer: { hairStyle: 'Buzzed', beardS: 0.85, skin: 0xb07a50, tunic: 0x6b5a2c, trim: 0xd9b56a, hair: 0x1c130c, beardLen: 0.5, metal: 0xb4823e, skirt: 0.52, sleeve: 0.3 },
@@ -1543,7 +1543,7 @@ const LOOKS = {
   eleazar: { hairStyle: 'SimpleParted', beardS: 1.3, skin: 0xa86e48, tunic: 0x2a5a4a, trim: 0xd8c08a, hair: 0x140e09, beardC: 0x1a120c, cloak: 0x4a2a1a, metal: 0xb08a4a, shoe: 0x4a321c, skirt: 0.46, sleeve: 0.3, gear: 'barak' },
   shammah: { hairStyle: 'Long', beardS: 1.6, skin: 0x9a6442, tunic: 0x6a4a1a, trim: 0xd0b060, hair: 0x18110b, beardC: 0x1c140d, cloak: 0x2a4a2a, metal: 0xa88040, shoe: 0x4a321c, skirt: 0.46, sleeve: 0.3, gear: 'barak' },
   barak: { hairStyle: 'SimpleParted', beardS: 1.25, skin: 0xa66c46, tunic: 0x2a4a80, trim: 0xe0c070, hair: 0x120c08, beardC: 0x140e09, cloak: 0x6a1a1a, metal: 0xb48a48, shoe: 0x4a321c, skirt: 0.46, sleeve: 0.3, gear: 'barak' },
-  deborah: { hairStyle: 'Long', skin: 0xa8704c, tunic: 0x5a2a5a, trim: 0xe0c070, hair: 0x110b07, veil: 0xe8dcc4, shoe: 0x5a3a1e, skirt: 0.04, sleeve: 0.85, gear: 'woman' },
+  deborah: { hairStyle: 'Long', skin: 0xa8704c, tunic: 0x8a4a2e, trim: 0xc89858, neck: 1.60, hair: 0x1c110a, veil: 0xe3d3ae, cloak: 0xa86a34, shoe: 0x5a3a1e, skirt: 0.04, sleeve: 0.85, gear: 'woman', stub: 0 },
   jael: { hairStyle: 'Long', skin: 0xa06a46, tunic: 0x6a4a2a, trim: 0xc8a060, hair: 0x100a06, veil: 0x3a2a1e, shoe: 0x5a3a1e, skirt: 0.04, sleeve: 0.85, gear: 'woman' },
   canaan: { hairStyle: 'Buzzed', beardS: 1.1, skin: 0xa06a44, tunic: 0x1e2a4a, trim: 0xc03a2a, hair: 0x100b08, metal: 0x8a8e94, skirt: 0.44, sleeve: 0.36, cap: 0x2a2a30, gear: 'phil' },
   k_phil: { hairStyle: 'Buzzed', beardS: 1.1, skin: 0xa06a44, tunic: 0x1e2a4a, trim: 0xc03a2a, hair: 0x100b08, metal: 0x8a8e94, skirt: 0.44, sleeve: 0.36, cap: 0x2a2a30, gear: 'phil' },
@@ -1563,7 +1563,7 @@ const LOOKS = {
   jonathan: { hairStyle: 'SimpleParted', beardS: 1.0, skin: 0xb07850, tunic: 0x2a4a7a, trim: 0xe0c070, hair: 0x181008, cloak: 0x6a1a2a, metal: 0xc09a4a, skirt: 0.46, sleeve: 0.3, armor: true, greaves: true, gear: 'barak' },
   jehoshaphat: { hairStyle: 'Long', beardS: 1.4, skin: 0xa8744c, tunic: 0x3a2a6a, trim: 0xe8c860, hair: 0x1a120c, cloak: 0x5a1a3a, metal: 0xc8a050, skirt: 0.4, sleeve: 0.5, armor: true, greaves: true, gear: 'saul' },
   elisha: { hairStyle: 'Long', beardS: 1.35, skin: 0xa8744c, tunic: 0x3a4a6a, trim: 0xd8b050, hair: 0x241a12, beardC: 0x2a2018, cloak: 0x24365a, shoe: 0x4a321c, skirt: 0.08, sleeve: 0.8, gear: 'melch' },
-  esther: { hairStyle: 'Long', skin: 0xb9825e, tunic: 0x7a1e4a, trim: 0xf0c860, hair: 0x140c08, veil: 0xf0d8a8, shoe: 0x5a3a1e, skirt: 0.03, sleeve: 0.85, gear: 'woman' },
+  esther: { hairStyle: 'Long', skin: 0xb9825e, tunic: 0x6e1a42, trim: 0xd8a848, neck: 1.58, hair: 0x140c08, veil: 0x4a1e52, cloak: 0x4a1e52, metal: 0xe8c060, shoe: 0x5a3a1e, skirt: 0.03, sleeve: 0.85, gear: 'woman', stub: 0 },
   nehemiah: { hairStyle: 'SimpleParted', beardS: 1.2, skin: 0xa26a44, tunic: 0x4a5a3a, trim: 0xd8b050, hair: 0x181008, beardC: 0x1c120a, cloak: 0x5a3a22, metal: 0xb08a4a, skirt: 0.46, sleeve: 0.35, armor: true, greaves: true, gear: 'barak' },
   ezekiel: { hairStyle: 'Long', beardS: 1.6, skin: 0x9c6646, tunic: 0xd8cbb0, trim: 0x6a4a2a, hair: 0x2a2018, beardC: 0x3a2c20, cloak: 0x7a6a4a, shoe: 0x4a321c, skirt: 0.06, sleeve: 0.8, gear: 'melch' },
   peter: { hairStyle: 'SimpleParted', beardS: 1.45, skin: 0xb07a52, tunic: 0x5a4a2a, trim: 0xc8a050, hair: 0x3a2c20, beardC: 0x4a3828, cloak: 0x3a4a5a, shoe: 0x4a321c, skirt: 0.4, sleeve: 0.45, gear: 'servant' },
@@ -1655,20 +1655,26 @@ const BONE_ALIAS = { 'DEF-head': 'Head', 'DEF-handR': 'hand_r', 'DEF-handL': 'ha
 let BODY_MAT = null, HAIR_MAT = {}; const SKIN_REF_INV = (() => { const c = new THREE.Color(0xa97250); return new THREE.Color(1 / c.r, 1 / c.g, 1 / c.b); })();
 function findBone(root, name) { const n = BONE_ALIAS[name] || name; let b = null; root.traverse(o => { if (o.name === n && (o.isBone || !b)) b = o; }); return b; }
 const HMC = {};
-function hairMat(src, hex, glow, style) { const k = src.uuid + hex + (glow ? 'g' : '') + (style || ''); if (!HMC[k]) { const m = src.clone(); const c = new THREE.Color(hex); m.color.setRGB(Math.min(1.15, c.r / 0.26), Math.min(1.15, c.g / 0.26), Math.min(1.15, c.b / 0.26)); m.roughness = style === 'curls' ? 0.84 : style === 'beard' ? 0.92 : 0.64; m.envMapIntensity = style ? 0.38 : 0.55; m.side = THREE.DoubleSide; if (glow) { m.emissive = new THREE.Color(0x6a5a30); }
-    // rim sheen; 'curls'/'beard' displace the sculpted hair mesh in
-    // clumps/strands (local positions normalised -1..1), no overlays
+function hairMat(src, hex, glow, style) { const k = src.uuid + hex + (glow ? 'g' : '') + (style || ''); if (!HMC[k]) { const m = src.clone(); const c = new THREE.Color(hex); m.color.setRGB(Math.min(1.15, c.r / 0.26), Math.min(1.15, c.g / 0.26), Math.min(1.15, c.b / 0.26)); m.roughness = style === 'curls' || style === 'longcurls' ? 0.82 : style === 'beard' ? 0.9 : style === 'sleek' ? 0.42 : 0.64; m.envMapIntensity = style === 'sleek' ? 0.7 : style ? 0.38 : 0.55; m.side = THREE.DoubleSide; if (glow) { m.emissive = new THREE.Color(0x6a5a30); }
+    // styled hair: smooth continuous waves on the sculpted mesh (local
+    // -1..1), no overlays/blocky cells — fine curls, beard strand grooves,
+    // Deborah long curls, Esther sleek sheen.
+    const VERT = {
+      curls: 'float cw = 0.5 + 0.5 * sin(position.x * 26.0 + sin(position.y * 19.0) * 2.2 + position.z * 14.0); float cw2 = 0.5 + 0.5 * sin(position.y * 34.0 - position.x * 17.0); transformed += normal * (0.025 + 0.075 * cw + 0.03 * cw2); float fringe = smoothstep(0.15, 0.5, position.z) * (1.0 - smoothstep(0.0, 0.35, position.y)); transformed.y -= 0.11 * fringe * (0.6 + 0.5 * cw); transformed.z += 0.04 * fringe;',
+      beard: 'float groove = 0.5 + 0.5 * sin(position.x * 52.0 + position.y * 7.0 + sin(position.y * 13.0) * 1.6); float tip = 1.0 - smoothstep(-0.95, -0.25, position.y); transformed -= normal * groove * 0.055; transformed.y -= tip * (0.03 + 0.075 * groove); transformed.x *= 1.0 - 0.10 * tip * groove;',
+      longcurls: 'float lw = 0.5 + 0.5 * sin(position.x * 20.0 + position.y * 15.0 + sin(position.z * 12.0) * 2.0); float lw2 = 0.5 + 0.5 * sin(position.y * 27.0 - position.x * 13.0); transformed += normal * (0.03 + 0.08 * lw + 0.035 * lw2);',
+      sleek: 'float sw = 0.5 + 0.5 * sin(position.x * 9.0 + position.y * 4.0); transformed += normal * (0.008 + 0.014 * sw);',
+    };
+    const FRAG = {
+      curls: 'float cc = h21f(floor(vHairP * 30.0)); float cc2 = h21f(floor(vHairP * 58.0) + 2.3); float ring = 0.5 + 0.5 * sin(vHairP.x * 64.0 + vHairP.y * 44.0 + cc * 6.0); diffuseColor.rgb *= 0.86 + 0.2 * cc + 0.08 * cc2 + 0.07 * ring; diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.28, 1.04, 0.8), 0.35 * cc);',
+      beard: 'float bc = h21f(floor(vec3(vHairP.x * 46.0, vHairP.y * 7.0, vHairP.z * 20.0))); float strand = 0.5 + 0.5 * sin(vHairP.x * 118.0 + vHairP.y * 16.0 + bc * 7.0); float groove = 0.5 + 0.5 * sin(vHairP.x * 52.0 + vHairP.y * 7.0); diffuseColor.rgb *= 0.72 + 0.34 * strand + 0.14 * bc - 0.16 * groove; float grey = step(0.955, h21f(floor(vec3(vHairP.x * 60.0, vHairP.y * 9.0, 3.1)) + 5.1)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.46, 0.44, 0.42), grey * 0.28);',
+      longcurls: 'float lc = h21f(floor(vHairP * 26.0)); float lring = 0.5 + 0.5 * sin(vHairP.x * 52.0 + vHairP.y * 38.0 + lc * 6.0); diffuseColor.rgb *= 0.84 + 0.22 * lc + 0.1 * lring; diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.3, 1.02, 0.78), 0.32 * lc);',
+      sleek: 'float sheen = 0.5 + 0.5 * sin(vHairP.x * 72.0 + vHairP.y * 10.0); float band = smoothstep(0.25, 0.9, vHairP.y) * (0.5 + 0.5 * sin(vHairP.x * 18.0)); diffuseColor.rgb *= 0.9 + 0.1 * sheen + 0.22 * band;',
+    };
     m.onBeforeCompile = (sh) => { sh.uniforms.uRimC = RIM;
-      if (style) {
-        sh.vertexShader = 'varying vec3 vHairP;\nfloat h21(vec3 q){return fract(sin(dot(q,vec3(12.9898,78.233,37.719)))*43758.5453);}\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
-          vHairP = position;
-          ${style === 'curls'
-            ? 'float cn = h21(floor(position * 10.0)); float cn2 = h21(floor(position * 19.0) + 4.7); transformed += normal * (0.03 + 0.12 * cn + 0.04 * cn2); float fringe = smoothstep(0.15, 0.5, position.z) * (1.0 - smoothstep(0.0, 0.35, position.y)); transformed.y -= 0.14 * fringe * (0.55 + 0.6 * cn); transformed.z += 0.05 * fringe;'
-            : 'float bn = h21(floor(position * 11.0)); transformed += normal * (0.02 + 0.08 * bn); transformed.y -= 0.05 * (1.0 - smoothstep(-0.9, -0.2, position.y)) * bn;'}`);
-        sh.fragmentShader = 'varying vec3 vHairP;\nfloat h21f(vec3 q){return fract(sin(dot(q,vec3(12.9898,78.233,37.719)))*43758.5453);}\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
-          ${style === 'curls'
-            ? 'float cc = h21f(floor(vHairP * 14.0)); float cc2 = h21f(floor(vHairP * 30.0) + 2.3); diffuseColor.rgb *= 0.78 + 0.36 * cc + 0.14 * cc2; diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.3, 1.05, 0.82), 0.4 * cc);'
-            : 'float bc = h21f(floor(vHairP * 15.0)); float strand = 0.5 + 0.5 * sin(vHairP.x * 46.0 + vHairP.y * 9.0 + bc * 6.0); diffuseColor.rgb *= 0.84 + 0.18 * bc + 0.08 * strand; float grey = step(0.96, h21f(floor(vHairP * 27.0) + 5.1)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.45, 0.43, 0.41), grey * 0.2);'}`);
+      if (style && VERT[style]) {
+        sh.vertexShader = 'varying vec3 vHairP;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vHairP = position;\n ' + VERT[style]);
+        sh.fragmentShader = 'varying vec3 vHairP;\nfloat h21f(vec3 q){return fract(sin(dot(q,vec3(12.9898,78.233,37.719)))*43758.5453);}\n' + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n ' + FRAG[style]);
       }
       sh.fragmentShader = 'uniform vec3 uRimC;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += uRimC * 0.3 * pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 2.5);'); };
     m.customProgramCacheKey = () => 'hair-' + (style || 'rim');
@@ -1747,13 +1753,21 @@ function headgear(root, look, L, kind) {
 // bronze scale armour for the Philistine heavies (a small canvas pattern, shared)
 let SCALE_TEX = null;
 function scaleTex() {
-  if (SCALE_TEX) return SCALE_TEX; const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d');
-  x.fillStyle = '#c8c8c8'; x.fillRect(0, 0, 64, 64);
-  for (let r = -1; r < 5; r++) for (let q = -1; q < 5; q++) { const cx = q * 16 + (r % 2 ? 8 : 0), cy = r * 13; const g = x.createRadialGradient(cx, cy + 4, 2, cx, cy, 13); g.addColorStop(0, '#ececec'); g.addColorStop(0.75, '#c9c9c9'); g.addColorStop(1, '#8a8a8a'); x.fillStyle = g; x.beginPath(); x.arc(cx, cy, 9.5, 0, Math.PI); x.lineTo(cx - 9.5, cy - 4); x.closePath(); x.fill(); x.strokeStyle = 'rgba(40,30,20,.7)'; x.lineWidth = 1.2; x.beginPath(); x.arc(cx, cy, 9.5, 0, Math.PI); x.stroke(); }
-  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(9, 2.6); t.colorSpace = THREE.SRGBColorSpace; SCALE_TEX = t; return t;
+  if (SCALE_TEX) return SCALE_TEX; const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d');
+  x.fillStyle = '#b4b4b4'; x.fillRect(0, 0, 128, 128);
+  let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  for (let r = -1; r < 5; r++) for (let q = -1; q < 5; q++) {
+    const cx = q * 32 + (r % 2 ? 16 : 0), cy = r * 26, tone = 196 + Math.floor(rnd() * 26);
+    const g = x.createLinearGradient(cx, cy - 8, cx, cy + 20);
+    g.addColorStop(0, `rgb(${tone + 18},${tone + 18},${tone + 18})`); g.addColorStop(0.72, `rgb(${tone},${tone},${tone})`); g.addColorStop(1, `rgb(${tone - 42},${tone - 42},${tone - 42})`);
+    x.fillStyle = g; x.beginPath(); x.arc(cx, cy, 19, 0, Math.PI); x.lineTo(cx - 19, cy - 9); x.closePath(); x.fill();
+    x.strokeStyle = 'rgba(52,40,26,.45)'; x.lineWidth = 1.4; x.beginPath(); x.arc(cx, cy, 19, 0.12, Math.PI - 0.12); x.stroke();
+    x.strokeStyle = 'rgba(255,244,220,.20)'; x.lineWidth = 1; x.beginPath(); x.moveTo(cx - 12 + rnd() * 8, cy + 3 + rnd() * 9); x.lineTo(cx - 2 + rnd() * 12, cy + 1 + rnd() * 7); x.stroke();
+  }
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(4.5, 1.5); t.colorSpace = THREE.SRGBColorSpace; SCALE_TEX = t; return t;
 }
 function stripeTex(cols, rep) { const c = document.createElement('canvas'); c.width = 4; c.height = 8 * cols.length; const x = c.getContext('2d'); cols.forEach((s, i) => { x.fillStyle = s; x.fillRect(0, i * 8, 4, 8); }); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(1, rep); t.colorSpace = THREE.SRGBColorSpace; t.magFilter = THREE.NearestFilter; return t; }
-function scaleMat(hex) { return smat(hex, 0.36, 0.85, { map: scaleTex(), key: 'scale' }); }
+function scaleMat(hex) { return smat(hex, 0.47, 0.78, { map: scaleTex(), key: 'scale' }); }
 
 function armourKit(root, kind, L, rnd, look) {
   const bronze = MAT.bronze, leather = MAT.leather, army = armyOf(look || '');
@@ -1764,7 +1778,7 @@ function armourKit(root, kind, L, rnd, look) {
     const bands = []; for (let i = 0; i < 5; i++) bands.push(new THREE.CylinderGeometry(0.168 - i * 0.004, 0.172 - i * 0.004, 0.06, 16, 1, true).scale(1, 1, 0.88).translate(0, 1.04 + i * 0.075, -0.012));
     attach(root, 'DEF-spine003', merged(bands), heavy ? metal : leather, new THREE.Vector3(), { shadow: true });
     // shoulder guards
-    const pr = kind === 'goliath' ? 0.118 : 0.085, px = kind === 'goliath' ? 0.235 : 0.215;
+    const pr = kind === 'goliath' ? 0.108 : 0.085, px = kind === 'goliath' ? 0.23 : 0.215;
     attach(root, 'DEF-upper_armL', new THREE.SphereGeometry(pr, 14, 7, 0, Math.PI * 2, 0, Math.PI * 0.5).scale(1.1, 0.7, 1.05).rotateZ(-0.35).translate(px, 1.47, -0.03), heavy ? metal : leather, new THREE.Vector3(), { shadow: true });
     attach(root, 'DEF-upper_armR', new THREE.SphereGeometry(pr, 14, 7, 0, Math.PI * 2, 0, Math.PI * 0.5).scale(1.1, 0.7, 1.05).rotateZ(0.35).translate(-px, 1.47, -0.03), heavy ? metal : leather, new THREE.Vector3(), { shadow: true });
   }
@@ -1782,7 +1796,7 @@ function armourKit(root, kind, L, rnd, look) {
   }
   if (kind === 'goliath') {
     // 1 Sam 17:6: "a target of brass between his shoulders" (a bronze javelin slung across the back)
-    attach(root, 'DEF-spine003', merged([new THREE.CylinderGeometry(0.022, 0.022, 1.3, 8).rotateZ(0.85).translate(0, 1.25, -0.2), new THREE.ConeGeometry(0.045, 0.2, 8).rotateZ(0.85).translate(0.54, 1.72, -0.2)]), bronze, new THREE.Vector3(), { shadow: true });
+    attach(root, 'DEF-spine003', merged([new THREE.CylinderGeometry(0.018, 0.018, 1.1, 8).rotateZ(0.85).translate(0, 1.25, -0.2), new THREE.ConeGeometry(0.034, 0.16, 8).rotateZ(0.85).translate(-0.47, 1.68, -0.2)]), bronze, new THREE.Vector3(), { shadow: true });
     // horsehair crest on the helmet
     attach(root, 'DEF-head', new THREE.BoxGeometry(0.026, 0.07, 0.25).translate(0, 1.925, -0.03), smat(0x7a1a10, 1), new THREE.Vector3(), { shadow: true });
   }
@@ -1812,7 +1826,29 @@ function armourKit(root, kind, L, rnd, look) {
     attach(root, 'DEF-head', new THREE.TorusGeometry(0.128, 0.01, 4, 18).rotateX(Math.PI / 2).scale(1.05, 1, 1.12).translate(0, 1.745, -0.02), band, new THREE.Vector3());
     for (const s of ['L', 'R']) attach(root, 'DEF-upper_arm' + s, new THREE.CylinderGeometry(0.05, 0.05, 0.05, 10, 1, true).rotateZ(Math.PI / 2).translate((s === 'L' ? 1 : -1) * 0.36, 1.45, -0.02), smat(0xe8b848, 0.25, 1.0, { key: 'gold' }), new THREE.Vector3());
   }
-  if (kind === 'woman') {
+  if (kind === 'woman' && look === 'deborah') {
+    // Deborah, translated: curly silhouette visible, woven headband,
+    // warm layered shawl. No felt/glasses/phone.
+    attach(root, 'DEF-head', new THREE.TorusGeometry(0.104, 0.009, 6, 22).rotateX(Math.PI / 2 - 0.10).scale(0.98, 1, 1.08).translate(0, 1.738, -0.012), smat(0xa8542c, 0.92, 0, { key: 'deb-band' }), new THREE.Vector3(), { shadow: true });
+    attach(root, 'DEF-head', new THREE.TorusGeometry(0.105, 0.004, 4, 22).rotateX(Math.PI / 2 - 0.10).scale(0.98, 1, 1.08).translate(0, 1.727, -0.012), smat(0xc89858, 0.6, 0.35, { key: 'deb-band-trim' }), new THREE.Vector3());
+    const shawl = new THREE.CylinderGeometry(0.185, 0.30, 0.52, 22, 3, true, Math.PI - 1.95, 3.9);
+    { const pp = shawl.attributes.position; for (let i = 0; i < pp.count; i++) { const yy = pp.getY(i), xx = pp.getX(i), zz = pp.getZ(i), aa = Math.atan2(zz, xx), ff = THREE.MathUtils.clamp(0.5 - yy / 0.52, 0, 1), fo = 1 + Math.sin(aa * 10) * 0.045 * ff; pp.setX(i, xx * fo); pp.setZ(i, zz * fo - 0.02 - ff * 0.035); if (ff > 0.97) pp.setY(i, yy + Math.sin(aa * 8) * 0.02); } shawl.computeVertexNormals(); }
+    shawl.translate(0, 1.27, -0.01);
+    attach(root, 'DEF-spine003', shawl, smat(L.veil || 0xe3d3ae, 0.96, 0, { side: THREE.DoubleSide, key: 'deb-shawl' }), new THREE.Vector3(), { shadow: true });
+    attach(root, 'DEF-spine003', new THREE.TorusGeometry(0.20, 0.010, 5, 24).rotateX(Math.PI / 2).scale(1, 1, 0.86).translate(0, 1.045, -0.005), smat(0xc46a34, 0.9, 0, { key: 'deb-waist' }), new THREE.Vector3());
+  } else if (kind === 'woman' && look === 'esther') {
+    // Esther, translated: sleek hair, low gold circlet, layered mantle,
+    // gold collar/jewellery. No modern fashion/veil cap/weapon.
+    const gold = smat(0xc89840, 0.5, 0.85, { key: 'est-gold' });
+    attach(root, 'DEF-head', merged([new THREE.CylinderGeometry(0.120, 0.117, 0.026, 22, 1, true).translate(0, 1.778, -0.012), ...Array.from({ length: 9 }, (_, i) => { const a = (i / 8 - 0.5) * 2.4; return new THREE.ConeGeometry(0.008, 0.024, 5).translate(Math.sin(a) * 0.117, 1.800, Math.cos(a) * 0.117 - 0.012); })]), gold, new THREE.Vector3(), { shadow: true });
+    attach(root, 'DEF-head', new THREE.SphereGeometry(0.013, 8, 6).scale(1, 1.35, 0.6).translate(0, 1.778, 0.112), smat(0x7a1e3a, 0.25, 0.2, { key: 'est-gem' }), new THREE.Vector3());
+    for (const sx of [-1, 1]) attach(root, 'DEF-head', merged([new THREE.SphereGeometry(0.009, 6, 5).translate(sx * 0.104, 1.678, 0.005), new THREE.ConeGeometry(0.008, 0.032, 6).rotateX(Math.PI).translate(sx * 0.104, 1.652, 0.005)]), gold, new THREE.Vector3());
+    attach(root, 'DEF-spine003', new THREE.CylinderGeometry(0.098, 0.15, 0.065, 22, 1, true).scale(1, 1, 0.88).translate(0, 1.50, -0.005), gold, new THREE.Vector3(), { shadow: true });
+    const mantle = new THREE.CylinderGeometry(0.20, 0.345, 0.86, 24, 4, true, Math.PI - 1.8, 3.6);
+    { const pp = mantle.attributes.position; for (let i = 0; i < pp.count; i++) { const yy = pp.getY(i), xx = pp.getX(i), zz = pp.getZ(i), aa = Math.atan2(zz, xx), ff = THREE.MathUtils.clamp(0.5 - yy / 0.86, 0, 1), fo = 1 + Math.sin(aa * 9) * 0.05 * ff; pp.setX(i, xx * fo); pp.setZ(i, zz * fo - 0.025 - ff * 0.05); if (ff > 0.97) pp.setY(i, yy + Math.sin(aa * 7) * 0.024); } mantle.computeVertexNormals(); }
+    mantle.translate(0, 1.06, -0.01);
+    attach(root, 'DEF-spine003', mantle, smat(L.veil || 0x4a1e52, 0.94, 0, { side: THREE.DoubleSide, key: 'est-mantle' }), new THREE.Vector3(), { shadow: true });
+  } else if (kind === 'woman') {
     // a head covering over the long hair
     attach(root, 'DEF-head', new THREE.SphereGeometry(0.135, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.56).scale(1.02, 1.12, 1.12).translate(0, 1.71, -0.03), smat(L.veil || 0xe8dcc4, 0.95, 0, { side: THREE.DoubleSide, key: 'veil' }), new THREE.Vector3(), { shadow: true });
     attach(root, 'DEF-spine003', new THREE.CylinderGeometry(0.15, 0.26, 0.55, 12, 1, true, Math.PI - 1.2, 2.4).translate(0, 1.32, -0.03), smat(L.veil || 0xe8dcc4, 0.95, 0, { side: THREE.DoubleSide, key: 'veil' }), new THREE.Vector3(), { shadow: true });
@@ -1882,15 +1918,16 @@ class Actor {
     const jitter=(hex,h,l)=>{const c=new THREE.Color(hex);c.offsetHSL(h*vr(1),.025*vr(2),l*vr(3));return c.getHex()};
     const L0={...L0base,skin:jitter(L0base.skin,.012,.045),tunic:jitter(L0base.tunic,.025,.055),hair:jitter(L0base.hair,.01,.035),trim:jitter(L0base.trim,.02,.04)};
     this.variation={seed:vSeed,build:1+vr(4)*.09,height:1+vr(5)*.035,beard:1+vr(6)*.26,accessory:vSeed%3,face:1+vr(2)*.06,locks:2+(vSeed%3),cloak:vSeed%4===0};
+    if (/^(david|goliath|deborah|esther)$/.test(this.look)) Object.assign(this.variation, { build: 1, height: 1, beard: 1, accessory: -1, face: 1, cloak: false });
     this.mat = paintMat(L0);
     faceSetup(this, this.look, /^(e_|m_|k_)|phil|archer|captain|shield|goliath|ched|egypt|canaan|sisera|lionman/.test(this.look)); this.mat.userData.fu = this.fu;
-    if (L0.stub === undefined && (/woman|deborah|jael|angel|captive/.test(this.look) || kind === 'angel')) this.mat.userData.u.uStub.value = 0; else if (L0.stub === undefined && this.look === 'david') this.mat.userData.u.uStub.value = 0.22;
+    if (L0.stub === undefined && (/woman|deborah|jael|esther|angel|captive/.test(this.look) || kind === 'angel')) this.mat.userData.u.uStub.value = 0; else if (L0.stub === undefined && this.look === 'david') this.mat.userData.u.uStub.value = 0.22;
     kind = L0.gear || kind; // gear and costume follow the look; this.kind drives the AI
     root.traverse(o => {
       if (!o.isMesh) return; o.frustumCulled = false;
       if (o.name === 'SuperHero_Male') { o.material = this.mat; o.castShadow = true; }
       else if (o.name === 'Eyebrows' && (HD & 4)) { o.visible = false; }
-      else if (o.name === 'Eyebrows') { o.material = faceMat(hairMat(o.material, L0.hair, kind === 'angel'), 'brows', this, false); o.material.color.multiplyScalar(L0.youth ? 0.4 : L0.rugged ? 1.12 : 1.05); o.material.roughness = 0.95; }
+      else if (o.name === 'Eyebrows') { o.material = faceMat(hairMat(o.material, L0.hair, kind === 'angel'), 'brows', this, false); o.material.color.multiplyScalar(L0.youth ? 0.62 : L0.rugged ? 1.12 : /^(deborah|esther|woman)/.test(this.look) ? 0.72 : 1.05); o.material.roughness = 0.95; }
       else if (o.name === 'Eyes') { o.material = faceMat(o.material, 'eyes', this, true); if('roughness' in o.material)o.material.roughness=.16; if('envMapIntensity' in o.material)o.material.envMapIntensity=1.35; }
       else if (/^HAIR_/.test(o.name)) hairs[o.name.slice(5)] = o;
     });
@@ -1903,9 +1940,12 @@ class Actor {
     for (const [nm, h] of Object.entries(hairs)) {
       const keep = nm === L0.hairStyle || (nm === 'Buzzed' && L0.hairStyle === 'Long') || (nm === 'Beard' && L0.beardS);
       if (!keep || (HD & 2 && nm === 'Long') || (HD & 8 && nm === 'Buzzed')) { h.parent.remove(h); continue; }
-      h.material = hairMat(h.material, nm === 'Beard' && L0.beardC ? L0.beardC : L0.hair, kind === 'angel', nm === 'Beard' && L0.rugged ? 'beard' : L0.youth && nm === L0.hairStyle ? 'curls' : null); h.castShadow = true;
-      if (L0.youth && nm === L0.hairStyle) { h.scale.x *= 1.32; h.scale.y *= 1.18; h.scale.z *= 1.3; h.position.y -= 0.008; h.position.z += 0.016; }
-      if (nm === 'Beard' && L0.beardS !== 1) { const s = L0.beardS*this.variation.beard; h.scale.y *= s; h.scale.z *= 1 + (s - 1) * 0.35; if (L0.rugged) h.scale.x *= 1.22; h.position.y -= 0.07 * (s - 1); h.position.z += 0.012 * (s - 1); }
+      const hairStyle = nm === 'Beard' && L0.rugged ? 'beard' : L0.youth && nm === L0.hairStyle ? 'curls' : this.look === 'deborah' && nm === 'Long' ? 'longcurls' : this.look === 'esther' && nm === 'Long' ? 'sleek' : null;
+      h.material = hairMat(h.material, nm === 'Beard' && L0.beardC ? L0.beardC : L0.hair, kind === 'angel', hairStyle); h.castShadow = true;
+      if (L0.youth && nm === L0.hairStyle) { h.scale.x *= 1.24; h.scale.y *= 1.13; h.scale.z *= 1.23; h.position.y -= 0.002; h.position.z += 0.012; }
+      if (this.look === 'deborah' && nm === 'Long') { h.scale.x *= 1.18; h.scale.y *= 1.05; h.scale.z *= 1.14; }
+      if (this.look === 'esther' && nm === 'Long') { h.scale.x *= 0.93; h.scale.y *= 1.03; h.scale.z *= 0.95; h.position.z -= 0.006; }
+      if (nm === 'Beard' && L0.beardS !== 1) { const s = L0.beardS*this.variation.beard; h.scale.y *= s; h.scale.z *= 1 + (s - 1) * 0.22; if (L0.rugged) h.scale.x *= 1.14; h.position.y -= 0.055 * (s - 1); h.position.z += 0.008 * (s - 1); }
       head.attach(h);
     }
     if (kind === 'david' || kind === 'benaiah') {
@@ -1920,9 +1960,9 @@ class Actor {
       // "a spear like a weaver's beam" (1 Chr 11:23)
       this.weapon = attach(root, 'DEF-handR', mergeGeometries(G_spear(3.2, 0.055, 0.5)), MAT.wood, grip, { shadow: true });
     } else if (kind === 'goliath') {
-      { const [shaft, head] = G_spear(2.6, 0.045, 0.42); this.weapon = attach(root, 'DEF-handR', shaft, MAT.wood, grip, { shadow: true }); attach(root, 'DEF-handR', head, MAT.iron, grip, { shadow: true }); }
+      { const [shaft, head] = G_spear(1.5, 0.022, 0.22); this.weapon = attach(root, 'DEF-handR', shaft, MAT.wood, grip, { shadow: true }); attach(root, 'DEF-handR', head, smat(0x7a6a55, 0.45, 0.85, { key: 'gol-spearhead' }), grip, { shadow: true }); } // at 2.25x boss scale: ~3.4 m spear, not a log
       attach(root, 'DEF-head', merged([G_helmet(), ...Array.from({ length: 9 }, (_, i) => { const a = (i - 4) * 0.2; return new THREE.ConeGeometry(0.014, 0.1, 4).scale(1, 1, 0.3).translate(0, 0.05, 0).rotateX(-0.25 + a * 0.4).translate(0, 0.165, -0.02 + a * 0.05); })]), MAT.bronze, new THREE.Vector3(0, 1.755, -0.005));
-      attach(root, 'DEF-handL', G_shield(0.4), MAT.bronze, hLp.clone().add(new THREE.Vector3(-0.15 * Math.sign(hLp.x), 0.07, 0)), { shadow: true });
+      attach(root, 'DEF-handL', G_shield(0.33), MAT.bronze, hLp.clone().add(new THREE.Vector3(-0.15 * Math.sign(hLp.x), 0.07, 0)), { shadow: true });
 } else if (kind === 'samson') {
       this.weapon = attach(root, 'DEF-handR', G_jaw(), MAT.bone, grip, { shadow: true }); this.weapon.visible = false;
       // the seven locks of his head (Judges 16:13)
@@ -1979,7 +2019,7 @@ class Actor {
     } else if (kind === 'saul') {
       // the javelin in Saul's hand (1 Sam 18:10)
       this.weapon = attach(root, 'DEF-handR', mergeGeometries(G_spear(2.0, 0.02, 0.3)), MAT.iron, grip, { shadow: true });
-    } else if (kind === 'woman') {
+    } else if (kind === 'woman' && !/^(deborah|esther)$/.test(this.look)) {
       // a tabret (1 Sam 18:6)
       attach(root, 'DEF-handL', merged([new THREE.CylinderGeometry(0.13, 0.13, 0.04, 16, 1, true).rotateZ(Math.PI / 2), new THREE.CircleGeometry(0.128, 16).rotateY(Math.PI / 2).translate(0.02, 0, 0)]), smat(0xc8a070, 0.8, 0, { side: THREE.DoubleSide, key: 'tabret' }), hLp.clone().add(new THREE.Vector3(-0.05 * Math.sign(hLp.x), 0.02, 0.05)));
     } else if (kind === 'melch') {
@@ -2037,7 +2077,7 @@ class Actor {
     if(this.variation.accessory===2)attach(root,'DEF-spine003',new THREE.CylinderGeometry(.21,.27,.3,18,2,true,Math.PI-1.25,2.5).scale(1,1,.88).translate(0,1.38,-.02),smat(L0.cloak||L0.trim,.94,0,{key:'mantle',side:THREE.DoubleSide}),new THREE.Vector3(),{shadow:true});
     if(/captain|shield|goliath|ched/.test(kind)||this.variation.accessory===2){for(const bn of ['DEF-upper_armL','DEF-upper_armR']){const b=findBone(root,bn);if(b){const bp=b.getWorldPosition(new THREE.Vector3());attach(root,bn,new THREE.TorusGeometry(.085,.018,5,14).rotateX(Math.PI/2),smat(L0.metal||0xc0904a,.38,.85,{key:'armband'}),bp.clone().add(new THREE.Vector3(0,-.06,0)));}}}
     const look=this.look;
-    if(look==='esther'){attach(root,'DEF-head',G_crown(),smat(0xe8c860,.3,.9,{key:'gold'}),new THREE.Vector3(0,1.79,-.01),{shadow:true});this.weapon=attach(root,'DEF-handR',mergeGeometries(G_spear(1.15,.018,.16)),smat(0xe8c860,.3,.9,{key:'gold'}),grip,{shadow:true});}
+    if(look==='esther'){const sceptre=merged([new THREE.CylinderGeometry(.011,.014,.68,8).rotateX(Math.PI/2).translate(0,0,.26),new THREE.SphereGeometry(.046,12,9).translate(0,0,.66),new THREE.SphereGeometry(.018,8,6).translate(0,0,.73),new THREE.SphereGeometry(.016,8,6).translate(0,0,-.11)]);this.weapon=attach(root,'DEF-handR',sceptre,smat(0xd8a848,.35,.9,{key:'gold'}),grip,{shadow:true});} // golden sceptre (Esther 4:11), not a spear
     else if(look==='nehemiah'){attach(root,'DEF-handL',new THREE.BoxGeometry(.2,.03,.14).translate(0,0,.18),MAT.iron,hLp.clone().add(new THREE.Vector3(-.04*Math.sign(hLp.x),0,.02)),{shadow:true});}
     else if(/paul|ezekiel|john/.test(look)){attach(root,'DEF-handL',new THREE.CylinderGeometry(.055,.055,.42,9).rotateZ(Math.PI/2),smat(0xe8dcc0,.9,0,{key:'scroll'}),hLp.clone().add(new THREE.Vector3(-.05*Math.sign(hLp.x),.02,.04)),{shadow:true});}
     else if(look==='peter'){attach(root,'DEF-hips',new THREE.TorusGeometry(.07,.014,5,14).translate(.2,.92,.06),smat(0xd8b860,.35,.85,{key:'keys'}),new THREE.Vector3());}
@@ -2066,7 +2106,7 @@ class Actor {
         this.trail=attach(root,'DEF-handR',new THREE.PlaneGeometry(.16,1.25).translate(0,.55,0),tm,grip.clone().add(new THREE.Vector3(0,.08,0)));this.trail.renderOrder=6;}
     }
   { let seed = (kind.length * 9301 + (Actor.n = (Actor.n || 0) + 1) * 49297) % 233280; const rnd = () => (seed = (seed * 9301 + 49297) % 233280) / 233280; armourKit(root, kind, L, rnd, this.look); }
-    this.obj = new THREE.Group(); this.obj.add(root); root.scale.setScalar(scale); if (kind === 'samson') root.scale.set(scale * 1.1, scale, scale * 1.08); if (kind === 'david') root.scale.set(scale * 0.95, scale * 0.985, scale * 0.95); if (kind === 'woman') root.scale.set(scale * 0.92, scale, scale * 0.93); if (kind === 'benaiah' || kind === 'barak') root.scale.set(scale * 1.04, scale, scale * 1.03); if (kind === 'joshua') root.scale.set(scale * 1.08, scale * 1.04, scale * 1.06); if (kind === 'gideon') root.scale.set(scale * 1.04, scale * 1.02, scale * 1.03); root.scale.x*=this.variation.build;root.scale.z*=this.variation.build;root.scale.y*=this.variation.height; if(kind==='archer')root.scale.x*=.94; if(kind==='shield')root.scale.x*=1.09; if(kind==='captain')root.scale.y*=1.035; if(kind==='goliath'){root.scale.x*=1.17;root.scale.z*=1.10;}this.scale = scale; this.root = root; this.baseScale=root.scale.clone(); this.lifePhase=Math.random()*Math.PI*2;
+    this.obj = new THREE.Group(); this.obj.add(root); root.scale.setScalar(scale); if (kind === 'samson') root.scale.set(scale * 1.1, scale, scale * 1.08); if (kind === 'david') root.scale.set(scale * 0.93, scale * 0.975, scale * 0.93); if (kind === 'woman') root.scale.set(scale * 0.92, scale, scale * 0.93); if (this.look === 'esther') root.scale.set(scale * 0.90, scale * 1.02, scale * 0.91); if (this.look === 'deborah') root.scale.set(scale * 0.94, scale * 0.99, scale * 0.94); if (kind === 'benaiah' || kind === 'barak') root.scale.set(scale * 1.04, scale, scale * 1.03); if (kind === 'joshua') root.scale.set(scale * 1.08, scale * 1.04, scale * 1.06); if (kind === 'gideon') root.scale.set(scale * 1.04, scale * 1.02, scale * 1.03); root.scale.x*=this.variation.build;root.scale.z*=this.variation.build;root.scale.y*=this.variation.height; if(kind==='archer')root.scale.x*=.94; if(kind==='shield')root.scale.x*=1.09; if(kind==='captain')root.scale.y*=1.035; if(kind==='goliath'){root.scale.x*=1.17;root.scale.z*=1.10;}this.scale = scale; this.root = root; this.baseScale=root.scale.clone(); this.lifePhase=Math.random()*Math.PI*2;
     scene.add(this.obj);
     { const b = new THREE.Mesh(blobGeo(), blobMat()); b.position.y = 0.035; b.scale.setScalar(scale); b.renderOrder = 2; this.obj.add(b); this.blob = b; }
     this.mixer = new THREE.AnimationMixer(root);
@@ -7394,8 +7434,20 @@ $('btn-reset').onclick = () => { if (!confirm('Reset all saved progress?')) retu
 // QA hook
 window.__elah = { G, camera, scene, version:BUILD_VERSION, settings:()=>SETTINGS, errors:()=>ERROR_RING.slice(), diagnostics: () => betaDiagnostics(), overlay: () => BOOK2_OVERLAY ? { terrain: BOOK2_OVERLAY.userData.terrain, stats: BOOK2_OVERLAY.userData.stats, hazardZones: BOOK2_OVERLAY.userData.hazardZones } : null, growth: () => ({ mode:G.endlessMode, variant:G.endlessVariant, nonCombat:!!G.nonCombat, seed:G.endlessSeed, wave:G.hordeWave, score:typeof endlessScore==='function'?endlessScore(!!G.extracted):0, challenge:typeof currentChallenge==='function'?currentChallenge():null, card:typeof makeRecordCard==='function'?(()=>{const c=makeRecordCard();return {w:c.width,h:c.height,data:c.toDataURL('image/png').length}})():null, save:SAVE.growth, objective:G.objective||null, perf:perfSummary(G.frameMs||[]) }), get calls() { G.wantCalls = true; return G.calls || null; }, get quality() { return QUALITY; }, bindStats() { let a = null; BASE.traverse(o => { if (o.isSkinnedMesh && o.name === 'SuperHero_Male') a = o.geometry.attributes.aBind; }); const rows = {}; for (let i = 0; i < a.count; i++) { const y = a.getY(i), z = a.getZ(i), x = a.getX(i); if (y < 1.45 || Math.abs(x) > 0.12) continue; const k = y.toFixed(2); const r = rows[k] || (rows[k] = { zmax: -9, zmin: 9, xmax: 0, n: 0 }); r.zmax = Math.max(r.zmax, z); r.zmin = Math.min(r.zmin, z); r.xmax = Math.max(r.xmax, Math.abs(x)); r.n++; } return rows; }, faceshot(kind, look, sc) {
     // QA: one character, close on the face, in this world's light
-    if (window._fs) window._fs.remove(); if (window._vs) { window._vs.forEach(x => x.remove()); window._vs = null; } const a = new Actor(kind, sc || 1, look); window._fs = a; a.pos.set(P.pos.x + 30, 0, P.pos.z); ground(a); a.yaw = 0; a.play('Idle_Loop'); a.update(0.6);
-    const h = a.headPos(new THREE.Vector3()); G.phase = 'cine'; const d = (window._fsd || 0.5) * (sc || 1); G.cine = { pos: new THREE.Vector3(h.x + d * 0.3, h.y + (window._fsy || 0) * (sc || 1), h.z + d), look: h.clone().add(new THREE.Vector3(0, -0.07 * (sc || 1) + (window._fsy || 0) * 0.5 * (sc || 1), 0)), snap: true }; return h.toArray(); }, get audio() { return { ctx: AU.ctx && AU.ctx.state, track: TRACK.cur, playing: !!(TRACK.el && !TRACK.el.paused), t: TRACK.el ? +TRACK.el.currentTime.toFixed(1) : 0, failed: Object.keys(TRACK.failed), smp: Object.keys(SMP.buf) }; }, get tris() { return renderer.info.render.triangles; }, get chariots() { return CH.list.map(c => c.state + ':' + Math.round(c.d || 0) + '/' + Math.round(c.stuckAt < 1e8 ? c.stuckAt : -1)); }, get moses() { return MOSES && MOSES.pos.toArray(); }, get player() { return P && { hp: P.hp, state: P.state, pos: P.pos.toArray().map(v => +v.toFixed(2)) }; }, get boss() { return G.boss && { hp: G.boss.hp, state: G.boss.state, dist: +G.boss.pos.distanceTo(P.pos).toFixed(1) }; }, hurt(n) { G.angel = null; G.angelUsed = true; if (P.state === 'dodge' || P.state === 'spirit' || P.state === 'parry') P.state = 'idle'; damagePlayer(n, P.pos.clone().add(new THREE.Vector3(0, 0, 1))); }, win() { winGame(); }, get angel() { return !!G.angel; }, get dpr() { return DPR; }, renderer, get level() { return LEVEL; }, get fin() { return G.fin && { prog: +G.fin.prog.toFixed(3), collapsing: G.fin.collapsing }; }, get spirit() { return G.spirit; }, get world() { return WORLD; }, get allies() { return ALLIES.map(a => ({ hp: Math.round(a.hp), down: a.down, st: a.state })); }, get captives() { return (G.captives || []).map(c => ({ n: c.name, freed: c.freed, prog: +c.prog.toFixed(2) })); }, get spoils() { return spoils.filter(x => x.live).map(x => ({ type: x.type, t: +(x.t || 0).toFixed(1), pos: x.m.position.toArray().map(v => +v.toFixed(1)) })); }, get enemiesTotal() { return G.enemies.length; }, get stage() { return G.stage; }, get esc() { return ESC && { stamina: Math.round(ESC.stamina), hidden: ESC.hidden, hiding: ESC.hiding, near: +ESC.near.toFixed(1), hunters: ESC.hunters.length, chasing: ESC.hunters.filter(h => h.state === 'chase' || h.state === 'grab').length, caught: ESC.caught, toCave: WILD ? +Math.hypot(WILD.cave.x - P.pos.x, WILD.cave.z - P.pos.z).toFixed(1) : null, won: ESC.won }; }, get seq() { return G.seq; }, get l6() { return LEVEL === 6 ? { hold: +L6.hold.toFixed(1), field: Math.round(L6.field), run: L6.run, drawn: +L6.drawn.toFixed(1), hero: P.look, horde: G.horde } : null; }, dbgHide() { const r = WILD.rocks[3]; P.pos.set(r.x + r.s + 0.9, 0, r.z); ground(P); BOTI.x = BOTI.y = 0; ESC.hiding = true; return [r.x, r.z]; }, dbgH() { return ESC && { esc: this.esc, p: P.pos.toArray().map(v => +v.toFixed(1)), pst: P.state, hp: Math.round(P.hp), hs: ESC.hunters.map(h => [h.state, +h.pos.distanceTo(P.pos).toFixed(2), +h.cd.toFixed(1)]).sort((a, b) => a[1] - b[1]).slice(0, 4), log: G.log.slice(-4).map(l => l.type) }; }, devFin(p) { if (G.fin) G.fin.prog = p; }, lineup(kinds, close) { show('title', false); kinds = kinds || ['david', 'phil', 'archer', 'captain', 'shield', 'samson', 'moses']; const base = P.pos.clone(); const out = kinds.map((k, i) => { const a = new Actor(k, k === 'goliath' ? 2.25 : 1); a.pos.set(base.x + (i - (kinds.length - 1) / 2) * 0.9, 0, base.z - 3); ground(a); a.yaw = 0; a.play('Idle_Loop'); a.update(0.6); a.obj.updateMatrixWorld(true); return a; }); const c = out[0].pos; G.cine = close ? { pos: new THREE.Vector3(c.x + 0.25, c.y + close, c.z + 0.75), look: new THREE.Vector3(c.x, c.y + close - 0.05, c.z), snap: true } : { pos: new THREE.Vector3(base.x, base.y + 1.5, base.z + 1.2), look: new THREE.Vector3(base.x, base.y + 1.1, base.z - 3), snap: true }; P.obj.visible = false; MOSES.obj.visible = false; return kinds.length; }, versus() { show('title', false); if (window._fs) { window._fs.remove(); window._fs = null; } if (window._vs) window._vs.forEach(a => a.remove()); const bx = P.pos.x + 30, bz = P.pos.z; const d = new Actor('david', 0.94); d.pos.set(bx - 0.95, 0, bz + 1.0); ground(d); d.yaw = 0.3; d.play('Idle_Loop'); d._fx = [0.04, -0.12, 0.45, 0.65, 0.1, 0.06]; d.update(0.6); const g = new Actor('goliath', 2.25); g.pos.set(bx + 1.2, 0, bz - 0.6); ground(g); g.yaw = -0.32; g.play('Idle_Loop'); g._fx = [0.22, 1, 0.55, -0.5, 0.34, 0.28]; g.update(0.6); window._vs = [d, g]; G.phase = 'cine'; const gy = Math.min(d.pos.y, g.pos.y); G.cine = { pos: new THREE.Vector3(bx + 0.35, gy + 1.45, bz + 5.6), look: new THREE.Vector3(bx + 0.05, gy + 1.85, bz), snap: true }; P.obj.visible = false; MOSES.obj.visible = false; return [d.pos.toArray(), g.pos.toArray()]; }, get tdbg() { const T = TEMPLE; return T && T.collapse && { t: +T.collapse.t.toFixed(2), f: T.falling.slice(0, 6).map(f => +f.m.position.y.toFixed(2)), c0: T.crowdBase[0][4].p.y.toFixed(2), slow: G.slow, hs: G.hitstop }; }, bindDump() { const out = {}; BASE.updateMatrixWorld(true); BASE.traverse(o => { if (!o.isSkinnedMesh) return; const pa = o.geometry.attributes.position, v = new THREE.Vector3(), arr = []; for (let i = 0; i < pa.count; i++) { v.fromBufferAttribute(pa, i); o.applyBoneTransform(i, v); v.applyMatrix4(o.matrixWorld); if (v.y > (window._bdy ?? 1.45)) arr.push([+v.x.toFixed(4), +v.y.toFixed(4), +v.z.toFixed(4)]); } out[o.name] = { n: pa.count, head: arr, mw: o.matrixWorld.elements.map(x => +x.toFixed(5)), norm: pa.normalized, type: pa.array.constructor.name }; }); return out; }, sceneStats() { const res = {}; let n = 0, inst = 0; scene.traverse(o => { if (!(o.isMesh || o.isSprite || o.isPoints || o.isLine) || !o.visible) return; let p = o, vis = true; while (p) { if (!p.visible) vis = false; p = p.parent; } if (!vis) return; let a = o; while (a.parent && a.parent !== scene) a = a.parent; const isActor = !!a.children.find(c => c.isBone || (c.children && c.children.find && c.children.find(cc => cc.isBone))) || a.userData.actor; const key = (a.userData.actor ? 'ACTOR ' : isActor ? 'ACT? ' : '') + (o.isInstancedMesh ? 'I:' : '') + o.type + ' ' + (o.material && (o.material.name || o.material.type)) + ' ' + (o.geometry && o.geometry.type) + ' p=' + (a.name || a.type); res[key] = (res[key] || 0) + 1; n++; }); return { n, res: Object.entries(res).sort((x, y) => y[1] - x[1]).slice(0, 40) }; }, narr: () => ({ files: [...NARR.files], last: NARR.last, on: SETTINGS.narr }), narrScript: () => ({ L1: STORY_L1, L3: STORY_L3, L4: STORY_L4, L5: STORY_L5, L6: STORY_L6, L2: typeof STORY_L2 !== 'undefined' ? STORY_L2 : null }), narrId, save: () => SAVE, musicRenderTest, get music() { return { step: MUSIC.step, mode: MUSIC.mode, inten: +MUSIC.inten.toFixed(2), ctx: AU.ctx && AU.ctx.state }; } };
+    if (window._fs) window._fs.remove(); if (window._vs) { window._vs.forEach(x => x.remove()); window._vs = null; } const a = new Actor(kind, sc || 1, look); window._fs = a; a.pos.set(P.pos.x + 30, 0, P.pos.z); a.pos.y = groundMin(a.pos.x, a.pos.z, 0.4 * (sc || 1)); a.yaw = 0; a.play('Idle_Loop'); a.update(0.6);
+    const h = a.headPos(new THREE.Vector3()); G.phase = 'cine'; const d = (window._fsd || 0.5) * (sc || 1); G.cine = { pos: new THREE.Vector3(h.x + d * 0.3, h.y + (window._fsy || 0) * (sc || 1), h.z + d), look: h.clone().add(new THREE.Vector3(0, -0.07 * (sc || 1) + (window._fsy || 0) * 0.5 * (sc || 1), 0)), snap: true }; return h.toArray(); },
+   get audio() { return { ctx: AU.ctx && AU.ctx.state, track: TRACK.cur, playing: !!(TRACK.el && !TRACK.el.paused), t: TRACK.el ? +TRACK.el.currentTime.toFixed(1) : 0, failed: Object.keys(TRACK.failed), smp: Object.keys(SMP.buf) }; }, get tris() { return renderer.info.render.triangles; }, get chariots() { return CH.list.map(c => c.state + ':' + Math.round(c.d || 0) + '/' + Math.round(c.stuckAt < 1e8 ? c.stuckAt : -1)); }, get moses() { return MOSES && MOSES.pos.toArray(); }, get player() { return P && { hp: P.hp, state: P.state, pos: P.pos.toArray().map(v => +v.toFixed(2)) }; }, get boss() { return G.boss && { hp: G.boss.hp, state: G.boss.state, dist: +G.boss.pos.distanceTo(P.pos).toFixed(1) }; }, hurt(n) { G.angel = null; G.angelUsed = true; if (P.state === 'dodge' || P.state === 'spirit' || P.state === 'parry') P.state = 'idle'; damagePlayer(n, P.pos.clone().add(new THREE.Vector3(0, 0, 1))); }, win() { winGame(); }, get angel() { return !!G.angel; }, get dpr() { return DPR; }, renderer, get level() { return LEVEL; }, get fin() { return G.fin && { prog: +G.fin.prog.toFixed(3), collapsing: G.fin.collapsing }; }, get spirit() { return G.spirit; }, get world() { return WORLD; }, get allies() { return ALLIES.map(a => ({ hp: Math.round(a.hp), down: a.down, st: a.state })); }, get captives() { return (G.captives || []).map(c => ({ n: c.name, freed: c.freed, prog: +c.prog.toFixed(2) })); }, get spoils() { return spoils.filter(x => x.live).map(x => ({ type: x.type, t: +(x.t || 0).toFixed(1), pos: x.m.position.toArray().map(v => +v.toFixed(1)) })); }, get enemiesTotal() { return G.enemies.length; }, get stage() { return G.stage; }, get esc() { return ESC && { stamina: Math.round(ESC.stamina), hidden: ESC.hidden, hiding: ESC.hiding, near: +ESC.near.toFixed(1), hunters: ESC.hunters.length, chasing: ESC.hunters.filter(h => h.state === 'chase' || h.state === 'grab').length, caught: ESC.caught, toCave: WILD ? +Math.hypot(WILD.cave.x - P.pos.x, WILD.cave.z - P.pos.z).toFixed(1) : null, won: ESC.won }; }, get seq() { return G.seq; }, get l6() { return LEVEL === 6 ? { hold: +L6.hold.toFixed(1), field: Math.round(L6.field), run: L6.run, drawn: +L6.drawn.toFixed(1), hero: P.look, horde: G.horde } : null; }, dbgHide() { const r = WILD.rocks[3]; P.pos.set(r.x + r.s + 0.9, 0, r.z); ground(P); BOTI.x = BOTI.y = 0; ESC.hiding = true; return [r.x, r.z]; }, dbgH() { return ESC && { esc: this.esc, p: P.pos.toArray().map(v => +v.toFixed(1)), pst: P.state, hp: Math.round(P.hp), hs: ESC.hunters.map(h => [h.state, +h.pos.distanceTo(P.pos).toFixed(2), +h.cd.toFixed(1)]).sort((a, b) => a[1] - b[1]).slice(0, 4), log: G.log.slice(-4).map(l => l.type) }; }, devFin(p) { if (G.fin) G.fin.prog = p; }, lineup(kinds, close) { show('title', false); kinds = kinds || ['david', 'phil', 'archer', 'captain', 'shield', 'samson', 'moses']; const base = P.pos.clone(); const out = kinds.map((k, i) => { const a = new Actor(k, k === 'goliath' ? 2.25 : 1); a.pos.set(base.x + (i - (kinds.length - 1) / 2) * 0.9, 0, base.z - 3); ground(a); a.yaw = 0; a.play('Idle_Loop'); a.update(0.6); a.obj.updateMatrixWorld(true); return a; }); const c = out[0].pos; G.cine = close ? { pos: new THREE.Vector3(c.x + 0.25, c.y + close, c.z + 0.75), look: new THREE.Vector3(c.x, c.y + close - 0.05, c.z), snap: true } : { pos: new THREE.Vector3(base.x, base.y + 1.5, base.z + 1.2), look: new THREE.Vector3(base.x, base.y + 1.1, base.z - 3), snap: true }; P.obj.visible = false; MOSES.obj.visible = false; return kinds.length; }, versus() { show('title', false); if (window._fs) { window._fs.remove(); window._fs = null; } if (window._vs) window._vs.forEach(a => a.remove());
+    // grounded staging: pick the flattest patch near the capture point and
+    // seat each actor on the lowest ground under its footprint, so neither
+    // floats on the Valley slope (boss feet span metres at 2.25x).
+    let bx = P.pos.x + 30, bz = P.pos.z, best = 1e9, bestRange = 0;
+    for (let dx = -8; dx <= 8; dx += 2) for (let dz = -5; dz <= 5; dz += 1.25) { const cx = P.pos.x + 30 + dx, cz = P.pos.z + dz; let lo = 1e9, hi = -1e9; for (const [ox, oz] of [[-1.05, 0], [1.15, 0], [0.2, 0.8], [0.2, -0.8], [1.15, 0.9], [1.15, -0.9]]) { const h = hgt(cx + ox, cz + oz); lo = Math.min(lo, h); hi = Math.max(hi, h); } let prop = 0; for (const c of COL) { if (Math.hypot(c.x - (cx - 0.95), c.z - (cz + 0.55)) < c.r + 0.7 || Math.hypot(c.x - (cx + 1.1), c.z - (cz - 0.2)) < c.r + 1.1) prop += 2; } const score = (hi - lo) + Math.max(0, 3.0 - Math.abs(cz - brookZ(cx))) * 0.25 + prop; if (score < best) { best = score; bestRange = hi - lo; bx = cx; bz = cz; } }
+    const d = new Actor('david', 0.94); d.pos.set(bx - 0.95, 0, bz + 0.55); d.pos.y = groundMin(d.pos.x, d.pos.z, 0.38); d.yaw = 0.18; d.play('Idle_Loop'); d._fx = [0.04, -0.12, 0.45, 0.65, 0.1, 0.06]; d.update(0.6);
+    const g = new Actor('goliath', 2.25); g.pos.set(bx + 1.1, 0, bz - 0.2); g.pos.y = groundMin(g.pos.x, g.pos.z, 0.85); g.yaw = -0.18; g.play('Idle_Loop'); g._fx = [0.22, 1, 0.55, -0.5, 0.34, 0.28]; g.update(0.6);
+    window._vs = [d, g]; G.phase = 'cine'; const gy = Math.min(d.pos.y, g.pos.y);
+    const feet = (a) => { const out = {}; a.obj.updateMatrixWorld(true); a.root.traverse(o => { if (o.name === 'foot_l' || o.name === 'foot_r') out[o.name] = +(o.getWorldPosition(new THREE.Vector3()).y - a.pos.y).toFixed(3); }); return out; };
+    window._vsGround = { patchHeightRange: +bestRange.toFixed(3), david: { posY: +d.pos.y.toFixed(3), feet: feet(d) }, goliath: { posY: +g.pos.y.toFixed(3), feet: feet(g) } };
+    G.cine = { pos: new THREE.Vector3(bx + 0.2, gy + 1.55, bz + 5.5), look: new THREE.Vector3(bx + 0.05, gy + 1.75, bz), snap: true }; P.obj.visible = false; MOSES.obj.visible = false; return [d.pos.toArray(), g.pos.toArray()]; }, get tdbg() { const T = TEMPLE; return T && T.collapse && { t: +T.collapse.t.toFixed(2), f: T.falling.slice(0, 6).map(f => +f.m.position.y.toFixed(2)), c0: T.crowdBase[0][4].p.y.toFixed(2), slow: G.slow, hs: G.hitstop }; }, bindDump() { const out = {}; BASE.updateMatrixWorld(true); BASE.traverse(o => { if (!o.isSkinnedMesh) return; const pa = o.geometry.attributes.position, v = new THREE.Vector3(), arr = []; for (let i = 0; i < pa.count; i++) { v.fromBufferAttribute(pa, i); o.applyBoneTransform(i, v); v.applyMatrix4(o.matrixWorld); if (v.y > (window._bdy ?? 1.45)) arr.push([+v.x.toFixed(4), +v.y.toFixed(4), +v.z.toFixed(4)]); } out[o.name] = { n: pa.count, head: arr, mw: o.matrixWorld.elements.map(x => +x.toFixed(5)), norm: pa.normalized, type: pa.array.constructor.name }; }); return out; }, sceneStats() { const res = {}; let n = 0, inst = 0; scene.traverse(o => { if (!(o.isMesh || o.isSprite || o.isPoints || o.isLine) || !o.visible) return; let p = o, vis = true; while (p) { if (!p.visible) vis = false; p = p.parent; } if (!vis) return; let a = o; while (a.parent && a.parent !== scene) a = a.parent; const isActor = !!a.children.find(c => c.isBone || (c.children && c.children.find && c.children.find(cc => cc.isBone))) || a.userData.actor; const key = (a.userData.actor ? 'ACTOR ' : isActor ? 'ACT? ' : '') + (o.isInstancedMesh ? 'I:' : '') + o.type + ' ' + (o.material && (o.material.name || o.material.type)) + ' ' + (o.geometry && o.geometry.type) + ' p=' + (a.name || a.type); res[key] = (res[key] || 0) + 1; n++; }); return { n, res: Object.entries(res).sort((x, y) => y[1] - x[1]).slice(0, 40) }; }, narr: () => ({ files: [...NARR.files], last: NARR.last, on: SETTINGS.narr }), narrScript: () => ({ L1: STORY_L1, L3: STORY_L3, L4: STORY_L4, L5: STORY_L5, L6: STORY_L6, L2: typeof STORY_L2 !== 'undefined' ? STORY_L2 : null }), narrId, save: () => SAVE, musicRenderTest, get music() { return { step: MUSIC.step, mode: MUSIC.mode, inten: +MUSIC.inten.toFixed(2), ctx: AU.ctx && AU.ctx.state }; } };
 
 // =====================================================================================================
 // LEVEL 7: JOSHUA AT JERICHO (Joshua 5-6)

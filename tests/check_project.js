@@ -533,6 +533,12 @@ check('original procedural actor pipeline + GLB prototypes gated dev-only',
   && exists('docs/PROCEDURAL-ACTOR-PIPELINE.md')
   && /assets\/procedural\//.test(read('scripts/build_web.js'))
   && /assets\/procedural\//.test(read('scripts/build_mobile.js')));
+check('CC0 David/Goliath base prototypes gated dev-only',
+  exists('assets/cc0-prototypes/david-base.glb') && exists('assets/cc0-prototypes/goliath-base.glb')
+  && exists('assets/cc0-prototypes/manifest.json') && exists('scripts/generate_character_prototypes.py')
+  && /assets\/cc0-prototypes\//.test(read('scripts/build_web.js'))
+  && /assets\/cc0-prototypes\//.test(read('scripts/build_mobile.js'))
+  && /character-dev-only/.test(read('scripts/audit_asset_compression.js')));
 check('moderation local/dev tools, filters, mute/block, leaderboard review',
   exists('server/moderation.js') && exists('scripts/moderation_admin.js') && exists('docs/MODERATION-ADMIN.md')
   && /ELAH_MODERATION_ADMIN/.test(read('server.js')) && /isLoopback/.test(read('server.js'))
@@ -575,6 +581,12 @@ check('david/goliath slice: youth+rugged morphs on sculpted base, style bible, n
   /uFaceB\.y/.test(gameJs) && /youth: 1/.test(gameJs) && /rugged: 1/.test(gameJs)
   && exists('docs/david-goliath/README.md') && exists('docs/david-goliath/versus.png')
   && exists('tests/david_goliath_browser.js'));
+check('character reference pass: fine curls, strand beard, quiet armour, Deborah/Esther translated, grounded versus',
+  /longcurls/.test(gameJs) && /sleek/.test(gameJs) && /Deborah, translated/.test(gameJs) && /Esther, translated/.test(gameJs)
+  && /golden sceptre \(Esther 4:11\)/.test(gameJs) && /grounded staging/.test(gameJs)
+  && !/G_spear\(2\.6, 0\.045/.test(gameJs) && /esther: \[-0\.14/.test(gameJs)
+  && exists('docs/david-goliath/deborah-face.png') && exists('docs/david-goliath/esther-face.png')
+  && exists('docs/david-goliath/deborah-full.png') && exists('docs/david-goliath/esther-full.png'));
 check('a11y flash gate + progressbars + pause report',
   /SETTINGS\.flashReduction \? BLM\.base/.test(gameJs) && /role="progressbar"/.test(indexHtml)
   && /btn-pause-report/.test(indexHtml) && /caption\.bossTell/.test(gameJs));

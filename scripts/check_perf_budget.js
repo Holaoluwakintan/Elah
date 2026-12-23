@@ -161,8 +161,11 @@ const shellGzip = shell.reduce((n, f) => n + gzipBytes(f), 0);
 // +David/Goliath youth/rugged morphs, curl/beard hair shading, scar/skin
 // paint (2026-12-23): +~5.7KB raw/+~1.4KB gzip; minimal raise only,
 // no new assets/draw calls (shader work on the existing sculpted base).
-budget('initial shell+code raw', shellRaw, 1802000);
-budget('initial shell+code gzip', shellGzip, 495500);
+// +Character-reference pass (2026-12-23): fine-curl/strand-beard/sleek hair
+// shaders, Deborah/Esther translated dress, quieter armour, grounded versus
+// in js/game.js (~+7.5KB raw); minimal raise only, no new assets/draw calls.
+budget('initial shell+code raw', shellRaw, 1812000);
+budget('initial shell+code gzip', shellGzip, 498500);
 budget('initial static modules', graph.size, 20, 'files');
 if ([...graph].some(f => f.includes('postprocessing'))) { console.error('  ✗ post-processing leaked into static import graph (Low must not download it)'); errors++; }
 else console.log('  ✓ post-processing is dynamic-import only (Low initial graph excludes it)');
@@ -194,7 +197,7 @@ function swList(name) {
   return block ? [...block[1].matchAll(/'\.\/([^']+)'/g)].map(m => m[1]).filter(f => fs.existsSync(path.join(ROOT, f))) : [];
 }
 const precache = swList('PRECACHE');
-budget('service-worker critical precache raw', precache.reduce((n, f) => n + fileBytes(f), 0), 1870000); // +vendor addons already downloaded at boot; precache only stores them
+budget('service-worker critical precache raw', precache.reduce((n, f) => n + fileBytes(f), 0), 1878000); // +vendor addons already downloaded at boot; precache only stores them
 budget('service-worker critical precache files', precache.length, 24, 'files'); // +3 statically-imported vendor addons (offline boot)
 const precacheOptional = swList('PRECACHE_OPTIONAL');
 budget('service-worker optional precache raw (hero/icons, post-load)', precacheOptional.reduce((n, f) => n + fileBytes(f), 0), 1850000);

@@ -1,5 +1,5 @@
 {
-  "when": "2026-12-23T21:24:32.148Z",
+  "when": "2026-12-23T21:52:37.372Z",
   "renderer": "Chromium SwiftShader (software); not device evidence",
   "consoleErrors": [],
   "exceptions": [],
@@ -9,9 +9,31 @@
     "david-face.png",
     "goliath-face.png",
     "goliath-bald-beard.png",
+    "deborah-face.png",
+    "deborah-full.png",
+    "esther-face.png",
+    "esther-full.png",
     "versus.png"
   ],
-  "hiddenHelmetMeshes": 3,
+  "hiddenHelmetMeshes": 2,
+  "versusGrounding": {
+    "patchHeightRange": 0.106,
+    "david": {
+      "posY": -0.512,
+      "feet": {
+        "foot_l": 0.093,
+        "foot_r": 0.096
+      }
+    },
+    "goliath": {
+      "posY": -0.425,
+      "feet": {
+        "foot_l": 0.229,
+        "foot_r": 0.237
+      }
+    }
+  },
+  "goliathSpearWorldLen": 3.38,
   "quality": "high",
   "ok": true
 }
