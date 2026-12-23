@@ -148,3 +148,14 @@ separate launch blocker if that preview ships publicly.
 - Browser evidence: `~/workspace/games/elah-qa/2026-12-23/growth2-final/`
   — objectives/funnel/weekly variant visible, group save/export/import
   merge succeeded, zero console/exception/failed requests.
+
+## 10. Growth continuation final integration
+
+- Campaign is now 36 chapters; endless has six variants including Daily
+  rotation; visual/human variation and biome atmosphere are in; season,
+  group sharing and local funnel are in. Public online remains hidden and
+  disabled, realism remains optional preview, strict locking remains.
+- Remaining honest limits: human/device balance and FPS, bespoke Book II/III
+  biome kits/unique art/music, premium asset pipeline, co-op endless and
+  public social/leaderboards pending delight's hosting/accounts/privacy/
+  moderation/anti-cheat decisions, signing/store launch decisions.
