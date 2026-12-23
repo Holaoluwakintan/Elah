@@ -996,3 +996,5 @@ body.flash-reduction #flash{opacity:0!important}
   .bar,.hp-bar,.spirit-bar{border:1px solid CanvasText}
   a{color:LinkText}
 }
+/* Reduced motion: stop pulsing/glowing control animations entirely */
+body.reduced-motion #b-push.on,body.reduced-motion #b-exec,body.reduced-motion #prompt.on{animation:none!important}
