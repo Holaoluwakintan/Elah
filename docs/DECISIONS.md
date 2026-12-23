@@ -102,3 +102,22 @@ recommendation web/PWA first), final package id
 (`com.blossom.elahwarrior` is permanent once published), Play Console
 account and signing-keystore ownership, privacy policy/data-safety
 declarations, store screenshots and launch icon approval.
+
+## Phase 10 local evidence complete (2026-12-23, launch decisions pending)
+
+Phase 10 stopped at an execution-risk security gate on 2026-12-22;
+delight explicitly approved continuing and finishing Phase 10 on
+2026-12-23. Local evidence is now complete: all 12 levels re-won
+fresh-save by QA bot with zero console errors, two-client
+multiplayer / smoke+transitions+accessibility / PWA offline /
+realism Low / abuse+load / reproducible bundles all pass, and a
+create/join silent-drop bug found by the rerun was fixed (`56407ca`).
+Scorecard and evidence: `docs/STATUS.md` Phase 10 section.
+
+Not decided (delight, `docs/DECISION-PACK.md`): A1–A5 gameplay/story,
+realism B1–B3 including asset provenance, online C1–C5, release/store
+D1–D5, device target E1, naming F1. Human beta and real-device
+evidence remain required. Nothing pushed/deployed/submitted/signed;
+online stays disabled/hidden, realism an optional web-only preview,
+until delight decides. The launch gate is not met and 10/10 is not
+claimed.

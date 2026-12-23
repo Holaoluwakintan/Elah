@@ -1,6 +1,6 @@
 # ELAH status
 
-Last updated: 2026-12-22
+Last updated: 2026-12-23
 
 ## Current phase
 
@@ -72,6 +72,18 @@ Android-back handling, least-privilege CI. Nothing pushed/deployed/
 signed/submitted; no APK built locally (no Java/Android SDK on this
 machine). See `docs/PHASE9-RELEASE.md`.
 
+Phase 10 local evidence is complete (2026-12-23, delight approved
+continuing after the execution-risk security gate): fixed-code
+fresh-save bot rerun won all 12 levels first attempt with zero
+console errors/exceptions/failed requests; two-client multiplayer,
+browser smoke/transitions/accessibility, PWA offline, realism Low,
+server/multiplayer abuse+load, and reproducible-bundle evidence all
+pass (below). A create/join silent-drop bug found by the two-client
+rerun was fixed (`56407ca`). **The launch gate is not met**: no
+human beta, no real-device evidence, and delight's design/launch
+decisions in `docs/DECISION-PACK.md` remain. Phase 10 is therefore
+locally complete but not a 10/10 launch claim.
+
 ## Commits
 
 - `4878739` Baseline: merged 12-level build as reviewed
@@ -113,6 +125,15 @@ machine). See `docs/PHASE9-RELEASE.md`.
 - `c3c722a` Phase 8: client sequenced intents, server-event outcomes, honest coop scope
 - `d293b96` Phase 8: fairness abuse tests, load measurement, regression checks
 - `412887d` Phase 8: CSP blob connect for GLTF textures, two-client browser harness
+- `1a51c9a` Docs: Phase 8 multiplayer fairness evidence, limits and decisions
+- `e663cd0` Phase 9: working install prompt, SW update contract, offline shell, CSP without inline scripts
+- `4fa302e` Phase 9: allowlisted reproducible bundles, Android hardening, least-privilege CI
+- `3fce989` Docs: Phase 9 release evidence, blockers and launch decisions
+- `90c77b2` Phase 10: launch-gate honesty fixes (deploy docs, credits, bundle exclusions, hidden online buttons, offline claim)
+- `764aa6c` Phase 10: fix audit P0/P1 (Adullam interact/pause trap, save import/corruption safety, recorded-only narrator, honest feats/war-bonds)
+- `c90b9be` Phase 10: honesty/CI hardening (boss badge, Jael scope, feat unlocks at choice, workflow guards)
+- `7a8f5b0` Phase 10: restore duckMusic removed with synthetic voices (story-card softlock)
+- `56407ca` Phase 10: lobby actions wait for socket (create/join silent-drop fix)
 
 ## Test evidence (2026-12-22, after Phase 4 refactor slices)
 
@@ -484,20 +505,22 @@ Batch 3 (`9683f58`):
 - [ ] Phase 7 — server and security rebuild (foundation + abuse tests done locally; hosting/account/privacy/moderation decisions + Phase 8 still gate public online)
 - [ ] Phase 8 — multiplayer correctness and fairness (server authority + abuse/load/two-client browser evidence done locally; hosting/account/moderation/launch decisions + real-network/device playtest remain)
 - [ ] Phase 9 — PWA, Android and release engineering (install/update/offline + reproducible bundles + Android hardening done locally; CI APK/AAB build, signing, store listing/privacy and launch-order decisions remain)
-- [ ] Phase 10 — beta, polish and launch gate
+- [ ] Phase 10 — beta, polish and launch gate (local evidence complete 2026-12-23; human beta/device/decisions remain, see below)
 
 See `docs/ROADMAP.md` for gates and `docs/CODE-REVIEW-2026-12-22.md` for findings.
 
 ## Exact next step
 
-Delight decisions: (1) realism keep web-only preview (recommended) /
-integrate / remove + menu prominence, (2) approve/reject upgrade-panel
-insertion points and covenant/relic availability for runs 7–12,
-(3) level-card art and music reuse vs unique, (4) story-mechanic
-identity items above. Then
-human playtest in strict-locking order recording difficulty/deaths/
-softlocks. Push everything at once only when delight says so; online
-stays disabled until Phase 7/8, realism stays an optional preview.
+Delight works through `docs/DECISION-PACK.md` (recommended defaults
+included; reply with item numbers to change): upgrade panels and
+covenant/relic for runs 7–12, art/music reuse, story-mechanic
+identity, realism keep/integrate/remove + asset provenance, launch
+order, online scope/hosting/accounts/privacy/moderation, package id/
+signing/store assets, target phone class. Then human beta per
+`docs/BETA-PLAYTEST.md` in strict-locking order on real devices.
+Push everything at once only when delight says so (roadmap branch
+first, CI first run); online stays disabled/hidden and realism an
+optional web-only preview until delight decides otherwise.
 
 ## Phase 5 performance evidence (2026-12-22)
 
@@ -718,7 +741,7 @@ SW update contract (no install-time skipWaiting; player-accepted reload;
 versioned cache asserted against package.json; network-first navigation,
 offline shell fallback), manifest/credits truthfulness, CSP script-src
 without unsafe-inline (import-map hash), allowlisted `dist-web/`
-(206 files, 21.72 MiB) and `www/` (72 files, 7.94 MiB) bundles with
+(205 files, 21.71 MiB) and `www/` (70 files, 7.93 MiB) bundles with
 deterministic SHA-256 manifests (rebuilds byte-identical), deploy
 workflow publishes dist-web only, APK workflow least-privilege with
 debug APK + unsigned AAB, Capacitor/Android cleartext/mixed/debug off,
@@ -732,3 +755,72 @@ locally: no Java/Android SDK/node_modules on this machine and no
 downloads/secrets in scope. Decisions: launch order, package id/store
 account/signing ownership, privacy/data-safety, real screenshots/icon.
 Full detail: `docs/PHASE9-RELEASE.md`.
+
+## Phase 10 local evidence and scorecard (2026-12-23)
+
+Delight explicitly approved continuing/running ELAH on 2026-12-23
+after Phase 10 stopped at an execution-risk security gate. Nothing
+pushed/deployed/submitted/signed/enabled online. All browser numbers
+are Chromium SwiftShader (software rendering), not device claims;
+campaign evidence is QA-bot, not human.
+
+Campaign rerun (fixed code, fresh save per level, `?bot&l=<display>`,
+320x180 @0.5, artifacts `~/workspace/games/elah-qa/2026-12-23/phase10-win-*/`):
+**12/12 won first attempt, zero console errors/exceptions/failed
+requests on every level.** David 18 kills/HP 176, Benaiah 17/220,
+Mighty Men 62/121.5, Gideon 9/32.7, Deborah 28/236.2, Samson
+21/168.4, Joshua 12/38.4, Abram 24/260, Elijah 5/117.6, Daniel
+0 (survival)/100, Hezekiah 13/150, Jonah 11/120. Closest finishes
+Gideon and Joshua — human balance questions, not bot proof.
+
+Other evidence, all passing with zero console errors:
+- Two-client multiplayer (`phase10-mp-browser/`): visible-click
+  create → join by code → host start; both in play, 3 server
+  enemies, host HP 150, guest HP 141. First attempt exposed a real
+  bug: CREATE REALM clicked before the socket opened vanished
+  silently. Fixed in `56407ca` (shared connect promise; lobby
+  actions wait; failure toasts) with a regression check.
+- Browser smoke/transitions/accessibility (`phase10-smoke/`): menu,
+  12 cards, strict locking, dialog focus trap, reduced motion,
+  southpaw/large touch, gamepad menu, level 1 play, pause/resume,
+  lose/retry, Joshua pause-during-death/retry/next/menu.
+  Multiplayer/leaderboard hidden.
+- PWA (`phase10-pwa/`): install banner shown, SW cache
+  `elah-v5-2.0.0` (23 entries), offline reload reached menu.
+- Realism Low (`phase10-realism-low/`): 66 requests, 5,244,978 B,
+  93 draw calls, 436,074 triangles, ~46 MiB texture estimate.
+- Multiplayer load (localhost): 16 rooms x 4 = 64 clients, 1,600
+  state intents, 32-client disconnect storm all resumed, heap
+  ~17.6 MB. Not production capacity.
+- `npm test`: **173 honest project checks + 26 Node tests**, 1
+  warning (shared level-card art). Perf budgets pass.
+- Bundles reproducible after the net.js fix: web 205 files/21.71 MiB
+  (manifest SHA-256 `a6aca51e…`, identical on rebuild, `--check`
+  passes, realism included as web-only preview); mobile 70
+  files/7.93 MiB (manifest `68aa9335…`, realism 134 files/13.78 MiB
+  excluded). No server/docs/tests/scripts/secrets in either bundle.
+  Build outputs removed after verification.
+
+Honest scorecard vs the 2026-12-22 review (bot/QA evidence only):
+
+| Area | Was | Now | Cap |
+|---|---:|---:|---|
+| Concept/scope/presentation | 8 | 8 | Story-mechanic identity is delight's call |
+| Core combat systems | 6 | 7 | Human balance unproven |
+| Campaign completeness | 3 | 7 | No human finish; panel/art decisions open |
+| Main-game performance | 6 | 7 | No real-device FPS evidence |
+| Realism preview | 3 | 5.5 | Separate, High heavy, licence provenance incomplete |
+| Multiplayer/server security | 1.5 | 7 code / 3 public | Disabled; no hosting/moderation/privacy |
+| Mobile/PWA/Android | 4 | 6 | No APK/AAB built, unsigned, no device pass |
+| Maintainability | 3 | 5 | `js/game.js` still ~10.2k lines |
+| Testing | 2 | 7 | CI never run on GitHub; no human/device beta |
+
+Overall roughly **6.5–7/10 as a single-player web/PWA beta
+candidate — not 10/10.** Launch blockers are exactly the
+DECISION-PACK items: human beta (≥5 full-campaign finishes on
+target devices incl. low-end Android/iPhone Safari/mobile data),
+A1–A5 gameplay/story decisions, realism B1–B3 (provenance is a hard
+blocker if it ships), device budgets E1, release/store D1–D5
+(push + CI first run, signing, privacy, screenshots/icon), online
+C1–C5 if advertised, naming F1, and delight playing the release
+candidate. **Phase 10 local gate: complete. Launch gate: not met.**

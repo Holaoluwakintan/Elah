@@ -5,7 +5,7 @@ must match it (checked in tests); Android `versionCode` increments on
 every store upload and never decreases. The service-worker cache name
 embeds the version so PWA updates cannot be trapped on a stale build.
 
-## 2.0.0 — unreleased (roadmap Phases 0–9, local)
+## 2.0.0 — unreleased (roadmap Phases 0–10 local evidence, 2026-12-23)
 - 12-level campaign completable end-to-end (bot/QA evidence; human
   playtest still required), strict level locking, no preview entry.
 - Parry/execution/lock-on wired; covenant/relic effects truthful;
@@ -16,3 +16,9 @@ embeds the version so PWA updates cannot be trapped on a stale build.
   still disabled by default pending hosting/moderation decisions.
 - Release: PWA update prompt, allowlisted web/mobile bundles with hash
   manifests, hardened Capacitor/Android config. Not yet signed/submitted.
+- Phase 10: launch-gate honesty fixes, decision pack + beta playtest
+  plan + store-copy draft, story-card softlock fix, lobby create/join
+  silent-drop fix. Fixed-code rerun: all 12 levels bot-won fresh-save,
+  two-client/PWA/realism/smoke evidence green (173 checks + 26 tests).
+  Human beta, device evidence and launch decisions still required;
+  not a launch claim.

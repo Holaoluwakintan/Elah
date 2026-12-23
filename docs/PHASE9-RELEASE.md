@@ -42,8 +42,8 @@ reproducible; it does not by itself make ELAH a store release candidate.
   the repo has card art/OG art, not real gameplay captures — faking them
   would be a false store claim. Real captures are a Phase 10 task.
 - Bundles: `scripts/build_web.js` builds allowlisted `dist-web/`
-  (206 files, 21.72 MiB incl. realism preview) and `build_mobile.js`
-  builds `www/` (72 files, 7.94 MiB, realism excluded). Both write a
+  (205 files, 21.71 MiB incl. realism preview) and `build_mobile.js`
+  builds `www/` (70 files, 7.93 MiB, realism excluded). Both write a
   deterministic sorted SHA-256 `build-manifest.json` (no timestamps);
   rebuilding the same commit reproduced identical manifest hashes, and
   `build_web.js --check` re-verifies every file. Deploy workflow now
