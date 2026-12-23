@@ -521,6 +521,11 @@ check('bespoke biome kits 1-36 lazy procedural + terrain/crowd/hazards', /BIOMES
 check('unique SVG card art 1-36 + motif layer', /chapterCardArt/.test(gameJs) && /motifTick/.test(gameJs) && /motifFor/.test(read('js/core/growth2.js')));
 check('character tells boss intro signature props', /e\.tell/.test(gameJs) && /bossIntro/.test(gameJs) && /hero signature props/.test(gameJs));
 check('retention next goal yoruba clip', /next-goal/.test(indexHtml) && /applyLanguage/.test(gameJs) && /recordClip/.test(gameJs) && /captureStream/.test(gameJs));
+check('moderation local/dev tools, filters, mute/block, leaderboard review',
+  exists('server/moderation.js') && exists('scripts/moderation_admin.js') && exists('docs/MODERATION-ADMIN.md')
+  && /ELAH_MODERATION_ADMIN/.test(read('server.js')) && /isLoopback/.test(read('server.js'))
+  && /containsBlockedTerm/.test(read('server/security.js')) && /mutePlayer/.test(read('js/net.js'))
+  && /unmute/.test(gameJs) && /setScoreHidden/.test(read('server/store.js')));
 check('coop endless invite-dev private only', /coop-endless/.test(read('server.js')) && /invite-only/.test(read('server.js')) && /choose_blessing/.test(read('server.js')) && /revive_player/.test(read('server.js')) && indexHtml.includes('INVITE / DEV ONLY'));
 if (warnings.length) { console.log(`\nWarnings (${warnings.length}):`); warnings.forEach(w => console.log(`  ⚠ ${w}`)); }
 if (errors.length) {

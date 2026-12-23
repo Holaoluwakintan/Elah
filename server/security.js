@@ -1,5 +1,6 @@
 'use strict';
 const crypto = require('crypto');
+const { containsBlockedTerm, isReservedName } = require('./moderation');
 
 const HEROES = new Set(['david', 'samson', 'abram', 'benaiah', 'barak', 'jael', 'mighty', 'adino', 'gideon', 'daniel', 'elijah', 'hezekiah', 'jonah', 'joshua', 'deborah', 'goliath']);
 const MODES = new Set(['coop', 'pvp', 'coop-endless']); // coop-endless: invite/dev only, private rooms enforced in server.js
@@ -21,14 +22,14 @@ function cleanDisplayName(value, fallback = 'Warrior') {
   // at the boundary; clients also render with textContent (defence in depth).
   if (/[<>\u0000-\u001f\u007f]/.test(name)) return null;
   if (!/^[\p{L}\p{N}][\p{L}\p{N} _.'-]*$/u.test(name)) return null;
-  // Impersonation guard: staff/system-sounding names are reserved.
-  if (/^(admin|administrator|moderator|mod|system|official|elah|elah staff|support|server)$/i.test(name)) return null;
+  // Impersonation/profanity guard, including separator/leet variants.
+  if (isReservedName(name) || containsBlockedTerm(name)) return null;
   return name;
 }
 function cleanChatText(value) {
   if (typeof value !== 'string') return null;
   const text = value.normalize('NFC').trim().replace(/\s+/g, ' ');
-  if (!text || text.length > 240 || /[\u0000-\u001f\u007f]/.test(text)) return null;
+  if (!text || text.length > 240 || /[\u0000-\u001f\u007f]/.test(text) || containsBlockedTerm(text)) return null;
   return text;
 }
 function intIn(value, min, max) {

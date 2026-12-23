@@ -22,6 +22,7 @@ const {
   parseCookies, validateScoreInput, scorePlausibility,
 } = require('./server/security');
 const { LeaderboardStore } = require('./server/store');
+const { ModerationStore, cleanNote, sessionHash } = require('./server/moderation');
 
 const ROOT = __dirname;
 const SESSION_COOKIE = 'elah_session';
@@ -70,6 +71,8 @@ function envConfig(env = process.env) {
     allowedOrigins: (env.ELAH_ALLOWED_ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean),
     trustProxy: env.ELAH_TRUST_PROXY === '1',
     realismDev: env.ELAH_REALISM_DEV === '1',
+    moderationAdmin: env.ELAH_MODERATION_ADMIN === '1',
+    adminToken: env.ELAH_ADMIN_TOKEN || '',
   };
 }
 
@@ -78,6 +81,7 @@ function createElahServer(options = {}) {
   const now = options.now || (() => Date.now());
   const log = options.log || console;
   const store = options.store || new LeaderboardStore(config.dataDir);
+  const moderation = options.moderation || new ModerationStore(config.dataDir);
   const limiter = new RateLimiter({ now });
   const rooms = new Map();
   const wsClients = new Set();
@@ -218,8 +222,78 @@ function createElahServer(options = {}) {
     });
   }
 
+  // ------------------------------------------------------------ local admin
+  function isLoopback(req) {
+    const ip = String(req.socket.remoteAddress || '');
+    return ip === '127.0.0.1' || ip === '::1' || ip === '::ffff:127.0.0.1';
+  }
+  function adminAuthorized(req) {
+    if (!config.moderationAdmin || !isLoopback(req)) return false;
+    const token = config.adminToken;
+    const supplied = String(req.headers['x-elah-admin'] || '');
+    if (typeof token !== 'string' || token.length < 32 || supplied.length !== token.length) return false;
+    return crypto.timingSafeEqual(Buffer.from(supplied), Buffer.from(token));
+  }
+  async function handleAdmin(req, res, url) {
+    // Deliberately 404 unless explicitly enabled locally with a long token.
+    // This is not a public moderation console and does not enable online.
+    if (!adminAuthorized(req)) return sendError(req, res, 404, 'Not found');
+    if (!moderation.healthy || !store.healthy) return sendError(req, res, 503, 'Moderation storage unavailable');
+    const route = `${req.method} ${url.pathname}`;
+    if (route === 'GET /api/admin/moderation') {
+      const snap = moderation.snapshot(200);
+      return sendJson(req, res, 200, { ...snap, leaderboard: store.adminListScores(200) });
+    }
+    if (route === 'POST /api/admin/moderation/action') {
+      if (!originAllowed(req) || req.headers['x-elah-client'] !== '1') return sendError(req, res, 403, 'Origin not allowed');
+      let body;
+      try { body = await readJsonBody(req); }
+      catch (e) { return sendError(req, res, e.status || 400, 'Bad request'); }
+      if (!isPlainObject(body) || !hasOnlyKeys(body, ['action', 'reportId', 'scoreId', 'targetName', 'targetSessionHash', 'minutes', 'note'])) {
+        return sendError(req, res, 400, 'Invalid moderation action');
+      }
+      const note = cleanNote(body.note);
+      if (note === null) return sendError(req, res, 400, 'Invalid note');
+      const at = now();
+      try {
+        if (body.action === 'resolve_report' || body.action === 'dismiss_report') {
+          if (typeof body.reportId !== 'string') return sendError(req, res, 400, 'Invalid report');
+          const report = moderation.setReportStatus(body.reportId, body.action === 'resolve_report' ? 'resolved' : 'dismissed', note, at);
+          if (!report) return sendError(req, res, 404, 'Report not found');
+          return sendJson(req, res, 200, { report });
+        }
+        if (['mute', 'unmute', 'block', 'unblock'].includes(body.action)) {
+          const targetName = body.targetName === undefined ? '' : cleanDisplayName(body.targetName, null);
+          const hash = body.targetSessionHash === undefined ? '' : body.targetSessionHash;
+          if ((body.targetName !== undefined && !targetName) || (hash && !/^[a-f0-9]{64}$/.test(hash)) || (!targetName && !hash)) {
+            return sendError(req, res, 400, 'Invalid moderation target');
+          }
+          const minutes = body.minutes === undefined ? 0 : intIn(body.minutes, 0, 525600);
+          if (minutes === null) return sendError(req, res, 400, 'Invalid duration');
+          const action = moderation.addAction({ action: body.action, targetName: targetName || '', targetSessionHash: hash || '', minutes, note, at });
+          return sendJson(req, res, 201, { action });
+        }
+        if (['hide_score', 'restore_score', 'flag_score', 'unflag_score'].includes(body.action)) {
+          if (typeof body.scoreId !== 'string' || !body.scoreId) return sendError(req, res, 400, 'Invalid score');
+          if (body.action === 'hide_score' || body.action === 'restore_score') {
+            const score = store.setScoreHidden(body.scoreId, body.action === 'hide_score');
+            if (!score) return sendError(req, res, 404, 'Score not found');
+            return sendJson(req, res, 200, { score });
+          }
+          return sendJson(req, res, 200, moderation.setScoreFlag(body.scoreId, body.action === 'flag_score', note, at));
+        }
+      } catch (e) {
+        log.error('Moderation admin error:', e && e.message);
+        return sendError(req, res, 500, 'Internal error');
+      }
+      return sendError(req, res, 400, 'Unknown moderation action');
+    }
+    return sendError(req, res, 404, 'Not found');
+  }
+
   // ------------------------------------------------------------ API
   async function handleApi(req, res, url) {
+    if (url.pathname.startsWith('/api/admin/')) return handleAdmin(req, res, url);
     const ip = clientIp(req);
     if (req.method === 'OPTIONS') {
       if (!originAllowed(req)) return sendError(req, res, 403, 'Origin not allowed');
@@ -289,6 +363,7 @@ function createElahServer(options = {}) {
         if (!session) return sendError(req, res, 401, 'Guest session required');
         const body = await readJsonBody(req);
         const input = validateScoreInput(body);
+        if (input && moderation.isBlocked({ name: input.name, sessionId: session.sid }, now())) return sendError(req, res, 403, 'Score verification failed');
         if (!input) return sendError(req, res, 400, 'Invalid score payload');
         const run = verifySigned(config.secret, input.token, 'run', now());
         if (!run || run.sid !== session.sid || run.level !== input.level ||
@@ -770,6 +845,7 @@ function createElahServer(options = {}) {
       const hero = HEROES.has(msg.hero) ? msg.hero : null;
       const visibility = msg.visibility === undefined ? 'private' : msg.visibility;
       if (!name || !mode || level === null || !hero || !['public', 'private'].includes(visibility)) return wsError(client, 'Invalid room request');
+      if (moderation.isBlocked({ name, sessionId: client.sessionId }, now())) return wsError(client, 'This warrior cannot join online rooms');
       if (mode === 'coop' && !MP.COOP_SUPPORTED_LEVELS.has(level)) return wsError(client, 'Co-op currently supports David (Level 1) only');
       if (mode === 'coop-endless' && visibility !== 'private') return wsError(client, 'Co-op Last Stand is invite-only while online is in dev');
       const existing = findSessionPlayer(client.sessionId);
@@ -797,6 +873,7 @@ function createElahServer(options = {}) {
       const name = cleanDisplayName(msg.name);
       const hero = HEROES.has(msg.hero) ? msg.hero : null;
       if (!/^[A-Z2-9]{8}$/.test(code) || !name || !hero) return wsError(client, 'Invalid join request');
+      if (moderation.isBlocked({ name, sessionId: client.sessionId }, now())) return wsError(client, 'This warrior cannot join online rooms');
       const room = rooms.get(code);
       if (!room) return wsError(client, 'Room not found');
       // Reconnect/resume: the same guest session rebinds to its slot,
@@ -902,8 +979,9 @@ function createElahServer(options = {}) {
       }
       case 'chat': {
         if (!hasOnlyKeys(msg, ['type', 'text']) || limited('chat', 10, 30_000)) return wsError(client, 'Chat rate limit');
+        if (moderation.isMuted({ name: player.name, sessionId: player.sessionId }, now()) || moderation.isBlocked({ name: player.name, sessionId: player.sessionId }, now())) return wsError(client, 'Chat is muted for this warrior');
         const text = cleanChatText(msg.text);
-        if (!text) return wsError(client, 'Invalid chat message');
+        if (!text) return wsError(client, 'Message blocked by the name/chat filter');
         if (text === player.lastChat && now() - player.lastChatAt < 10_000) return wsError(client, 'Repeated chat message');
         player.lastChat = text;
         player.lastChatAt = now();
@@ -913,8 +991,16 @@ function createElahServer(options = {}) {
         if (!hasOnlyKeys(msg, ['type', 'targetId', 'reason']) || limited('report', 5, 60_000)) return wsError(client, 'Invalid report');
         const target = typeof msg.targetId === 'string' ? room.players.get(msg.targetId) : null;
         if (!target || target.id === player.id || !['chat', 'name', 'griefing', 'cheating'].includes(msg.reason)) return wsError(client, 'Invalid report');
-        room.reports.push({ reporterId: player.id, targetId: target.id, reason: msg.reason, at: now() });
+        const report = { reporterId: player.id, targetId: target.id, reason: msg.reason, at: now() };
+        room.reports.push(report);
         if (room.reports.length > 50) room.reports.splice(0, room.reports.length - 50);
+        try {
+          moderation.addReport({
+            roomCode: room.code, reporterId: player.id, reporterName: player.name,
+            reporterSessionId: player.sessionId, targetId: target.id, targetName: target.name,
+            targetSessionId: target.sessionId, reason: msg.reason, at: report.at,
+          });
+        } catch (e) { log.error('Moderation report persist failed:', e && e.message); }
         log.warn && log.warn(`ELAH report room=${room.code} target=${target.id} reason=${msg.reason}`);
         return sendWS(client, { type: 'report_received' });
       }
@@ -1206,7 +1292,7 @@ function createElahServer(options = {}) {
     return new Promise(resolve => server.close(() => resolve()));
   }
 
-  return { server, config, store, rooms, wsClients, shutdown, onlineReady };
+  return { server, config, store, moderation, rooms, wsClients, shutdown, onlineReady };
 }
 
 if (require.main === module) {

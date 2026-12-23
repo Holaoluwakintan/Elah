@@ -106,12 +106,27 @@ class LeaderboardStore {
   listScores({ limit = 50, level = null } = {}) {
     if (this.loadError) throw this.loadError;
     return this.data.scores
+      .filter(s => !s.hidden)
       .filter(s => level === null || s.level === level)
       .slice(0, limit)
       .map(s => ({
         name: s.name, hero: s.hero, level: s.level, kills: s.kills,
         time: s.time, verified: true, date: s.date,
       }));
+  }
+  adminListScores(limit = 200) {
+    if (this.loadError) throw this.loadError;
+    return this.data.scores.slice(0, limit).map(s => ({ ...s }));
+  }
+  setScoreHidden(id, hidden) {
+    if (this.loadError) throw this.loadError;
+    const score = this.data.scores.find(s => s.id === id);
+    if (!score) return null;
+    const before = !!score.hidden;
+    score.hidden = !!hidden;
+    try { this._persist(); }
+    catch (e) { score.hidden = before; throw e; }
+    return { ...score };
   }
 }
 

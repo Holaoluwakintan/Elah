@@ -9754,14 +9754,17 @@ document.addEventListener('keydown', e => {
   if (isTypingTarget(e)) return;
   if (e.code === 'KeyT' && NET.isMultiplayer && G.phase === 'play') {
     e.preventDefault();
-    const msg = prompt('Send to allies (or cancel). /block Name · /report Name');
+    const msg = prompt('Send to allies (or cancel). /block Name · /unblock Name · /mute Name · /unmute Name · /report Name');
     if (msg && msg.trim()) {
       const text = msg.trim();
-      const cmd = /^\/(block|report)\s+(.+)$/i.exec(text);
+      const cmd = /^\/(block|unblock|mute|unmute|report)\s+(.+)$/i.exec(text);
       if (cmd && NET.room) {
         const target = NET.room.players.find(p => p.name.toLowerCase() === cmd[2].trim().toLowerCase());
         if (!target) toast('No warrior by that name in this realm.', 2500);
         else if (cmd[1].toLowerCase() === 'block') { NET.blockPlayer(target.id); toastText(`Blocked ${target.name}. Their chat is hidden.`, 3000); }
+        else if (cmd[1].toLowerCase() === 'unblock') { NET.unblockPlayer(target.id); toastText(`Unblocked ${target.name}.`, 3000); }
+        else if (cmd[1].toLowerCase() === 'mute') { NET.mutePlayer(target.id); toastText(`Muted ${target.name} on this device.`, 3000); }
+        else if (cmd[1].toLowerCase() === 'unmute') { NET.unmutePlayer(target.id); toastText(`Unmuted ${target.name}.`, 3000); }
         else NET.reportPlayer(target.id, 'chat');
       } else NET.sendChat(text);
     }

@@ -27,6 +27,8 @@ class NetworkClient {
     this.seq = Number(sessionStorage.getItem('elah_mp_seq') || 0) || 0;
     try { this.blocked = new Set(JSON.parse(localStorage.getItem('elah_mp_blocked') || '[]')); }
     catch { this.blocked = new Set(); }
+    try { this.muted = new Set(JSON.parse(localStorage.getItem('elah_mp_muted') || '[]')); }
+    catch { this.muted = new Set(); }
   }
 
   nextSeq() {
@@ -151,7 +153,7 @@ class NetworkClient {
       case 'player_respawned': this.emit('player_respawned', msg); break;
       case 'pvp_victory': this.emit('pvp_victory', msg); break;
       case 'chat':
-        if (!this.blocked.has(msg.senderId)) this.emit('chat', msg);
+        if (!this.blocked.has(msg.senderId) && !this.muted.has(msg.senderId)) this.emit('chat', msg);
         break;
       case 'boss_damaged': this.emit('boss_damaged', msg); break;
       case 'room_left':
@@ -210,10 +212,16 @@ class NetworkClient {
     this.peers.clear();
   }
 
-  blockPlayer(playerId) {
-    this.blocked.add(playerId);
-    try { localStorage.setItem('elah_mp_blocked', JSON.stringify([...this.blocked])); } catch { /* noop */ }
+  _saveModerationLists() {
+    try {
+      localStorage.setItem('elah_mp_blocked', JSON.stringify([...this.blocked].slice(-200)));
+      localStorage.setItem('elah_mp_muted', JSON.stringify([...this.muted].slice(-200)));
+    } catch { /* noop */ }
   }
+  blockPlayer(playerId) { this.blocked.add(playerId); this._saveModerationLists(); }
+  unblockPlayer(playerId) { this.blocked.delete(playerId); this._saveModerationLists(); }
+  mutePlayer(playerId) { this.muted.add(playerId); this._saveModerationLists(); }
+  unmutePlayer(playerId) { this.muted.delete(playerId); this._saveModerationLists(); }
 
   reportPlayer(targetId, reason = 'griefing') {
     this.send({ type: 'report_player', targetId, reason });
