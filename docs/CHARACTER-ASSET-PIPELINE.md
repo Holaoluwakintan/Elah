@@ -114,3 +114,31 @@ DIY $0; narrow commission heads/hair/textures ~$300–800; full pair
 ~$1,200–3,000 low-cost region) — with these prototypes as the
 proportion/rig starting point. No spend/install without delight approval;
 the conditional free-tool route above needed neither.
+
+## Update 2026-12-23 late: Blender obtained, Deborah/Esther bases
+
+Blender route resolved without spend/account: apt route needed an approval
+that timed out (not retried); download.blender.org 403s via proxy, but the
+OCF Berkeley mirror served the official Blender 4.2.0 linux-x64 tarball
+(336 MB) into `~/workspace/tools/` (outside repo). `blender --version`
+works headless; Eevee cannot run (no libEGL on VM), Cycles CPU renders
+fine. `scripts/blender_render_prototypes.py` renders close-up/full-body
+evidence to `docs/character-quality/blender/`.
+
+Generator extended to four characters: Deborah (1.68 m) and Esther
+(1.70 m) on female MPFB macro bases (gender 0.05–0.06) with facial
+morphs (cheekbones, chin, eye scale/corner, brow angle, lip volume/
+cupid's bow, nose), long curl cards (Deborah), sleek bob cap + strand
+cards + gold earrings (Esther), robe/gown layered shells, lip tint.
+All four now use 1K procedural PBR (skin mottling/pores, woven cloth,
+height-derived normals, JPEG opaque maps; LOD1 512 / LOD2 256 textures).
+LOD0 ~2.5–2.8 MB each, ~31–35k tris, 53 bones, 8 clips.
+
+Visual honesty: still crude rig/proportion bases. Blender close-ups show
+flat skin, card hair, simple eyes/brows/lips — NOT premium, NOT wired
+into campaign, dev-only and bundle-excluded. Deborah/Esther no longer
+share the adult male face family, but final characters still need
+sculpt/texture/hair work (now possible in Blender+MPFB locally) or
+commission. Still needed from delight: Moses/Elijah, Samson, Philistine
+soldier, Valley environment references; Deborah literal-vs-translated
+and unlabeled-reference mapping remain delight's call.

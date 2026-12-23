@@ -256,6 +256,16 @@ const en = {
   'settings.refreshDiagnostics': 'REFRESH DIAGNOSTICS',
   'settings.betaPrivacyNote': 'Nothing is sent automatically. Copy or download a report and share it with the Blossom team yourself.',
   'a11y.closeLeaderboard': 'Close leaderboard',
+
+  // ---- leaderboard (Hall of Valor; hidden until FEATURES.leaderboard) ----
+  'leaderboard.button': 'HALL OF VALOR · RANKINGS',
+  'leaderboard.title': 'HALL OF VALOR',
+  'leaderboard.tabKills': 'MOST KILLS',
+  'leaderboard.tabSpeed': 'SPEED RUN',
+  'leaderboard.loading': 'Loading the chronicles…',
+  'leaderboard.empty': 'No warriors recorded yet. Be the first!',
+  'leaderboard.unavailable': 'Chronicles unavailable — the server must be running locally.',
+  'leaderboard.kills': '{count} kills',
 };
 
 // DRAFT Yorùbá — delight / native-speaker review required for every line.
@@ -479,6 +489,16 @@ const yo = {
   'settings.refreshDiagnostics': 'TÚN ÀYẸ̀WÒ ṢE',
   'settings.betaPrivacyNote': 'Kò sí ohun tí a fi ránṣẹ́ fúnra rẹ̀. Da ìròyìn kọ tàbí gbà á, kí o sì pín in pẹ̀lú ẹgbẹ́ Blossom fúnra rẹ.',
   'a11y.closeLeaderboard': 'Pa àtòjọ àmì náà dé',
+
+  // DRAFT Yorùbá leaderboard copy — delight / native-speaker review required.
+  'leaderboard.button': 'GBỌ̀NGÀN ÀWỌN AKÍKANJÚ · ÌTÒ WỌN',
+  'leaderboard.title': 'GBỌ̀NGÀN ÀWỌN AKÍKANJÚ',
+  'leaderboard.tabKills': 'Ọ̀TÁ TÍ A ṢẸ́GUN JÙLỌ',
+  'leaderboard.tabSpeed': 'ÌSÁRÉ KÍÁKÍÁ',
+  'leaderboard.loading': 'À ń gbé ìtàn àwọn akíkanjú wọlé…',
+  'leaderboard.empty': 'Kò sí akíkanjú tí a kọ sílẹ̀ síbẹ̀. Jẹ́ ẹni àkọ́kọ́!',
+  'leaderboard.unavailable': 'Ìtàn náà kò sí ní ìsinsìnyí — server náà gbọ́dọ̀ máa ṣiṣẹ́ níbí.',
+  'leaderboard.kills': 'ọ̀tá {count} tí a ṣẹ́gun',
 };
 
 export const STRINGS = Object.freeze({ en: Object.freeze(en), yo: Object.freeze(yo) });

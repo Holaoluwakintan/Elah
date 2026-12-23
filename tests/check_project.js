@@ -533,8 +533,9 @@ check('original procedural actor pipeline + GLB prototypes gated dev-only',
   && exists('docs/PROCEDURAL-ACTOR-PIPELINE.md')
   && /assets\/procedural\//.test(read('scripts/build_web.js'))
   && /assets\/procedural\//.test(read('scripts/build_mobile.js')));
-check('CC0 David/Goliath base prototypes gated dev-only',
+check('CC0 David/Goliath/Deborah/Esther base prototypes gated dev-only',
   exists('assets/cc0-prototypes/david-base.glb') && exists('assets/cc0-prototypes/goliath-base.glb')
+  && exists('assets/cc0-prototypes/deborah-base.glb') && exists('assets/cc0-prototypes/esther-base.glb')
   && exists('assets/cc0-prototypes/manifest.json') && exists('scripts/generate_character_prototypes.py')
   && /assets\/cc0-prototypes\//.test(read('scripts/build_web.js'))
   && /assets\/cc0-prototypes\//.test(read('scripts/build_mobile.js'))

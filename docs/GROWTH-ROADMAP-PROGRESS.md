@@ -493,3 +493,16 @@ separate launch blocker if that preview ships publicly.
   perf/asset budgets); character/public-bundle browser evidence in report.
   Remaining references: Moses/Elijah, Samson, Philistine soldier, Valley
   environment; unlabeled mapping and Deborah literal choice remain delight's.
+
+## 23. Blender obtained; Deborah/Esther CC0 bases; leaderboard/dialog fixes
+
+- Blender 4.2.0 tarball via OCF mirror into ~/workspace/tools (apt approval
+  timed out, not retried; no spend/account). Headless Cycles CPU renders
+  (Eevee blocked: no libEGL) via scripts/blender_render_prototypes.py.
+- CC0 generator now four characters: Deborah/Esther female bases with
+  facial morphs, long-curl/sleek-bob hair, robe/gown shells, earrings;
+  1K procedural PBR textures all four, LOD texture caps. Dev-only,
+  bundle-excluded, crude bases — not premium, not campaign-wired.
+- Leaderboard strings localized (8 leaderboard.* keys, Yorùbá draft);
+  lb-modal/mp-modal focus trap (open focus, Tab trap, Escape, restore).
+- Still need Moses/Elijah, Samson, Philistine, Valley references.

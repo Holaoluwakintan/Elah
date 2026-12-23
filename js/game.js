@@ -2975,6 +2975,11 @@ function seqBannerDone() { if (!G.seqOn) return; G.seqOn = false; clearTimeout(G
 // focus on open and restore it on close. Menu/title are navigation
 // surfaces for gamepad/keyboard focus but are not aria-modal dialogs.
 const DIALOG_IDS = ['settings', 'card', 'liveops-modal', 'feats-modal', 'upgrade', 'covenant-screen', 'relic-screen', 'blessing-screen', 'horde-over-screen', 'win', 'lose', 'paused'];
+// Leaderboard / multiplayer dialogs toggle 'hidden' instead of .screen.show,
+// so show() never sees them; open/closeHiddenDialog give them the same
+// focus take/trap/restore treatment. Both stay gated off by default
+// (FEATURES.leaderboard / FEATURES.multiplayer) — this changes no gating.
+const HIDDEN_DIALOG_IDS = ['lb-modal', 'mp-modal'];
 const _focusReturn = {};
 function visibleFocusables(root) {
   if (!root) return [];
@@ -3007,9 +3012,35 @@ function show(id, on = true) {
     else { const top = topUiScreen(); if (top) focusFirstIn(top); }
   }
 }
+// Open/close a 'hidden'-toggled dialog with focus management mirroring
+// show(): remember the opener, focus the first/primary control, and on
+// close restore focus to the opener (callers re-show the menu first so
+// the opener is visible again). restore=false for transitions into
+// gameplay, where focus should not bounce back to a menu button.
+function openHiddenDialog(id) {
+  const el = $(id); if (!el) return;
+  const was = !el.classList.contains('hidden');
+  el.classList.remove('hidden');
+  if (!was) {
+    _focusReturn[id] = document.activeElement && document.activeElement !== document.body ? document.activeElement : null;
+    focusFirstIn(el);
+  }
+}
+function closeHiddenDialog(id, restore = true) {
+  const el = $(id); if (!el) return;
+  const was = !el.classList.contains('hidden');
+  const hadFocus = el.contains(document.activeElement);
+  el.classList.add('hidden');
+  const back = _focusReturn[id];
+  delete _focusReturn[id];
+  if (!was || !restore || !hadFocus) return;
+  if (back && back.isConnected && back.offsetParent !== null) back.focus({ preventScroll: true });
+  else { const top = topUiScreen(); if (top) focusFirstIn(top); }
+}
 document.addEventListener('keydown', (e) => {
-  const top = topUiScreen();
-  if (!top || !DIALOG_IDS.includes(top.id)) return;
+  // A hidden-toggled dialog overlays any .screen, so it wins the trap.
+  const top = HIDDEN_DIALOG_IDS.map(id => $(id)).find(el => el && !el.classList.contains('hidden')) || topUiScreen();
+  if (!top || !(DIALOG_IDS.includes(top.id) || HIDDEN_DIALOG_IDS.includes(top.id))) return;
   if (e.key === 'Tab') {
     const items = visibleFocusables(top);
     if (!items.length) { e.preventDefault(); top.focus({ preventScroll: true }); return; }
@@ -3017,7 +3048,7 @@ document.addEventListener('keydown', (e) => {
     const next = e.shiftKey ? items[(i <= 0 ? items.length : i) - 1] : items[(i + 1) % items.length];
     e.preventDefault(); e.stopPropagation(); next.focus({ preventScroll: true });
   } else if (e.key === 'Escape') {
-    const close = { settings: 'set-done', 'feats-modal': 'feats-close', 'liveops-modal': 'lo-close', paused: 'btn-resume' }[top.id];
+    const close = { settings: 'set-done', 'feats-modal': 'feats-close', 'liveops-modal': 'lo-close', paused: 'btn-resume', 'lb-modal': 'lb-close', 'mp-modal': 'mp-btn-close' }[top.id];
     if (close && $(close)) { e.preventDefault(); e.stopPropagation(); $(close).click(); }
   }
 }, true);
@@ -6796,7 +6827,7 @@ function applyLanguage(){
   set('set-export-save','exportSave','📤 ');set('set-import-save','importSave','📥 ');set('set-done','done');
   const bb=$('btn-back');if(bb){bb.textContent='‹';bb.setAttribute('aria-label',tr(lang,'back'));}set('paused-title','pause');set('btn-resume','resume');set('btn-restart','restart');set('btn-menu','mainMenu');
   set('beta-copy','copyReport');set('beta-download','downloadReport');
-  const setI=(id,key)=>{const el=$(id);if(el)el.textContent=i18n(lang,key);};
+  const setI=(id,key,prefix='')=>{const el=$(id);if(el)el.textContent=prefix+i18n(lang,key);};
   setI('set-contrast-label','a11y.highContrast');setI('set-flash-label','a11y.flashReduction');setI('set-flash-note','a11y.flashReductionNote');setI('set-captions-label','a11y.captions');setI('set-captions-note','a11y.captionsNote');
   const aria=(id,key)=>{const el=$(id);if(el)el.setAttribute('aria-label',i18n(lang,key));};
   setI('btn-pause-adullam','menu.returnAdullam');setI('btn-psettings','pause.settings');setI('rotate-text','menu.rotate');
@@ -6808,6 +6839,8 @@ function applyLanguage(){
   for(const [id,k] of [['btn-adullam','menu.adullam'],['btn-liveops','menu.season'],['ho-btn-again','endless.fightAgain'],['ho-btn-copy','endless.copyChallenge'],['ho-btn-adullam','menu.returnAdullam'],['ho-btn-menu','menu.mainMenu'],['blessing-title','endless.chooseBlessing'],['blessing-sub','endless.blessingSub'],['btn-extract','endless.extract'],['btn-stand','endless.stand'],['wh2','win.title'],['lose-title','lose.title'],['beta-feedback-label','settings.whatHappened'],['remap-summary','settings.keyboardControls'],['remap-note','settings.remapNote'],['remap-reset','settings.resetKeys'],['pwa-install-note','menu.installNote'],['pwa-install-btn','menu.install'],['update-title','menu.updateReady'],['update-note','menu.updateNote'],['update-reload-btn','menu.update'],['btn-pause-report','settings.reportBug']])setI(id,k);
   document.querySelectorAll('#endless-variants button').forEach(b=>b.textContent=i18n(lang,'endless.variant.'+b.dataset.variant+'.name'));
   aria('pwa-dismiss-btn','menu.dismiss');aria('update-dismiss-btn','menu.dismiss');
+  setI('btn-leaderboard','leaderboard.button','🏆 ');setI('lb-title','leaderboard.title','🏆 ');aria('lb-close','a11y.closeLeaderboard');
+  document.querySelectorAll('.lb-tab').forEach(tab=>{tab.textContent=(tab.dataset.tab==='speed'?'⚡ ':'⚔️ ')+i18n(lang,tab.dataset.tab==='speed'?'leaderboard.tabSpeed':'leaderboard.tabKills');});
   const seg=(sel,map)=>document.querySelectorAll(sel).forEach(b=>{const k=map[b.dataset.tl||b.dataset.difficulty||b.dataset.q||b.dataset.subsize];if(k)b.textContent=i18n(lang,k);});
   seg('#set-touch-layout button',{standard:'settings.touchDefault',large:'settings.touchLarge',left:'settings.touchSouthpaw','left-large':'settings.touchSouthpawLarge'});
   seg('#set-difficulty button',{story:'settings.difficultyStory',warrior:'settings.difficultyWarrior',mighty:'settings.difficultyMighty'});
@@ -9045,9 +9078,9 @@ async function initMultiplayerUI() {
     btnMp.onclick = async () => {
       audioInit();
       show('menu', false);
-      mpModal.classList.remove('hidden');
       $('mp-view-browser').classList.remove('hidden');
       $('mp-view-room').classList.add('hidden');
+      openHiddenDialog('mp-modal');
       try {
         await NET.connect();
         NET.listRooms();
@@ -9083,9 +9116,9 @@ async function initMultiplayerUI() {
 
   if (mpClose) {
     mpClose.onclick = () => {
-      mpModal.classList.add('hidden');
       if (NET.room) NET.leaveRoom();
-      show('menu', true);
+      show('menu', true); // menu first so focus can restore to btn-mp
+      closeHiddenDialog('mp-modal');
     };
   }
 
@@ -9472,11 +9505,11 @@ async function initMultiplayerUI() {
     after(1200, async () => {
       audioInit();
       show('menu', false);
-      if (mpModal) mpModal.classList.remove('hidden');
       const browserView = $('mp-view-browser');
       const roomView = $('mp-view-room');
       if (browserView) browserView.classList.remove('hidden');
       if (roomView) roomView.classList.add('hidden');
+      if (mpModal) openHiddenDialog('mp-modal');
       toast('⚔️ Joining co-op realm via invite link…', 2500);
       try {
         await NET.connect();
@@ -9797,7 +9830,7 @@ function handleMultiplayerMelee(strong) {
 
 function startMultiplayerMatch(room, snapshot) {
   bumpFlow();
-  $('mp-modal').classList.add('hidden');
+  closeHiddenDialog('mp-modal', false); // into gameplay: no focus restore to menu
   clearRemotePeers();
   LEVEL = 1; // co-op scope is David/Elah; PvP duels in Elah too
   buildWorld('elah');
@@ -9971,34 +10004,46 @@ let lbCurrentTab = 'kills';
 
 function openLeaderboard() {
   if (!FEATURES.leaderboard) return;
-  const modal = $('lb-modal');
-  if (!modal) return;
-  modal.classList.remove('hidden');
+  if (!$('lb-modal')) return;
+  openHiddenDialog('lb-modal');
   fetchLeaderboard();
+}
+
+function lbMessage(listEl, key) {
+  listEl.textContent = '';
+  const div = document.createElement('div');
+  div.style.cssText = 'text-align:center;color:#6a5a40;padding:40px;';
+  div.textContent = i18n(SETTINGS.lang || 'en', key);
+  listEl.appendChild(div);
 }
 
 function fetchLeaderboard() {
   const listEl = $('lb-list');
   if (!listEl) return;
-  listEl.innerHTML = '<div style="text-align:center;color:#6a5a40;padding:40px;">Loading the chronicles…</div>';
-  fetch('/api/leaderboard', { credentials: 'same-origin' })
-    .then(r => { if (!r.ok) throw new Error('unavailable'); return r.json(); })
-    .then(d => renderLeaderboard(Array.isArray(d) ? d : d.scores))
-    .catch(() => {
-      listEl.innerHTML = '<div style="text-align:center;color:#6a5a40;padding:40px;">Chronicles unavailable — the server must be running locally.</div>';
-    });
+  // Wait for the dictionary so messages never flash raw i18n keys.
+  ensureI18n().then(() => {
+    lbMessage(listEl, 'leaderboard.loading');
+    fetch('/api/leaderboard', { credentials: 'same-origin' })
+      .then(r => { if (!r.ok) throw new Error('unavailable'); return r.json(); })
+      .then(d => renderLeaderboard(Array.isArray(d) ? d : d.scores))
+      .catch(() => lbMessage(listEl, 'leaderboard.unavailable'));
+  });
 }
 
 function renderLeaderboard(scores) {
   const listEl = $('lb-list');
   if (!listEl) return;
   if (!scores || scores.length === 0) {
-    listEl.innerHTML = '<div style="text-align:center;color:#6a5a40;padding:40px;">No warriors recorded yet. Be the first!</div>';
+    lbMessage(listEl, 'leaderboard.empty');
     return;
   }
   const sorted = lbCurrentTab === 'speed'
     ? [...scores].filter(s => s.time > 0).sort((a, b) => a.time - b.time)
     : [...scores].sort((a, b) => b.kills - a.kills);
+  if (sorted.length === 0) { // e.g. speed tab with no timed runs yet
+    lbMessage(listEl, 'leaderboard.empty');
+    return;
+  }
 
   const HERO_EMOJI = { jael:'🔨', david:'👑', samson:'💪', benaiah:'🦁', joshua:'⚔️', gideon:'🔥', elijah:'⚡', hezekiah:'🛡️', jonah:'🐋', barak:'⛈️' };
   const LEVEL_NAMES = { 1:'Valley of Elah', 2:'Lehi', 3:'Hobah', 4:'The Pit', 5:'Kishon', 6:'Adullam', 7:'Jericho', 8:'Midian', 9:'Den of Lions', 10:'Carmel', 11:'Jerusalem', 12:'The Deep' };
@@ -10026,7 +10071,7 @@ function renderLeaderboard(scores) {
     statEl.style.cssText = 'font-size:12px;color:#ffd36a;font-weight:bold;';
     statEl.textContent = lbCurrentTab === 'speed'
       ? `${Math.floor(s.time / 60)}:${String(s.time % 60).padStart(2, '0')}`
-      : `${Number(s.kills || 0).toLocaleString()} kills`;
+      : i18n(SETTINGS.lang || 'en', 'leaderboard.kills', { count: Number(s.kills || 0).toLocaleString() });
     row.append(rankEl, emEl, nameEl, lvlEl, statEl);
     listEl.appendChild(row);
   });
@@ -10037,7 +10082,6 @@ setTimeout(() => {
   if (btnLb) btnLb.classList.toggle('hidden', !FEATURES.leaderboard); // hidden in HTML until the gate opens
   const btnRealism = $('btn-realism');
   if (!FEATURES.realismPreview && btnRealism) btnRealism.classList.add('hidden');
-  const lbModal = $('lb-modal');
   const lbClose = $('lb-close');
   const lbTabs = document.querySelectorAll('.lb-tab');
 
@@ -10050,8 +10094,8 @@ setTimeout(() => {
   }
   if (lbClose) {
     lbClose.onclick = () => {
-      lbModal.classList.add('hidden');
-      show('menu', true);
+      show('menu', true); // menu first so focus can restore to btn-leaderboard
+      closeHiddenDialog('lb-modal');
     };
   }
   if (lbTabs) {

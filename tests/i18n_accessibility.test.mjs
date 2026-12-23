@@ -40,7 +40,7 @@ test('every English key has a non-empty Yoruba draft (parity)', () => {
 });
 
 test('dictionary covers menus, objectives, endless, settings, accessibility', () => {
-  const groups = ['menu.', 'endless.', 'objective.', 'prompt.', 'settings.', 'a11y.', 'caption.', 'announce.', 'action.', 'hud.', 'pause.', 'win.', 'lose.'];
+  const groups = ['menu.', 'endless.', 'objective.', 'prompt.', 'settings.', 'a11y.', 'caption.', 'announce.', 'action.', 'hud.', 'pause.', 'win.', 'lose.', 'leaderboard.'];
   for (const g of groups) {
     assert.ok(Object.keys(STRINGS.en).some((k) => k.startsWith(g)), `missing group ${g}`);
   }
@@ -191,4 +191,68 @@ test('static surface: dialogs labelled, decorative layers hidden, security meta 
   for (const key of ['a11y.closeLeaderboard']) {
     assert.ok(STRINGS.en[key] && STRINGS.yo[key], key);
   }
+});
+
+test('leaderboard keys exist in both locales with matching placeholders', async () => {
+  const keys = ['leaderboard.button', 'leaderboard.title', 'leaderboard.tabKills',
+    'leaderboard.tabSpeed', 'leaderboard.loading', 'leaderboard.empty',
+    'leaderboard.unavailable', 'leaderboard.kills', 'a11y.closeLeaderboard'];
+  for (const key of keys) {
+    assert.ok(STRINGS.en[key], `en ${key}`);
+    assert.ok(STRINGS.yo[key], `yo ${key} (draft)`);
+    assert.deepEqual(placeholders(STRINGS.yo[key]), placeholders(STRINGS.en[key]), key);
+  }
+  // English copy matches the static HTML it replaces; emoji stay in game.js.
+  assert.equal(STRINGS.en['leaderboard.button'], 'HALL OF VALOR · RANKINGS');
+  assert.equal(STRINGS.en['leaderboard.title'], 'HALL OF VALOR');
+  assert.equal(STRINGS.en['leaderboard.tabKills'], 'MOST KILLS');
+  assert.equal(STRINGS.en['leaderboard.tabSpeed'], 'SPEED RUN');
+  assert.equal(translate('en', 'leaderboard.kills', { count: '1,234' }), '1,234 kills');
+  assert.match(translate('yo', 'leaderboard.kills', { count: '1,234' }), /1,234/);
+  // Yoruba drafts are real drafts, not copies of the English.
+  for (const key of keys) assert.notEqual(STRINGS.yo[key], STRINGS.en[key], key);
+
+  const fs = await import('node:fs');
+  const game = fs.readFileSync(new URL('../js/game.js', import.meta.url), 'utf8');
+  // applyLanguage wires button/title/tabs/close-aria, keeping emoji prefixes.
+  assert.match(game, /setI\('btn-leaderboard','leaderboard\.button','🏆 '\)/);
+  assert.match(game, /setI\('lb-title','leaderboard\.title','🏆 '\)/);
+  assert.match(game, /aria\('lb-close','a11y\.closeLeaderboard'\)/);
+  assert.match(game, /'leaderboard\.tabSpeed'/);
+  assert.match(game, /'leaderboard\.tabKills'/);
+  // Fetch/render messages + kills suffix go through i18n, not hard-coded copy.
+  for (const key of ['leaderboard.loading', 'leaderboard.empty', 'leaderboard.unavailable', 'leaderboard.kills']) {
+    assert.ok(game.includes(`'${key}'`), `game.js references ${key}`);
+  }
+  assert.ok(!game.includes('Loading the chronicles'), 'no hard-coded loading copy');
+  assert.ok(!game.includes('No warriors recorded yet'), 'no hard-coded empty copy');
+  assert.ok(!game.includes('Chronicles unavailable'), 'no hard-coded unavailable copy');
+  // Gating unchanged: leaderboard still off unless FEATURES opens it.
+  assert.match(game, /function openLeaderboard\(\) \{\s*if \(!FEATURES\.leaderboard\) return;/);
+});
+
+test('lb/mp hidden dialogs are in focus-trap handling', async () => {
+  const fs = await import('node:fs');
+  const game = fs.readFileSync(new URL('../js/game.js', import.meta.url), 'utf8');
+  const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  // Both dialogs are registered for the trap and can take root focus.
+  assert.match(game, /const HIDDEN_DIALOG_IDS = \['lb-modal', 'mp-modal'\];/);
+  assert.match(html, /id="lb-modal"[^>]*tabindex="-1"/);
+  assert.match(html, /id="mp-modal"[^>]*tabindex="-1"/);
+  // Open takes focus + remembers opener; close restores it.
+  assert.match(game, /function openHiddenDialog\(id\) \{[\s\S]*?_focusReturn\[id\] = document\.activeElement[\s\S]*?focusFirstIn\(el\);/);
+  assert.match(game, /function closeHiddenDialog\(id, restore = true\) \{[\s\S]*?back\.focus\(\{ preventScroll: true \}\)/);
+  // Keydown trap prefers an open hidden dialog; Escape clicks its close button.
+  assert.match(game, /HIDDEN_DIALOG_IDS\.map\(id => \$\(id\)\)\.find\(el => el && !el\.classList\.contains\('hidden'\)\)/);
+  assert.match(game, /'lb-modal': 'lb-close', 'mp-modal': 'mp-btn-close'/);
+  // Every lb/mp open/close site routes through the helpers (no raw toggling).
+  assert.ok(game.includes("openHiddenDialog('lb-modal')"));
+  assert.ok(game.includes("closeHiddenDialog('lb-modal')"));
+  assert.ok((game.match(/openHiddenDialog\('mp-modal'\)/g) || []).length >= 2, 'btn-mp + invite-hash opens');
+  assert.ok(game.includes("closeHiddenDialog('mp-modal')"), 'mp close restores focus');
+  assert.ok(game.includes("closeHiddenDialog('mp-modal', false)"), 'match start skips restore');
+  assert.ok(!/mpModal\.classList\.(add|remove)\('hidden'\)/.test(game), 'no raw mp-modal toggling');
+  assert.ok(!/\$\('mp-modal'\)\.classList\.add\('hidden'\)/.test(game), 'no raw mp-modal hide');
+  assert.ok(!/lbModal\.classList/.test(game), 'no raw lb-modal toggling');
+  assert.ok(!/\$\('lb-modal'\)\.classList\.remove\('hidden'\)/.test(game), 'no raw lb-modal show');
 });

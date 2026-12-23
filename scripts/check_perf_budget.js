@@ -164,7 +164,10 @@ const shellGzip = shell.reduce((n, f) => n + gzipBytes(f), 0);
 // +Character-reference pass (2026-12-23): fine-curl/strand-beard/sleek hair
 // shaders, Deborah/Esther translated dress, quieter armour, grounded versus
 // in js/game.js (~+7.5KB raw); minimal raise only, no new assets/draw calls.
-budget('initial shell+code raw', shellRaw, 1812000);
+// +Leaderboard i18n + lb/mp dialog focus trap (2026-12-23): ~+2.5KB raw
+// shell (Yoruba strings load lazily with i18n.js, outside the shell graph);
+// minimal raise only, gzip ceiling unchanged and still passing.
+budget('initial shell+code raw', shellRaw, 1813000);
 budget('initial shell+code gzip', shellGzip, 498500);
 budget('initial static modules', graph.size, 20, 'files');
 if ([...graph].some(f => f.includes('postprocessing'))) { console.error('  ✗ post-processing leaked into static import graph (Low must not download it)'); errors++; }
@@ -197,7 +200,7 @@ function swList(name) {
   return block ? [...block[1].matchAll(/'\.\/([^']+)'/g)].map(m => m[1]).filter(f => fs.existsSync(path.join(ROOT, f))) : [];
 }
 const precache = swList('PRECACHE');
-budget('service-worker critical precache raw', precache.reduce((n, f) => n + fileBytes(f), 0), 1878000); // +vendor addons already downloaded at boot; precache only stores them
+budget('service-worker critical precache raw', precache.reduce((n, f) => n + fileBytes(f), 0), 1881000); // +vendor addons already downloaded at boot; precache only stores them; +3KB for leaderboard i18n/focus trap above
 budget('service-worker critical precache files', precache.length, 24, 'files'); // +3 statically-imported vendor addons (offline boot)
 const precacheOptional = swList('PRECACHE_OPTIONAL');
 budget('service-worker optional precache raw (hero/icons, post-load)', precacheOptional.reduce((n, f) => n + fileBytes(f), 0), 1850000);

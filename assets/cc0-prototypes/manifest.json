@@ -265,33 +265,33 @@
       ],
       "files": {
         "david-base.glb": {
-          "bytes": 1821220,
-          "sha256": "7af589e6fbae9e1499c6be5e62d757991ea82700c1e36d07bbde0aba55e2e9ea",
+          "bytes": 2774620,
+          "sha256": "c8e14714c52f12b0e96f7050165d13a128c934c02da26e2aee698d3755949782",
           "triangles": 31780,
           "meshes": 9,
           "draw_calls": 9
         },
         "david-base-lod1.glb": {
-          "bytes": 955976,
-          "sha256": "f8555c7f905caf21d9f97454a31d27af290d0417fce74ca9081d085ffcee9891",
-          "triangles": 13788,
+          "bytes": 1023308,
+          "sha256": "db0b7432e177e72a5c617818191e565758025a2527c0bbd6f5b0b08914e66884",
+          "triangles": 13784,
           "meshes": 9,
           "draw_calls": 9
         },
         "david-base-lod2.glb": {
-          "bytes": 630268,
-          "sha256": "28e9a98c0e724c4b65ec2fa2d06050dad8c742bb179c6020d5492ee4b4ff3145",
-          "triangles": 6064,
+          "bytes": 532692,
+          "sha256": "b24d7a17d20f3ef0a02491fae382923e5c235b8ed3ebec1ec63ce7c12de3da49",
+          "triangles": 6062,
           "meshes": 9,
           "draw_calls": 9
         },
         "david-fullbody.png": {
-          "bytes": 78153,
-          "sha256": "841fb45392c6f3de2037f053bddb361c888b15e35624beab46efdf91ab0a68f5"
+          "bytes": 78426,
+          "sha256": "bcef4fe16b67a488b7885bdfe59aab9955035da68cc162884e180c738510eed7"
         },
         "david-closeup.png": {
-          "bytes": 72672,
-          "sha256": "a5af7144ed11e32906f7fcbc520fe8cfc7a483cfdefbab452d4795c07fdf669a"
+          "bytes": 73532,
+          "sha256": "b1437a02343e6de0d5dc740541df4afda587147b744773df6f3a931536336971"
         }
       }
     },
@@ -544,41 +544,568 @@
       ],
       "files": {
         "goliath-base.glb": {
-          "bytes": 1730148,
-          "sha256": "4d96b8439b2f3916cd90cb6b30151a8efa1f9b66d1e66f743045dfbf9683cb0d",
+          "bytes": 2592600,
+          "sha256": "8300d2b743b8dd473ba908966625ffbbeebb47311ca241f4cc801c01542e0bed",
           "triangles": 30872,
           "meshes": 11,
           "draw_calls": 11
         },
         "goliath-base-lod1.glb": {
-          "bytes": 944428,
-          "sha256": "3ef97bbf3f64742fb0a272fbc59bfac3c4607041879d3d4c7603067f80567871",
-          "triangles": 13783,
+          "bytes": 997688,
+          "sha256": "511465a31bac1fab4775c4bdf2d209b613487d530d437d2e67ab97bc0460a043",
+          "triangles": 13779,
           "meshes": 11,
           "draw_calls": 11
         },
         "goliath-base-lod2.glb": {
-          "bytes": 651496,
-          "sha256": "3294699333122fc0f9c2503fdc74b88b1a774e57a5fa5797bd2f4d74adca5545",
+          "bytes": 561552,
+          "sha256": "be1c07724330bc90a1fca18a0e6933ca5f504fa81248bc022dc76b9061bb1614",
           "triangles": 6603,
           "meshes": 11,
           "draw_calls": 11
         },
         "goliath-fullbody.png": {
-          "bytes": 84022,
-          "sha256": "87c5eb40560e4c5607391a6e3fc91ed17d6f618b979302cd2c2e45e4143e70b4"
+          "bytes": 84126,
+          "sha256": "281932753f9993731ba7753ae27363b703978135aa9aceaeeaf6d33f8bc8d45e"
         },
         "goliath-closeup.png": {
-          "bytes": 68893,
-          "sha256": "3049f35778bff0c11b92f707c7647099c03ff204489f4621d164052bf4fc2d64"
+          "bytes": 69571,
+          "sha256": "91df31095cfd2bcdf410b20e140d5c5cc725fa706daeeafa79ac5ebd66b43996"
+        }
+      }
+    },
+    "deborah": {
+      "height_m": 1.68,
+      "head_joint_y": 1.526,
+      "removed_genital_faces": 56,
+      "macro": {
+        "gender": 0.06,
+        "age": 0.54,
+        "muscle": 0.4,
+        "weight": 0.47,
+        "proportions": 0.44,
+        "height": 0.46,
+        "cupsize": 0.55,
+        "firmness": 0.55,
+        "race": {
+          "african": 0.5,
+          "asian": 0.0,
+          "caucasian": 0.5
+        }
+      },
+      "targets_used": [
+        [
+          "macrodetails/african-female-young",
+          0.4292,
+          "1147ae55ecb0f66bade3f45176b3af187e265878322db172ad1090e9f3108e84"
+        ],
+        [
+          "macrodetails/african-male-young",
+          0.0316,
+          "05ed84d6df36e788cdfa8da0be15376850524b960cf2f17f3e592b9cf7d21c85"
+        ],
+        [
+          "macrodetails/african-female-old",
+          0.0365,
+          "a097b300928d3be97f30b6182cb252c2de09433cb3a571de890952a1d25d3f18"
+        ],
+        [
+          "macrodetails/caucasian-female-young",
+          0.4292,
+          "e9d6212373ac5f1e2c596fa145e363385f4d169c3c6c88ede3bab93b681af041"
+        ],
+        [
+          "macrodetails/caucasian-male-young",
+          0.0316,
+          "ffe69537e53148edff2776204ba48cf3bf1f3cbc72966592c8a562ab80b07333"
+        ],
+        [
+          "macrodetails/caucasian-female-old",
+          0.0365,
+          "2f2e27968953da08ab3bb048ce178e2936e32856f65f397968499567d3afd08f"
+        ],
+        [
+          "macrodetails/universal-female-young-minmuscle-averageweight",
+          0.1583,
+          "2d939513053fb4a58b6752457c00419c0a2b6a658f0f034dc079d59e19931627"
+        ],
+        [
+          "macrodetails/proportions/female-young-minmuscle-averageweight-uncommonproportions",
+          0.0186,
+          "51da97246bb65c37a69282e4386d09f3e027e3494bcf17775097eff4f7a36ec1"
+        ],
+        [
+          "macrodetails/universal-female-young-averagemuscle-minweight",
+          0.0406,
+          "5c65527e5d6e83b98ffa3da5bd61372eff70f89e95585bdacd0e3f70e48062aa"
+        ],
+        [
+          "macrodetails/universal-female-young-averagemuscle-averageweight",
+          0.6496,
+          "30046c85a461249824548d5319d74c16392842a1ee00ca9a4485ea3eeb06e2e8"
+        ],
+        [
+          "macrodetails/height/female-young-averagemuscle-averageweight-minheight",
+          0.039,
+          "74ac00a058c43d5779169897234ed90cf3570ece15b13f1497afee68527c2504"
+        ],
+        [
+          "macrodetails/proportions/female-young-averagemuscle-averageweight-uncommonproportions",
+          0.0763,
+          "c16ee8d4ec37dec92bff01b2084f1733504dd07facd9765f4eaadf06bd0c5afa"
+        ],
+        [
+          "macrodetails/universal-female-old-minmuscle-averageweight",
+          0.0135,
+          "11939b61eb2735abd2d3aeb0b248dc6160706abcb635b5db45758bae956deddc"
+        ],
+        [
+          "macrodetails/universal-female-old-averagemuscle-averageweight",
+          0.0553,
+          "e592836eee975b83de976b30a04444a36c1f4da7abe8c7c910e751926f040a7e"
+        ],
+        [
+          "macrodetails/universal-male-young-minmuscle-averageweight",
+          0.0117,
+          "d1c0a768f42219e9630f08805939510efbe2a390b451fa52cc575205bc761d7e"
+        ],
+        [
+          "macrodetails/universal-male-young-averagemuscle-averageweight",
+          0.0478,
+          "e814651195c53971503d9823d6841216718a561951ef064f81d132297f4fa494"
+        ],
+        [
+          "head/head-oval",
+          0.4,
+          "057eea7c5535c325493b9107228052b03c78fac1bcb24905313fae6351179cb8"
+        ],
+        [
+          "cheek/l-cheek-bones-incr",
+          0.45,
+          "ea5aa60abcc2926e61cdabf5d40701c2b23b3f8027f949cea0b80bcbc55df301"
+        ],
+        [
+          "cheek/r-cheek-bones-incr",
+          0.45,
+          "c608528b9e5e1c670179cfb502dab3d9478a77bb942f7c8186cd072a7369e9b9"
+        ],
+        [
+          "chin/chin-width-decr",
+          0.45,
+          "6c3aaca074630e89951184130a4a158b6f62c9d0cf57cf8eb828c445ff40c21a"
+        ],
+        [
+          "chin/chin-triangle",
+          0.3,
+          "284db04ac8024df839240b91d9bec56db3f96be41e188baef50974670746ff02"
+        ],
+        [
+          "eyes/l-eye-scale-incr",
+          0.4,
+          "2d2d2d088931ce206eb6dad91e26318f045c7e4e6b6580acc812750b0f18f4bc"
+        ],
+        [
+          "eyes/r-eye-scale-incr",
+          0.4,
+          "af556b9a6f930ce74f86d64f32b2f801bb5f4bb91f49c3ed37225b7d0413c5af"
+        ],
+        [
+          "eyebrows/eyebrows-angle-up",
+          0.35,
+          "87bcf04d2bc5aad60d5a403c00eda5ec567141fc38fe6a19f8c65994ba7633b5"
+        ],
+        [
+          "mouth/mouth-lowerlip-volume-incr",
+          0.4,
+          "6eefdf010318ac86aa59aeefffdf1f7e566f280a04e9843003b0543b4dc99179"
+        ],
+        [
+          "mouth/mouth-cupidsbow-incr",
+          0.35,
+          "b8d7bfcdb811d56ab47d5a0c87c5de083695670a59126bb3e792cb8a0d760813"
+        ],
+        [
+          "mouth/mouth-angles-up",
+          0.3,
+          "81fb84776356e4f1f1f99bd6f7d16707f385568ed585df4d1826de8ff76e778f"
+        ],
+        [
+          "nose/nose-point-width-decr",
+          0.25,
+          "920cd53d57b8797414af73b59e54d34547ef2e1c79fa0a19ca55dbddc0aa7365"
+        ]
+      ],
+      "bone_count": 53,
+      "bone_names": [
+        "Root",
+        "ball_l",
+        "ball_r",
+        "calf_l",
+        "calf_r",
+        "clavicle_l",
+        "clavicle_r",
+        "foot_l",
+        "foot_r",
+        "hand_l",
+        "hand_r",
+        "head",
+        "index_01_l",
+        "index_01_r",
+        "index_02_l",
+        "index_02_r",
+        "index_03_l",
+        "index_03_r",
+        "lowerarm_l",
+        "lowerarm_r",
+        "middle_01_l",
+        "middle_01_r",
+        "middle_02_l",
+        "middle_02_r",
+        "middle_03_l",
+        "middle_03_r",
+        "neck_01",
+        "pelvis",
+        "pinky_01_l",
+        "pinky_01_r",
+        "pinky_02_l",
+        "pinky_02_r",
+        "pinky_03_l",
+        "pinky_03_r",
+        "ring_01_l",
+        "ring_01_r",
+        "ring_02_l",
+        "ring_02_r",
+        "ring_03_l",
+        "ring_03_r",
+        "spine_01",
+        "spine_02",
+        "spine_03",
+        "thigh_l",
+        "thigh_r",
+        "thumb_01_l",
+        "thumb_01_r",
+        "thumb_02_l",
+        "thumb_02_r",
+        "thumb_03_l",
+        "thumb_03_r",
+        "upperarm_l",
+        "upperarm_r"
+      ],
+      "animations": [
+        "idle",
+        "walk",
+        "attack",
+        "sling",
+        "hit",
+        "death",
+        "victory",
+        "prayer"
+      ],
+      "files": {
+        "deborah-base.glb": {
+          "bytes": 2762280,
+          "sha256": "3184794796d29df2cca3abc9871c735f582c4200561b56741cbefb8b2d02edd0",
+          "triangles": 31916,
+          "meshes": 10,
+          "draw_calls": 10
+        },
+        "deborah-base-lod1.glb": {
+          "bytes": 1029920,
+          "sha256": "755684dfbb16a03f42d07e6f8497346dda5813226d611d7954e30172866e6ee5",
+          "triangles": 13683,
+          "meshes": 10,
+          "draw_calls": 10
+        },
+        "deborah-base-lod2.glb": {
+          "bytes": 552516,
+          "sha256": "28003c2d7397bfb4eed07052520eb49616f49677ae389c427ef82b8fce97b755",
+          "triangles": 6378,
+          "meshes": 10,
+          "draw_calls": 10
+        },
+        "deborah-fullbody.png": {
+          "bytes": 65509,
+          "sha256": "c5e7d33ee29a74b3fe0b82b10d82a81f4c66676661f7a86833c4e9be2087b74b"
+        },
+        "deborah-closeup.png": {
+          "bytes": 60921,
+          "sha256": "c2d73f6f0f422ff39f5a1df3f9ef447aeb10b43bad1de1ff2dbdefa8dc098781"
+        }
+      }
+    },
+    "esther": {
+      "height_m": 1.7,
+      "head_joint_y": 1.544,
+      "removed_genital_faces": 58,
+      "macro": {
+        "gender": 0.05,
+        "age": 0.46,
+        "muscle": 0.34,
+        "weight": 0.42,
+        "proportions": 0.5,
+        "height": 0.48,
+        "cupsize": 0.5,
+        "firmness": 0.6,
+        "race": {
+          "african": 0.3,
+          "asian": 0.15,
+          "caucasian": 0.55
+        }
+      },
+      "targets_used": [
+        [
+          "macrodetails/african-female-child",
+          0.0361,
+          "71478670a8285dc6469e10e74e4746c75fef0592190e4eb3a63130178e4fd865"
+        ],
+        [
+          "macrodetails/african-female-young",
+          0.2462,
+          "1147ae55ecb0f66bade3f45176b3af187e265878322db172ad1090e9f3108e84"
+        ],
+        [
+          "macrodetails/african-male-young",
+          0.0154,
+          "05ed84d6df36e788cdfa8da0be15376850524b960cf2f17f3e592b9cf7d21c85"
+        ],
+        [
+          "macrodetails/asian-female-child",
+          0.0181,
+          "3791c73a4a0e05e475d88341ce32f29a6eeefb054217e900497a1723e89bf70d"
+        ],
+        [
+          "macrodetails/asian-female-young",
+          0.1231,
+          "ee17da733288434e5b6fa120497f1fa6e72bf7faad5d694b0431d7275139170d"
+        ],
+        [
+          "macrodetails/caucasian-female-child",
+          0.0662,
+          "ad1ce6b7955e4d610b75648ebdcc456cc8aa7e9e46af399f65265164ea39c844"
+        ],
+        [
+          "macrodetails/caucasian-female-young",
+          0.4515,
+          "e9d6212373ac5f1e2c596fa145e363385f4d169c3c6c88ede3bab93b681af041"
+        ],
+        [
+          "macrodetails/caucasian-male-young",
+          0.0282,
+          "ffe69537e53148edff2776204ba48cf3bf1f3cbc72966592c8a562ab80b07333"
+        ],
+        [
+          "macrodetails/universal-female-child-minmuscle-averageweight",
+          0.0318,
+          "9b42a424040b43f67e9176f73a70764a6de6b3470233af238bda349c2a194b1f"
+        ],
+        [
+          "macrodetails/universal-female-child-averagemuscle-minweight",
+          0.013,
+          "69c287f3c7cffd0613c469bdc42023e4379bf346a55d0e352b08bf5336066179"
+        ],
+        [
+          "macrodetails/universal-female-child-averagemuscle-averageweight",
+          0.0697,
+          "8cd73335ac6f84b1f85b2fa2f44a5b23586aa7f152f0beb189b184761a8cc0ed"
+        ],
+        [
+          "macrodetails/universal-female-young-minmuscle-minweight",
+          0.0404,
+          "18ecff47c3606608472afab0f79a88afaf0c3d5c139bf81c1ef7867a9a9b78a5"
+        ],
+        [
+          "macrodetails/universal-female-young-minmuscle-averageweight",
+          0.2171,
+          "2d939513053fb4a58b6752457c00419c0a2b6a658f0f034dc079d59e19931627"
+        ],
+        [
+          "macrodetails/universal-female-young-averagemuscle-minweight",
+          0.0883,
+          "5c65527e5d6e83b98ffa3da5bd61372eff70f89e95585bdacd0e3f70e48062aa"
+        ],
+        [
+          "macrodetails/universal-female-young-averagemuscle-averageweight",
+          0.475,
+          "30046c85a461249824548d5319d74c16392842a1ee00ca9a4485ea3eeb06e2e8"
+        ],
+        [
+          "macrodetails/universal-male-young-minmuscle-averageweight",
+          0.0136,
+          "d1c0a768f42219e9630f08805939510efbe2a390b451fa52cc575205bc761d7e"
+        ],
+        [
+          "macrodetails/universal-male-young-averagemuscle-averageweight",
+          0.0297,
+          "e814651195c53971503d9823d6841216718a561951ef064f81d132297f4fa494"
+        ],
+        [
+          "head/head-oval",
+          0.55,
+          "057eea7c5535c325493b9107228052b03c78fac1bcb24905313fae6351179cb8"
+        ],
+        [
+          "cheek/l-cheek-bones-incr",
+          0.55,
+          "ea5aa60abcc2926e61cdabf5d40701c2b23b3f8027f949cea0b80bcbc55df301"
+        ],
+        [
+          "cheek/r-cheek-bones-incr",
+          0.55,
+          "c608528b9e5e1c670179cfb502dab3d9478a77bb942f7c8186cd072a7369e9b9"
+        ],
+        [
+          "chin/chin-width-decr",
+          0.55,
+          "6c3aaca074630e89951184130a4a158b6f62c9d0cf57cf8eb828c445ff40c21a"
+        ],
+        [
+          "chin/chin-triangle",
+          0.45,
+          "284db04ac8024df839240b91d9bec56db3f96be41e188baef50974670746ff02"
+        ],
+        [
+          "eyes/l-eye-scale-incr",
+          0.3,
+          "2d2d2d088931ce206eb6dad91e26318f045c7e4e6b6580acc812750b0f18f4bc"
+        ],
+        [
+          "eyes/r-eye-scale-incr",
+          0.3,
+          "af556b9a6f930ce74f86d64f32b2f801bb5f4bb91f49c3ed37225b7d0413c5af"
+        ],
+        [
+          "eyes/l-eye-corner2-up",
+          0.35,
+          "6ea4c8f018c1a54822d10f3abf68e112365541dce1d0e81ef7db01b189c28b29"
+        ],
+        [
+          "eyes/r-eye-corner2-up",
+          0.35,
+          "a295f78da108875885ace05e059e5949cd67aeb4cfca7524950ed2b6e77d1682"
+        ],
+        [
+          "eyebrows/eyebrows-angle-up",
+          0.45,
+          "87bcf04d2bc5aad60d5a403c00eda5ec567141fc38fe6a19f8c65994ba7633b5"
+        ],
+        [
+          "mouth/mouth-lowerlip-volume-incr",
+          0.5,
+          "6eefdf010318ac86aa59aeefffdf1f7e566f280a04e9843003b0543b4dc99179"
+        ],
+        [
+          "mouth/mouth-cupidsbow-incr",
+          0.5,
+          "b8d7bfcdb811d56ab47d5a0c87c5de083695670a59126bb3e792cb8a0d760813"
+        ],
+        [
+          "nose/nose-point-width-decr",
+          0.4,
+          "920cd53d57b8797414af73b59e54d34547ef2e1c79fa0a19ca55dbddc0aa7365"
+        ],
+        [
+          "nose/nose-curve-concave",
+          0.25,
+          "2103807fe041cc36c881d706e86bd65ac9d8a9bdce0b1c37b41e5911ecab753c"
+        ]
+      ],
+      "bone_count": 53,
+      "bone_names": [
+        "Root",
+        "ball_l",
+        "ball_r",
+        "calf_l",
+        "calf_r",
+        "clavicle_l",
+        "clavicle_r",
+        "foot_l",
+        "foot_r",
+        "hand_l",
+        "hand_r",
+        "head",
+        "index_01_l",
+        "index_01_r",
+        "index_02_l",
+        "index_02_r",
+        "index_03_l",
+        "index_03_r",
+        "lowerarm_l",
+        "lowerarm_r",
+        "middle_01_l",
+        "middle_01_r",
+        "middle_02_l",
+        "middle_02_r",
+        "middle_03_l",
+        "middle_03_r",
+        "neck_01",
+        "pelvis",
+        "pinky_01_l",
+        "pinky_01_r",
+        "pinky_02_l",
+        "pinky_02_r",
+        "pinky_03_l",
+        "pinky_03_r",
+        "ring_01_l",
+        "ring_01_r",
+        "ring_02_l",
+        "ring_02_r",
+        "ring_03_l",
+        "ring_03_r",
+        "spine_01",
+        "spine_02",
+        "spine_03",
+        "thigh_l",
+        "thigh_r",
+        "thumb_01_l",
+        "thumb_01_r",
+        "thumb_02_l",
+        "thumb_02_r",
+        "thumb_03_l",
+        "thumb_03_r",
+        "upperarm_l",
+        "upperarm_r"
+      ],
+      "animations": [
+        "idle",
+        "walk",
+        "attack",
+        "sling",
+        "hit",
+        "death",
+        "victory",
+        "prayer"
+      ],
+      "files": {
+        "esther-base.glb": {
+          "bytes": 2862516,
+          "sha256": "0037ee71be9acce23c982f9450fc1fe8ec8515764c11701177fc1892ae2f3d42",
+          "triangles": 34572,
+          "meshes": 14,
+          "draw_calls": 14
+        },
+        "esther-base-lod1.glb": {
+          "bytes": 1106464,
+          "sha256": "2759c77f658b210b5cf27511cc331a57c7bd7e3c5f087edc12149284c1f0a176",
+          "triangles": 15588,
+          "meshes": 14,
+          "draw_calls": 14
+        },
+        "esther-base-lod2.glb": {
+          "bytes": 556124,
+          "sha256": "944c889a09708a8a7fb719295ad3b6d00ad9f0b9b8686b3375a80189d6025e7a",
+          "triangles": 6727,
+          "meshes": 14,
+          "draw_calls": 14
+        },
+        "esther-fullbody.png": {
+          "bytes": 71018,
+          "sha256": "9208a916030a7f83d5fa7ffe1d1249459d37481d0163e5d5d378e2d825934d3d"
+        },
+        "esther-closeup.png": {
+          "bytes": 66341,
+          "sha256": "42711126b73ad338a497e7fd048a21be3c9bb9c0778cd61ce6fab16f6f78b287"
         }
       }
     }
-  },
-  "validation_screenshot": {
-    "file": "threejs-posed-validation.png",
-    "bytes": 116943,
-    "sha256": "c9dfdd36c70052904bbb7fb09c06e66896510c29d995766be431ae21db580d76",
-    "note": "Headless Chromium + repo vendor three.js r160 GLTFLoader; David sling @1.05s, Goliath attack @0.5s; 53 bones, 8 animations each; posed bounds david y[0,1.709] goliath y[-0.034,2.531]. Not regenerated by the generator script."
   }
 }
