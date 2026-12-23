@@ -31,6 +31,20 @@ export const LEVEL_ORDER = [
 
   // Arc 8 — The Symbolic and the Surreal
   { key: 'jonah', run: 12, arc: 'ARC 8 · THE DEEP & THE SURREAL', arcShort: 'ARC 8 · SURREAL', name: 'Jonah', place: 'Belly of the Great Fish · Intestine', sub: 'OUT OF THE BELLY OF HELL' },
+
+  // Book II — Exodus to the Valley of Praise (growth build, 2026-12-23)
+  { key: 'moses_nile', run: 13, arc: 'BOOK II · EXODUS', arcShort: 'BOOK II · EXODUS', name: 'Moses', place: 'Nile brickfields · Burning bush', sub: 'CERTAINLY I WILL BE WITH THEE' },
+  { key: 'red_sea', run: 14, arc: 'BOOK II · EXODUS', arcShort: 'BOOK II · EXODUS', name: 'The Red Sea', place: 'Sea crossing · Chariot pressure', sub: 'STAND STILL, AND SEE THE SALVATION OF THE LORD' },
+  { key: 'sinai', run: 15, arc: 'BOOK II · EXODUS', arcShort: 'BOOK II · SINAI', name: 'Sinai Storm', place: 'Mountain thunder · Golden calf crisis', sub: 'I AM THE LORD THY GOD' },
+  { key: 'jordan', run: 16, arc: 'BOOK II · PROMISE', arcShort: 'BOOK II · JORDAN', name: 'Jordan Flood', place: 'Flood crossing · Ark bearers', sub: 'BE STRONG AND OF A GOOD COURAGE' },
+  { key: 'ai', run: 17, arc: 'BOOK II · PROMISE', arcShort: 'BOOK II · AI', name: 'Ai Ambush', place: 'Ruined streets · Hidden ambush', sub: 'FEAR NOT, NEITHER BE THOU DISMAYED' },
+  { key: 'gibeon', run: 18, arc: 'BOOK II · PROMISE', arcShort: 'BOOK II · GIBEON', name: 'Gibeon', place: 'Sun standing still · Hailstones', sub: 'SUN, STAND THOU STILL UPON GIBEON' },
+  { key: 'caleb', run: 19, arc: 'BOOK II · MOUNTAIN', arcShort: 'BOOK II · HEBRON', name: 'Caleb', place: 'Hebron mountains · Anakim strongholds', sub: 'GIVE ME THIS MOUNTAIN' },
+  { key: 'jonathan', run: 20, arc: 'BOOK II · FEW AGAINST MANY', arcShort: 'BOOK II · MICHMASH', name: 'Jonathan', place: 'Michmash cliffs · Philistine outpost', sub: 'NO RESTRAINT TO THE LORD' },
+  { key: 'adullam_defence', run: 21, arc: 'BOOK II · THE FOUR HUNDRED', arcShort: 'BOOK II · ADULLAM', name: 'Adullam Defence', place: 'Cave mouth · Four hundred gather', sub: 'EVERY ONE IN DISTRESS GATHERED UNTO HIM' },
+  { key: 'keilah', run: 22, arc: 'BOOK II · RESCUE', arcShort: 'BOOK II · KEILAH', name: 'Keilah', place: 'Rescue and Saul pursuit', sub: 'ARISE, GO DOWN TO KEILAH' },
+  { key: 'ziklag', run: 23, arc: 'BOOK II · RECOVERY', arcShort: 'BOOK II · ZIKLAG', name: 'Ziklag', place: 'Burning camp · Recovery pursuit', sub: 'PURSUE: THOU SHALT SURELY OVERTAKE THEM' },
+  { key: 'jehoshaphat', run: 24, arc: 'BOOK II · VALLEY OF PRAISE', arcShort: 'BOOK II · PRAISE', name: 'Jehoshaphat', place: 'Valley of praise · Singers before army', sub: 'THE BATTLE IS NOT YOURS, BUT GOD’S' },
 ];
 
 export const STORY_L1 = {

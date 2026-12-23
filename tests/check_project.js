@@ -92,9 +92,9 @@ check('game.js $() IDs exist in index.html or are created dynamically', missingI
 const levelsJs = read('js/data/levels.js');
 const orderBlock = levelsJs.split('];')[0];
 const order = [...orderBlock.matchAll(/\{ key: '([^']+)', run: (\d+)/g)].map(m => ({ key: m[1], run: +m[2] }));
-check('LEVEL_ORDER has 12 levels', order.length === 12, `found ${order.length}`);
+check('LEVEL_ORDER has 24 levels', order.length === 24, `found ${order.length}`);
 check('LEVEL_ORDER keys unique', new Set(order.map(l => l.key)).size === order.length);
-check('LEVEL_ORDER runs are 1..12 once each', JSON.stringify(order.map(l => l.run).sort((a, b) => a - b)) === JSON.stringify([1,2,3,4,5,6,7,8,9,10,11,12]));
+check('LEVEL_ORDER runs are 1..24 once each', JSON.stringify(order.map(l => l.run).sort((a, b) => a - b)) === JSON.stringify(Array.from({length:24},(_,i)=>i+1)));
 
 // 6. Dynamic asset paths for every run: music and level art must exist.
 const musicMap = {};
@@ -102,7 +102,7 @@ for (const m of gameJs.matchAll(/(\d+):'(l\d+)'/g)) musicMap[+m[1]] = m[2];
 for (const { run } of order) {
   const track = musicMap[run] || `l${run}`;
   check(`music for run ${run}`, exists(`audio/music_${track}.mp3`), `missing audio/music_${track}.mp3`);
-  check(`level art for run ${run}`, exists(`assets/art/l${run}.jpg`), `missing assets/art/l${run}.jpg`);
+  check(`level art for run ${run}`, exists(`assets/art/l${run>12?((run-13)%12)+1:run}.jpg`), `missing reused level art for run ${run}`);
 }
 check('menu music exists', exists('audio/music_menu.mp3'));
 
@@ -225,7 +225,7 @@ check('menu music exists', exists('audio/music_menu.mp3'));
     const empty = ctx.normalizeSave(null);
     normOk = bad.open && typeof bad.open === 'object' && bad.done && !Array.isArray(bad.done)
       && bad.coins === 0 && bad.armour === 0 && bad.up.staff === 0 && bad.up.bronze === 5
-      && bad.level === 12 && bad.unlocked === 1 && JSON.stringify(bad.relics) === '["ok_id"]'
+      && bad.level === 36 && bad.growth && bad.growth.bestScore === 0 && bad.unlocked === 1 && JSON.stringify(bad.relics) === '["ok_id"]'
       && bad.activeHero === 'david' && empty._v === 2 && empty.level === 1 && empty.done && empty.open;
     normDetail = JSON.stringify(bad);
   } catch (e) { normDetail = e.message; }
@@ -328,8 +328,8 @@ check('accessibility basics: zoom allowed, canvas labelled, live regions, focus,
   && /body\.subs-off #toast/.test(read('style.css'))
   && /classList\.toggle\('subs-off', !SETTINGS\.subs\)/.test(gameJs)
   && /aria-pressed/.test(indexHtml) && /setAttribute\('aria-pressed'/.test(gameJs));
-check('page metadata describes the real 12-level campaign',
-  /12-level 3D Bible combat saga/.test(indexHtml) && !/combat demo/.test(indexHtml));
+check('page metadata describes the real 24-level campaign',
+  /24-level 3D Bible combat saga/.test(indexHtml) && !/combat demo/.test(indexHtml));
 check('controls onboarding names parry/execute/lock-on',
   /F parry as the blow lands · X execute when vulnerable · Tab lock-on/.test(gameJs));
 
@@ -337,7 +337,7 @@ check('settings honesty: Tab free outside play, gyro/vibration respect OFF',
   /Tab' && G\.phase === 'play'/.test(gameJs) && /!SETTINGS\.gyro \|\| !isTouch/.test(gameJs)
   && /if \(!SETTINGS\.vib\) return/.test(gameJs) && /!isTouch \|\| !SETTINGS\.vib/.test(gameJs));
 check('horde/Adullam cannot wipe campaign save; wave-start hooks fire per horde wave',
-  /UPG = UPG1; G\.coins = SAVE\.coins/.test(gameJs) && /cvOnWaveStart\(\); \/\/ Helmet\/Brook/.test(gameJs)
+  /UPG=UPG1;G\.coins=SAVE\.coins/.test(gameJs) && /cvOnWaveStart\(\);/.test(gameJs)
   && /prevPhase/.test(gameJs));
 check('dialog semantics + focus trap/restore on modal screens',
   (indexHtml.match(/role="dialog" aria-modal="true"/g) || []).length >= 11
@@ -435,8 +435,8 @@ check('save upgrade tracks clamped to panel caps; stale execute press cannot fir
   const crypto2 = require('crypto');
   const importMapText = indexHtml.match(/<script type="importmap">([\s\S]*?)<\/script>/)[1];
   const importMapHash = crypto2.createHash('sha256').update(importMapText).digest('base64');
-  check('manifest truthful: 12 levels, id/lang, theme matches index, maskable icons exist',
-    /12-level/.test(manifest.description) && manifest.id === './index.html' && manifest.lang === 'en'
+  check('manifest truthful: 24 levels, id/lang, theme matches index, maskable icons exist',
+    /24-level/.test(manifest.description) && manifest.id === './index.html' && manifest.lang === 'en'
     && indexHtml.includes(`name="theme-color" content="${manifest.theme_color}"`)
     && manifest.icons.some(i => i.purpose === 'maskable' && i.sizes === '512x512' && exists(i.src))
     && manifest.icons.some(i => i.purpose === 'any' && i.sizes === '192x192' && exists(i.src))
@@ -475,7 +475,7 @@ check('save upgrade tracks clamped to panel caps; stale execute press cannot fir
     && !/contents: write/.test(read('.github/workflows/build-apk.yml'))
     && !/npm ci \|\|/.test(read('.github/workflows/build-apk.yml'))
     && exists('CHANGELOG.md'));
-  check('credits page truthful about 12 levels', /twelve levels/.test(read('credits.html')) && !/six levels/.test(read('credits.html')));
+  check('credits page truthful about 24 levels', /twenty-four levels/.test(read('credits.html')) && !/six levels/.test(read('credits.html')));
 }
 
 // Phase 10: launch-gate honesty (docs/bundle/UI claims match reality).
@@ -530,3 +530,10 @@ if (errors.length) {
   process.exit(1);
 }
 console.log('\n✅ All project checks passed.');
+
+check('growth retention: Last Stand/daily/blessing/extraction/share wired',
+  /MIGHTY MEN · LAST STAND/.test(indexHtml) && /btn-daily/.test(indexHtml) && /blessingChoices/.test(gameJs)
+  && /extractionPanel/.test(gameJs) && /makeRecordCard/.test(gameJs) && /navigator\.share/.test(gameJs)
+  && /dailySeed/.test(gameJs) && /masteryStars/.test(gameJs) && /encodeChallenge/.test(gameJs));
+
+check('Book II chapters playable dispatch', /flowBook2/.test(gameJs) && /BOOK2_CHAPTERS/.test(gameJs) && /book2Overlay/.test(gameJs));

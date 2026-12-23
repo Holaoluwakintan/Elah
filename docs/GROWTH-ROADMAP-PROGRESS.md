@@ -1,0 +1,83 @@
+# ELAH growth build progress
+
+Delight approved building sequentially without waiting for approval between
+items (2026-12-23). Guardrails remain: strict locking, single-player first,
+online hidden/disabled by default, realism optional preview, no merge to
+main, no public deploy/signing/submission/spending, no unlicensed assets.
+
+## 1. Retention core — built
+
+- Mighty Men: Last Stand replaces the old endless entry point.
+- Escalating seeded waves, elite every 3, champion every 5, modifiers.
+- Blessing choice 1-of-3 after every wave; effects are wired into stats,
+  healing, Spirit, parry window, cooldown and spoils.
+- Extraction choice after champion waves with honour bonus.
+- Score from kills, wave, survival time, perfect parries and extraction.
+- Personal best score/time/parries, Daily Trial best, mastery stars.
+- Daily Trial uses a UTC date seed: same wave/blessing plan for everyone.
+  Enemy micro-behaviour still uses runtime randomness, so this is not a
+  deterministic replay claim.
+- Vertical 720×1280 record card via 2D canvas; Web Share file where
+  available, download fallback; friend challenge link/code.
+- Browser evidence: `~/workspace/games/elah-qa/2026-12-23/growth-retention/`
+  (visible UI clicks; QA hooks only to clear waves/force death).
+
+## 2. Combat feel + premium visual slice — in progress
+
+Implemented in Three.js with existing assets only:
+
+- Golden-hour Valley of Elah environment tuning.
+- Hero face/rim fill light following the player in the Valley.
+- Instanced distant birds and brook glints for foreground/background depth.
+- Idle breathing, weight shift and cloth-skirt sway; reduced-motion safe.
+- Animation crossfade timing by action class (locomotion softer, attacks
+  and hits crisper).
+- Attack lunge, max-combo tracking, existing hit-stop/shake/sparks retained.
+
+Honest limit: this is a stylised-realism polish slice, not photoreal or
+COD-level human fidelity. The current single hero GLB, shared animation set,
+procedural costume/face system and lack of licensed mocap, facial
+blendshapes, hair cards, cloth simulation, unique hero sculpts and PBR
+texture sets are the ceiling. Premium-human next asset pipeline:
+
+1. Licensed/original hero sculpts per major character with LODs.
+2. PBR skin/cloth/leather/bronze texture sets, KTX2 compression.
+3. Facial blendshapes, eyes/teeth, hair cards, beard variants.
+4. Mocap or authored animation library: locomotion, combat, injury,
+   victory, idle life, cloth/hair secondary motion.
+5. Modular biome kits with baked lighting/probes and destruction states.
+6. Device lab measurement on low/mid Android and iPhone Safari before any
+   engine-rewrite decision.
+
+No unlicensed asset was added. Realism preview asset provenance remains a
+separate launch blocker if that preview ships publicly.
+
+## 3. Social-ready local systems — built
+
+- Friend challenge codes/links encode mode, seed, score, wave, kills,
+  seconds and warrior name; paste/open from the Season panel or open link
+  then start Last Stand/Daily.
+- Local warrior/group/church/clan profile and group code.
+- Local leaderboard data model and display; best score never lowered by a
+  weaker run.
+- Weekly boss rotation with playable seeded launch.
+- Season/event structure with end date.
+- Analytics hooks are local-only, capped, and never sent automatically.
+- Public online remains hidden/disabled. Co-op endless blocker: existing
+  server co-op is David/Valley-only and public social needs delight's
+  hosting, accounts, privacy, moderation, anti-cheat and launch decisions.
+- Browser evidence: `~/workspace/games/elah-qa/2026-12-23/growth-social/`.
+
+## Remaining sequence
+
+4. Book II — built as 12 playable chapters (13–24), unlocking strictly
+   after chapter 12 and then one-by-one. Each has a story card/verse,
+   objective, covenant choice, three combat stages, named elite/boss
+   finale, allies, win/lose/retry and mastery recording. Environments use
+   existing world systems plus chapter-specific instanced overlay, tint
+   light, hero look, music/art reuse; this is not yet 12 bespoke biome
+   kits or unique card art/music. Browser sampling reached play in
+   chapters 13 and 24 with 24 level cards and strict locking intact;
+   full human balance playthrough remains required.
+5. Final integration — local tests/bundles/docs done; branch push/CI
+   verification recorded in the coordinator report.

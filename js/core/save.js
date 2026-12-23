@@ -40,8 +40,20 @@ export function normalizeSave(raw) {
   if (src.up && typeof src.up === 'object' && !Array.isArray(src.up)) {
     for (const k of Object.keys(up)) up[k] = int(src.up[k], 0, 0, k === 'bronze' ? 5 : 3); // panel caps; imported saves cannot exceed them
   }
-  const unlocked = int(src.unlocked, 1, 1, 13);
+  const unlocked = int(src.unlocked, 1, 1, 37);
   const open = boolMap(src.open);
+
+  const growthSrc=(src.growth&&typeof src.growth==='object'&&!Array.isArray(src.growth))?src.growth:{};
+  const scoreMap=(v)=>{const out={};if(v&&typeof v==='object'&&!Array.isArray(v))for(const [k,val] of Object.entries(v).slice(0,90))if(/^[a-z0-9_-]{1,32}$/i.test(k))out[k]=int(val,0,0,100000000);return out};
+  const growth={
+    bestScore:int(growthSrc.bestScore,0,0,100000000),bestSeconds:int(growthSrc.bestSeconds,0,0,1000000),bestParries:int(growthSrc.bestParries,0,0,1000000),runs:int(growthSrc.runs,0,0,1000000),extractions:int(growthSrc.extractions,0,0,1000000),
+    dailyBest:scoreMap(growthSrc.dailyBest),mastery:scoreMap(growthSrc.mastery),
+    playerName:typeof growthSrc.playerName==='string'?growthSrc.playerName.replace(/[<>]/g,'').slice(0,24):'',
+    groupName:typeof growthSrc.groupName==='string'?growthSrc.groupName.replace(/[<>]/g,'').slice(0,32):'',
+    groupCode:typeof growthSrc.groupCode==='string'?growthSrc.groupCode.replace(/[^A-Z0-9-]/gi,'').slice(0,16).toUpperCase():'',
+    groupScores:Array.isArray(growthSrc.groupScores)?growthSrc.groupScores.filter(r=>r&&typeof r.name==='string').slice(0,50).map(r=>({name:r.name.replace(/[<>]/g,'').slice(0,24),score:int(r.score,0,0,100000000),wave:int(r.wave,1,1,100000)})):[],
+    analytics:Array.isArray(growthSrc.analytics)?growthSrc.analytics.filter(e=>e&&typeof e.type==='string').slice(-100).map(e=>({type:e.type.replace(/[^a-z0-9_-]/gi,'').slice(0,40),at:int(e.at,0,0,9999999999),data:(e.data&&typeof e.data==='object'&&!Array.isArray(e.data))?Object.fromEntries(Object.entries(e.data).filter(([,v])=>['string','number','boolean'].includes(typeof v)).slice(0,12)): {}})):[],
+  };
   // Strict locking: no legacy shortcut opens later levels early. A level
   // opens only when the previous level in LEVEL_ORDER is finished (done).
   return {
@@ -52,13 +64,14 @@ export function normalizeSave(raw) {
     armour: int(src.armour, 0, 0, 1000000),
     up,
     done: boolMap(src.done),
-    level: int(src.level, 1, 1, 12),
+    level: int(src.level, 1, 1, 36),
     highKills: int(src.highKills, 0, 0, 1000000),
     highWave: int(src.highWave, 0, 0, 100000),
     feats: boolMap(src.feats),
     activeHero: (typeof src.activeHero === 'string' && /^[a-z_]{1,24}$/.test(src.activeHero)) ? src.activeHero : 'david',
     covenants: strList(src.covenants),
     relics: strList(src.relics),
+    growth,
   };
 }
 export function migrateSaveV1toV2(v1, orderRuns = []) {

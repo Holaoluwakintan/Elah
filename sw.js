@@ -17,6 +17,7 @@ const PRECACHE = [
   './index.html',
   './style.css',
   './js/pwa.js',
+  './js/core/growth.js',
   './js/core/input.js',
   './js/core/level-nav.js',
   './js/core/math.js',

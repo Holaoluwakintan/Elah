@@ -1,7 +1,7 @@
 {
   "name": "elah-warrior",
   "version": "2.0.0",
-  "description": "ELAH WARRIOR \u2014 3D Bible combat saga (12-level campaign; online built but disabled by default pending hosting/moderation decisions)",
+  "description": "ELAH WARRIOR \u2014 3D Bible combat saga (24-level campaign; Mighty Men Last Stand/Daily Trial; online built but disabled by default pending hosting/moderation decisions)",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
@@ -19,7 +19,8 @@
     "build:web": "node scripts/build_web.js",
     "build:web:check": "node scripts/build_web.js --check",
     "build:mobile:www": "node scripts/build_mobile.js",
-    "test:pwa-browser": "node tests/pwa_browser.js"
+    "test:pwa-browser": "node tests/pwa_browser.js",
+    "test:growth-browser": "node tests/growth_browser.js"
   },
   "keywords": [
     "threejs",

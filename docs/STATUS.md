@@ -2,11 +2,22 @@
 
 Last updated: 2026-12-23
 
+## Growth build update (2026-12-23)
+
+Delight approved sequential growth building. Implemented and locally
+committed: Mighty Men Last Stand/Daily Trial/blessings/extraction/records/
+share card; Valley visual and combat-feel slice; local group, weekly boss,
+season and challenge systems; Book II chapters 13–24 playable under strict
+locking. Public online remains hidden/disabled, realism remains optional
+preview, and nothing has been merged to main, deployed publicly, signed or
+submitted in this growth sequence. See `docs/GROWTH-ROADMAP-PROGRESS.md`
+for evidence and honest limits (asset ceiling, reused Book II world/art/
+music systems, human/device balance still required).
+
 ## Current phase
 
 Phase 0 complete. Phase 1 honest gates in place, including a real
-browser harness and a local CI workflow (not yet run on GitHub; nothing
-has been pushed). Phase 2 win gate: **all 12 levels won end-to-end in
+browser harness and a local CI workflow (run on GitHub for roadmap/phase-0-10; growth commits pending branch push verification). Phase 2 win gate: **all 12 levels won end-to-end in
 real Chromium/WebGL with zero console errors/exceptions/failed
 requests** (fresh-save QA bot evidence, not human evidence). Strict
 level locking implemented and browser-proven. Phase 2 remainder that

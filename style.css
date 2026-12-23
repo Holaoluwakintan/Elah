@@ -925,3 +925,10 @@ body.subs-off #toast,body.subs-off #s-text,body.subs-off #s-ref,body.subs-off .c
   *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
 }
 body.reduced-motion *,body.reduced-motion *::before,body.reduced-motion *::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
+
+.growth-summary{font:700 11px/1.45 system-ui,sans-serif;letter-spacing:.08em;color:#ffe2a0;text-shadow:0 1px 4px #000;max-width:92vw;margin:2px auto}
+#blessing-screen{background:radial-gradient(ellipse at center,rgba(26,16,6,.95),rgba(6,3,1,.98));padding:20px;z-index:16;overflow-y:auto}
+#horde-over-screen .cbtns{flex-wrap:wrap;justify-content:center;max-width:96vw}
+.lo-social{margin:12px 0;padding:12px;border:1px solid #3a526c;border-radius:8px;background:#0f1722;text-align:left;font:13px/1.55 system-ui,sans-serif}
+.lo-social input{width:100%;box-sizing:border-box;margin:6px 0;padding:9px;border-radius:6px;border:1px solid #526b84;background:#08101a;color:#fff}
+.lo-social .row{display:flex;gap:8px;flex-wrap:wrap}.lo-social button{padding:8px 12px;border-radius:18px;border:1px solid #d6a650;background:#2a1a07;color:#ffe2a0;font-weight:700}

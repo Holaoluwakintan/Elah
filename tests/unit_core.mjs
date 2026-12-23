@@ -17,7 +17,7 @@ test('normalizeSave coerces malformed saves to safe shape', () => {
   assert.equal(typeof bad.open, 'object'); assert.ok(!Array.isArray(bad.done));
   assert.equal(bad.coins, 0); assert.equal(bad.armour, 0);
   assert.equal(bad.up.staff, 0); assert.equal(bad.up.bronze, 5);
-  assert.equal(bad.level, 12); assert.equal(bad.unlocked, 1);
+  assert.equal(bad.level, 36); assert.equal(bad.growth.bestScore,0); assert.deepEqual(bad.growth.groupScores,[]); assert.equal(bad.unlocked, 1);
   assert.deepEqual(bad.relics, ['ok_id']); assert.equal(bad.activeHero, 'david');
   const empty = normalizeSave(null);
   assert.equal(empty._v, 2); assert.equal(empty.level, 1); assert.deepEqual(empty.up, UP0());
@@ -48,17 +48,17 @@ test('normalizeSettings validates and clamps', () => {
 
 test('strict locking: previous level done only, SAVE.open grants nothing', () => {
   const nav = createLevelNav(LEVEL_ORDER);
-  assert.equal(nav.PLAYABLE.length, 12);
+  assert.equal(nav.PLAYABLE.length, 24);
   assert.equal(nav.NUM(1), 1); assert.equal(nav.ORD(1).key, LEVEL_ORDER[0].key);
   assert.equal(nav.isOpen({}, nav.PLAYABLE[0].run), true);
   assert.equal(nav.isOpen({}, nav.PLAYABLE[1].run), false);
   assert.equal(nav.isOpen({ [nav.PLAYABLE[0].run]: true }, nav.PLAYABLE[1].run), true);
   assert.equal(nav.isOpen({ open: true }, nav.PLAYABLE[5].run), false);
-  assert.equal(nav.NEXT_RUN(nav.PLAYABLE[11].run), 0);
+  assert.equal(nav.NEXT_RUN(nav.PLAYABLE[23].run), 0);
   assert.equal(nav.PREV(nav.PLAYABLE[0].run), null);
   assert.equal(nav.qaLevel('7').run, nav.PLAYABLE[6].run);
   assert.equal(nav.qaLevel('nope'), undefined);
-  assert.equal(WORLD_OF(12), 'belly'); assert.equal(WORLD_OF(99), 'elah');
+  assert.equal(WORLD_OF(12), 'belly'); assert.equal(nav.isOpen({12:true},13),true); assert.equal(nav.isOpen({},13),false); assert.equal(WORLD_OF(99), 'elah');
 });
 
 test('noise/math are deterministic and arena clamp is radial in den', () => {
@@ -141,4 +141,22 @@ test('upgrade/wave tables: run mapping preserved, runs 7-12 have no waves', () =
   assert.equal(wavesForRun(1), WAVES);
   for (let run = 7; run <= 12; run++) assert.deepEqual(wavesForRun(run), []);
   for (let run = 1; run <= 6; run++) assert.ok(wavesForRun(run).length >= 2);
+});
+
+import { blessingChoices, dailySeed, endlessWavePlan, runScore, masteryStars, encodeChallenge, decodeChallenge, weeklyBoss, seasonFor, sortGroupScores, analyticsEvent, BOOK2_CHAPTERS } from '../js/core/growth.js';
+test('growth: deterministic daily/endless/blessings and scoring', () => {
+  assert.equal(dailySeed(new Date('2026-12-23T12:00:00Z')), 'elah-daily-2026-12-23');
+  assert.deepEqual(endlessWavePlan('seed',5), endlessWavePlan('seed',5));
+  assert.equal(endlessWavePlan('seed',5).boss, true); assert.equal(endlessWavePlan('seed',3).elite, true);
+  assert.equal(blessingChoices('seed',1).length,3); assert.deepEqual(blessingChoices('seed',1),blessingChoices('seed',1));
+  assert.ok(runScore({kills:10,wave:5,seconds:60,parries:2,extracted:true}) > runScore({kills:10,wave:5,seconds:60,parries:2}));
+  assert.equal(masteryStars({done:true,seconds:300,kills:25,deaths:0}),3); assert.equal(masteryStars({done:false}),0);
+});
+test('growth: challenge/social/season/analytics/book2 data', () => {
+  const code=encodeChallenge({mode:'daily',seed:'elah-daily-2026-12-23',score:1234,wave:5,kills:40,seconds:300,name:'Tester'});
+  assert.equal(decodeChallenge(code).score,1234); assert.equal(decodeChallenge('bad'),null);
+  assert.ok(weeklyBoss(new Date('2026-12-23')).name); assert.equal(seasonFor(new Date('2026-12-23')).id,1);
+  assert.deepEqual(sortGroupScores([{name:'b',score:2},{name:'a',score:9}]).map(r=>r.name),['a','b']);
+  assert.equal(analyticsEvent('share_record',{score:3,evil:{}}).data.score,3);
+  assert.equal(BOOK2_CHAPTERS.length,12); assert.deepEqual(BOOK2_CHAPTERS.map(c=>c.run),[13,14,15,16,17,18,19,20,21,22,23,24]);
 });

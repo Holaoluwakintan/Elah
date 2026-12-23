@@ -9,9 +9,9 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>ELAH WARRIOR · Bible combat in 3D · A Blossom game</title>
-<meta name="description" content="ELAH WARRIOR: a 12-level 3D Bible combat saga by Blossom. David, Benaiah, the Mighty Men, Gideon, Deborah, Samson, Joshua, Abram, Elijah, Daniel, Hezekiah and Jonah.">
+<meta name="description" content="ELAH WARRIOR: a 24-level 3D Bible combat saga by Blossom. David, Benaiah, the Mighty Men, Gideon, Deborah, Samson, Joshua, Abram, Elijah, Daniel, Hezekiah and Jonah.">
 <meta property="og:title" content="ELAH WARRIOR">
-<meta property="og:description" content="A 12-level 3D Bible combat saga: David, Benaiah, the Mighty Men, Gideon, Deborah, Samson, Joshua, Abram, Elijah, Daniel, Hezekiah and Jonah.">
+<meta property="og:description" content="A 24-level 3D Bible combat saga: David, Benaiah, the Mighty Men, Gideon, Deborah, Samson, Joshua, Abram, Elijah, Daniel, Hezekiah and Jonah.">
 <meta property="og:image" content="og.jpg">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="assets/icon-192.png">
@@ -88,7 +88,9 @@
     <div class="logo big"><span class="l1">ELAH</span><span class="l2">WARRIOR</span></div>
     <div class="mtag">A BIBLE COMBAT SAGA</div>
     <button id="btn-play" class="gold">PLAY CAMPAIGN</button>
-    <button id="btn-endless" class="gold" style="background:linear-gradient(180deg,#8b2a1a,#4a1208);box-shadow:0 4px 18px rgba(220,60,30,.45);margin-top:2px;">⚔️ DAVID'S TEN THOUSANDS · ENDLESS</button>
+    <button id="btn-endless" class="gold" style="background:linear-gradient(180deg,#8b2a1a,#4a1208);box-shadow:0 4px 18px rgba(220,60,30,.45);margin-top:2px;">⚔️ MIGHTY MEN · LAST STAND</button>
+    <button id="btn-daily" class="gold" style="background:linear-gradient(180deg,#6b4a12,#2e1d05);margin-top:2px;letter-spacing:.08em;">☀ DAILY TRIAL · SAME SEED FOR EVERYONE</button>
+    <div id="growth-summary" class="growth-summary" aria-live="polite"></div>
     <button id="btn-liveops" class="gold" style="background:linear-gradient(180deg,#244e6b,#122938);box-shadow:0 4px 18px rgba(36,78,107,.5);margin-top:2px;letter-spacing:.08em;">📜 SEASON 1 · RELIC WAR BONDS</button>
     <button id="btn-adullam" class="gold" style="margin-top:2px;letter-spacing:.12em;background:linear-gradient(180deg,#7a5220,#3d240a);box-shadow:0 4px 18px rgba(180,110,30,.4);">🏛️ CAVE OF ADULLAM · SANCTUM</button>
     <button id="btn-mp" class="gold mp-btn hidden" style="margin-top:2px;box-shadow:0 6px 24px rgba(220,150,40,.45);">⚔️ MULTIPLAYER REALM</button>
@@ -165,7 +167,7 @@
 
     <div class="lo-medals">YOUR RANK: <b id="lo-xp">0 WAR BOND MEDALS</b></div>
 
-    <div class="lo-tiers" id="lo-tiers"></div>
+    <div id="lo-social" class="lo-social"></div><div class="lo-tiers" id="lo-tiers"></div>
     
     <div class="cbtns" style="margin-top:16px;">
       <button id="lo-close" class="gold">RETURN TO BATTLE</button>
@@ -210,6 +212,12 @@
 </div>
 
 
+<div id="blessing-screen" class="screen" role="dialog" aria-modal="true" aria-labelledby="blessing-title" tabindex="-1">
+  <div class="cvhead"><div class="cvtitle" id="blessing-title">CHOOSE A BLESSING</div><div class="cvsub" id="blessing-sub">One blessing for the next stand.</div></div>
+  <div class="cvcards" id="blessing-cards"></div>
+  <div class="cbtns" id="extract-row" style="display:none"><button id="btn-extract" class="gold">EXTRACT WITH HONOUR</button><button id="btn-stand" class="ghost">STAND AND RISK IT</button></div>
+</div>
+
 <!-- Endless Horde Defeat / Summary Screen -->
 <div id="horde-over-screen" class="screen" role="dialog" aria-modal="true" aria-labelledby="ho-title" tabindex="-1">
   <div class="wtag" id="ho-rank">SLAYER OF THOUSANDS</div>
@@ -218,7 +226,7 @@
   <div class="wstats" id="ho-stats"></div>
   <div class="cbtns">
     <button id="ho-btn-again" class="gold">FIGHT AGAIN</button>
-    <button id="ho-btn-adullam" class="ghost">RETURN TO ADULLAM</button>
+    <button id="ho-btn-share" class="ghost">SHARE RECORD CARD</button><button id="ho-btn-copy" class="ghost">COPY CHALLENGE</button><button id="ho-btn-adullam" class="ghost">RETURN TO ADULLAM</button><button id="ho-btn-menu" class="ghost">MAIN MENU</button>
   </div>
 </div>
 

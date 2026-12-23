@@ -5,8 +5,14 @@ must match it (checked in tests); Android `versionCode` increments on
 every store upload and never decreases. The service-worker cache name
 embeds the version so PWA updates cannot be trapped on a stale build.
 
-## 2.0.0 — unreleased (roadmap Phases 0–10 local evidence, 2026-12-23)
-- 12-level campaign completable end-to-end (bot/QA evidence; human
+## 2.0.0 — unreleased (roadmap Phases 0–10 + growth build, 2026-12-23)
+- Growth: Mighty Men Last Stand, Daily Trial, blessings, extraction,
+  records/mastery, vertical share card and friend challenges.
+- Growth: Valley visual/combat-feel slice; local group/weekly boss/season
+  systems with public online still hidden.
+- Book II chapters 13–24 playable under strict locking (24-level campaign;
+  bespoke biome kits/unique art/music and human balance still pending).
+- 12-level Book I campaign completable end-to-end (bot/QA evidence; human
   playtest still required), strict level locking, no preview entry.
 - Parry/execution/lock-on wired; covenant/relic effects truthful;
   accessibility: dialog focus, reduced motion, gamepad menus.

@@ -13,4 +13,5 @@ export function createLevelNav(levelOrder) {
   const qaLevel = (l) => l ? (/^\d+$/.test(l) ? PLAYABLE[+l - 1] : PLAYABLE.find(x => x.key === l)) : null;
   return { PLAYABLE, ORD, NUM, NEXT_RUN, PREV, isOpen, qaLevel };
 }
-export const WORLD_OF = (l) => l === 11 ? 'jerusalem' : l === 12 ? 'belly' : l === 10 ? 'carmel' : l === 9 ? 'den' : l === 8 ? 'moreh' : l === 7 ? 'jericho' : l === 6 ? 'beth' : l === 5 ? 'kishon' : l === 4 ? 'moab' : l === 3 ? 'dan' : l === 2 ? 'lehi' : 'elah';
+const BOOK2_WORLD={13:'dan',14:'kishon',15:'carmel',16:'kishon',17:'jericho',18:'elah',19:'moab',20:'dan',21:'wild',22:'beth',23:'lehi',24:'moreh'};
+export const WORLD_OF = (l) => BOOK2_WORLD[l] || l === 11 ? 'jerusalem' : l === 12 ? 'belly' : l === 10 ? 'carmel' : l === 9 ? 'den' : l === 8 ? 'moreh' : l === 7 ? 'jericho' : l === 6 ? 'beth' : l === 5 ? 'kishon' : l === 4 ? 'moab' : l === 3 ? 'dan' : l === 2 ? 'lehi' : 'elah';
