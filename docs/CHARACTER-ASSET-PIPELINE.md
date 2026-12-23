@@ -171,3 +171,38 @@ anatomy/proportions/rig base with believable eyes, not premium characters.
 Next real step is Blender sculpt/texture/hair-particle work per character
 or commissioned/licensed models — more card tweaks have hit diminishing
 returns. Still need Moses/Elijah, Samson, Philistine, Valley references.
+
+## Per-character Blender pass (2026-12-24)
+
+Generator upgraded per character: scripted gaussian sculpt displacements
+(David fuller cheeks/narrower jaw, Goliath brow ridge/cheekbones/heavy
+jaw, Deborah/Esther cheekbones/fine chin), curve-derived ribbon hair
+(helix curls David/Deborah, jaw-following beard strands + split
+mustache Goliath, curved bob sheets + fringe Esther, ribbon brows),
+collar trim over shell necklines, and 2K skin/cloth PBR (pores, wrinkle
+curves, Goliath age spots + pale scars in colour/height/normal, woven
+cloth bands/seams; LOD texture caps 2048/768/384). LOD0 38.9-49.6k
+tris, ~3.0-3.8 MB each; character-dev budget re-based to 23.6 MB
+(measured 23,189,524 B incl. validation evidence; dev-only, excluded
+from public/mobile).
+
+Blender pass (`scripts/blender_refine_characters.py`): imports each
+LOD0 GLB, Laplacian sculpt-smooths the body (gentler on head), renders
+a Cycles bake-check close-up proving the 2K maps resolve, re-exports
+GLB and verifies round trip — all four keep 53 bones + 8 actions
+(summary `docs/character-quality/blender/blender-refine-summary.json`;
+refined GLBs are evidence only, generator GLBs remain the prototypes).
+Three.js validation (`tests/character_prototypes_browser.js`, Chromium
+SwiftShader): all 4 characters x 3 LODs load via vendor GLTFLoader,
+53 bones, 8 clips, posed bounds sane, zero console errors; posed
+lineup `assets/cc0-prototypes/threejs-posed-validation.png`.
+
+Honest grade vs delight references: ~4/10 (was 3.5-4). Skin now shows
+wrinkles/scars/pores at close range and proportions/faces are distinct
+per character, but hair/beard/bob still read as ribbon slabs, brows as
+dark patches, collars as rings, cloth as cone shells. Scripted
+procedural work has hit its ceiling; reference fidelity needs
+hand sculpting in Blender (heads/hair/textures) or commissioned/
+licensed models. Still needed: Moses/Elijah, Samson, Philistine
+soldier, Valley environment references; Deborah literal-vs-translated
+and unlabeled-reference mapping remain delight's call.

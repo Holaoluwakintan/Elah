@@ -1,0 +1,78 @@
+[
+  {
+    "name": "david",
+    "height_m": 1.742,
+    "bones": 53,
+    "actions": [
+      "attack_Armature",
+      "death_Armature",
+      "hit_Armature",
+      "idle_Armature",
+      "prayer_Armature",
+      "sling_Armature",
+      "victory_Armature",
+      "walk_Armature"
+    ],
+    "meshes": 16,
+    "triangles": 46590,
+    "refined_glb_bytes": 3448240,
+    "generator_glb_bytes": 3649604
+  },
+  {
+    "name": "goliath",
+    "height_m": 2.548,
+    "bones": 53,
+    "actions": [
+      "attack_Armature",
+      "death_Armature",
+      "hit_Armature",
+      "idle_Armature",
+      "prayer_Armature",
+      "sling_Armature",
+      "victory_Armature",
+      "walk_Armature"
+    ],
+    "meshes": 19,
+    "triangles": 39010,
+    "refined_glb_bytes": 2524148,
+    "generator_glb_bytes": 3151936
+  },
+  {
+    "name": "deborah",
+    "height_m": 1.742,
+    "bones": 53,
+    "actions": [
+      "attack_Armature",
+      "death_Armature",
+      "hit_Armature",
+      "idle_Armature",
+      "prayer_Armature",
+      "sling_Armature",
+      "victory_Armature",
+      "walk_Armature"
+    ],
+    "meshes": 19,
+    "triangles": 49822,
+    "refined_glb_bytes": 3590356,
+    "generator_glb_bytes": 3825456
+  },
+  {
+    "name": "esther",
+    "height_m": 1.759,
+    "bones": 53,
+    "actions": [
+      "attack_Armature",
+      "death_Armature",
+      "hit_Armature",
+      "idle_Armature",
+      "prayer_Armature",
+      "sling_Armature",
+      "victory_Armature",
+      "walk_Armature"
+    ],
+    "meshes": 24,
+    "triangles": 39902,
+    "refined_glb_bytes": 2777488,
+    "generator_glb_bytes": 3063840
+  }
+]

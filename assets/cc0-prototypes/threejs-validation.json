@@ -1,0 +1,246 @@
+{
+  "when": "2026-12-23T23:38:38.484Z",
+  "consoleErrors": [],
+  "exceptions": [],
+  "failedRequests": [],
+  "characters": {
+    "david": {
+      "lod0": {
+        "bones": 53,
+        "skinnedMeshes": 15,
+        "triangles": 46510,
+        "animations": [
+          "idle",
+          "walk",
+          "attack",
+          "sling",
+          "hit",
+          "death",
+          "victory",
+          "prayer"
+        ],
+        "boundsY": [
+          0,
+          1.732
+        ]
+      },
+      "-lod1": {
+        "bones": 53,
+        "skinnedMeshes": 15,
+        "triangles": 14653,
+        "animations": [
+          "idle",
+          "walk",
+          "attack",
+          "sling",
+          "hit",
+          "death",
+          "victory",
+          "prayer"
+        ],
+        "boundsY": [
+          0,
+          1.73
+        ]
+      },
+      "-lod2": {
+        "bones": 53,
+        "skinnedMeshes": 15,
+        "triangles": 5585,
+        "animations": [
+          "idle",
+          "walk",
+          "attack",
+          "sling",
+          "hit",
+          "death",
+          "victory",
+          "prayer"
+        ],
+        "boundsY": [
+          0.002,
+          1.729
+        ]
+      }
+    },
+    "goliath": {
+      "lod0": {
+        "bones": 53,
+        "skinnedMeshes": 17,
+        "triangles": 38850,
+        "animations": [
+          "idle",
+          "walk",
+          "attack",
+          "sling",
+          "hit",
+          "death",
+          "victory",
+          "prayer"
+        ],
+        "boundsY": [
+          -0.034,
+          2.531
+        ]
+      },
+      "-lod1": {
+        "bones": 53,
+        "skinnedMeshes": 17,
+        "triangles": 14302,
+        "animations": [
+          "idle",
+          "walk",
+          "attack",
+          "sling",
+          "hit",
+          "death",
+          "victory",
+          "prayer"
+        ],
+        "boundsY": [
+          -0.03,
+          2.531
+        ]
+      },
+      "-lod2": {
+        "bones": 53,
+        "skinnedMeshes": 17,
+        "triangles": 6442,
+        "animations": [
+          "idle",
+          "walk",
+          "attack",
+          "sling",
+          "hit",
+          "death",
+          "victory",
+          "prayer"
+        ],
+        "boundsY": [
+          -0.022,
+          2.531
+        ]
+      }
+    },
+    "deborah": {
+      "lod0": {
+        "bones": 53,
+        "skinnedMeshes": 16,
+        "triangles": 49582,
+        "animations": [
+          "idle",
+          "walk",
+          "attack",
+          "sling",
+          "hit",
+          "death",
+          "victory",
+          "prayer"
+        ],
+        "boundsY": [
+          0,
+          1.835
+        ]
+      },
+      "-lod1": {
+        "bones": 53,
+        "skinnedMeshes": 16,
+        "triangles": 15795,
+        "animations": [
+          "idle",
+          "walk",
+          "attack",
+          "sling",
+          "hit",
+          "death",
+          "victory",
+          "prayer"
+        ],
+        "boundsY": [
+          0.001,
+          1.833
+        ]
+      },
+      "-lod2": {
+        "bones": 53,
+        "skinnedMeshes": 16,
+        "triangles": 5848,
+        "animations": [
+          "idle",
+          "walk",
+          "attack",
+          "sling",
+          "hit",
+          "death",
+          "victory",
+          "prayer"
+        ],
+        "boundsY": [
+          0.001,
+          1.821
+        ]
+      }
+    },
+    "esther": {
+      "lod0": {
+        "bones": 53,
+        "skinnedMeshes": 20,
+        "triangles": 39582,
+        "animations": [
+          "idle",
+          "walk",
+          "attack",
+          "sling",
+          "hit",
+          "death",
+          "victory",
+          "prayer"
+        ],
+        "boundsY": [
+          0,
+          1.768
+        ]
+      },
+      "-lod1": {
+        "bones": 53,
+        "skinnedMeshes": 20,
+        "triangles": 17565,
+        "animations": [
+          "idle",
+          "walk",
+          "attack",
+          "sling",
+          "hit",
+          "death",
+          "victory",
+          "prayer"
+        ],
+        "boundsY": [
+          0.001,
+          1.768
+        ]
+      },
+      "-lod2": {
+        "bones": 53,
+        "skinnedMeshes": 20,
+        "triangles": 7070,
+        "animations": [
+          "idle",
+          "walk",
+          "attack",
+          "sling",
+          "hit",
+          "death",
+          "victory",
+          "prayer"
+        ],
+        "boundsY": [
+          0.002,
+          1.765
+        ]
+      }
+    }
+  },
+  "bad": [],
+  "ok": true
+}
