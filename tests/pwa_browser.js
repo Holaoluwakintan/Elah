@@ -63,6 +63,9 @@ async function launchChrome() {
 
 async function main() {
   fs.mkdirSync(OUT, { recursive: true });
+  // Public path: server serves the built QA-stripped dist-web by default,
+  // so build it fresh (also proves the current SW precaches that bundle).
+  require('child_process').execFileSync(process.execPath, [path.join(__dirname, '..', 'scripts', 'build_web.js')], { stdio: 'inherit' });
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'elah-pwa-data-'));
   const app = createElahServer({
     config: { online: false, secret: '', secretOk: false, dataDir, allowedOrigins: [], trustProxy: false },

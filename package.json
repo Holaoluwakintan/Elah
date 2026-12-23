@@ -33,7 +33,8 @@
     "test:dev-browser": "node tests/dev_arena_browser.js",
     "test:contrast": "node scripts/check_contrast.js",
     "beta:triage": "node scripts/beta_triage.js",
-    "test:character-compare": "node tests/character_compare_browser.js"
+    "test:character-compare": "node tests/character_compare_browser.js",
+    "test:public-bundle": "node tests/public_bundle_browser.js"
   },
   "keywords": [
     "threejs",

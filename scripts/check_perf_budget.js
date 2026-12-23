@@ -156,8 +156,10 @@ const shellGzip = shell.reduce((n, f) => n + gzipBytes(f), 0);
 // offset by deleting 165KB shared card JPGs from the bundle.
 // +objective mechanics/boss patterns/procedural effort/perf diagnostics
 // (2026-12-23): +~12KB raw/+~3KB gzip; precache budget below still passes.
-budget('initial shell+code raw', shellRaw, 1792000);
-budget('initial shell+code gzip', shellGzip, 492000);
+// +Valley grounding/cloth silhouettes/story-skip a11y (2026-12-23):
+// +~3.1KB raw/+~1.5KB gzip over prior ceiling; minimal raise only.
+budget('initial shell+code raw', shellRaw, 1796000);
+budget('initial shell+code gzip', shellGzip, 494000);
 budget('initial static modules', graph.size, 20, 'files');
 if ([...graph].some(f => f.includes('postprocessing'))) { console.error('  ✗ post-processing leaked into static import graph (Low must not download it)'); errors++; }
 else console.log('  ✓ post-processing is dynamic-import only (Low initial graph excludes it)');

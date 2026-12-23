@@ -448,7 +448,7 @@ check('save upgrade tracks clamped to panel caps; stale execute press cannot fir
   check('SW update contract: no install skipWaiting, prompt message, versioned cache, offline fallback',
     !/addEventListener\('install'[\s\S]*?skipWaiting\(\)[\s\S]*?\}\);/.test(sw.split("addEventListener('message'")[0])
     && /SKIP_WAITING/.test(sw) && /SKIP_WAITING/.test(pwa)
-    && sw.includes(`elah-v5-${pkg.version}`)
+    && sw.includes(`elah-v6-${pkg.version}`)
     && /mode === 'navigate'/.test(sw) && /caches\.match\('\.\/index\.html'\)/.test(sw)
     && /update-banner/.test(indexHtml) && /controllerchange/.test(pwa));
   check('install prompt reaches handler; dismissed/standalone/native honoured',
@@ -557,7 +557,17 @@ check('beta/store/android decision packs + asset compression gate',
 check('public bundle strips QA gates, dev-qa retains source path',
   exists('scripts/strip_qa.js') && /stripBundleFile/.test(read('scripts/build_web.js'))
   && /stripBundleFile/.test(read('scripts/build_mobile.js')) && /--dev-qa/.test(read('scripts/build_web.js'))
-  && /qaStripped/.test(read('scripts/build_web.js')) && /window\\.__elah/.test(read('scripts/strip_qa.js')));
+  && /qaStripped/.test(read('scripts/build_web.js')) && /window\\.__elah/.test(read('scripts/strip_qa.js'))
+  && /assertFileParses/.test(read('scripts/build_web.js')) && /assertFileParses/.test(read('scripts/build_mobile.js')));
+check('public serving is stripped dist-web only; source needs explicit dev opt-in',
+  /ELAH_DEV_SOURCE/.test(read('server.js')) && /verifyPublicBundle/.test(read('server.js'))
+  && /'dist-web'/.test(read('server.js')) && /--dev-source/.test(read('server.js'))
+  && /FROM node:22-alpine AS build/.test(read('Dockerfile'))
+  && /COPY --from=build \/app\/dist-web/.test(read('Dockerfile'))
+  && !/COPY js/.test(read('Dockerfile').split('FROM node:22-alpine\n')[1] || '')
+  && /build_web\.js && node server\.js/.test(read('Procfile'))
+  && /"outputDirectory": "dist-web"/.test(read('vercel.json'))
+  && exists('tests/public_bundle_browser.js') && exists('docs/PUBLIC-BUNDLE.md'));
 check('hero presentation: sculpted GLB costume only, no primitive face overlays',
   !/nose bridge \+ ears/.test(gameJs) && /costume layers on sculpted base/.test(gameJs)
   && exists('docs/hero-presentation/david-face-closeup.png') && exists('tests/hero_presentation_browser.js'));

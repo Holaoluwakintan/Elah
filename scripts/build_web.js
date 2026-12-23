@@ -14,7 +14,7 @@ const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'))
 
 const INCLUDE_REALISM_DEV = process.argv.includes('--include-realism-dev');
 const DEV_QA = process.argv.includes('--dev-qa'); // local QA builds only; public bundle strips QA gates
-const { stripBundleFile, assertNoQa } = require('./strip_qa.js');
+const { stripBundleFile, assertNoQa, assertFileParses } = require('./strip_qa.js');
 const ROOT_FILES = ['index.html', 'style.css', 'credits.html', ...(INCLUDE_REALISM_DEV ? ['realism.html', 'realism.css'] : []), 'sw.js', 'manifest.webmanifest', 'icon.svg', 'og.jpg'];
 const DIRS = ['js', 'audio', 'assets', 'vendor'];
 // Provenance gate: realism-only files have no complete per-file licence
@@ -82,6 +82,7 @@ if (!DEV_QA) {
     const dest = path.join(OUT, rel);
     const before = fs.statSync(dest).size;
     fs.writeFileSync(dest, stripBundleFile(rel, fs.readFileSync(dest, 'utf8')));
+    assertFileParses(dest); // stripped bundle must still parse
     bytes += fs.statSync(dest).size - before;
   }
 }

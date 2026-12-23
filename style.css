@@ -157,7 +157,8 @@ body.cine #hud,body.cine #touch{opacity:0;pointer-events:none}
 #s-head{font:700 clamp(12px,2.1vw,18px) system-ui,sans-serif;letter-spacing:.24em;text-transform:uppercase;color:var(--gold);text-shadow:0 2px 6px #000}
 #s-text{margin-top:6px;font:italic clamp(15px,2.8vw,26px)/1.35 Georgia,'Times New Roman',serif;color:#fff4dc;text-shadow:0 2px 8px #000,0 0 2px #000}
 #s-ref{margin-top:5px;font:700 clamp(9px,1.3vw,12px) system-ui,sans-serif;letter-spacing:.2em;color:#e8c27a;opacity:.85;text-shadow:0 1px 4px #000}
-#story .sskip{position:absolute;top:calc(9vh + 10px);right:16px;font:700 11px system-ui,sans-serif;letter-spacing:.16em;color:#f3e2c0;background:rgba(0,0,0,.45);border:1px solid rgba(232,194,122,.5);border-radius:16px;padding:6px 12px}
+#story .sskip{position:absolute;top:calc(9vh + 10px);right:16px;font:700 11px system-ui,sans-serif;letter-spacing:.16em;color:#f3e2c0;background:rgba(0,0,0,.45);border:1px solid rgba(232,194,122,.5);border-radius:16px;padding:6px 12px;min-height:44px;min-width:44px;cursor:pointer}
+#story .sskip:focus-visible{outline:3px solid #ffe9a8;outline-offset:2px}
 body.vision #c{filter:grayscale(.9) sepia(.35) contrast(1.18) brightness(.62)}
 body.vision #vignette{background:radial-gradient(ellipse at center,rgba(60,0,0,0) 35%,rgba(70,6,0,.75) 100%)}
 body.dark #c{filter:saturate(.55) brightness(.68) contrast(1.12)}

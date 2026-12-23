@@ -7,8 +7,9 @@ function loadSw(){
   const handlers={};let skipped=false,claimed=false;const deleted=[];
   const cache={addAll:async()=>{},add:async()=>{},keys:async()=>[],put:async()=>{},match:async()=>null};
   const self={addEventListener:(n,f)=>handlers[n]=f,skipWaiting:async()=>{skipped=true},clients:{claim:async()=>{claimed=true}},location:{origin:'https://elah.test'}};
-  const caches={open:async()=>cache,keys:async()=>['elah-v5-2.0.0','old-cache'],delete:async k=>{deleted.push(k);return true},match:async()=>null};
-  vm.runInNewContext(fs.readFileSync(new URL('../sw.js',import.meta.url),'utf8'),{self,caches,URL,fetch:async()=>({status:200})});
+  const currentCache=fs.readFileSync(new URL('../sw.js',import.meta.url),'utf8').match(/const CACHE = '([^']+)'/)[1];
+  const caches={open:async()=>cache,keys:async()=>[currentCache,'old-cache'],delete:async k=>{deleted.push(k);return true},match:async()=>null};
+  vm.runInNewContext(fs.readFileSync(new URL('../sw.js',import.meta.url),'utf8'),{self,caches,URL,Request:class{constructor(url,opts){this.url=url;this.cache=opts&&opts.cache}},fetch:async()=>({status:200})});
   return {handlers,state:()=>({skipped,claimed,deleted})};
 }
 const event=()=>{let p;return {waitUntil:x=>p=x,done:()=>p};};

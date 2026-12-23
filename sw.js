@@ -7,8 +7,11 @@
 // SKIP_WAITING) or every tab is closed, so a battle is never swapped
 // mid-run and players are never trapped on a stale build either.
 // CACHE embeds the app version; tests/check_project.js asserts it matches
-// package.json, so a release cannot ship with the old cache name.
-const CACHE = 'elah-v5-2.0.0';
+// package.json, so a release cannot ship with the old cache name. Bump the
+// vN prefix whenever the shipped bundle changes without a version bump —
+// v6 is the QA-stripped public bundle (server/Docker now serve dist-web,
+// not source), so installed PWAs must not keep the unstripped shell.
+const CACHE = 'elah-v6-2.0.0';
 const MAX_RUNTIME_ENTRIES = 140;
 // Critical shell: install fails (and the old worker keeps serving) if any
 // of these cannot be fetched, rather than activating a half-broken build.
@@ -51,8 +54,11 @@ const PRECACHE_OPTIONAL = [
 self.addEventListener('install', e => {
   e.waitUntil((async () => {
     const cache = await caches.open(CACHE);
-    await cache.addAll(PRECACHE);
-    await Promise.all(PRECACHE_OPTIONAL.map(path => cache.add(path).catch(() => {})));
+    // cache:'reload' bypasses the HTTP cache: static JS is served with
+    // max-age + stale-while-revalidate, and precaching a stale (e.g.
+    // pre-strip) game.js would defeat the cache-name bump above.
+    await cache.addAll(PRECACHE.map(path => new Request(path, { cache: 'reload' })));
+    await Promise.all(PRECACHE_OPTIONAL.map(path => cache.add(new Request(path, { cache: 'reload' })).catch(() => {})));
   })());
   // No skipWaiting here: see the update contract above. First install
   // still activates immediately because there is no previous worker.

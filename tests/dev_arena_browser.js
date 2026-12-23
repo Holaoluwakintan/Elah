@@ -6,7 +6,7 @@ async function launch(){const candidates=[process.env.ELAH_CHROME,path.join(proc
 (async()=>{fs.mkdirSync(OUT,{recursive:true});const dataDir=fs.mkdtempSync(path.join(os.tmpdir(),'elah-dev-data-'));
 const {ModerationStore}=require('../server/moderation');const mod=new ModerationStore(dataDir);mod.addReport({reporterName:'Tester',targetName:'NoisyWarrior',reason:'chat',detail:'QA seeded report',at:Date.now()});
 const token='local-dev-token-at-least-32-characters';const port=18791+Math.floor(Math.random()*500);
-const server=spawn(process.execPath,['server.js'],{cwd:ROOT,env:{...process.env,PORT:String(port),ELAH_DATA_DIR:dataDir,ELAH_DEV_ARENA:'1',ELAH_MODERATION_ADMIN:'1',ELAH_ADMIN_TOKEN:token,ELAH_ONLINE:'0'},stdio:['ignore','pipe','pipe']});
+const server=spawn(process.execPath,['server.js'],{cwd:ROOT,env:{...process.env,PORT:String(port),ELAH_DATA_DIR:dataDir,ELAH_DEV_SOURCE:'1',ELAH_DEV_ARENA:'1',ELAH_MODERATION_ADMIN:'1',ELAH_ADMIN_TOKEN:token,ELAH_ONLINE:'0'},stdio:['ignore','pipe','pipe']});
 const base=`http://127.0.0.1:${port}`;const report={when:new Date().toISOString(),steps:{},consoleErrors:[],exceptions:[],failedRequests:[]};let chrome;
 try{for(let i=0;i<60;i++){try{const r=await fetch(base+'/healthz');if(r.ok)break}catch{}await sleep(250)}
 chrome=await launch();report.chrome=chrome.bin;const ws=new WebSocket(chrome.ws);await new Promise((res,rej)=>{ws.addEventListener('open',res);ws.addEventListener('error',rej)});let id=0;const pending=new Map(),handlers=[];ws.addEventListener('message',ev=>{const m=JSON.parse(ev.data);if(m.id&&pending.has(m.id)){const p=pending.get(m.id);pending.delete(m.id);m.error?p.reject(new Error(JSON.stringify(m.error))):p.resolve(m.result)}else if(m.method)handlers.forEach(h=>h(m))});

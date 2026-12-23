@@ -21,7 +21,7 @@ async function launch() {
   fs.mkdirSync(OUT, { recursive: true });
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'elah-hero-data-'));
   const port = 19391 + Math.floor(Math.random() * 400);
-  const server = spawn(process.execPath, ['server.js'], { cwd: ROOT, env: { ...process.env, PORT: String(port), ELAH_DATA_DIR: dataDir, ELAH_ONLINE: '0' }, stdio: ['ignore', 'pipe', 'pipe'] });
+  const server = spawn(process.execPath, ['server.js'], { cwd: ROOT, env: { ...process.env, PORT: String(port), ELAH_DATA_DIR: dataDir, ELAH_ONLINE: '0', ELAH_DEV_SOURCE: '1' /* window.__elah faceshot/lineup hooks are source-only */ }, stdio: ['ignore', 'pipe', 'pipe'] });
   const base = `http://127.0.0.1:${port}`;
   const report = { when: new Date().toISOString(), renderer: 'Chromium SwiftShader (software); not device evidence', consoleErrors: [], exceptions: [], failedRequests: [], shots: [] };
   let chrome;

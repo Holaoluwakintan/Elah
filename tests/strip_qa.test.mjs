@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import os from 'node:os';
+import path from 'node:path';
 import stripQa from '../scripts/strip_qa.js';
 
 const game = readFileSync(new URL('../js/game.js', import.meta.url), 'utf8');
@@ -24,4 +27,17 @@ test('public features.js keeps online/realism/dev hidden', () => {
 
 test('strip fails loudly if source drifts', () => {
   assert.throws(() => stripQa.stripGameJs('const BOT = true;'), /expected source not found/);
+});
+
+test('stripped game.js still parses (multi-line __elah object removed whole)', t => {
+  const out = stripQa.stripBundleFile('js/game.js', game);
+  assert.ok(!out.includes('faceshot') && !out.includes('lineup('), 'orphaned __elah methods left behind');
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'elah-strip-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const file = path.join(dir, 'game.mjs');
+  writeFileSync(file, out);
+  execFileSync(process.execPath, ['--check', file]); // throws on SyntaxError
+  const feat = path.join(dir, 'features.mjs');
+  writeFileSync(feat, stripQa.stripBundleFile('js/features.js', features));
+  execFileSync(process.execPath, ['--check', feat]);
 });

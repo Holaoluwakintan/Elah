@@ -3,7 +3,13 @@
 node_modules
 android
 docs
-scripts
+# Only the bundle builder enters the build context; the final image
+# copies dist-web + server only (see Dockerfile).
+dist-web
+www
+scripts/*
+!scripts/build_web.js
+!scripts/strip_qa.js
 tests
 .elah-data
 scores.json

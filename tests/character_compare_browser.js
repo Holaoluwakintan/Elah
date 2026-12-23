@@ -8,7 +8,7 @@ async function launch() { const candidates = [process.env.ELAH_CHROME, path.join
   fs.mkdirSync(OUT, { recursive: true });
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'elah-cc-data-'));
   const port = 18991 + Math.floor(Math.random() * 400);
-  const server = spawn(process.execPath, ['server.js'], { cwd: ROOT, env: { ...process.env, PORT: String(port), ELAH_DATA_DIR: dataDir, ELAH_DEV_ARENA: '1', ELAH_ONLINE: '0' }, stdio: ['ignore', 'pipe', 'pipe'] });
+  const server = spawn(process.execPath, ['server.js'], { cwd: ROOT, env: { ...process.env, PORT: String(port), ELAH_DATA_DIR: dataDir, ELAH_DEV_SOURCE: '1', ELAH_DEV_ARENA: '1', ELAH_ONLINE: '0' }, stdio: ['ignore', 'pipe', 'pipe'] });
   const base = `http://127.0.0.1:${port}`;
   const report = { when: new Date().toISOString(), consoleErrors: [], exceptions: [], failedRequests: [] };
   let chrome;

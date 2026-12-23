@@ -10,15 +10,40 @@ import crypto from 'node:crypto';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const { createElahServer } = require('../server.js');
+const { createElahServer, envConfig } = require('../server.js');
 const { LeaderboardStore } = require('../server/store.js');
 
 const SECRET = 'test-secret-that-is-at-least-32-chars-long';
 
+// Minimal QA-stripped public bundle fixture: the server must serve this
+// (not the repo source) unless dev-source is explicitly opted into.
+function makeBundle(t, { qaStripped = true, gameJs = 'const BOT = false; // stripped\n' } = {}) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'elah-bundle-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const files = {
+    'index.html': '<!doctype html><title>ELAH fixture</title>',
+    'js/game.js': gameJs,
+    'js/features.js': 'const devOnline = false; // stripped\n',
+  };
+  for (const [rel, body] of Object.entries(files)) {
+    fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
+    fs.writeFileSync(path.join(dir, rel), body);
+  }
+  const manifest = {
+    name: 'elah-warrior', version: '0.0.0-fixture', realismIncluded: false, qaStripped,
+    files: Object.entries(files).map(([rel, body]) => ({
+      path: rel, bytes: Buffer.byteLength(body),
+      sha256: crypto.createHash('sha256').update(body).digest('hex'),
+    })),
+  };
+  fs.writeFileSync(path.join(dir, 'build-manifest.json'), JSON.stringify(manifest));
+  return dir;
+}
+
 async function startApp(t, config = {}, nowRef = { t: Date.now() }) {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'elah-phase7-'));
   const app = createElahServer({
-    config: { online: true, secret: SECRET, secretOk: true, dataDir, allowedOrigins: [], trustProxy: false, ...config },
+    config: { online: true, secret: SECRET, secretOk: true, dataDir, allowedOrigins: [], trustProxy: false, staticDir: makeBundle(t), ...config },
     now: () => nowRef.t,
     log: { log() {}, error() {}, warn() {} },
   });
@@ -338,4 +363,56 @@ test('store: atomic persist, backup fallback, corrupt fails closed', async t => 
   const dead = new LeaderboardStore(dir);
   assert.equal(dead.healthy, false);
   assert.throws(() => dead.listScores({}));
+});
+
+test('public static serves stripped bundle only; dev source needs explicit opt-in', async t => {
+  // Default public mode (fixture bundle): stripped files, no source, no dev pages
+  // even if the dev-surface flags are set without dev-source.
+  const pub = await startApp(t, { realismDev: true, devArena: true, moderationAdmin: true });
+  assert.equal(pub.app.staticReady, true);
+  const game = await rawGet(pub, '/js/game.js');
+  assert.equal(game.status, 200);
+  assert.match(game.body, /const BOT = false/);
+  assert.ok(!game.body.includes('window.__elah'));
+  for (const p of ['/realism.html', '/dev-arena.html', '/moderation-dev.html', '/js/realism.js']) {
+    assert.equal((await rawGet(pub, p)).status, 404, p);
+  }
+  // Explicit dev-source serves the repo tree (QA hook present) — local only.
+  const dev = await startApp(t, { staticDir: '', devSource: true });
+  assert.equal(dev.app.staticReady, true);
+  const srcGame = await rawGet(dev, '/js/game.js');
+  assert.equal(srcGame.status, 200);
+  assert.ok(srcGame.body.includes('window.__elah'), 'dev source keeps QA hook for browser tests');
+  // Env parsing: only the exact opt-in enables source serving.
+  assert.equal(envConfig({}).devSource, false);
+  assert.equal(envConfig({ ELAH_DEV_SOURCE: '1' }).devSource, true);
+  assert.equal(envConfig({ ELAH_DEV_SOURCE: 'true' }).devSource, false);
+});
+
+test('missing or unstripped public bundle fails closed, never falls back to source', async t => {
+  const missing = await startApp(t, { staticDir: path.join(os.tmpdir(), 'elah-no-such-bundle-xyz') });
+  assert.equal(missing.app.staticReady, false);
+  assert.equal((await rawGet(missing, '/')).status, 503);
+  assert.equal((await rawGet(missing, '/js/game.js')).status, 503);
+  const health = await rawGet(missing, '/healthz');
+  assert.equal(health.status, 503);
+  assert.deepEqual(JSON.parse(health.body), { ok: false, online: true });
+
+  // A bundle whose manifest admits QA gates were retained (--dev-qa build).
+  const devQa = await startApp(t, { staticDir: makeBundle(t, { qaStripped: false }) });
+  assert.equal(devQa.app.staticReady, false);
+  assert.equal((await rawGet(devQa, '/js/game.js')).status, 503);
+
+  // Manifest claims stripped but game.js is really source (hashes recomputed
+  // to match): the forbidden-pattern belt-and-braces must still refuse.
+  const forged = await startApp(t, { staticDir: makeBundle(t, { gameJs: "window.__elah = {};\n" }) });
+  assert.equal(forged.app.staticReady, false);
+  assert.equal((await rawGet(forged, '/js/game.js')).status, 503);
+
+  // Default root (no staticDir/devSource) is dist-web, never the repo root.
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'elah-default-root-'));
+  t.after(() => fs.rmSync(dataDir, { recursive: true, force: true }));
+  const app = createElahServer({ config: { dataDir }, log: { log() {}, error() {}, warn() {} } });
+  assert.ok(app.staticRoot.endsWith(path.join('elah-warrior', 'dist-web')) || app.staticRoot.endsWith('dist-web'), app.staticRoot);
+  await app.shutdown();
 });

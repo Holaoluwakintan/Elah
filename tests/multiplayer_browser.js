@@ -65,6 +65,7 @@ async function main() {
     config: {
       online: true, secret: 'browser-test-secret-at-least-32-chars!!', secretOk: true,
       dataDir, allowedOrigins: [], trustProxy: false, waveDelayMs: 500,
+      devSource: true, // ?online=1 gate exists only in source; public bundle strips it
     },
     log: { log() {}, error() {}, warn() {} },
   });

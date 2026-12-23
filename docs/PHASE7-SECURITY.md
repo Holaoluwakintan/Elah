@@ -189,4 +189,6 @@ request, textContent rendering, session + `/ws` client).
 | `ELAH_DATA_DIR` | Leaderboard/nonce storage dir (default `./.elah-data`). |
 | `ELAH_ALLOWED_ORIGINS` | Comma-separated exact origins allowed cross-origin. |
 | `ELAH_TRUST_PROXY=1` | Trust `X-Forwarded-For`/`X-Forwarded-Proto` (only behind a known proxy). |
+| `ELAH_DEV_SOURCE=1` | Local-dev only: serve the repo source tree (QA bot/`window.__elah`/`?online=1` gates live) instead of the stripped `dist-web/` bundle. `--dev-source` flag equivalent. Never set in production. |
+| `ELAH_STATIC_DIR` | Operator-explicit public bundle directory (default `./dist-web`). Held to the same stripped-bundle manifest/hash verification; unverified = static 503 + `/healthz` 503, never a source fallback. |
 | `PORT` | Listen port (default 8791). |

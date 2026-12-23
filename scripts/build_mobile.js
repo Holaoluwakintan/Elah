@@ -18,7 +18,7 @@ const crypto = require('crypto');
 
 const ROOT = path.join(__dirname, '..');
 const DEV_QA = process.argv.includes('--dev-qa'); // local QA builds only; public bundle strips QA gates
-const { stripBundleFile } = require('./strip_qa.js');
+const { stripBundleFile, assertFileParses } = require('./strip_qa.js');
 const WWW  = path.join(ROOT, 'www');
 
 // Paths (relative to repo root, posix-style) never copied to mobile.
@@ -113,6 +113,7 @@ if (!DEV_QA) {
     const dest = path.join(WWW, rel);
     const before = fs.statSync(dest).size;
     fs.writeFileSync(dest, stripBundleFile(rel, fs.readFileSync(dest, 'utf8')));
+    assertFileParses(dest); // stripped bundle must still parse
     copiedBytes += fs.statSync(dest).size - before;
   }
 }

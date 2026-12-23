@@ -32,12 +32,33 @@ function stripGameJs(src) {
     'const LQ = null, LQO = qaLevel(LQ); // no direct level jump: strict locking', 'level jump');
   s = replaceExact(s, "const SHOT_X = Math.max(0.2, +(Q.get('shotx') || 1));",
     'const SHOT_X = 1;', 'SHOT_X');
-  // window.__elah is one huge assignment line in source.
-  const lines = s.split('\n');
-  const idx = lines.findIndex((l) => l.startsWith('window.__elah = '));
-  if (idx < 0) throw new Error('strip_qa: window.__elah assignment not found');
-  lines[idx] = '// QA hook stripped from public bundle (scripts/strip_qa.js); source retains it for browser tests.';
-  s = lines.join('\n');
+  // window.__elah is one huge multi-line object assignment in source
+  // (faceshot/lineup/... methods span several lines). Removing only its
+  // first line orphans the rest and the public bundle stops parsing, so
+  // scan to the matching closing brace (skipping strings/comments) and
+  // remove the whole assignment statement.
+  const start = s.indexOf('window.__elah = ');
+  if (start < 0) throw new Error('strip_qa: window.__elah assignment not found');
+  const open = s.indexOf('{', start);
+  let depth = 0, i = open, end = -1;
+  while (i < s.length) {
+    const c = s[i], next = s[i + 1];
+    if (c === '/' && next === '/') { const nl = s.indexOf('\n', i); i = nl < 0 ? s.length : nl; continue; }
+    if (c === '/' && next === '*') { const close = s.indexOf('*/', i + 2); if (close < 0) break; i = close + 2; continue; }
+    if (c === "'" || c === '"' || c === '`') {
+      i++;
+      while (i < s.length && s[i] !== c) { if (s[i] === '\\') i++; i++; }
+      i++; continue;
+    }
+    if (c === '{') depth++;
+    else if (c === '}' && --depth === 0) { end = i + 1; break; }
+    i++;
+  }
+  if (end < 0) throw new Error('strip_qa: window.__elah assignment not terminated');
+  if (s[end] === ';') end++;
+  s = s.slice(0, start) +
+    '// QA hook stripped from public bundle (scripts/strip_qa.js); source retains it for browser tests.' +
+    s.slice(end);
   return s;
 }
 
@@ -68,4 +89,12 @@ function stripBundleFile(rel, src) {
   return out;
 }
 
-module.exports = { stripGameJs, stripFeaturesJs, stripBundleFile, assertNoQa, FORBIDDEN };
+// A stripped file that no longer parses is worse than no strip at all:
+// builders run this on every stripped file so a transform drift fails the
+// build instead of shipping a dead bundle. (node --check handles the
+// ESM syntax these files use.)
+function assertFileParses(file) {
+  require('child_process').execFileSync(process.execPath, ['--check', file], { stdio: 'pipe' });
+}
+
+module.exports = { stripGameJs, stripFeaturesJs, stripBundleFile, assertNoQa, assertFileParses, FORBIDDEN };

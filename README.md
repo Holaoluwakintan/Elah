@@ -59,19 +59,28 @@ To change the level order, names or story text, edit `js/data/levels.js` (`LEVEL
 It needs any static file server, because ES modules don't load from `file://`.
 
 ```bash
-python3 -m http.server 8791
+node scripts/build_web.js   # build the QA-stripped public bundle (dist-web/)
+node server.js              # serves dist-web/ only; fails closed without it
 # then open http://localhost:8791
 ```
 
-`npx serve .` works too.
+`server.js` never serves the repo source tree by default: source
+`js/game.js` carries the `?bot` QA bot, `window.__elah` hook and
+`?online=1`/`?realism=1`/`?dev=1` gates used by local browser tests, and
+the public bundle strips all of them (`scripts/strip_qa.js`). Serving
+source is an explicit local-dev opt-in only:
+`ELAH_DEV_SOURCE=1 node server.js` (or `node server.js --dev-source`).
+A plain `python3 -m http.server` in the repo root also serves source —
+local testing only, never a deployment.
 
 Online features (multiplayer/leaderboard) are **off by default** and not
 approved for public launch. For local development only, run the Node
 server with an explicit opt-in and a long random secret:
 
 ```bash
-ELAH_ONLINE=1 ELAH_HMAC_SECRET='<at least 32 random characters>' node server.js
-# then open http://localhost:8791/?online=1
+ELAH_DEV_SOURCE=1 ELAH_ONLINE=1 ELAH_HMAC_SECRET='<at least 32 random characters>' node server.js
+# then open http://localhost:8791/?online=1  (the gate is stripped from
+# the public bundle, so online dev needs the explicit dev-source opt-in)
 ```
 
 Without `ELAH_ONLINE=1`, or without a valid secret, the API and
@@ -88,6 +97,13 @@ These URL flags are useful while testing:
 - `?bot&l=N`: QA autoplay starting at display level N (the `?l=` jump is ignored without `?bot`, so it cannot bypass strict locking)
 - `?bot`: autoplay, used for automated testing
 
+All QA flags above are inert in the public bundle; they work only when
+serving source locally (`ELAH_DEV_SOURCE=1`). Verify the shipped artifact
+with `npm run test:public-bundle`, which builds `dist-web/`, serves it via
+`server.js` in public mode and loads
+`/?bot&l=36&qaSpeed=4&botMenu&online=1`, asserting menu + strict locking +
+`window.__elah` undefined + online hidden + zero errors.
+
 ## Deploy (web)
 
 **Never publish the repo root**: it contains server code, docs, tests,
@@ -100,11 +116,14 @@ node scripts/build_web.js --check  # re-verify every file hash
 ```
 
 On Vercel: Framework Preset **Other**, Build Command
-`node scripts/build_web.js`, Output Directory `dist-web`. The GitHub
-Pages workflow (`.github/workflows/deploy.yml`) does the same. Note a
-static host cannot run the multiplayer/leaderboard server; online stays
-disabled by default (see above). `vercel.json` only adds cache headers
-for `assets/` and `vendor/`.
+`node scripts/build_web.js`, Output Directory `dist-web` (also pinned in
+`vercel.json` so a dashboard drift cannot publish the repo root). The
+GitHub Pages workflow (`.github/workflows/deploy.yml`) does the same, the
+`Dockerfile` builds `dist-web/` in a build stage and ships only that
+bundle + `server.js`/`server/`, and the `Procfile` builds the bundle
+before starting the server. Note a static host cannot run the
+multiplayer/leaderboard server; online stays disabled by default (see
+above). See `docs/PUBLIC-BUNDLE.md` for the full serving contract.
 
 ## Project layout
 

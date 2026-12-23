@@ -1,4 +1,7 @@
 {
+  "buildCommand": "node scripts/build_web.js",
+  "outputDirectory": "dist-web",
+  "framework": null,
   "headers": [
     {
       "source": "/(.*)",

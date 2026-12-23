@@ -10,6 +10,15 @@
  *
  * One HTTP router. Static files come from an allowlist only; server
  * code, docs, scripts, data and dotfiles are never web-readable.
+ *
+ * Public static root is the built, QA-stripped bundle (dist-web/ from
+ * scripts/build_web.js) — never the repo source tree, whose js/game.js
+ * still carries the ?bot QA bot, window.__elah hook and ?online=1 /
+ * ?realism=1 / ?dev=1 gates for local browser tests. Serving source
+ * requires the explicit local-dev opt-in ELAH_DEV_SOURCE=1 (or the
+ * --dev-source CLI flag). If the stripped bundle is missing or its
+ * manifest does not verify, static serving fails closed (503) instead
+ * of falling back to source.
  */
 const http = require('http');
 const fs = require('fs');
@@ -71,6 +80,8 @@ function envConfig(env = process.env) {
     dataDir: env.ELAH_DATA_DIR || path.join(ROOT, '.elah-data'),
     allowedOrigins: (env.ELAH_ALLOWED_ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean),
     trustProxy: env.ELAH_TRUST_PROXY === '1',
+    devSource: env.ELAH_DEV_SOURCE === '1',
+    staticDir: env.ELAH_STATIC_DIR || '',
     realismDev: env.ELAH_REALISM_DEV === '1',
     moderationAdmin: env.ELAH_MODERATION_ADMIN === '1',
     devArena: env.ELAH_DEV_ARENA === '1',
@@ -90,6 +101,42 @@ function createElahServer(options = {}) {
   let nextPlayerSeq = 1;
 
   const onlineReady = () => config.online && config.secretOk && store.healthy;
+
+  // --- static root: stripped public bundle by default, source dev-only ---
+  // Precedence: explicit ELAH_STATIC_DIR > ELAH_DEV_SOURCE=1 (repo source)
+  // > <repo>/dist-web. A staticDir override is operator-explicit, so it is
+  // held to the same stripped-bundle verification as dist-web.
+  const staticRoot = config.staticDir
+    ? path.resolve(ROOT, config.staticDir)
+    : config.devSource ? ROOT : path.join(ROOT, 'dist-web');
+  let realStaticRoot = staticRoot;
+  try { realStaticRoot = fs.realpathSync(staticRoot); } catch { /* verified below */ }
+  // Verify the public bundle really is the QA-stripped build: manifest must
+  // say qaStripped (and no realism), and the two gate-carrying files must
+  // hash-match the manifest, so a hand-copied source tree cannot pass.
+  function verifyPublicBundle() {
+    try {
+      const manifest = JSON.parse(fs.readFileSync(path.join(staticRoot, 'build-manifest.json'), 'utf8'));
+      if (manifest.qaStripped !== true || manifest.realismIncluded === true) return false;
+      if (!fs.existsSync(path.join(staticRoot, 'index.html'))) return false;
+      for (const rel of ['js/game.js', 'js/features.js']) {
+        const entry = (manifest.files || []).find(f => f.path === rel);
+        if (!entry) return false;
+        const data = fs.readFileSync(path.join(staticRoot, rel));
+        if (data.length !== entry.bytes) return false;
+        if (crypto.createHash('sha256').update(data).digest('hex') !== entry.sha256) return false;
+        // Belt and braces against a manifest built from unstripped source.
+        if (/window\.__elah|Q\.has\('bot'\)|'qaSpeed'|'botMenu'|params\.get\('online'\)/.test(data.toString('utf8'))) return false;
+      }
+      return true;
+    } catch { return false; }
+  }
+  const staticReady = config.devSource && !config.staticDir ? true : verifyPublicBundle();
+  if (!staticReady) {
+    log.error('Public bundle missing/unverified at ' + staticRoot +
+      ' — static serving fails closed. Run: node scripts/build_web.js' +
+      ' (or ELAH_DEV_SOURCE=1 for local source serving).');
+  }
 
   function clientIp(req) {
     if (config.trustProxy && typeof req.headers['x-forwarded-for'] === 'string') {
@@ -420,15 +467,15 @@ function createElahServer(options = {}) {
     const realismPath = relPosix === 'realism.html' || relPosix === 'realism.css' ||
       relPosix === 'js/realism.js' || relPosix === 'js/realism-gate.js' ||
       ['assets/tex/', 'assets/mh/', 'assets/models/', 'assets/real/', 'assets/realism-low/', 'assets/realism-med/'].some(p => relPosix.startsWith(p));
-    if (realismPath && !config.realismDev) return null;
+    if (realismPath && !(config.devSource && config.realismDev)) return null;
     const devArenaPath = ['dev-arena.html','realism-replacement.html','character-compare.html','js/character-compare.js','js/dev-arena.js','js/core/procedural-actor.js','procedural-preview.html','js/procedural-preview.js'].includes(relPosix) || relPosix.startsWith('assets/procedural/');
-    if (devArenaPath && !config.devArena) return null;
+    if (devArenaPath && !(config.devSource && config.devArena)) return null;
     const moderationDevPath = ['moderation-dev.html','moderation-dev.css','js/moderation-dev.js'].includes(relPosix);
-    if (moderationDevPath && !config.moderationAdmin) return null;
+    if (moderationDevPath && !(config.devSource && config.moderationAdmin)) return null;
     const ext = path.extname(parts[parts.length - 1]).toLowerCase();
     if (!MIME[ext]) return null;
-    const candidate = path.join(ROOT, ...parts);
-    const rel = path.relative(ROOT, candidate);
+    const candidate = path.join(staticRoot, ...parts);
+    const rel = path.relative(staticRoot, candidate);
     if (rel.startsWith('..') || path.isAbsolute(rel)) return null;
     return candidate;
   }
@@ -437,11 +484,12 @@ function createElahServer(options = {}) {
     if (req.method !== 'GET' && req.method !== 'HEAD') {
       return sendError(req, res, 405, 'Method not allowed', { Allow: 'GET, HEAD' });
     }
+    if (!staticReady) return sendError(req, res, 503, 'Public bundle unavailable');
     const filePath = resolveStatic(url.pathname);
     if (!filePath) return sendError(req, res, 404, 'Not found');
     fs.realpath(filePath, (realErr, realPath) => {
       if (realErr) return sendError(req, res, 404, 'Not found');
-      const rel = path.relative(ROOT, realPath);
+      const rel = path.relative(realStaticRoot, realPath);
       const top = rel.split(path.sep)[0];
       const confined = !rel.startsWith('..') && !path.isAbsolute(rel) &&
         (STATIC_DIRS.has(top) || STATIC_ROOT_FILES.has(rel));
@@ -497,7 +545,7 @@ function createElahServer(options = {}) {
       const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
       if (url.pathname === '/healthz') {
         if (req.method !== 'GET' && req.method !== 'HEAD') return sendError(req, res, 405, 'Method not allowed');
-        return sendJson(req, res, 200, { ok: true, online: onlineReady() });
+        return sendJson(req, res, staticReady ? 200 : 503, { ok: staticReady, online: onlineReady() });
       }
       if (url.pathname.startsWith('/api/') || req.method === 'OPTIONS') {
         handleApi(req, res, url).catch(e => {
@@ -1305,11 +1353,16 @@ function createElahServer(options = {}) {
     return new Promise(resolve => server.close(() => resolve()));
   }
 
-  return { server, config, store, moderation, rooms, wsClients, shutdown, onlineReady };
+  return { server, config, store, moderation, rooms, wsClients, shutdown, onlineReady, staticRoot, staticReady };
 }
 
 if (require.main === module) {
-  const app = createElahServer();
+  const app = createElahServer({
+    config: process.argv.includes('--dev-source') ? { devSource: true } : {},
+  });
+  console.log(app.config.devSource && !app.config.staticDir
+    ? 'Static: DEV SOURCE tree (ELAH_DEV_SOURCE/--dev-source; QA gates live — local only)'
+    : `Static: stripped public bundle at ${app.staticRoot}${app.staticReady ? '' : ' (UNVERIFIED — serving 503)'}`);
   const host = process.env.ELAH_HOST || '127.0.0.1';
   app.server.listen(app.config.port, host, () => {
     console.log(`Server listening on http://${host}:${app.config.port}`);

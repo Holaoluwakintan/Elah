@@ -293,6 +293,16 @@ function hgtElah(x, z) {
   h = h * h * 0.028 + h * 0.3;
   h += fbm(x * 0.045, z * 0.045) * 1.5 + fbm(x * 0.16, z * 0.16) * 0.28;
   if (az > 24) h = 3.5 + (h - 3.5) * 0.42;
+  // Camp shelf (1 Sam 17:2-3): the raw slope past |z|~40 rises ~0.9/m, so a
+  // horizontal tent/host footprint could never sit on it (downhill base edge
+  // floated metres clear). Blend both hills to a broad, gently rising bench
+  // where the camps and hosts stand; arena/brook (|z|<26) are untouched.
+  if (az > 26) {
+    const shelf = 5.65 + (az - 30) * 0.22 + fbm(x * 0.045, z * 0.045) * 0.35;
+    const kin = Math.min(1, (az - 26) / 8), kout = Math.min(1, Math.max(0, (az - 76) / 55)); // wide run-out: no cliff wall behind the camps
+    const k = (kin * kin * (3 - 2 * kin)) * (1 - kout * kout * (3 - 2 * kout)) * 0.94;
+    h = h * (1 - k) + shelf * k;
+  }
   const bz = z - brookZ(x);
   h -= Math.exp(-bz * bz * 0.5) * 0.55;
   return h;
@@ -395,16 +405,19 @@ function scatter(geo, mat, count, place, shadow = false) {
   for (let i = 0; i < count * 6 && n < count; i++) { const r = place(); if (!r) continue; p.set(r.x, r.y, r.z); e.set(r.rx || 0, r.ry || 0, r.rz || 0); q.setFromEuler(e); s.setScalar(r.s); if (r.sy) s.y *= r.sy; m4.compose(p, q, s); im.setMatrixAt(n++, m4); }
   im.count = n; im.castShadow = shadow; im.receiveShadow = false; im.instanceMatrix.needsUpdate = true; W.add(im); return im;
 }
+// Lowest ground under a footprint of radius r: props on a slope are seated
+// from here (plus a buried skirt) so no downhill edge floats clear of earth.
+function groundMin(x, z, r) { let m = hgt(x, z); for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; m = Math.min(m, hgt(x + Math.cos(a) * r, z + Math.sin(a) * r)); } return m; }
 function vcol(geo, color) { const c = new THREE.Color(color), n = geo.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) a.set([c.r, c.g, c.b], i * 3); geo.setAttribute('color', new THREE.BufferAttribute(a, 3)); return geo; }
 function buildProps() {
   const lam = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
   const lamSmooth = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.94, metalness: 0, envMapIntensity: 0.32 });
   // rocks
-const rockG = vcol(new THREE.DodecahedronGeometry(1, 1), 0x96866f);
+const rockG = vcol(new THREE.DodecahedronGeometry(1, 1), 0x84735c);
   scatter(rockG, lamSmooth, 170, () => { const x = (rng() - 0.5) * 220, z = (rng() - 0.5) * 160; const inA = x > ARENA.x0 - 12 && x < ARENA.x1 + 12 && z > ARENA.z0 - 10 && z < ARENA.z1 + 10; const s = inA ? 0.12 + rng() * 0.28 : 0.4 + rng() * 2.2; if (s > 0.22) COL.push({ x, z, r: s * 0.85 }); return { x, y: hgt(x, z) + s * 0.02, z, s, sy: 0.5 + rng() * 0.35, ry: rng() * 6, rx: rng() * 0.5 }; }, true);
   addBoulders([[-17, -7, 1.0], [18, -5, 0.9], [-22, 9, 1.2], [23, 11, 1.0], [-10, 13, 0.7], [12, -12, 0.8]], 0x9b8b78);
   // smooth stones by the brook
-  const stoneG = vcol(new THREE.IcosahedronGeometry(1, 1), 0xd8d2c6);
+  const stoneG = vcol(new THREE.IcosahedronGeometry(1, 1), 0xbfb49c);
   scatter(stoneG, new THREE.MeshLambertMaterial({ vertexColors: true }), 60, () => { const x = (rng() - 0.5) * 70, z = brookZ(x) + (rng() - 0.5) * 2.6; const s = 0.06 + rng() * 0.12; return { x, y: hgt(x, z) + s * 0.3, z, s, sy: 0.6 }; });
   // olive / terebinth trees ("the valley of the terebinth")
   const trunk = vcol(new THREE.CylinderGeometry(0.13, 0.27, 1.8, 8).translate(0, 0.9, 0), 0x5b4128);
@@ -415,7 +428,7 @@ const rockG = vcol(new THREE.DodecahedronGeometry(1, 1), 0x96866f);
   const can3 = vcol(new THREE.IcosahedronGeometry(0.68, 1).scale(1.12, 0.55, 1.02).translate(-0.72, 2.52, -0.24), 0x5d6d38);
   const can4 = vcol(new THREE.IcosahedronGeometry(0.55, 1).scale(1.05, 0.5, 0.95).translate(0.08, 2.78, -0.42), 0x707c42);
   const treeG = mergeGeometries([trunk, branchL, branchR, can1, can2, can3, can4].map(g => g.index ? g.toNonIndexed() : g));
-  scatter(treeG, lamSmooth, 70, () => { const x = (rng() - 0.5) * 240, z = (rng() - 0.5) * 150; if (x > ARENA.x0 - 3 && x < ARENA.x1 + 3 && z > ARENA.z0 - 3 && z < ARENA.z1 + 3) return null; return { x, y: hgt(x, z) - 0.1, z, s: 0.8 + rng() * 0.9, ry: rng() * 6 }; }, true);
+  scatter(treeG, lamSmooth, 70, () => { const x = (rng() - 0.5) * 240, z = (rng() - 0.5) * 150; if (x > ARENA.x0 - 3 && x < ARENA.x1 + 3 && z > ARENA.z0 - 3 && z < ARENA.z1 + 3) return null; return { x, y: groundMin(x, z, 0.35) - 0.12, z, s: 0.8 + rng() * 0.9, ry: rng() * 6 }; }, true);
   // dry grass tufts
   const bush = mergeGeometries([vcol(new THREE.IcosahedronGeometry(0.42, 1).scale(1, 0.72, 1).translate(0,0.16,0), 0x68703a).toNonIndexed(), vcol(new THREE.IcosahedronGeometry(0.3, 1).scale(1, 0.68, 1).translate(0.3,0.12,0.12), 0x757c40).toNonIndexed(), vcol(new THREE.IcosahedronGeometry(0.26, 1).scale(1, 0.66, 1).translate(-0.3,0.1,-0.08), 0x5f6a36).toNonIndexed()]);
   scatter(bush, lamSmooth, LOWQ ? 120 : 260, () => { const x = (rng() - 0.5) * 140, z = (rng() - 0.5) * 80; const inA = x > ARENA.x0 && x < ARENA.x1 && z > ARENA.z0 && z < ARENA.z1; const s = (inA ? 0.32 : 0.45) + rng() * 0.55; return { x, y: hgt(x, z) - 0.03, z, s, ry: rng() * 6 }; });
@@ -425,18 +438,22 @@ const rockG = vcol(new THREE.DodecahedronGeometry(1, 1), 0x96866f);
   const tentGeo=()=>{const g=new THREE.ConeGeometry(2.2,2.6,9,3).translate(0,1.3,0),pp=g.attributes.position;for(let i=0;i<pp.count;i++){const y=pp.getY(i),a=Math.atan2(pp.getZ(i),pp.getX(i)),k=1+Math.sin(a*9)*.018*(1-y/2.6);pp.setX(i,pp.getX(i)*k);pp.setZ(i,pp.getZ(i)*k);}g.computeVertexNormals();return g;};
   const tentDoor=()=>vcol(new THREE.ConeGeometry(.52,1.25,3).scale(1,1,.28).translate(0,.62,2.02),0x3a2a1c);
   const tentPole=()=>vcol(new THREE.CylinderGeometry(.035,.035,.55,6).translate(0,2.78,0),0x4a3420);
-  const tentG = mergeGeometries([vcol(tentGeo(), 0xc4ab82).toNonIndexed(), tentDoor().toNonIndexed(), tentPole().toNonIndexed()]);
-  const tentP = mergeGeometries([vcol(tentGeo(), 0x84402e).toNonIndexed(), tentDoor().toNonIndexed(), tentPole().toNonIndexed()]);
-  scatter(tentG, lamSmooth, 26, () => { const x = (rng() - 0.5) * 80, z = 42 + rng() * 22; return { x, y: hgt(x, z) - 0.55, z, s: 0.8 + rng() * 0.5, ry: rng() * 6 }; });
-  scatter(tentP, lamSmooth, 30, () => { const x = (rng() - 0.5) * 80, z = -40 - rng() * 22; return { x, y: hgt(x, z) - 0.55, z, s: 0.8 + rng() * 0.6, ry: rng() * 6 }; });
+  // Buried skirt + trampled-earth apron: the visible cone meets ground all
+  // round even where the bench still falls away downhill.
+  const tentSkirt = (c) => vcol(new THREE.CylinderGeometry(2.18, 2.42, 1.5, 9, 1, true).translate(0, -0.72, 0), c);
+  const tentApron = () => vcol(new THREE.CircleGeometry(2.75, 18).rotateX(-Math.PI / 2).translate(0, -0.04, 0), 0x6e5638);
+  const tentG = mergeGeometries([vcol(tentGeo(), 0xc4ab82).toNonIndexed(), tentSkirt(0xa8906a).toNonIndexed(), tentApron().toNonIndexed(), tentDoor().toNonIndexed(), tentPole().toNonIndexed()]);
+  const tentP = mergeGeometries([vcol(tentGeo(), 0x84402e).toNonIndexed(), tentSkirt(0x6e3424).toNonIndexed(), tentApron().toNonIndexed(), tentDoor().toNonIndexed(), tentPole().toNonIndexed()]);
+  scatter(tentG, lamSmooth, 26, () => { const x = (rng() - 0.5) * 80, z = 42 + rng() * 22, s = 0.8 + rng() * 0.5; return { x, y: groundMin(x, z, 2.3 * s) + 0.32, z, s, ry: rng() * 6 }; });
+  scatter(tentP, lamSmooth, 30, () => { const x = (rng() - 0.5) * 80, z = -40 - rng() * 22, s = 0.8 + rng() * 0.6; return { x, y: groundMin(x, z, 2.3 * s) + 0.32, z, s, ry: rng() * 6 }; });
   // banners
   const pole = vcol(new THREE.CylinderGeometry(0.05, 0.05, 5, 4).translate(0, 2.5, 0), 0x3b2a1a);
   const flagR = vcol(new THREE.PlaneGeometry(1.6, 1).translate(0.8, 4.3, 0), 0xa3271c);
   const flagB = vcol(new THREE.PlaneGeometry(1.6, 1).translate(0.8, 4.3, 0), 0x2b4f8a);
   const banP = mergeGeometries([pole.toNonIndexed(), flagR.toNonIndexed()]), banI = mergeGeometries([pole.toNonIndexed(), flagB.toNonIndexed()]);
   const lamD = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
-  scatter(banP, lamD, 9, () => { const x = -36 + rng() * 72, z = -36 - rng() * 10; return { x, y: hgt(x, z), z, s: 1, ry: 0.3 }; });
-  scatter(banI, lamD, 7, () => { const x = -36 + rng() * 72, z = 38 + rng() * 10; return { x, y: hgt(x, z), z, s: 1, ry: 0.3 }; });
+  scatter(banP, lamD, 9, () => { const x = -36 + rng() * 72, z = -36 - rng() * 10; return { x, y: groundMin(x, z, 0.3) - 0.15, z, s: 1, ry: 0.3 }; });
+  scatter(banI, lamD, 7, () => { const x = -36 + rng() * 72, z = 38 + rng() * 10; return { x, y: groundMin(x, z, 0.3) - 0.15, z, s: 1, ry: 0.3 }; });
 
   // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
   // THE HOSTS OF ISRAEL AND PHILISTIA (1 Samuel 17:1–3)
@@ -444,10 +461,12 @@ const rockG = vcol(new THREE.DodecahedronGeometry(1, 1), 0x96866f);
   // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
   // Soldier silhouette mesh: helmet, head, body, shield, spear
   const solHelm = new THREE.CylinderGeometry(0.12, 0.12, 0.12, 5).translate(0, 1.75, 0);
+  const solHead = new THREE.SphereGeometry(0.105, 6, 5).scale(0.92, 1.08, 0.98).translate(0, 1.62, 0);
   const solBody = new THREE.CylinderGeometry(0.18, 0.14, 0.7, 5).translate(0, 1.25, 0);
+  const solRobe = new THREE.CylinderGeometry(0.145, 0.19, 0.95, 5).translate(0, 0.47, 0); // tunic to the ground: no floating hosts
   const solSpear = new THREE.CylinderGeometry(0.02, 0.02, 3.2, 4).rotateZ(0.12).translate(0.25, 1.8, 0);
   const solShield = new THREE.CylinderGeometry(0.24, 0.24, 0.05, 6).rotateX(Math.PI / 2).translate(-0.25, 1.3, 0.12);
-  const soldierGeo = mergeGeometries([solHelm.toNonIndexed(), solBody.toNonIndexed(), solSpear.toNonIndexed(), solShield.toNonIndexed()]);
+  const soldierGeo = mergeGeometries([solHelm.toNonIndexed(), solHead.toNonIndexed(), solBody.toNonIndexed(), solRobe.toNonIndexed(), solSpear.toNonIndexed(), solShield.toNonIndexed()]);
 
   // Philistine Army on North Ridge (Z: -48 to -78) — Red tunics & bronze shields
   const philArmyMat = new THREE.MeshStandardMaterial({ color: 0x822a1c, roughness: 0.86, metalness: 0.14, envMapIntensity: 0.35 });
@@ -455,7 +474,7 @@ const rockG = vcol(new THREE.DodecahedronGeometry(1, 1), 0x96866f);
   scatter(soldierGeo, philArmyMat, philCount, () => {
     const x = (rng() - 0.5) * 160;
     const z = -46 - rng() * 32;
-    return { x, y: hgt(x, z) - 0.05, z, s: 0.9 + rng() * 0.25, ry: Math.PI + (rng() - 0.5) * 0.4 };
+    return { x, y: groundMin(x, z, 0.22) - 0.04, z, s: 0.9 + rng() * 0.25, ry: Math.PI + (rng() - 0.5) * 0.4 };
   });
 
   // Israelite Army on South Ridge (Z: +44 to +74) — Blue tunics & iron spears
@@ -464,25 +483,25 @@ const rockG = vcol(new THREE.DodecahedronGeometry(1, 1), 0x96866f);
   scatter(soldierGeo, isrArmyMat, isrCount, () => {
     const x = (rng() - 0.5) * 160;
     const z = 44 + rng() * 30;
-    return { x, y: hgt(x, z) - 0.05, z, s: 0.9 + rng() * 0.25, ry: (rng() - 0.5) * 0.4 };
+    return { x, y: groundMin(x, z, 0.22) - 0.04, z, s: 0.9 + rng() * 0.25, ry: (rng() - 0.5) * 0.4 };
   });
 
   // Fluttering war banners along both ridge crests
-  const bannerPole = new THREE.CylinderGeometry(0.04, 0.05, 5.5, 5).translate(0, 2.75, 0);
-  const bannerClothP = (()=>{const g=new THREE.PlaneGeometry(1.6,2.4,8,6),pp=g.attributes.position;for(let i=0;i<pp.count;i++){const x=pp.getX(i),y=pp.getY(i);pp.setZ(i,Math.sin((x+.8)*4.2+y*.7)*.09*((x+.8)/1.6));}g.computeVertexNormals();return g.rotateY(-Math.PI/2).translate(0,3.8,.8);})();
+  const bannerPole = new THREE.CylinderGeometry(0.055, 0.065, 5.5, 5).translate(0, 2.75, 0);
+  const bannerClothP = (()=>{const g=new THREE.PlaneGeometry(1.3,1.9,8,6),pp=g.attributes.position;for(let i=0;i<pp.count;i++){const x=pp.getX(i),y=pp.getY(i);pp.setZ(i,Math.sin((x+.8)*4.2+y*.7)*.09*((x+.8)/1.6));}g.computeVertexNormals();return g.rotateY(-Math.PI/2).translate(0,3.8,.8);})();
   const bannerP = mergeGeometries([bannerPole.toNonIndexed(), bannerClothP.toNonIndexed()]);
   const banPMat = new THREE.MeshStandardMaterial({ color: 0x9e2014, side: THREE.DoubleSide, roughness: 0.9 });
   scatter(bannerP, banPMat, LOWQ ? 12 : 28, () => {
     const x = (rng() - 0.5) * 150;
     const z = -48 - rng() * 24;
-    return { x, y: hgt(x, z), z, s: 1.1 + rng() * 0.3, ry: rng() * 0.6 };
+    return { x, y: groundMin(x, z, 0.3) - 0.18, z, s: 1.1 + rng() * 0.3, ry: rng() * 0.6 };
   });
 
   const banIMat = new THREE.MeshStandardMaterial({ color: 0x1f448e, side: THREE.DoubleSide, roughness: 0.9 });
   scatter(bannerP, banIMat, LOWQ ? 12 : 28, () => {
     const x = (rng() - 0.5) * 150;
     const z = 46 + rng() * 22;
-    return { x, y: hgt(x, z), z, s: 1.1 + rng() * 0.3, ry: Math.PI + rng() * 0.6 };
+    return { x, y: groundMin(x, z, 0.3) - 0.18, z, s: 1.1 + rng() * 0.3, ry: Math.PI + rng() * 0.6 };
   });
 
   // Premium slice layering: distant birds + brook glints (instanced, one draw each)
@@ -1259,6 +1278,8 @@ if (skinHere && p.y > 1.55 && p.y < 1.75 && p.z > 0.0) {
   // face pass: eye sockets for depth, warmer lips, a shaved-beard shadow on the jaw and upper lip (heroes and soldiers)
   float sock = (1.0 - smoothstep(0.0, 1.0, pow((ax - 0.034) / 0.03, 2.0) + pow((p.y - 1.697) / 0.017, 2.0))) * smoothstep(0.05, 0.08, p.z);
   col *= 1.0 - 0.16 * sock;
+  float cheek = (1.0 - smoothstep(0.0, 1.0, pow((ax - 0.045) / 0.026, 2.0) + pow((p.y - 1.652) / 0.02, 2.0))) * smoothstep(0.045, 0.075, p.z);
+  col = mix(col, col * vec3(1.05, 0.88, 0.82), 0.28 * cheek);
   float lip = (1.0 - smoothstep(0.012, 0.026, ax)) * smoothstep(1.612, 1.618, p.y) * (1.0 - smoothstep(1.628, 1.636, p.y)) * smoothstep(0.07, 0.085, p.z);
   col = mix(col, col * vec3(1.02, 0.72, 0.68), 0.55 * lip);
   float stub = smoothstep(1.553, 1.578, p.y) * (1.0 - smoothstep(1.642, 1.658, p.y)) * smoothstep(-0.01, 0.035, p.z) * (1.0 - lip) * (1.0 - smoothstep(0.075, 0.095, ax));
@@ -1426,7 +1447,7 @@ const MOUTH_GLSL = `
 `;
 function paintMat(L) {
   const B = BODY_MAT;
-  const m = new THREE.MeshStandardMaterial({ map: B.map, normalMap: B.normalMap, normalScale: B.normalScale.clone().multiplyScalar(0.82), roughnessMap: B.roughnessMap, roughness: 1.0, metalness: 0.0, envMapIntensity: 0.52 });
+  const m = new THREE.MeshStandardMaterial({ map: B.map, normalMap: B.normalMap, normalScale: B.normalScale.clone().multiplyScalar(0.95), roughnessMap: B.roughnessMap, roughness: 1.0, metalness: 0.0, envMapIntensity: 0.46 });
   const u = {
     uSkin: { value: new THREE.Color(L.skin).multiply(SKIN_REF_INV) }, uTunic: { value: new THREE.Color(L.tunic) }, uTrim: { value: new THREE.Color(L.trim) },
     uHair: { value: new THREE.Color(L.hair) }, uMetal: { value: new THREE.Color(L.metal || 0xb07a3a) }, uShoe: { value: new THREE.Color(L.shoe || 0x4a321c) },
@@ -1444,13 +1465,13 @@ function paintMat(L) {
         .replace('#include <normal_fragment_maps>', 'vec3 nBefore = normal;\n#include <normal_fragment_maps>\n normal = normalize(mix(normal, nBefore, clothK * 0.8));')
         .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = mix(roughnessFactor * 0.82, 0.95, clothK); roughnessFactor = mix(roughnessFactor, 0.31, isMetal);')
         .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n metalnessFactor = mix(metalnessFactor, 0.9, isMetal);')
-        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += uFlash*vec3(1.0,0.45,0.3) + uGlow*diffuseColor.rgb;\n float rimF = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 3.0); totalEmissiveRadiance += uRimC * rimF * (1.0 - 0.5*isMetal) + uRimC * 0.12 * isMetal;');
+        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += uFlash*vec3(1.0,0.45,0.3) + uGlow*diffuseColor.rgb;\n float rimF = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 3.0); totalEmissiveRadiance += uRimC * rimF * (0.55 - 0.25*isMetal) + uRimC * 0.12 * isMetal;');
   };
   m.customProgramCacheKey = () => m.userData.fu ? 'paint-v7f' : 'paint-v7';
   return m;
 }
 const LOOKS = {
-  david: { hairStyle: 'SimpleParted', skin: 0xd8996e, tunic: 0xd8c39a, trim: 0x8a4b2a, hair: 0x17100a, curls: 26, eye: 0x4a3018, shoe: 0x5a3a1e, skirt: 0.6, sleeve: 0.0 },
+  david: { hairStyle: 'SimpleParted', skin: 0xc98a5e, tunic: 0xd8c39a, trim: 0x8a4b2a, hair: 0x241610, curls: 26, eye: 0x4a3018, shoe: 0x5a3a1e, skirt: 0.6, sleeve: 0.0 },
   phil: { hairStyle: 'Buzzed', beardS: 0.9, skin: 0xb27a52, tunic: 0x8e2c22, trim: 0xd9b56a, hair: 0x1c130c, beardLen: 0.6, metal: 0xb4823e, skirt: 0.52, sleeve: 0.32, greaves: true },
   captain: { hairStyle: 'Buzzed', beardS: 1.1, skin: 0xa8704a, tunic: 0x3b2a5a, trim: 0xe0c070, hair: 0x15100a, beardLen: 1, cloak: 0x4a2a6a, metal: 0xc0904a, skirt: 0.52, sleeve: 0.3, armor: true, greaves: true },
   goliath: { hairStyle: 'Buzzed', beardS: 1.35, skin: 0x9a6644, tunic: 0x5a2418, trim: 0xd6a650, hair: 0x120c08, beardLen: 1.6, cloak: 0x6a1a10, metal: 0xc28a40, skirt: 0.5, sleeve: 0.34, armor: true, greaves: true },
@@ -1599,9 +1620,9 @@ const BONE_ALIAS = { 'DEF-head': 'Head', 'DEF-handR': 'hand_r', 'DEF-handL': 'ha
 let BODY_MAT = null, HAIR_MAT = {}; const SKIN_REF_INV = (() => { const c = new THREE.Color(0xa97250); return new THREE.Color(1 / c.r, 1 / c.g, 1 / c.b); })();
 function findBone(root, name) { const n = BONE_ALIAS[name] || name; let b = null; root.traverse(o => { if (o.name === n && (o.isBone || !b)) b = o; }); return b; }
 const HMC = {};
-function hairMat(src, hex, glow) { const k = src.uuid + hex + (glow ? 'g' : ''); if (!HMC[k]) { const m = src.clone(); const c = new THREE.Color(hex); m.color.setRGB(Math.min(1.15, c.r / 0.26), Math.min(1.15, c.g / 0.26), Math.min(1.15, c.b / 0.26)); m.roughness = 0.78; m.envMapIntensity = 0.38; m.side = THREE.DoubleSide; if (glow) { m.emissive = new THREE.Color(0x6a5a30); }
+function hairMat(src, hex, glow) { const k = src.uuid + hex + (glow ? 'g' : ''); if (!HMC[k]) { const m = src.clone(); const c = new THREE.Color(hex); m.color.setRGB(Math.min(1.15, c.r / 0.26), Math.min(1.15, c.g / 0.26), Math.min(1.15, c.b / 0.26)); m.roughness = 0.64; m.envMapIntensity = 0.55; m.side = THREE.DoubleSide; if (glow) { m.emissive = new THREE.Color(0x6a5a30); }
     // a soft sheen on the rim, so black hair reads as hair and not as a hole
-    m.onBeforeCompile = (sh) => { sh.uniforms.uRimC = RIM; sh.fragmentShader = 'uniform vec3 uRimC;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += uRimC * 0.42 * pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 2.5);'); }; m.customProgramCacheKey = () => 'hair-rim';
+    m.onBeforeCompile = (sh) => { sh.uniforms.uRimC = RIM; sh.fragmentShader = 'uniform vec3 uRimC;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += uRimC * 0.3 * pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 2.5);'); }; m.customProgramCacheKey = () => 'hair-rim';
     HMC[k] = m; } return HMC[k]; }
 function attach(root, boneName, geo, mat, worldPos, opts = {}) {
   const bone = findBone(root, boneName); const m = new THREE.Mesh(geo, mat); m.castShadow = !!opts.shadow;
@@ -1701,8 +1722,8 @@ function armourKit(root, kind, L, rnd, look) {
     // bronze breastplate with a raised boss, and a cloak hanging from the shoulders
     attach(root, 'DEF-spine003', merged([new THREE.CylinderGeometry(0.178, 0.17, 0.3, 16, 1, true, -1.15, 2.3).scale(1, 1, 0.92).translate(0, 1.29, -0.004), ell(0.04, 1, 1, 0.4, 0, 1.3, 0.155)]), metal, new THREE.Vector3(), { shadow: true });
     const cloakC = L.cloak || 0x5a1a14;
-    const cl = new THREE.CylinderGeometry(0.2, 0.34, kind === 'goliath' || kind === 'ched' || kind === 'saul' ? 0.95 : 0.8, 12, 3, true, Math.PI - 1.35, 2.7);
-    const p = cl.attributes.position; for (let i = 0; i < p.count; i++) { const yy = p.getY(i); p.setZ(i, p.getZ(i) - 0.03 - (0.4 - yy) * 0.06); p.setX(i, p.getX(i) * (1 + Math.sin(i * 1.7) * 0.03)); }
+    const cl = new THREE.CylinderGeometry(0.19, 0.3, kind === 'goliath' || kind === 'ched' || kind === 'saul' ? 0.95 : 0.8, 20, 4, true, Math.PI - 1.35, 2.7);
+    const p = cl.attributes.position; for (let i = 0; i < p.count; i++) { const yy = p.getY(i), xx = p.getX(i), zz = p.getZ(i), aa = Math.atan2(zz, xx), ff = THREE.MathUtils.clamp(0.5 - yy / (kind === 'goliath' || kind === 'ched' || kind === 'saul' ? 0.95 : 0.8), 0, 1), fo = 1 + Math.sin(aa * 9) * 0.05 * ff; p.setX(i, xx * fo); p.setZ(i, zz * fo - 0.03 - (0.4 - yy) * 0.06); if (ff > 0.98) p.setY(i, yy + Math.sin(aa * 7) * 0.025); } cl.computeVertexNormals();
     cl.translate(0, 1.45 - (kind === 'goliath' || kind === 'ched' || kind === 'saul' ? 0.475 : 0.4), 0);
     attach(root, 'DEF-spine003', cl, smat(cloakC, 0.95, 0, { side: THREE.DoubleSide, key: 'cloak' }), new THREE.Vector3(), { shadow: true });
     // bracers
@@ -1721,7 +1742,7 @@ function armourKit(root, kind, L, rnd, look) {
   }
   if (kind === 'abram') {
     // a travelling cloak over the shoulders, a quiver on the back, bronze bracers
-    const cl = new THREE.CylinderGeometry(0.2, 0.33, 0.9, 12, 3, true, Math.PI - 1.4, 2.8); const p = cl.attributes.position; for (let i = 0; i < p.count; i++) { const yy = p.getY(i); p.setZ(i, p.getZ(i) - 0.03 - (0.45 - yy) * 0.06); }
+    const cl = new THREE.CylinderGeometry(0.19, 0.3, 0.9, 20, 4, true, Math.PI - 1.4, 2.8); const p = cl.attributes.position; for (let i = 0; i < p.count; i++) { const yy = p.getY(i), xx = p.getX(i), zz = p.getZ(i), aa = Math.atan2(zz, xx), ff = THREE.MathUtils.clamp(0.5 - yy / 0.9, 0, 1), fo = 1 + Math.sin(aa * 9) * 0.05 * ff; p.setX(i, xx * fo); p.setZ(i, zz * fo - 0.03 - (0.45 - yy) * 0.06); if (ff > 0.98) p.setY(i, yy + Math.sin(aa * 7) * 0.025); } cl.computeVertexNormals();
     cl.translate(0, 1.0, 0); attach(root, 'DEF-spine003', cl, smat(L.cloak, 0.95, 0, { side: THREE.DoubleSide, key: 'cloak' }), new THREE.Vector3(), { shadow: true });
     attach(root, 'DEF-spine003', merged([new THREE.CylinderGeometry(0.04, 0.034, 0.42, 8).rotateZ(-0.35).translate(0.07, 1.2, -0.19), new THREE.CylinderGeometry(0.005, 0.005, 0.14, 3).rotateZ(-0.35).translate(0.15, 1.43, -0.19)]), leather, new THREE.Vector3(), { shadow: true });
     for (const s of ['L', 'R']) attach(root, 'DEF-forearm' + s, new THREE.CylinderGeometry(0.044, 0.042, 0.1, 10, 1, true).rotateZ(Math.PI / 2).translate((s === 'L' ? 1 : -1) * 0.6, 1.45, -0.02), bronze, new THREE.Vector3());
@@ -1819,7 +1840,7 @@ class Actor {
       if (!o.isMesh) return; o.frustumCulled = false;
       if (o.name === 'SuperHero_Male') { o.material = this.mat; o.castShadow = true; }
       else if (o.name === 'Eyebrows' && (HD & 4)) { o.visible = false; }
-      else if (o.name === 'Eyebrows') { o.material = faceMat(hairMat(o.material, L0.hair, kind === 'angel'), 'brows', this, false); o.material.color.multiplyScalar(1.38); o.material.roughness = 0.92; }
+      else if (o.name === 'Eyebrows') { o.material = faceMat(hairMat(o.material, L0.hair, kind === 'angel'), 'brows', this, false); o.material.color.multiplyScalar(1.05); o.material.roughness = 0.95; }
       else if (o.name === 'Eyes') { o.material = faceMat(o.material, 'eyes', this, true); if('roughness' in o.material)o.material.roughness=.16; if('envMapIntensity' in o.material)o.material.envMapIntensity=1.35; }
       else if (/^HAIR_/.test(o.name)) hairs[o.name.slice(5)] = o;
     });
@@ -1948,10 +1969,12 @@ class Actor {
     const L = L0;
     const SK = { samson: [0.17, 0.28, 0.4, 0.98], archer: [0.17, 0.27, 0.44, 0.98], shield: [0.17, 0.28, 0.46, 0.98], david: [0.17, 0.27, 0.42, 0.98], phil: [0.17, 0.27, 0.44, 0.98], captain: [0.17, 0.28, 0.46, 0.98], goliath: [0.18, 0.3, 0.5, 0.98], moses: [0.17, 0.4, 0.9, 1.0], angel: [0.17, 0.42, 0.95, 1.0], abram: [0.17, 0.3, 0.56, 0.98], servant: [0.17, 0.27, 0.42, 0.98], captive: [0.17, 0.3, 0.6, 0.98], runner: [0.17, 0.28, 0.5, 0.98], ched: [0.18, 0.3, 0.56, 0.98], melch: [0.17, 0.42, 0.95, 1.0], saul: [0.18, 0.3, 0.56, 0.98], isr: [0.17, 0.27, 0.44, 0.98], woman: [0.17, 0.4, 0.92, 1.0], benaiah: [0.17, 0.28, 0.46, 0.98], barak: [0.17, 0.28, 0.46, 0.98], egypt: [0.18, 0.28, 0.5, 0.98], joshua: [0.17, 0.28, 0.46, 0.98], gideon: [0.17, 0.28, 0.46, 0.98], elijah: [0.17, 0.38, 0.88, 1.0], daniel: [0.17, 0.38, 0.88, 1.0], hezekiah: [0.17, 0.28, 0.46, 0.98], rabshakeh: [0.18, 0.28, 0.5, 0.98], jonah: [0.17, 0.28, 0.44, 0.98] }[kind];
     if (SK) {
-      const [rt, rb, h, top] = SK; const cm = new THREE.MeshStandardMaterial({ color: L.tunic, roughness: 0.92, side: THREE.DoubleSide, emissive: kind === 'angel' ? 0xfff2d0 : 0x000000, emissiveIntensity: kind === 'angel' ? 0.7 : 0 });
-      const robe = kind === 'moses' || kind === 'angel' || kind === 'melch' || kind === 'woman' || kind === 'elijah' || kind === 'daniel'; const rbx = robe ? rb : rb * 1.08, hx = h;
-      const sg = new THREE.CylinderGeometry(rt, rbx, hx, 28, 4, true).scale(1, 1, 0.84).translate(0, top - hx / 2, 0.0);
-      { const p = sg.attributes.position; for (let i = 0; i < p.count; i++) { const x=p.getX(i),y=p.getY(i),z=p.getZ(i),a=Math.atan2(z,x),fall=THREE.MathUtils.clamp((top-y)/hx,0,1),fold=1+Math.sin(a*11+fall*1.7)*0.028*fall+Math.sin(a*5)*0.012*fall; p.setX(i,x*fold); p.setZ(i,z*fold); if (y < top - hx + 0.01) p.setY(i, y + Math.sin(a * 7) * 0.018); } sg.computeVertexNormals(); }
+      const [rt, rb, h, top] = SK; const cm = new THREE.MeshStandardMaterial({ color: L.tunic, roughness: 0.94, vertexColors: true, side: THREE.DoubleSide, emissive: kind === 'angel' ? 0xfff2d0 : 0x000000, emissiveIntensity: kind === 'angel' ? 0.7 : 0 });
+      const robe = kind === 'moses' || kind === 'angel' || kind === 'melch' || kind === 'woman' || kind === 'elijah' || kind === 'daniel'; const rbx = robe ? rb * 0.9 : rb * 1.04, hx = h;
+      const sg = new THREE.CylinderGeometry(rt, rbx, hx, 28, 6, true).scale(1, 1, 0.84).translate(0, top - hx / 2, 0.0);
+      // Eased cloth profile, not a cone: radius stays near the waist/hip line
+      // and only flares toward the hem; folds deepen as the cloth falls.
+      { const p = sg.attributes.position, scol = new Float32Array(p.count * 3); for (let i = 0; i < p.count; i++) { const x=p.getX(i),y=p.getY(i),z=p.getZ(i),a=Math.atan2(z,x),fall=THREE.MathUtils.clamp((top-y)/hx,0,1),lin=rt+(rbx-rt)*fall,ease=(rt+(rbx-rt)*Math.pow(fall,1.55))/lin,fold=(1+Math.sin(a*11+fall*1.7)*0.06*fall+Math.sin(a*5+1.3)*0.025*fall)*ease; p.setX(i,x*fold); p.setZ(i,z*fold); if (y < top - hx + 0.01) p.setY(i, y + Math.sin(a * 7) * 0.03); const sh = (0.8 + 0.2 * (0.5 + 0.5 * Math.sin(a * 11 + fall * 1.7))) * (1 - 0.16 * Math.pow(fall, 3)); scol.set([sh, sh * (1 - 0.05 * fall), sh * (1 - 0.1 * fall)], i * 3); } sg.setAttribute('color', new THREE.BufferAttribute(scol, 3)); sg.computeVertexNormals(); }
       cm.envMapIntensity = 0.38;
       const sk = attach(root, 'DEF-hips', sg, cm, new THREE.Vector3(0, 0, 0.0), { shadow: true }); this.skirt = sk;
       attach(root, 'DEF-hips', new THREE.TorusGeometry(rbx*0.99, 0.011, 5, 28).rotateX(Math.PI/2).scale(1,1,0.84).translate(0, top-hx+0.012, 0), smat(L.trim,0.82,0,{key:'hem-trim'}), new THREE.Vector3());
@@ -1960,7 +1983,7 @@ class Actor {
     { if(this.variation.accessory===0&&!/woman|deborah|jael|esther|angel/.test(this.look))attach(root,'DEF-head',new THREE.TorusGeometry(.122,.014,5,18).rotateX(Math.PI/2).scale(.98,1,1.08),smat(L0.trim,.72,0,{key:'headband'}),new THREE.Vector3(0,1.765,-.012),{shadow:true});
       else if(this.variation.accessory===1)attach(root,'DEF-hips',new THREE.TorusGeometry(.188,.011,5,24).rotateX(Math.PI/2).scale(1,1,.84),smat(L0.trim,.86,0,{key:'sash'}),new THREE.Vector3(0,1.0,0),{shadow:true}); }
     { // premium pass: shoulder mantle / arm bands / hero signature props (procedural, original)
-    if(this.variation.accessory===2)attach(root,'DEF-spine003',new THREE.CylinderGeometry(.24,.34,.3,12,1,true).translate(0,1.38,0),smat(L0.cloak||L0.trim,.94,0,{key:'mantle',side:THREE.DoubleSide}),new THREE.Vector3(),{shadow:true});
+    if(this.variation.accessory===2)attach(root,'DEF-spine003',new THREE.CylinderGeometry(.21,.27,.3,18,2,true,Math.PI-1.25,2.5).scale(1,1,.88).translate(0,1.38,-.02),smat(L0.cloak||L0.trim,.94,0,{key:'mantle',side:THREE.DoubleSide}),new THREE.Vector3(),{shadow:true});
     if(/captain|shield|goliath|ched/.test(kind)||this.variation.accessory===2){for(const bn of ['DEF-upper_armL','DEF-upper_armR']){const b=findBone(root,bn);if(b){const bp=b.getWorldPosition(new THREE.Vector3());attach(root,bn,new THREE.TorusGeometry(.085,.018,5,14).rotateX(Math.PI/2),smat(L0.metal||0xc0904a,.38,.85,{key:'armband'}),bp.clone().add(new THREE.Vector3(0,-.06,0)));}}}
     const look=this.look;
     if(look==='esther'){attach(root,'DEF-head',G_crown(),smat(0xe8c860,.3,.9,{key:'gold'}),new THREE.Vector3(0,1.79,-.01),{shadow:true});this.weapon=attach(root,'DEF-handR',mergeGeometries(G_spear(1.15,.018,.16)),smat(0xe8c860,.3,.9,{key:'gold'}),grip,{shadow:true});}
@@ -1968,23 +1991,23 @@ class Actor {
     else if(/paul|ezekiel|john/.test(look)){attach(root,'DEF-handL',new THREE.CylinderGeometry(.055,.055,.42,9).rotateZ(Math.PI/2),smat(0xe8dcc0,.9,0,{key:'scroll'}),hLp.clone().add(new THREE.Vector3(-.05*Math.sign(hLp.x),.02,.04)),{shadow:true});}
     else if(look==='peter'){attach(root,'DEF-hips',new THREE.TorusGeometry(.07,.014,5,14).translate(.2,.92,.06),smat(0xd8b860,.35,.85,{key:'keys'}),new THREE.Vector3());}
     else if(look==='stephen'){attach(root,'DEF-handL',new THREE.ConeGeometry(.09,.62,6).rotateX(-.7),smat(0x3e8a4c,.85,0,{key:'palm'}),hLp.clone().add(new THREE.Vector3(-.04*Math.sign(hLp.x),.12,.06)),{shadow:true});}
-    else if(look==='elisha'){attach(root,'DEF-spine003',new THREE.CylinderGeometry(.25,.4,.72,12,1,true).translate(0,1.18,-.03),smat(0x24365a,.95,0,{key:'mantle2',side:THREE.DoubleSide}),new THREE.Vector3(),{shadow:true});}
+    else if(look==='elisha'){const mg=new THREE.CylinderGeometry(.23,.33,.72,20,4,true),mp=mg.attributes.position;for(let i=0;i<mp.count;i++){const yy=mp.getY(i),xx=mp.getX(i),zz=mp.getZ(i),aa=Math.atan2(zz,xx),ff=THREE.MathUtils.clamp(.5-yy/.72,0,1),fo=(1+Math.sin(aa*9)*.05*ff)*((.23+.1*Math.pow(ff,1.55))/(.23+.1*ff));mp.setX(i,xx*fo);mp.setZ(i,zz*fo*.88);if(ff>.98)mp.setY(i,yy+Math.sin(aa*7)*.025);}mg.computeVertexNormals();mg.translate(0,1.18,-.03);attach(root,'DEF-spine003',mg,smat(0x24365a,.95,0,{key:'mantle2',side:THREE.DoubleSide}),new THREE.Vector3(),{shadow:true});}
     else if(look==='caleb'){this.weapon=attach(root,'DEF-handR',G_staff(1.85),MAT.wood,grip,{shadow:true});}
     else if(look==='jonathan'){attach(root,'DEF-spine003',G_bow().rotateY(Math.PI/2).rotateZ(.5).translate(-.02,1.32,-.18),MAT.bow,new THREE.Vector3(),{shadow:true});}
     else if(look==='jehoshaphat'){attach(root,'DEF-handL',new THREE.TorusGeometry(.24,.03,5,14,Math.PI*1.25),smat(0xd8b860,.35,.85,{key:'harp'}),hLp.clone().add(new THREE.Vector3(-.06*Math.sign(hLp.x),.08,.08)),{shadow:true});}
   }
 
     { // costume layers on sculpted base only
-      const metalM=smat(L0.metal||0xc0904a,.34,.85,{key:'armour-detail'}), clothM=smat(L0.cloak||L0.trim,.96,0,{key:'cloth-detail',side:THREE.DoubleSide}), leatherM=smat(0x6b4a2a,.9,0,{key:'pouch'});
+      const metalM=smat(L0.metal||0xc0904a,.34,.85,{key:'armour-detail'}), clothM=smat(new THREE.Color(L0.cloak||L0.trim).multiplyScalar(1.3).getHex(),.96,0,{key:'cloth-detail',side:THREE.DoubleSide,vertexColors:true}), leatherM=smat(0x6b4a2a,.9,0,{key:'pouch'});
       const sash=new THREE.CylinderGeometry(.205,.215,.072,28,1,true); sash.scale(1,1,.86); sash.rotateZ(.52); sash.translate(0,1.28,.006);
       attach(root,'DEF-spine003',sash,smat(L0.trim,.94,0,{key:'woven-sash',side:THREE.DoubleSide}),new THREE.Vector3(),{shadow:true});
       const strap=new THREE.CylinderGeometry(.21,.218,.028,28,1,true); strap.scale(1,1,.87); strap.rotateZ(-.52); strap.translate(0,1.285,.008);
       attach(root,'DEF-spine003',strap,leatherM,new THREE.Vector3(),{shadow:true});
       attach(root,'DEF-spine003',new THREE.TorusGeometry(.021,.005,5,14).translate(0,1.28,.198),metalM,new THREE.Vector3());
       if(this.variation.cloak||/david|moses|elijah|elisha|esther|deborah/.test(this.look)){
-        const cg=new THREE.PlaneGeometry(.42,.74,8,6),cp=cg.attributes.position;
-        for(let i=0;i<cp.count;i++){const x=cp.getX(i),y=cp.getY(i),fall=(.37-y)/.74;cp.setZ(i,-Math.abs(x)*.34+Math.sin(x*19)*.014*fall-fall*fall*.09);cp.setX(i,x*(.72+fall*.48));if(fall<.02)cp.setY(i,y-Math.abs(x)*.22);}
-        cg.computeVertexNormals(); cg.rotateX(-.07); cg.translate(0,1.08,-.2);
+        const cg=new THREE.PlaneGeometry(.34,.68,10,8),cp=cg.attributes.position,ccol=new Float32Array(cp.count*3);
+        for(let i=0;i<cp.count;i++){const x=cp.getX(i),y=cp.getY(i),fall=(.34-y)/.68,u=Math.abs(x)/.17;cp.setZ(i,-u*u*.07+Math.sin(x*30)*.032*fall-fall*fall*.1);cp.setX(i,x*(.5+.46*Math.sin(Math.min(1,fall*1.12)*Math.PI*.62)));cp.setY(i,y-Math.abs(x)*.34*(1-fall)+u*u*.09*Math.pow(fall,3));const sh=.72+.28*(.5+.5*Math.sin(x*30+1.2))*(0.35+0.65*fall);ccol.set([sh,sh,sh],i*3);}
+        cg.setAttribute('color',new THREE.BufferAttribute(ccol,3)); cg.computeVertexNormals(); cg.rotateX(-.07); cg.translate(0,1.09,-.21);
         attach(root,'DEF-spine003',cg,clothM,new THREE.Vector3(),{shadow:true});
       }
       for(const sx of[-1,1])attach(root,'DEF-hips',new THREE.SphereGeometry(.075,10,7).scale(.82,1.05,.55),leatherM,new THREE.Vector3(sx*.19,.94,.07),{shadow:true});
@@ -2595,6 +2618,7 @@ const up = () => b.classList.remove('down'); b.addEventListener('pointerup', up)
   { const b = $('b-attack'); b.addEventListener('pointerdown', () => { IN.sprintBtn = true; }); const up = () => { IN.sprintBtn = false; }; b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); b.addEventListener('pointerleave', up); }
   const bLock = $('b-lock'); if (bLock) bLock.addEventListener('pointerdown', (e) => { toggleLockOn(); e.preventDefault(); e.stopPropagation(); });
   $('story').addEventListener('pointerdown', (e) => { if (G.skipStory) G.skipStory(); e.preventDefault(); });
+  $('story').addEventListener('click', (e) => { if (e.detail === 0 && G.skipStory) G.skipStory(); }); // keyboard Enter/Space on the skip button
   { const b = $('b-push'); b.addEventListener('pointerdown', (e) => { IN.push = true; b.classList.add('down'); audioInit(); e.preventDefault(); e.stopPropagation(); }); const up = () => { IN.push = false; b.classList.remove('down'); }; b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); b.addEventListener('pointerleave', up); }
   // camera drag (touch on right side / mouse anywhere on canvas)
   let did = null, lx = 0, moved = 0, downBtn = 0;

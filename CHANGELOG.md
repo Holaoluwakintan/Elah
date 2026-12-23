@@ -6,6 +6,14 @@ every store upload and never decreases. The service-worker cache name
 embeds the version so PWA updates cannot be trapped on a stale build.
 
 ## 2.0.0 — unreleased (roadmap Phases 0–10 + growth build, 2026-12-23)
+- Public-bundle serving hardened: `server.js`/Docker/Procfile/Vercel now
+  serve only the built QA-stripped `dist-web/` (manifest + hash verified,
+  fail-closed 503 otherwise); repo source serving needs explicit
+  `ELAH_DEV_SOURCE=1`/`--dev-source`. Fixed the QA strip leaving orphaned
+  multi-line `window.__elah` methods (public bundle did not parse);
+  builders now syntax-check stripped files. SW cache bumped to
+  `elah-v6-2.0.0` with HTTP-cache-bypassing precache so installed PWAs
+  pick up the stripped shell. New `npm run test:public-bundle` smoke.
 - Provenance/moderation/pipeline audits: realism assets audited per file
   and gated out of public bundles pending verification; local/dev
   moderation reports/filters/mute/block/leaderboard review; original
