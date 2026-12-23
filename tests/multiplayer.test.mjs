@@ -10,7 +10,7 @@ import { startApp, guestCookie, wsConnect, sleep } from './ws_test_client.mjs';
 const require = createRequire(import.meta.url);
 const MP = require('../server/multiplayer.js');
 
-const CFG = { waveDelayMs: 20, nextWaveDelayMs: 20, respawnMs: 60, reconnectGraceMs: 400 };
+const CFG = { waveDelayMs: 20, nextWaveDelayMs: 20, respawnMs: 60, reconnectGraceMs: 400, blessingMs: 5000 };
 
 async function pair(t, mode = 'coop', level = 1) {
   const nowRef = { t: Date.now() };
@@ -280,4 +280,77 @@ test('moderation: report is recorded and acked; reserved names rejected', async 
   a.send({ type: 'report_player', targetId: idB, reason: 'bogus' });
   await a.waitFor(m => m.type === 'error');
   void b;
+});
+
+test('coop-endless: invite-only, server waves, blessing sync, revive, score', async t => {
+  // Public endless rooms are refused: online is dev/invite only.
+  const nowRef0 = { t: Date.now() };
+  const ctx0 = await startApp(t, CFG, nowRef0);
+  const c0 = await wsConnect(ctx0, { cookie: await guestCookie(ctx0) });
+  t.after(() => c0.destroy());
+  c0.send({ type: 'create_room', name: 'Alice', mode: 'coop-endless', level: 1, hero: 'david', visibility: 'public' });
+  const pubErr = await c0.waitFor(m => m.type === 'error');
+  assert.match(pubErr.message, /invite-only/);
+  c0.destroy();
+
+  const { ctx, nowRef, a, b, idA, idB } = await pair(t, 'coop-endless');
+  a.send({ type: 'start_game' });
+  const started = await a.waitFor(m => m.type === 'game_started');
+  assert.equal(started.snapshot.room.mode, 'coop-endless');
+  assert.equal(started.snapshot.room.visibility, 'private');
+  await b.waitFor(m => m.type === 'game_started');
+  const wave = await a.waitFor(m => m.type === 'server_wave_spawn');
+  assert.match(wave.name, /LAST STAND WAVE 1/);
+  assert.ok(wave.enemies.length >= 5);
+  await b.waitFor(m => m.type === 'server_wave_spawn');
+
+  // Test setup only: weaken wave 1 and gather it around Alice so one
+  // server-resolved Spirit intent clears it (damage stays server-side).
+  const room = [...ctx.app.rooms.values()][0];
+  const alice = room.players.get(idA);
+  alice.pos = [0, 0, 0]; alice.posAt = nowRef.t;
+  for (const e of room.enemies) { e.hp = 1; e.x = 1; e.z = -1; }
+  nowRef.t += 1000;
+  a.send({ type: 'spirit', seq: a.nextSeq() });
+  const choices = await a.waitFor(m => m.type === 'blessing_choices', 6000);
+  assert.equal(choices.wave, 1);
+  assert.equal(choices.choices.length, 3);
+  assert.ok(choices.score >= room.kills * 100);
+  await b.waitFor(m => m.type === 'blessing_choices');
+
+  // Forged blessing (not offered) is rejected; offered one applies once.
+  a.send({ type: 'choose_blessing', seq: a.nextSeq(), blessingId: 'not-offered' });
+  await a.waitFor(m => m.type === 'error');
+  alice.hp = 50;
+  a.send({ type: 'choose_blessing', seq: a.nextSeq(), blessingId: choices.choices[0].id });
+  const chosen = await b.waitFor(m => m.type === 'blessing_chosen' && m.playerId === idA);
+  assert.equal(chosen.blessingId, choices.choices[0].id);
+  a.send({ type: 'choose_blessing', seq: a.nextSeq(), blessingId: choices.choices[1].id });
+  await a.waitFor(m => m.type === 'error'); // once per wave
+  b.send({ type: 'choose_blessing', seq: b.nextSeq(), blessingId: choices.choices[1].id });
+  await a.waitFor(m => m.type === 'blessing_chosen' && m.playerId === idB);
+  const wave2 = await a.waitFor(m => m.type === 'server_wave_spawn' && m.waveIndex === 1, 6000);
+  assert.match(wave2.name, /WAVE 2/);
+
+  // Revive: Bob down beside Alice (setup), Alice revives by intent;
+  // server validates proximity and stamps score.
+  const bob = room.players.get(idB);
+  bob.alive = false; bob.hp = 0; bob.pos = [1, 0, 0]; bob.posAt = nowRef.t;
+  alice.pos = [0, 0, 0]; alice.posAt = nowRef.t;
+  a.send({ type: 'revive_player', seq: a.nextSeq(), targetId: idB });
+  const revived = await b.waitFor(m => m.type === 'player_revived' && m.playerId === idB);
+  assert.equal(revived.byId, idA);
+  assert.equal(revived.hp, Math.round(bob.maxHp * 0.5));
+  assert.ok(revived.score >= 250);
+  assert.equal(room.revives, 1);
+});
+
+test('unit: endless plan is deterministic, boss every 5, score formula', () => {
+  const w5 = MP.endlessWave('ROOMCODE', 5, 2);
+  assert.equal(w5.boss, true);
+  assert.deepEqual(MP.endlessWave('ROOMCODE', 5, 2), w5);
+  assert.equal(MP.endlessWave('ROOMCODE', 3, 1).elite, true);
+  assert.ok(MP.endlessWave('ROOMCODE', 9, 4).list.length <= 18);
+  assert.equal(MP.endlessBlessingChoices('ROOMCODE', 1).length, 3);
+  assert.equal(MP.endlessScore({ kills: 10, wave: 5, seconds: 120, revives: 1 }), 5690);
 });

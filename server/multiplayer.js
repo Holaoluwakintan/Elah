@@ -206,6 +206,46 @@ function tickEnemies(room, nowMs, dtMs) {
   return events;
 }
 
+
+// ---- Co-op Last Stand (invite/dev only): server-authoritative endless ----
+// Deterministic per room seed + wave so every client sees the same plan;
+// the server still owns spawns, HP, blessings, revive and score.
+const ENDLESS_BLESSINGS = [
+  { id: 'heal', name: 'Bread in the Wilderness', desc: 'Restore 35% health.' },
+  { id: 'might', name: 'Strength to the Faint', desc: '+12% weapon damage this run.' },
+  { id: 'guard', name: 'Shield of Faith', desc: '+25 max health and heal 25.' },
+  { id: 'swift', name: 'Feet Like Hinds’ Feet', desc: 'Heal 18% and +6% damage.' },
+  { id: 'endure', name: 'They That Wait', desc: 'Restore 25% health.' },
+];
+function seedHash(text) { let h = 2166136261 >>> 0; for (const c of String(text)) { h ^= c.codePointAt(0); h = Math.imul(h, 16777619) >>> 0; } return h >>> 0; }
+function endlessWave(seed, wave, playerCount = 1) {
+  let a = seedHash(`${seed}:wave:${wave}`) || 1;
+  const rng = () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+  const boss = wave % 5 === 0, elite = wave % 3 === 0 && !boss;
+  const count = boss ? 4 + playerCount : Math.min(18, 4 + Math.floor(wave * 1.3) + playerCount + (elite ? 2 : 0));
+  const list = [];
+  for (let i = 0; i < count; i++) {
+    let kind = 'phil';
+    if (elite && i === 0) kind = 'captain';
+    else if (wave >= 2 && i % 3 === 0) kind = 'archer';
+    else if (wave >= 3 && i % 4 === 0) kind = 'shield';
+    else if (wave >= 6 && rng() < 0.16) kind = 'captain';
+    list.push([kind, Math.round((((i % 4) - 1.5) * 8 + (rng() - 0.5) * 6) * 10) / 10, Math.round((-24 - Math.floor(i / 4) * 8 - rng() * 6) * 10) / 10]);
+  }
+  const hpScale = 1 + (wave - 1) * 0.09 + (playerCount - 1) * 0.35;
+  return { wave, boss, elite, list, hpScale, name: `${boss ? 'CHAMPION' : elite ? 'ELITE' : 'LAST STAND'} WAVE ${wave}` };
+}
+function endlessBlessingChoices(seed, wave) {
+  let a = seedHash(`${seed}:blessing:${wave}`) || 1;
+  const rng = () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+  const pool = [...ENDLESS_BLESSINGS], out = [];
+  while (out.length < 3 && pool.length) out.push(pool.splice(Math.floor(rng() * pool.length), 1)[0]);
+  return out;
+}
+function endlessScore({ kills = 0, wave = 1, seconds = 0, revives = 0 } = {}) {
+  return Math.max(0, Math.round(kills * 100 + Math.max(0, wave - 1) * 750 + seconds * 12 + revives * 250));
+}
+
 // Spawn slots assigned by the server at match start / respawn.
 function spawnSlot(mode, index) {
   if (mode === 'pvp') return index === 0 ? [0, 0, 10] : [0, 0, -10];
@@ -219,4 +259,5 @@ module.exports = {
   ENEMY_TYPES, BOSS, COOP_WAVES, ANIM_ALLOWLIST,
   inArena, validateMove, dist2d, facingOk, resolveAttack, stampCooldown,
   makeEnemy, publicEnemy, tickEnemies, spawnSlot,
+  ENDLESS_BLESSINGS, endlessWave, endlessBlessingChoices, endlessScore,
 };

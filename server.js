@@ -471,7 +471,7 @@ function createElahServer(options = {}) {
   function roomSnapshot(room) {
     return {
       code: room.code, mode: room.mode, level: room.level, hostId: room.hostId,
-      state: room.state, visibility: room.visibility,
+      state: room.state, visibility: room.visibility, score: roomScore(room), wave: room.waveIndex + 1,
       players: [...room.players.values()].map(p => publicPlayer(p, room)),
     };
   }
@@ -479,6 +479,8 @@ function createElahServer(options = {}) {
     return {
       room: roomSnapshot(room), playerId: player.id,
       waveIndex: room.waveIndex, waveState: room.waveState, kills: room.kills,
+      score: roomScore(room), wave: room.waveIndex + 1, revives: room.revives || 0,
+      blessingChoices: room.blessingChoices || null,
       enemies: (room.enemies || []).map(e => MP.publicEnemy(e)),
       boss: room.boss ? { id: 'boss', kind: room.boss.kind, x: +room.boss.x.toFixed(2), z: +room.boss.z.toFixed(2), hp: room.boss.hp, maxHp: room.boss.maxHp, alive: room.boss.alive } : null,
     };
@@ -517,7 +519,7 @@ function createElahServer(options = {}) {
     broadcast(room, { type: 'player_left', playerId: player.id, reason, room: roomSnapshot(room) });
     if (wasHost) broadcast(room, { type: 'host_changed', hostId: room.hostId, room: roomSnapshot(room) });
     // Co-op defeat can become true when the last living player leaves.
-    if (room.mode === 'coop' && room.state === 'playing' &&
+    if ((room.mode === 'coop' || room.mode === 'coop-endless') && room.state === 'playing' &&
         [...room.players.values()].every(p => !p.alive)) finishCoop(room, false);
   }
   function leaveRoom(client, notify = true) {
@@ -595,8 +597,40 @@ function createElahServer(options = {}) {
     }, delayMs);
     room.timer.unref();
   }
+  function roomScore(room) {
+    if (room.mode !== 'coop-endless') return 0;
+    const seconds = room.startedAt ? Math.max(0, Math.floor((now() - room.startedAt) / 1000)) : 0;
+    return MP.endlessScore({ kills: room.kills, wave: Math.max(1, room.waveIndex + 1), seconds, revives: room.revives || 0 });
+  }
+  function endlessWaveCleared(room) {
+    room.waveState = 'blessing';
+    room.blessingChoices = MP.endlessBlessingChoices(room.code, room.waveIndex + 1);
+    room.blessingPicked = new Set();
+    broadcast(room, { type: 'wave_cleared', waveIndex: room.waveIndex, score: roomScore(room) });
+    broadcast(room, { type: 'blessing_choices', wave: room.waveIndex + 1, choices: room.blessingChoices, score: roomScore(room) });
+    // Never soft-lock on a player who does not choose: advance after the
+    // blessing window (tests shorten it via config.blessingMs).
+    scheduleWave(room, room.waveIndex + 1, config.blessingMs ?? 20000);
+  }
   function spawnWave(room, waveIndex) {
     if (room.state !== 'playing' || room.waveState === 'active' || room.waveState === 'boss') return;
+    if (room.mode === 'coop-endless') {
+      const plan = MP.endlessWave(room.code, waveIndex + 1, room.players.size);
+      room.waveIndex = waveIndex;
+      room.blessingChoices = null; room.blessingPicked = null;
+      room.enemies = plan.list.map((def, idx) => { const e = MP.makeEnemy(waveIndex, idx, def); e.maxHp = e.hp = Math.round(e.hp * plan.hpScale); return e; });
+      if (plan.boss) {
+        const hp = Math.round(MP.BOSS.hp * plan.hpScale);
+        room.boss = { id: 'boss', kind: MP.BOSS.kind, x: MP.BOSS.x, z: MP.BOSS.z, hp, maxHp: hp, alive: true, atkReadyAt: 0, targetId: null };
+        room.waveState = 'boss';
+        broadcast(room, { type: 'server_wave_spawn', waveIndex, name: plan.name, enemies: room.enemies.map(e => MP.publicEnemy(e)), score: roomScore(room) });
+        broadcast(room, { type: 'server_boss_spawn', boss: gameSnapshot(room, room.players.values().next().value).boss });
+      } else {
+        room.boss = null; room.waveState = 'active';
+        broadcast(room, { type: 'server_wave_spawn', waveIndex, name: plan.name, enemies: room.enemies.map(e => MP.publicEnemy(e)), score: roomScore(room) });
+      }
+      return;
+    }
     const waves = MP.COOP_WAVES[room.level];
     if (!waves) return;
     if (waveIndex >= waves.length) {
@@ -617,7 +651,7 @@ function createElahServer(options = {}) {
     room.waveState = victory ? 'won' : 'lost';
     room.generation += 1;
     clearRoomTimer(room);
-    broadcast(room, { type: victory ? 'coop_victory' : 'coop_defeat', kills: room.kills });
+    broadcast(room, { type: victory ? 'coop_victory' : 'coop_defeat', kills: room.kills, score: roomScore(room), wave: room.waveIndex + 1, revives: room.revives || 0 });
   }
   function damageEnemy(room, enemy, dmg, attackerId) {
     if (!enemy.alive || room.state !== 'playing') return;
@@ -631,9 +665,13 @@ function createElahServer(options = {}) {
     }
     enemy.alive = false;
     room.kills += 1;
-    if (isBoss) { finishCoop(room, true); return; }
-    broadcast(room, { type: 'enemy_died', enemyId: enemy.id, killerId: attackerId, kills: room.kills });
-    if (room.enemies.every(e => !e.alive) && room.waveState === 'active') {
+    if (isBoss && room.mode !== 'coop-endless') { finishCoop(room, true); return; }
+    broadcast(room, { type: 'enemy_died', enemyId: enemy.id, killerId: attackerId, kills: room.kills, score: roomScore(room) });
+    const addsClear = room.enemies.every(e => !e.alive);
+    const bossClear = !room.boss || !room.boss.alive;
+    if (room.mode === 'coop-endless' && addsClear && bossClear && (room.waveState === 'active' || room.waveState === 'boss')) {
+      endlessWaveCleared(room);
+    } else if (addsClear && room.waveState === 'active') {
       room.waveState = 'cleared';
       broadcast(room, { type: 'wave_cleared', waveIndex: room.waveIndex });
       scheduleWave(room, room.waveIndex + 1, config.nextWaveDelayMs ?? 3200);
@@ -675,7 +713,7 @@ function createElahServer(options = {}) {
   const simTimer = setInterval(() => {
     const t = now();
     for (const room of rooms.values()) {
-      if (room.mode !== 'coop' || room.state !== 'playing') continue;
+      if ((room.mode !== 'coop' && room.mode !== 'coop-endless') || room.state !== 'playing') continue;
       const dtMs = room.lastTickAt ? t - room.lastTickAt : 100;
       room.lastTickAt = t;
       const events = MP.tickEnemies(room, t, dtMs);
@@ -725,6 +763,7 @@ function createElahServer(options = {}) {
       const visibility = msg.visibility === undefined ? 'private' : msg.visibility;
       if (!name || !mode || level === null || !hero || !['public', 'private'].includes(visibility)) return wsError(client, 'Invalid room request');
       if (mode === 'coop' && !MP.COOP_SUPPORTED_LEVELS.has(level)) return wsError(client, 'Co-op currently supports David (Level 1) only');
+      if (mode === 'coop-endless' && visibility !== 'private') return wsError(client, 'Co-op Last Stand is invite-only while online is in dev');
       const existing = findSessionPlayer(client.sessionId);
       if (existing && existing.player.connected) return wsError(client, 'Already in a room');
       if (rooms.size >= (config.maxRooms ?? MAX_ROOMS)) return wsError(client, 'Room capacity reached');
@@ -736,6 +775,7 @@ function createElahServer(options = {}) {
         code, mode, level, visibility, hostId: client.playerId, state: 'lobby',
         players: new Map(), kills: 0, waveIndex: -1, waveState: 'waiting',
         enemies: [], boss: null, timer: null, generation: 0, lastTickAt: 0, reports: [],
+        revives: 0, startedAt: 0, blessingChoices: null, blessingPicked: null,
       };
       const player = newPlayer(client, name, hero, true);
       room.players.set(client.playerId, player);
@@ -814,7 +854,8 @@ function createElahServer(options = {}) {
         }
         if (msg.mode !== undefined) {
           if (room.hostId !== client.playerId || !MODES.has(msg.mode)) return wsError(client, 'Invalid mode');
-          if (msg.mode === 'coop' && !MP.COOP_SUPPORTED_LEVELS.has(room.level)) room.level = 1;
+          if ((msg.mode === 'coop' || msg.mode === 'coop-endless') && !MP.COOP_SUPPORTED_LEVELS.has(room.level)) room.level = 1;
+          if (msg.mode === 'coop-endless') room.visibility = 'private';
           if (msg.mode === 'pvp' && room.players.size > 2) return wsError(client, 'PvP rooms hold two players');
           room.mode = msg.mode;
         }
@@ -826,7 +867,7 @@ function createElahServer(options = {}) {
         if ([...room.players.values()].some(p => !p.connected)) return wsError(client, 'A player is disconnected');
         if (room.mode === 'coop' && !MP.COOP_SUPPORTED_LEVELS.has(room.level)) return wsError(client, 'Co-op currently supports David (Level 1) only');
         room.state = 'playing';
-        room.kills = 0;
+        room.kills = 0; room.revives = 0; room.startedAt = now(); room.blessingChoices = null; room.blessingPicked = null;
         room.waveIndex = -1;
         room.waveState = 'waiting';
         room.enemies = [];
@@ -842,13 +883,13 @@ function createElahServer(options = {}) {
           p.yaw = room.mode === 'pvp' && p.spawnIndex === 1 ? 0 : Math.PI;
           p.posAt = now();
           p.moveBudget = MP.MOVE_SLACK;
-          p.cooldowns = {};
+          p.cooldowns = {}; p.dmgMul = 1; p.blessings = [];
           if (p.respawnTimer) { clearTimeout(p.respawnTimer); p.respawnTimer = null; }
         }
         for (const p of room.players.values()) {
           if (p.connected && p.client) sendWS(p.client, { type: 'game_started', room: roomSnapshot(room), snapshot: gameSnapshot(room, p) });
         }
-        if (room.mode === 'coop') scheduleWave(room, 0, waveDelayMs);
+        if (room.mode === 'coop' || room.mode === 'coop-endless') scheduleWave(room, 0, waveDelayMs);
         return;
       }
       case 'chat': {
@@ -923,12 +964,12 @@ function createElahServer(options = {}) {
         if (!verdict.ok) return wsError(client, 'Spirit not ready');
         MP.stampCooldown(player, 'spirit', now());
         broadcast(room, { type: 'spirit', senderId: client.playerId, hero: player.hero, pos: player.pos });
-        if (room.mode === 'coop') {
+        if (room.mode === 'coop' || room.mode === 'coop-endless') {
           for (const e of [...(room.enemies || [])]) {
-            if (e.alive && MP.dist2d(player.pos, e) <= MP.ATTACKS.spirit.range) damageEnemy(room, e, verdict.dmg, player.id);
+            if (e.alive && MP.dist2d(player.pos, e) <= MP.ATTACKS.spirit.range) damageEnemy(room, e, Math.round(verdict.dmg * (player.dmgMul || 1)), player.id);
           }
           if (room.boss && room.boss.alive && MP.dist2d(player.pos, room.boss) <= MP.ATTACKS.spirit.range) {
-            damageEnemy(room, room.boss, verdict.dmg, player.id);
+            damageEnemy(room, room.boss, Math.round(verdict.dmg * (player.dmgMul || 1)), player.id);
           }
         } else {
           for (const other of room.players.values()) {
@@ -943,7 +984,7 @@ function createElahServer(options = {}) {
       case 'hit_boss': {
         const isBossHit = msg.type === 'hit_boss';
         const keys = isBossHit ? ['type', 'seq', 'atkType'] : ['type', 'seq', 'enemyId', 'atkType'];
-        if (room.mode !== 'coop' || room.state !== 'playing' || !hasOnlyKeys(msg, keys) || limited('hit', 120, 10_000)) return wsError(client, 'Invalid hit');
+        if ((room.mode !== 'coop' && room.mode !== 'coop-endless') || room.state !== 'playing' || !hasOnlyKeys(msg, keys) || limited('hit', 120, 10_000)) return wsError(client, 'Invalid hit');
         if (!['melee', 'melee_strong', 'stone', 'arrow'].includes(msg.atkType)) return wsError(client, 'Invalid hit');
         const enemy = isBossHit ? room.boss : (room.enemies || []).find(e => e.id === msg.enemyId);
         if (!enemy || !enemy.alive) return;
@@ -953,7 +994,7 @@ function createElahServer(options = {}) {
         const verdict = MP.resolveAttack(player, msg.atkType, enemy, now());
         if (!verdict.ok) return; // out of range / cooldown / facing: no outcome, no strike
         MP.stampCooldown(player, msg.atkType, now());
-        return damageEnemy(room, enemy, verdict.dmg, player.id);
+        return damageEnemy(room, enemy, Math.round(verdict.dmg * (player.dmgMul || 1)), player.id);
       }
       case 'hit_player': {
         if (room.mode !== 'pvp' || room.state !== 'playing' ||
@@ -968,6 +1009,46 @@ function createElahServer(options = {}) {
         if (!verdict.ok) return;
         MP.stampCooldown(player, msg.atkType, now());
         return damagePlayerServer(room, target, verdict.dmg * MP.PVP_DAMAGE_SCALE, player.id, msg.atkType);
+      }
+      case 'choose_blessing': {
+        if (room.mode !== 'coop-endless' || room.state !== 'playing' || room.waveState !== 'blessing' ||
+            !hasOnlyKeys(msg, ['type', 'seq', 'blessingId']) || limited('blessing', 20, 60_000)) return wsError(client, 'Invalid blessing choice');
+        const choice = (room.blessingChoices || []).find(b => b.id === msg.blessingId);
+        if (!choice) return wsError(client, 'Blessing not offered');
+        const seq = acceptSeq(msg.seq);
+        if (seq === 'invalid') return wsError(client, 'Invalid sequence');
+        if (seq === 'duplicate') return;
+        if (!room.blessingPicked) room.blessingPicked = new Set();
+        if (room.blessingPicked.has(player.id)) return wsError(client, 'Blessing already chosen this wave');
+        room.blessingPicked.add(player.id);
+        player.blessings = [...(player.blessings || []), choice.id];
+        if (choice.id === 'heal') player.hp = Math.min(player.maxHp, player.hp + Math.round(player.maxHp * 0.35));
+        else if (choice.id === 'might') player.dmgMul = (player.dmgMul || 1) * 1.12;
+        else if (choice.id === 'guard') { player.maxHp += 25; player.hp = Math.min(player.maxHp, player.hp + 25); }
+        else if (choice.id === 'swift') { player.hp = Math.min(player.maxHp, player.hp + Math.round(player.maxHp * 0.18)); player.dmgMul = (player.dmgMul || 1) * 1.06; }
+        else if (choice.id === 'endure') player.hp = Math.min(player.maxHp, player.hp + Math.round(player.maxHp * 0.25));
+        broadcast(room, { type: 'blessing_chosen', playerId: player.id, blessingId: choice.id, hp: player.hp, maxHp: player.maxHp, score: roomScore(room) });
+        const waiting = [...room.players.values()].filter(p => p.connected && p.alive && !room.blessingPicked.has(p.id));
+        if (!waiting.length) scheduleWave(room, room.waveIndex + 1, config.nextWaveDelayMs ?? 1200);
+        return;
+      }
+      case 'revive_player': {
+        if ((room.mode !== 'coop' && room.mode !== 'coop-endless') || room.state !== 'playing' ||
+            !hasOnlyKeys(msg, ['type', 'seq', 'targetId']) || limited('revive', 20, 60_000)) return wsError(client, 'Invalid revive');
+        const target = typeof msg.targetId === 'string' ? room.players.get(msg.targetId) : null;
+        if (!target || target.id === player.id || target.alive || !player.alive || !player.pos || !target.pos) return wsError(client, 'Cannot revive that player');
+        if (MP.dist2d(player.pos, target.pos) > 4.5) return wsError(client, 'Too far to revive');
+        const seq = acceptSeq(msg.seq);
+        if (seq === 'invalid') return wsError(client, 'Invalid sequence');
+        if (seq === 'duplicate') return;
+        if (target.respawnTimer) { clearTimeout(target.respawnTimer); target.respawnTimer = null; }
+        target.alive = true;
+        target.hp = Math.max(1, Math.round(target.maxHp * 0.5));
+        target.posAt = now(); target.moveBudget = MP.MOVE_SLACK;
+        room.revives = (room.revives || 0) + 1;
+        broadcast(room, { type: 'player_revived', playerId: target.id, byId: player.id, hp: target.hp, maxHp: target.maxHp, pos: target.pos, score: roomScore(room) });
+        if (target.connected && target.client) sendWS(target.client, { type: 'correction', pos: target.pos, yaw: target.yaw, hp: target.hp, reason: 'revive' });
+        return;
       }
       default:
         // No generic relay and no host snapshots: forged victory/defeat/

@@ -114,7 +114,8 @@ class NetworkClient {
     this.room = room;
     this.isHost = room.hostId === this.playerId;
     this.isPvP = room.mode === 'pvp';
-    this.isCoop = room.mode === 'coop';
+    this.isCoop = room.mode === 'coop' || room.mode === 'coop-endless';
+    this.isCoopEndless = room.mode === 'coop-endless';
   }
 
   handleMessage(msg) {
@@ -167,6 +168,9 @@ class NetworkClient {
       case 'wave_cleared': this.emit('wave_cleared', msg); break;
       case 'server_boss_spawn': this.emit('server_boss_spawn', msg); break;
       case 'report_received': this.emit('report_received', msg); break;
+      case 'blessing_choices': this.emit('blessing_choices', msg); break;
+      case 'blessing_chosen': this.emit('blessing_chosen', msg); break;
+      case 'player_revived': this.emit('player_revived', msg); break;
     }
   }
 
@@ -256,6 +260,14 @@ class NetworkClient {
 
   sendHitBoss(atkType = 'melee') {
     this.send({ type: 'hit_boss', seq: this.nextSeq(), atkType });
+  }
+
+  chooseBlessing(blessingId) {
+    this.send({ type: 'choose_blessing', seq: this.nextSeq(), blessingId });
+  }
+
+  revivePlayer(targetId) {
+    this.send({ type: 'revive_player', seq: this.nextSeq(), targetId });
   }
 
   sendChat(text) {

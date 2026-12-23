@@ -16,6 +16,7 @@ import { isTypingTarget, createPressQueue } from './core/input.js';
 import { createFlowTimers } from './core/timers.js';
 import { QP, PITH, PITD, ARENA_BY, MUSIC_CFG } from './data/config.js';
 import { UPG1, WAVES6, upgradeTableForRun, wavesForRun } from './data/tables.js';
+import { BIOMES, biomeFor, chapterCardArt, motifFor, STRINGS, t as tr, nextGoal, masteryTitle } from './core/growth2.js';
 import { blessingChoices, dailySeed, dateKey, endlessWavePlan, runScore, masteryStars, encodeChallenge, decodeChallenge, weeklyBoss, seasonFor, sortGroupScores, analyticsEvent, BOOK2_CHAPTERS, BOOK3_CHAPTERS, GROWTH_CHAPTERS, growthChapter, ENDLESS_VARIANTS, endlessVariant, dailyVariant, seasonObjectives, cosmeticTitle, encodeGroup, decodeGroup, mergeGroupScores, analyticsFunnel } from './core/growth.js';
 
 // ------------------------------------------------------------------ setup
@@ -1069,7 +1070,7 @@ function buildWorld(name) {
 function collide(p, r) { let hit = false; for (const c of COL) { const dx = p.x - c.x, dz = p.z - c.z, R = r + c.r, d2 = dx * dx + dz * dz; if (d2 < R * R) { const d = Math.sqrt(d2) || 0.001; p.x = c.x + dx / d * R; p.z = c.z + dz / d * R; hit = true; } } return hit; }
 function updateWorld(dt) {
   const t = now();
-  if(heroFill){const on=P&&P.obj.visible&&G.phase==='play';heroFill.intensity=on?(LOWQ?2.2:5.5):0;if(on)heroFill.position.set(P.pos.x-Math.sin(P.yaw)*1.6,P.pos.y+2.15,P.pos.z-Math.cos(P.yaw)*1.6); if(typeof BOOK2_OVERLAY!=='undefined'&&BOOK2_OVERLAY&&BOOK2_OVERLAY.userData.pts&&!reducedMotion()){const pts=BOOK2_OVERLAY.userData.pts;pts.rotation.y+=0.00045;pts.position.y=Math.sin(now()*.7)*.12;}}
+  if(heroFill){const on=P&&P.obj.visible&&G.phase==='play';heroFill.intensity=on?(LOWQ?2.2:5.5):0;if(on)heroFill.position.set(P.pos.x-Math.sin(P.yaw)*1.6,P.pos.y+2.15,P.pos.z-Math.cos(P.yaw)*1.6); if(typeof BOOK2_OVERLAY!=='undefined'&&BOOK2_OVERLAY&&BOOK2_OVERLAY.userData.update)BOOK2_OVERLAY.userData.update(BOOK2_OVERLAY,now(),dt,reducedMotion());}
   updateFires(t);
   if (LEHI_HORDE) updateLehi(dt);
   if (ADULLAM) updateAdullam(dt);
@@ -1974,7 +1975,21 @@ class Actor {
     }
     { if(this.variation.accessory===0&&!/woman|deborah|jael|esther|angel/.test(this.look))attach(root,'DEF-head',new THREE.TorusGeometry(.122,.014,5,18).rotateX(Math.PI/2).scale(.98,1,1.08),smat(L0.trim,.72,0,{key:'headband'}),new THREE.Vector3(0,1.765,-.012),{shadow:true});
       else if(this.variation.accessory===1)attach(root,'DEF-hips',new THREE.TorusGeometry(.205,.018,5,18).rotateX(Math.PI/2).scale(1,1,.82),smat(L0.trim,.8,0,{key:'sash'}),new THREE.Vector3(0,1.02,0),{shadow:true}); }
-    { let seed = (kind.length * 9301 + (Actor.n = (Actor.n || 0) + 1) * 49297) % 233280; const rnd = () => (seed = (seed * 9301 + 49297) % 233280) / 233280; armourKit(root, kind, L, rnd, this.look); }
+    { // premium pass: shoulder mantle / arm bands / hero signature props (procedural, original)
+    if(this.variation.accessory===2)attach(root,'DEF-spine003',new THREE.CylinderGeometry(.24,.34,.3,12,1,true).translate(0,1.38,0),smat(L0.cloak||L0.trim,.94,0,{key:'mantle',side:THREE.DoubleSide}),new THREE.Vector3(),{shadow:true});
+    if(/captain|shield|goliath|ched/.test(kind)||this.variation.accessory===2){for(const bn of ['DEF-upper_armL','DEF-upper_armR']){const b=findBone(root,bn);if(b){const bp=b.getWorldPosition(new THREE.Vector3());attach(root,bn,new THREE.TorusGeometry(.085,.018,5,14).rotateX(Math.PI/2),smat(L0.metal||0xc0904a,.38,.85,{key:'armband'}),bp.clone().add(new THREE.Vector3(0,-.06,0)));}}}
+    const look=this.look;
+    if(look==='esther'){attach(root,'DEF-head',G_crown(),smat(0xe8c860,.3,.9,{key:'gold'}),new THREE.Vector3(0,1.79,-.01),{shadow:true});this.weapon=attach(root,'DEF-handR',mergeGeometries(G_spear(1.15,.018,.16)),smat(0xe8c860,.3,.9,{key:'gold'}),grip,{shadow:true});}
+    else if(look==='nehemiah'){attach(root,'DEF-handL',new THREE.BoxGeometry(.2,.03,.14).translate(0,0,.18),MAT.iron,hLp.clone().add(new THREE.Vector3(-.04*Math.sign(hLp.x),0,.02)),{shadow:true});}
+    else if(/paul|ezekiel|john/.test(look)){attach(root,'DEF-handL',new THREE.CylinderGeometry(.055,.055,.42,9).rotateZ(Math.PI/2),smat(0xe8dcc0,.9,0,{key:'scroll'}),hLp.clone().add(new THREE.Vector3(-.05*Math.sign(hLp.x),.02,.04)),{shadow:true});}
+    else if(look==='peter'){attach(root,'DEF-hips',new THREE.TorusGeometry(.07,.014,5,14).translate(.2,.92,.06),smat(0xd8b860,.35,.85,{key:'keys'}),new THREE.Vector3());}
+    else if(look==='stephen'){attach(root,'DEF-handL',new THREE.ConeGeometry(.09,.62,6).rotateX(-.7),smat(0x3e8a4c,.85,0,{key:'palm'}),hLp.clone().add(new THREE.Vector3(-.04*Math.sign(hLp.x),.12,.06)),{shadow:true});}
+    else if(look==='elisha'){attach(root,'DEF-spine003',new THREE.CylinderGeometry(.25,.4,.72,12,1,true).translate(0,1.18,-.03),smat(0x24365a,.95,0,{key:'mantle2',side:THREE.DoubleSide}),new THREE.Vector3(),{shadow:true});}
+    else if(look==='caleb'){this.weapon=attach(root,'DEF-handR',G_staff(1.85),MAT.wood,grip,{shadow:true});}
+    else if(look==='jonathan'){attach(root,'DEF-spine003',G_bow().rotateY(Math.PI/2).rotateZ(.5).translate(-.02,1.32,-.18),MAT.bow,new THREE.Vector3(),{shadow:true});}
+    else if(look==='jehoshaphat'){attach(root,'DEF-handL',new THREE.TorusGeometry(.24,.03,5,14,Math.PI*1.25),smat(0xd8b860,.35,.85,{key:'harp'}),hLp.clone().add(new THREE.Vector3(-.06*Math.sign(hLp.x),.08,.08)),{shadow:true});}
+  }
+  { let seed = (kind.length * 9301 + (Actor.n = (Actor.n || 0) + 1) * 49297) % 233280; const rnd = () => (seed = (seed * 9301 + 49297) % 233280) / 233280; armourKit(root, kind, L, rnd, this.look); }
     this.obj = new THREE.Group(); this.obj.add(root); root.scale.setScalar(scale); if (kind === 'samson') root.scale.set(scale * 1.1, scale, scale * 1.08); if (kind === 'david') root.scale.set(scale * 0.95, scale * 0.985, scale * 0.95); if (kind === 'woman') root.scale.set(scale * 0.92, scale, scale * 0.93); if (kind === 'benaiah' || kind === 'barak') root.scale.set(scale * 1.04, scale, scale * 1.03); if (kind === 'joshua') root.scale.set(scale * 1.08, scale * 1.04, scale * 1.06); if (kind === 'gideon') root.scale.set(scale * 1.04, scale * 1.02, scale * 1.03); root.scale.x*=this.variation.build;root.scale.z*=this.variation.build;root.scale.y*=this.variation.height;this.scale = scale; this.root = root; this.baseScale=root.scale.clone(); this.lifePhase=Math.random()*Math.PI*2;
     scene.add(this.obj);
     { const b = new THREE.Mesh(blobGeo(), blobMat()); b.position.y = 0.035; b.scale.setScalar(scale); b.renderOrder = 2; this.obj.add(b); this.blob = b; }
@@ -2283,7 +2298,7 @@ function musicTick() {
   // intensity: calmer in menus and story cards, fuller in fights, fullest for Goliath and the pillars
   const fight = G.phase === 'play' && (G.stage === 'escape' || (G.enemies && G.enemies.some(e => e.alive && e.obj.visible)) || G.boss || G.fin);
   MUSIC.inten += ((fight ? (G.boss || G.fin ? 1 : 0.7) : 0.25) - MUSIC.inten) * 0.05;
-  if (trackTick()) { MUSIC.next = c.currentTime + 0.05; return; }   // a recorded score is playing: the synth rests
+  if (trackTick()) { motifTick(c); MUSIC.next = c.currentTime + 0.05; return; }   // recorded score + original chapter motif layer
   if (MUSIC.next < c.currentTime - 0.5) MUSIC.next = c.currentTime + 0.05;
   musicSchedule(cfg, st, c.currentTime + 0.3);
 }
@@ -2316,6 +2331,30 @@ function smp(kind, vol = 1, rate = 1) {
   if (!AU.ctx || !AU.on) return false; const names = SMP.list[kind].filter(n => SMP.buf[n]); if (!names.length) return false;
   const s = AU.ctx.createBufferSource(); s.buffer = SMP.buf[names[(Math.random() * names.length) | 0]]; s.playbackRate.value = rate * (0.92 + Math.random() * 0.16);
   const g = AU.ctx.createGain(); g.gain.value = vol; s.connect(g); g.connect(AU.master); s.start(); return true;
+}
+
+// Original WebAudio motif per Book II/III chapter, layered quietly under the
+// existing licensed/CC0 recorded track (never replaces it at full volume).
+let _motifNext=0,_motifStep=0;
+function motifTick(c){
+  if(LEVEL<13||G.phase!=='play'||!AU.on||G.paused)return;
+  const m=motifFor(LEVEL);if(!m)return;
+  if(_motifNext<c.currentTime)_motifNext=c.currentTime+0.08;
+  const beat=60/m.bpm;
+  while(_motifNext<c.currentTime+0.35){
+    const step=m.scale[_motifStep%m.scale.length],f=m.root*Math.pow(2,step/12)*2;
+    if(_motifStep%2===0)mKinnor(_motifNext,f,0.16+MUSIC.inten*0.12);
+    if(_motifStep%8===0)mPad(_motifNext,m.root,beat*8,0.35);
+    if(_motifStep%4===2)mRim(_motifNext,0.22+MUSIC.inten*0.2);
+    _motifStep++;_motifNext+=beat/2;
+  }
+  if(MUSIC.bus)MUSIC.bus.gain.setTargetAtTime(0.34,c.currentTime,0.4);
+}
+function bossIntro(e,name){
+  if(!e)return;SFX.horn&&SFX.horn();shake(reducedMotion()?0.12:0.45);
+  toast(`<b>⚔ ${name.toUpperCase()}</b><br><i>Watch the red tell ring — dodge or parry the committed strike.</i>`,3400);
+  flashAt(e.pos.clone().setY(e.pos.y+2.2),3.2,0.5,0xffd98a);
+  if(!reducedMotion()){const hp=e.headPos(new THREE.Vector3());G.cine={pos:new THREE.Vector3(e.pos.x+2.6,e.pos.y+2.1,e.pos.z+5.2),look:hp,snap:false};after(1500,()=>{if(G.phase==='play')G.cine=null;});}
 }
 function musicSchedule(cfg, st, until) {
   while (MUSIC.next < until) {
@@ -3294,6 +3333,7 @@ function spawnEnemy(kind, x, z, delay = 0) {
   if (LEVEL === 6 && G.horde) { e.maxHp = e.hp = e.maxHp * STORY_L6.horde.hp; }
   e.radius = 0.4; e.atkCd = 1 + Math.random() * 1.5; e.state = 'spawn'; e.st = -delay; e.obj.visible = delay <= 0; e.bar = makeBar(LM ? 1.1 : 0.8, { captain: 0xe0a030, shield: 0x6a9ae8, lionman: 0xff7a20 }[kind] || 0xd8392a);
   e.strafe = Math.random() < 0.5 ? 1 : -1; e.play('Walk_Loop', { ts: 0.9 });
+  e.tell=new THREE.Mesh(new THREE.RingGeometry(0.62,0.78,28).rotateX(-Math.PI/2),new THREE.MeshBasicMaterial({color:kind==='archer'?0xffb03a:0xff3a22,transparent:true,opacity:0,depthWrite:false,side:THREE.DoubleSide}));e.tell.position.y=0.06;e.obj.add(e.tell);
   G.enemies.push(e); return e;
 }
 function hurtEnemy(e, dmg, dir, src, crit = false, from = P) {
@@ -3414,6 +3454,7 @@ function updateEnemy(e, dt) {
   ground(e); e.update(dt);
   // bar
   e.bar.visible = e.alive && e.obj.visible; if (e.bar.visible) { e.bar.position.set(e.pos.x, e.pos.y + 2.25 * e.scale, e.pos.z); e.bar.quaternion.copy(camera.quaternion); e.bar.userData.fg.scale.x = Math.max(0.001, e.hp / e.maxHp); }
+  if(e.tell){const winding=e.state==='attack'&&e.st<e.hitT,aiming=e.state==='aim';e.tell.material.opacity=winding?0.35+0.55*(e.st/Math.max(0.01,e.hitT)):aiming?0.55:Math.max(0,e.tell.material.opacity-dt*4);const ts=winding?1.25-0.35*(e.st/Math.max(0.01,e.hitT)):1;e.tell.scale.setScalar(ts);}
 }
 
 function archerAI(e, dt, d, dx, dz, face, playerDown) {
@@ -4410,7 +4451,7 @@ const WIN_TXT = {
 };
 function winGame() {
   haptic && haptic('win');
-  G.phase = 'won'; $('boss-wrap').classList.add('hidden'); SFX.win(); LOG('win', { level: LEVEL });
+  G.phase = 'won'; $('boss-wrap').classList.add('hidden'); SFX.win(); if(P&&P.alive)P.play('Dance_Loop',{ts:0.85}); for(const a of ALLIES)if(!a.down)a.play('Dance_Loop',{ts:0.8}); LOG('win', { level: LEVEL });
   const FEAT_BY_RUN = { 1:'goliath', 4:'lion_snow', 5:'kishon_flood', 6:'barley_stand', 7:'jericho_shofar', 8:'gideon_torch', 9:'daniel_den', 10:'carmel_fire', 11:'hezekiah_angel', 12:'jonah_deep' };
   if (FEAT_BY_RUN[LEVEL]) unlockFeat(FEAT_BY_RUN[LEVEL]);
   if (LEVEL === 2 && G.kills >= 30) unlockFeat('lehi_heaps');
@@ -6436,7 +6477,7 @@ function applyBlessing(b){
 function blessingPanel(){
   const flow=G.flowId||0;return new Promise(res=>{
     const picks=blessingChoices(G.endlessSeed,G.hordeWave,G.blessings||[]);
-    $('blessing-title').textContent='CHOOSE A BLESSING';
+    $('blessing-title').textContent=tr(SETTINGS.lang,'chooseBlessing');
     $('blessing-sub').textContent=`Wave ${G.hordeWave} cleared · Score ${endlessScore().toLocaleString()} · Choose 1 of 3`;
     $('extract-row').style.display='none';const box=$('blessing-cards');box.innerHTML='';
     picks.forEach(b=>{const btn=document.createElement('button');btn.className='cvc';btn.innerHTML=`<div class="cvc-ic">${b.icon}</div><div class="cvc-nm">${b.name}</div><div class="cvc-verse">${b.ref}</div><div class="cvc-ds">${b.desc}</div>`;btn.onclick=()=>{if((G.flowId||0)!==flow)return;show('blessing-screen',false);applyBlessing(b);res(b)};box.appendChild(btn)});
@@ -6525,7 +6566,39 @@ async function shareRecordCard(){
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=file.name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);toast('Record card downloaded — share it on WhatsApp Status.',3500);
 }
 async function copyChallenge(){const text=`ELAH challenge: beat my ${endlessScore(!!G.extracted).toLocaleString()} in ${endlessVariant(G.endlessVariant).name}. ${challengeLink()}`;trackGrowth('copy_challenge',{score:endlessScore(!!G.extracted)});try{await navigator.clipboard.writeText(text);toast('Challenge link copied.',3000);}catch{prompt('Copy your ELAH challenge:',text);}}
-function renderGrowthSummary(){const el=$('growth-summary');if($('btn-liveops'))$('btn-liveops').textContent='📜 '+seasonFor().name.toUpperCase();if(!el)return;if(!SAVE.growth)SAVE=normalizeSave(SAVE);const wb=weeklyBoss();el.textContent=`LAST STAND BEST ${SAVE.growth.bestScore.toLocaleString()} · WAVE ${SAVE.highWave||0} · DAILY ${dailyVariant().short} BEST ${(SAVE.growth.dailyBest[dateKey()]||0).toLocaleString()} · WEEKLY BOSS ${wb.name.toUpperCase()}`;}
+function applyLanguage(){
+  const lang=SETTINGS.lang||'en';document.documentElement.lang=lang==='yo'?'yo':'en';
+  const set=(id,key,prefix='')=>{const el=$(id);if(el)el.textContent=prefix+tr(lang,key)};
+  set('btn-play','play');set('btn-endless','lastStand','⚔️ ');set('btn-daily','daily','☀ ');
+  set('btn-levels','levels');set('btn-feats','feats','🏆 ');set('btn-settings','settings');
+  set('ho-btn-share','shareCard');set('ho-btn-clip','recordClip','🎬 ');
+  document.querySelectorAll('#set-lang button').forEach(b=>{b.classList.toggle('on',b.dataset.lang===lang);b.setAttribute('aria-pressed',String(b.dataset.lang===lang))});
+  const note=$('set-lang-note');if(note)note.textContent=lang==='yo'?tr(lang,'reviewNote'):'Yoruba covers key menus/objectives; full translation awaits review.';
+}
+document.querySelectorAll('#set-lang button').forEach(b=>b.onclick=()=>{SETTINGS.lang=b.dataset.lang;saveSettings();applyLanguage();renderGrowthSummary();});
+function renderNextGoal(){
+  const el=$('next-goal');if(!el)return;if(!SAVE.growth)SAVE=normalizeSave(SAVE);
+  const goal=nextGoal({done:SAVE.done||{},bestWave:SAVE.highWave||0,dailyDone:!!SAVE.growth.dailyBest[dateKey()],runs:SAVE.growth.runs||0});
+  const stars=Object.values(SAVE.growth.mastery||{}).reduce((a,v)=>a+(+v||0),0);
+  el.innerHTML=`<b>${tr(SETTINGS.lang,'nextGoal')}: ${goal.label}</b><small>${goal.detail} · ${tr(SETTINGS.lang,'mastery')} ${stars}★ · ${masteryTitle(stars)}</small>`;
+}
+async function recordClip(){
+  const canvas=renderer&&renderer.domElement;
+  if(!canvas||!canvas.captureStream||typeof MediaRecorder==='undefined'){toast('Clip recording is not supported on this device — share the record card instead.',3600);return;}
+  try{
+    const stream=canvas.captureStream(30);const mime=['video/webm;codecs=vp9','video/webm','video/mp4'].find(m=>MediaRecorder.isTypeSupported(m));
+    const rec=new MediaRecorder(stream,mime?{mimeType:mime}:undefined);const chunks=[];
+    rec.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data)};
+    const done=new Promise(res=>rec.onstop=res);
+    toast('🎬 Recording 6 seconds — fight on, Mighty Man!',2600);rec.start();await sleep(6000);rec.stop();await done;
+    const blob=new Blob(chunks,{type:rec.mimeType||'video/webm'});const ext=(rec.mimeType||'').includes('mp4')?'mp4':'webm';
+    const file=new File([blob],'elah-last-stand.'+ext,{type:blob.type});trackGrowth('record_clip',{bytes:blob.size});
+    if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:'ELAH Mighty Men: Last Stand',text:'Can you stand longer in ELAH?'});return;}
+    const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=file.name;a.click();after(3000,()=>URL.revokeObjectURL(a.href));
+    toast('Clip downloaded — share it on WhatsApp Status.',3400);
+  }catch(e){toast('Clip recording was cancelled or unavailable.',3000);}
+}
+function renderGrowthSummary(){applyLanguage();renderNextGoal();const el=$('growth-summary');if($('btn-liveops'))$('btn-liveops').textContent='📜 '+seasonFor().name.toUpperCase();if(!el)return;if(!SAVE.growth)SAVE=normalizeSave(SAVE);const wb=weeklyBoss();el.textContent=`LAST STAND BEST ${SAVE.growth.bestScore.toLocaleString()} · WAVE ${SAVE.highWave||0} · DAILY ${dailyVariant().short} BEST ${(SAVE.growth.dailyBest[dateKey()]||0).toLocaleString()} · WEEKLY BOSS ${wb.name.toUpperCase()}`;}
 if($('btn-endless'))$('btn-endless').onclick=()=>startEndlessHorde('laststand');
 if($('btn-daily'))$('btn-daily').onclick=()=>startEndlessHorde('daily');document.querySelectorAll('[data-variant]').forEach(b=>b.onclick=()=>startEndlessHorde(b.dataset.variant));
 if($('btn-liveops'))$('btn-liveops').onclick=openLiveOpsModal;
@@ -6534,6 +6607,7 @@ if($('btn-feats'))$('btn-feats').onclick=openFeatsModal;
 if($('feats-close'))$('feats-close').onclick=()=>show('feats-modal',false);
 if($('ho-btn-again'))$('ho-btn-again').onclick=()=>startEndlessHorde(G.endlessMode||'laststand',G.endlessMode==='daily'||G.challengeTarget?G.endlessSeed:null,G.challengeTarget||null);
 if($('ho-btn-share'))$('ho-btn-share').onclick=()=>shareRecordCard().catch(()=>toast('Sharing was cancelled or unavailable.',3000));
+if($('ho-btn-clip'))$('ho-btn-clip').onclick=()=>recordClip();
 if($('ho-btn-copy'))$('ho-btn-copy').onclick=copyChallenge;
 if($('ho-btn-adullam'))$('ho-btn-adullam').onclick=()=>{show('horde-over-screen',false);enterAdullam(false);};
 if($('ho-btn-menu'))$('ho-btn-menu').onclick=()=>{show('horde-over-screen',false);renderMenu();renderGrowthSummary();show('menu');};
@@ -6771,21 +6845,24 @@ async function cinemaIntro() {
 }
 
 let BOOK2_OVERLAY=null;
-function growthOverlay(ch){
+async function growthOverlay(ch){
   if(BOOK2_OVERLAY&&BOOK2_OVERLAY.parent)BOOK2_OVERLAY.parent.remove(BOOK2_OVERLAY);
-  const g=new THREE.Group();g.name='growth-'+ch.key;const mat=new THREE.MeshLambertMaterial({color:ch.tint,flatShading:true});
-  const geo=ch.prop==='wave'?new THREE.ConeGeometry(1.4,3.2,5):['brick','ruin','wall','palace','chain'].includes(ch.prop)?new THREE.BoxGeometry(2.2,1.2,1.4):['fire','lamp','light'].includes(ch.prop)?new THREE.ConeGeometry(1,2.6,6):['crystal','bone'].includes(ch.prop)?new THREE.OctahedronGeometry(1.15,0):new THREE.DodecahedronGeometry(1.1,0);
-  const im=new THREE.InstancedMesh(geo,mat,LOWQ?22:44);const m4=new THREE.Matrix4(),q=new THREE.Quaternion(),e=new THREE.Euler();
-  for(let i=0;i<im.count;i++){const side=i%2?1:-1,x=side*(13+(i%7)*2.2),z=14-Math.floor(i/2)*2.4,s=.7+((i*37)%10)/14;e.set(0,i*1.7,ch.prop==='banner'?.12:0);q.setFromEuler(e);m4.compose(new THREE.Vector3(x,hgt(x,z)+s*.55,z),q,new THREE.Vector3(s,s*(ch.prop==='banner'?2.4:1),s));im.setMatrixAt(i,m4)}
-  im.instanceMatrix.needsUpdate=true;g.add(im);
-  const back=new THREE.InstancedMesh(new THREE.CylinderGeometry(.55,.8,7,7),new THREE.MeshLambertMaterial({color:ch.tint,flatShading:true,transparent:true,opacity:.72}),LOWQ?10:18);
-  for(let i=0;i<back.count;i++){const a=(i/back.count)*Math.PI*1.25-Math.PI*.62,x=Math.sin(a)*30,z=-Math.cos(a)*30+4,s=.8+((i*29)%7)/10;e.set(0,a,0);q.setFromEuler(e);m4.compose(new THREE.Vector3(x,hgt(x,z)+3.2*s,z),q,new THREE.Vector3(s,s,s));back.setMatrixAt(i,m4)}back.instanceMatrix.needsUpdate=true;g.add(back);
-  const ring=new THREE.Mesh(new THREE.RingGeometry(7.6,8.05,48).rotateX(-Math.PI/2),new THREE.MeshBasicMaterial({color:ch.tint,transparent:true,opacity:.34,depthWrite:false,side:THREE.DoubleSide}));ring.position.set(0,hgt(0,-4)+.06,-4);g.add(ring);
-  const pn=LOWQ?90:220,pos=new Float32Array(pn*3);for(let i=0;i<pn;i++){const a=i*2.399,r=3+((i*37)%100)/100*22;pos[i*3]=Math.cos(a)*r;pos[i*3+1]=.5+((i*53)%100)/100*5;pos[i*3+2]=-4+Math.sin(a)*r}const pg=new THREE.BufferGeometry();pg.setAttribute('position',new THREE.BufferAttribute(pos,3));const pts=new THREE.Points(pg,new THREE.PointsMaterial({color:ch.tint,size:LOWQ?.07:.09,transparent:true,opacity:.62,depthWrite:false}));g.add(pts);g.userData.pts=pts;
-  const light=new THREE.PointLight(ch.tint,LOWQ?8:18,34,1.8);light.position.set(0,hgt(0,-12)+5,-12);g.add(light);W.add(g);BOOK2_OVERLAY=g;
+  const {buildBiomeKit,updateBiomeKit}=await import('./core/biome-kit.js');const kit=buildBiomeKit(THREE,ch,{lowq:LOWQ,hgt,colliders:COL});if(kit)kit.userData.update=updateBiomeKit;
+  if(!kit)return;
+  const b=biomeFor(ch.run);
+  // bespoke sky/fog/lighting per chapter family (original procedural palette)
+  scene.fog.color.set(b.fog);scene.fog.near=26;scene.fog.far=190;FOG.set(b.fog);
+  hemi.color.set(b.sky);hemi.groundColor.set(b.ground);hemi.intensity=0.95;
+  sun.color.set(b.accent);sun.intensity=3.1;
+  const u=skyMat.uniforms;const c1=new THREE.Color(b.sky),c2=new THREE.Color(b.fog),c3=new THREE.Color(b.ground),c4=new THREE.Color(b.accent);
+  u.uZen.value.set(c1.r,c1.g,c1.b);u.uHor.value.set(c2.r,c2.g,c2.b);u.uLow.value.set(c3.r,c3.g,c3.b);u.uSunC.value.set(c4.r,c4.g,c4.b);
+  u.uStars.value=/lamp|dothan|sinai|prison/.test(b.family)?1.6:0;u.uCloud.value=/storm|rain|thunder|hail/.test(b.weather)?1.5:0.8;
+  renderer.toneMappingExposure=1.1;if(dust)dust.material.color.set(b.accent);
+  W.add(kit);BOOK2_OVERLAY=kit;
+  LOG('biome',{run:ch.run,family:b.family,meshes:kit.userData.stats.meshes,tris:kit.userData.stats.tris});
 }
 async function flowGrowthChapter(retry=false){
-  const ch=growthChapter(LEVEL);if(!ch)return;const flow=G.flowId||0;G.t0=now();G.phase='play';G.stage='growth';G.nonCombat=!!ch.nonCombat;growthOverlay(ch);
+  const ch=growthChapter(LEVEL);if(!ch)return;const flow=G.flowId||0;G.t0=now();G.phase='play';G.stage='growth';G.nonCombat=!!ch.nonCombat;await growthOverlay(ch);if((G.flowId||0)!==flow)return;
   if(!retry){await card({who:`${LEVEL>=25?'BOOK III':'BOOK II'} · LEVEL ${NUM(LEVEL)} · ${ch.name.toUpperCase()}`,text:`<b>${ch.place}</b><br>${ch.objective}${ch.hazard?`<br><i>Hazard: ${ch.hazard}</i>`:''}`,verse:ch.verse,ref:ch.ref,tips:ch.nonCombat?'<b>Dodge/parry</b> and endure. <b>Do not strike back.</b> Allies witness beside you.':'<b>Sword/staff</b> up close · <b>bow/sling</b> at range · <b>dodge/parry</b> · allies fight beside you.',btn:'BEGIN'});if((G.flowId||0)!==flow)return;await covenantPanel();if((G.flowId||0)!==flow)return;}
   if(ch.nonCombat){
     const total=ch.endurance||50;let elapsed=0,nextWave=0;
@@ -6798,7 +6875,7 @@ async function flowGrowthChapter(retry=false){
     const stages=ch.stages||[['phil','phil','archer','phil'],['shield','archer','phil','captain','phil'],['captain','shield','archer']];
     for(let si=0;si<stages.length;si++){
       if((G.flowId||0)!==flow||G.phase==='lost')return;G.wave=si+1;prompt(`${ch.name}: ${si===2?'Face '+ch.bossName:ch.objective} · Stage ${si+1}/3`);toast(`<b>${ch.name.toUpperCase()} · STAGE ${si+1}</b><br>${si===2?ch.bossName:(ch.hazard||ch.objective)}`,2600);
-      stages[si].forEach((kind,i)=>{const e=spawnEnemy(kind,((i%4)-1.5)*6,-13-Math.floor(i/4)*6,i*.35);if(si===2&&i===0){e.maxHp=e.hp*=3.2;e.dmg*=1.35;e.speed*=1.08;e.radius=.55;e.obj.scale.multiplyScalar(1.18);dmgText(e.pos.clone().setY(e.pos.y+2.6),ch.bossName.toUpperCase(),'crit');}});
+      stages[si].forEach((kind,i)=>{const e=spawnEnemy(kind,((i%4)-1.5)*6,-13-Math.floor(i/4)*6,i*.35);if(si===2&&i===0){e.maxHp=e.hp*=3.2;e.dmg*=1.35;e.speed*=1.08;e.radius=.55;e.obj.scale.multiplyScalar(1.18);dmgText(e.pos.clone().setY(e.pos.y+2.6),ch.bossName.toUpperCase(),'crit');bossIntro(e,ch.bossName);}});
       while((G.flowId||0)===flow&&G.phase!=='lost'&&G.enemies.some(e=>e.alive))await sleep(350);
       if(G.phase==='lost')return;prompt('');await sleep(500);
     }
@@ -6811,7 +6888,7 @@ function startLevel() {
   bumpFlow();
   requestRunToken();
   show('title', false); show('win', false); $('hud').classList.remove('hidden'); if (isTouch || BOT) $('touch').classList.remove('hidden');
-  SAVE.level = LEVEL; writeSave(); G.cine = null;
+  SAVE.level = LEVEL; writeSave(); G.cine = null; if(LEVEL===1&&!Object.keys(SAVE.done||{}).length&&!BOT)after(900,()=>toast(`<b>${tr(SETTINGS.lang,'firstFight')}</b>`,4200));
   resetRun(true); MOSES.play('Idle_Loop'); MOSES.obj.visible = true; LOG('level_start', { level: LEVEL });
   if (LEVEL === 2 && BOT && Q.get('dev') === 'temple') { resetRun(false); finale(true); } else if (LEVEL === 3 && BOT && Q.get('dev') === 'king') { G.t0 = now(); kingFight(); } else if (LEVEL === 3 && BOT && Q.get('dev') === 'end') { G.t0 = now(); endingL3(); } else if (LEVEL === 3) flow3(); else if (LEVEL === 4 && BOT && Q.get('dev') === 'pit') { G.t0 = now(); pitFight(); } else if (LEVEL === 4 && BOT && Q.get('dev') === 'egypt') { G.t0 = now(); egyptFight(); } else if (LEVEL === 4) flow4(); else if (LEVEL === 5 && BOT && Q.get('dev') === 'chariots') { G.t0 = now(); chariotSeq(); } else if (LEVEL === 5 && BOT && Q.get('dev') === 'river') { G.t0 = now(); riverSeq(); } else if (LEVEL === 5 && BOT && Q.get('dev') === 'pursue') { G.t0 = now(); pursueSisera(); } else if (LEVEL === 5) flow5(); else if (LEVEL === 6 && BOT && Q.get('dev') === 'barley') { G.t0 = now(); barleySeq(); } else if (LEVEL === 6 && BOT && Q.get('dev') === 'lentil') { G.t0 = now(); lentilSeq(); } else if (LEVEL === 6 && BOT && Q.get('dev') === 'well') { G.t0 = now(); wellSeq(); } else if (LEVEL === 6) flow6(); else if (LEVEL>=13) flowGrowthChapter(); else if (LEVEL === 7) flow7(); else if (LEVEL === 11) flow11(); else if (LEVEL === 12) flow12(); else if (LEVEL === 10) flow10(); else if (LEVEL === 9) flow9(); else if (LEVEL === 8) flow8(); else if (LEVEL === 2) flow2(); else if (BOT && Q.get('dev') === 'escape') { G.t0 = now(); runEscape(false); } else if (BOT && Q.get('dev') === 'jub') { G.t0 = now(); afterGoliath(); } else { cinemaIntro().then(() => flow()); }
 }
@@ -6938,7 +7015,7 @@ function switchLevel(l) {
       };
     } else {
       const prev = PREV(o.run); b.dataset.l = o.run;
-      b.innerHTML = `<div class="art" data-art="assets/art/l${o.run>12?((o.run-13)%12)+1:o.run}.jpg"></div><small class="lvc-arc">${o.arcShort || 'CAMPAIGN'}</small><b>LEVEL ${NUM(o.run)}</b><span>${o.name}</span><i>${o.place}</i>${prev ? `<em>🔒 Finish Level ${NUM(prev.run)}</em>` : ''}`;
+      b.innerHTML = `<div class="art" data-art="${o.run>12?chapterCardArt(o.run):'assets/art/l'+o.run+'.jpg'}"></div><small class="lvc-arc">${o.arcShort || 'CAMPAIGN'}</small><b>LEVEL ${NUM(o.run)}</b><span>${o.name}</span><i>${o.place}</i>${prev ? `<em>🔒 Finish Level ${NUM(prev.run)}</em>` : ''}`;
       b.onclick = async () => {
         const l = o.run; audioInit();
         if (!isOpen(l)) {
@@ -8551,6 +8628,7 @@ function initMultiplayerUI() {
   const mpClose = $('mp-btn-close');
   const cardCoop = $('card-mode-coop');
   const cardPvp = $('card-mode-pvp');
+  const cardEndless = $('card-mode-endless');
   const btnCreate = $('mp-btn-create');
   const btnJoin = $('mp-btn-join');
   const btnRefresh = $('mp-btn-refresh');
@@ -8658,18 +8736,15 @@ function initMultiplayerUI() {
   }
 
   if (cardCoop && cardPvp) {
-    cardCoop.onclick = () => {
-      cardCoop.classList.add('active');
-      cardPvp.classList.remove('active');
-      mpSelectedMode = 'coop';
-      $('mp-level-select-wrap').style.display = 'flex';
+    const pickMode = (mode, card) => {
+      for (const c of [cardCoop, cardPvp, cardEndless]) if (c) c.classList.toggle('active', c === card);
+      mpSelectedMode = mode;
+      $('mp-level-select-wrap').style.display = mode === 'coop' ? 'flex' : 'none';
+      const vis = $('mp-visibility'); if (vis && mode === 'coop-endless') vis.value = 'private';
     };
-    cardPvp.onclick = () => {
-      cardPvp.classList.add('active');
-      cardCoop.classList.remove('active');
-      mpSelectedMode = 'pvp';
-      $('mp-level-select-wrap').style.display = 'none';
-    };
+    cardCoop.onclick = () => pickMode('coop', cardCoop);
+    cardPvp.onclick = () => pickMode('pvp', cardPvp);
+    if (cardEndless) cardEndless.onclick = () => pickMode('coop-endless', cardEndless);
   }
 
   if (btnCreate) {
@@ -8971,6 +9046,41 @@ function initMultiplayerUI() {
     if (peer && msg.senderId !== NET.playerId) toastText(`${peer.name.toUpperCase()} CALLS ON THE SPIRIT OF THE LORD!`, 3200);
   });
 
+  NET.on('blessing_choices', msg => {
+    if (!NET.isCoopEndless) return;
+    toast(`✦ WAVE ${msg.wave} CLEARED · SCORE ${msg.score || 0} — choose a blessing`, 4500);
+    const box = $('blessing-cards');
+    if (!box) return;
+    $('blessing-title').textContent = tr('blessing');
+    box.innerHTML = '';
+    for (const b of msg.choices || []) {
+      const btn = document.createElement('button');
+      btn.className = 'blessing-card';
+      const h = document.createElement('b'); h.textContent = b.name;
+      const d = document.createElement('span'); d.textContent = b.desc;
+      btn.append(h, d);
+      btn.onclick = () => { NET.chooseBlessing(b.id); show('blessing-screen', false); };
+      box.appendChild(btn);
+    }
+    show('blessing-screen');
+  });
+  NET.on('blessing_chosen', msg => {
+    if (msg.playerId === NET.playerId) {
+      P.hp = msg.hp; P.maxHp = msg.maxHp;
+      toast(`✦ Blessing received · score ${msg.score || 0}`, 2600);
+    }
+  });
+  NET.on('player_revived', msg => {
+    if (msg.playerId === NET.playerId) {
+      P.hp = msg.hp; P.state = 'idle'; P.play('Idle_Loop', { restart: true });
+      if (msg.pos) { P.pos.set(msg.pos[0], msg.pos[1], msg.pos[2]); ground(P); }
+      toast('✦ A brother lifted you up!', 3200); SFX.shofar();
+    } else {
+      const p = REMOTE_PEERS.get(msg.playerId);
+      if (p) { p.dead = false; p.hp = msg.hp; p.maxHp = msg.maxHp; p.actor && p.actor.play('Idle_Loop', { restart: true }); }
+      toast(`✦ Revive! Score ${msg.score || 0}`, 2600);
+    }
+  });
   NET.on('coop_victory', msg => {
     if (G.phase !== 'play') return;
     if (G.boss && G.boss.alive) { G.boss.hp = 0; G.boss.alive = false; G.boss.play('Death01', { loop: false, ts: 0.7, restart: true }); }
@@ -8980,9 +9090,9 @@ function initMultiplayerUI() {
     after(3500, () => { NET.leaveRoom(); clearRemotePeers(); show('hud', false); show('menu', true); G.phase = 'title'; });
   });
 
-  NET.on('coop_defeat', () => {
+  NET.on('coop_defeat', msg => {
     if (G.phase !== 'play') return;
-    toast('⚔ THE HOST HAS FALLEN — THE BATTLE IS LOST!', 5000);
+    toast(NET.isCoopEndless ? `⚔ THE HOST HAS FALLEN — WAVE ${msg.wave || 1} · SCORE ${msg.score || 0}` : '⚔ THE HOST HAS FALLEN — THE BATTLE IS LOST!', 5000);
     SFX.lose && SFX.lose();
     after(4000, () => { show('menu', true); show('hud', false); NET.leaveRoom(); clearRemotePeers(); G.phase = 'title'; });
   });
@@ -9030,7 +9140,7 @@ function renderLobbyView(room) {
   $('mp-view-room').classList.remove('hidden');
 
   $('mp-room-code').textContent = room.code;
-  $('mp-room-mode-tag').textContent = room.mode === 'pvp' ? 'PVP DUEL' : 'CO-OP CAMPAIGN';
+  $('mp-room-mode-tag').textContent = room.mode === 'pvp' ? 'PVP DUEL' : room.mode === 'coop-endless' ? 'LAST STAND TOGETHER · INVITE/DEV' : 'CO-OP CAMPAIGN';
   $('mp-player-count').textContent = room.players.length;
 
   // ── Invite link: build and display ─────────────────────────
@@ -9251,6 +9361,19 @@ function updateMultiplayer(dt) {
     }
   }
 
+  if (NET.isCoop && P && P.hp > 0 && G.phase === 'play') {
+    // Stand beside a fallen brother to revive (server validates range).
+    for (const [peerId, peer] of REMOTE_PEERS) {
+      if (peer.dead && peer.actor && peer.actor.pos.distanceTo(P.pos) <= 4.2) {
+        if (!peer.reviveSentAt || performance.now() - peer.reviveSentAt > 3000) {
+          peer.reviveSentAt = performance.now();
+          toast('✦ Lifting your brother…', 1800);
+          NET.revivePlayer(peerId);
+        }
+        break;
+      }
+    }
+  }
   if (P && G.phase === 'play') {
     const curAnim = P.curAnim || (P.state === 'attack' ? 'Sword_Attack' : P.state === 'dodge' ? 'Dodge' : 'Idle_Loop');
     NET.sendState(P.pos, P.yaw, curAnim);
@@ -9332,7 +9455,8 @@ function startMultiplayerMatch(room, snapshot) {
   if (G.boss) { G.boss.remove(); G.boss = null; }
   $('boss-wrap').classList.add('hidden');
   NET.isPvP = room.mode === 'pvp';
-  NET.isCoop = room.mode === 'coop';
+  NET.isCoop = room.mode === 'coop' || room.mode === 'coop-endless';
+  NET.isCoopEndless = room.mode === 'coop-endless';
 
   const snapPlayers = snapshot && snapshot.room ? snapshot.room.players : room.players;
   for (const p of snapPlayers) {

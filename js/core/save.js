@@ -19,6 +19,7 @@ export function normalizeSettings(raw, defaults = {}) {
     shake: bool(s.shake, !!defaults.shake), gyro: bool(s.gyro, false), subs: bool(s.subs, true),
     reducedMotion: bool(s.reducedMotion, !!defaults.reducedMotion),
     touchLayout: ['standard', 'large', 'left'].includes(s.touchLayout) ? s.touchLayout : 'standard',
+    lang: ['en', 'yo'].includes(s.lang) ? s.lang : 'en', // Yoruba draft strings await delight review
   };
 }
 

@@ -11,6 +11,7 @@ import { isTypingTarget, createPressQueue } from '../js/core/input.js';
 import { createFlowTimers } from '../js/core/timers.js';
 import { QP, ARENA_BY, PITH, MUSIC_CFG } from '../js/data/config.js';
 import { UPG1, UPG7, WAVES, upgradeTableForRun, wavesForRun } from '../js/data/tables.js';
+import { BIOMES, biomeFor, chapterCardArt, motifFor, STRINGS, t, nextGoal, masteryTitle } from '../js/core/growth2.js';
 
 test('normalizeSave coerces malformed saves to safe shape', () => {
   const bad = normalizeSave({ _v: 99, open: 'yes', done: [1, 2], coins: NaN, armour: -5, up: { staff: 'x', bronze: 999 }, level: 999, unlocked: 'x', feats: null, relics: ['ok_id', 42, 'BAD ID!'], activeHero: '<script>' });
@@ -159,4 +160,24 @@ test('growth: challenge/social/season/analytics/book2 data', () => {
   assert.deepEqual(sortGroupScores([{name:'b',score:2},{name:'a',score:9}]).map(r=>r.name),['a','b']);
   assert.equal(analyticsEvent('share_record',{score:3,evil:{}}).data.score,3);
   assert.equal(BOOK2_CHAPTERS.length,12); assert.deepEqual(BOOK2_CHAPTERS.map(c=>c.run),[13,14,15,16,17,18,19,20,21,22,23,24]); assert.equal(BOOK3_CHAPTERS.length,12); assert.deepEqual(BOOK3_CHAPTERS.map(c=>c.run),[25,26,27,28,29,30,31,32,33,34,35,36]); assert.equal(GROWTH_CHAPTERS.length,24); assert.equal(BOOK3_CHAPTERS.find(c=>c.run===34).nonCombat,true); const nav=createLevelNav(LEVEL_ORDER); assert.equal(nav.isOpen({24:true},25),true); assert.equal(nav.isOpen({},25),false); assert.equal(nav.isOpen({35:true},36),true);
+});
+
+test('growth2: 24 bespoke biomes, unique card art, motifs, i18n, next goal', () => {
+  const runs = Object.keys(BIOMES).map(Number).sort((a, b) => a - b);
+  assert.deepEqual(runs, Array.from({ length: 24 }, (_, i) => i + 13));
+  assert.equal(new Set(runs.map(r => BIOMES[r].family)).size, 24);
+  for (const r of runs) {
+    assert.ok(BIOMES[r].props.length >= 4, `biome ${r} props`);
+    assert.ok(BIOMES[r].hazard.length > 8);
+    assert.ok(motifFor(r).root > 80 && motifFor(r).scale.length >= 5);
+  }
+  const arts = runs.map(r => chapterCardArt(r));
+  assert.equal(new Set(arts).size, 24);
+  assert.ok(arts.every(a => a.startsWith('data:image/svg+xml')));
+  assert.equal(biomeFor(12), null); assert.equal(chapterCardArt(12), null);
+  assert.equal(t('yo', 'levels'), STRINGS.yo.levels);
+  assert.equal(t('xx', 'levels'), STRINGS.en.levels);
+  assert.equal(nextGoal({}).id, 'first-fight');
+  assert.equal(nextGoal({ done: { 1: true }, runs: 1, dailyDone: true, bestWave: 6 }).id, 'campaign');
+  assert.ok(masteryTitle(90).includes('Champion'));
 });

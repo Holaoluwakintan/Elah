@@ -932,3 +932,8 @@ body.reduced-motion *,body.reduced-motion *::before,body.reduced-motion *::after
 .lo-social{margin:12px 0;padding:12px;border:1px solid #3a526c;border-radius:8px;background:#0f1722;text-align:left;font:13px/1.55 system-ui,sans-serif}
 .lo-social input{width:100%;box-sizing:border-box;margin:6px 0;padding:9px;border-radius:6px;border:1px solid #526b84;background:#08101a;color:#fff}
 .lo-social .row{display:flex;gap:8px;flex-wrap:wrap}.lo-social button{padding:8px 12px;border-radius:18px;border:1px solid #d6a650;background:#2a1a07;color:#ffe2a0;font-weight:700}
+
+.next-goal{max-width:92vw;margin:4px auto;padding:8px 12px;border:1px solid rgba(232,196,122,.55);border-radius:12px;background:rgba(20,10,2,.62);color:#ffe9b8;font:700 12px/1.45 system-ui,sans-serif;letter-spacing:.04em;text-shadow:0 1px 4px #000}
+.next-goal b{color:#fff3d0}.next-goal small{display:block;color:#e8cfa0;font-weight:600}
+
+.setbox{max-height:92dvh;overflow-y:auto;scrollbar-width:thin}

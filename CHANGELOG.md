@@ -6,6 +6,16 @@ every store upload and never decreases. The service-worker cache name
 embeds the version so PWA updates cannot be trapped on a stale build.
 
 ## 2.0.0 — unreleased (roadmap Phases 0–10 + growth build, 2026-12-23)
+- Growth round 2: 24 bespoke procedural biome kits for chapters 13–36
+  (lazy-loaded, Low-quality scaling), unique procedural SVG card art
+  13–36, per-chapter WebAudio motif layer over reused recorded tracks.
+- Growth round 2: hero signature props, enemy tell rings, boss intros,
+  victory pose; next-goal panel, mastery titles, first-fight onboarding,
+  6s clip export, English/Yorùbá key-menu toggle (Yorùbá draft awaiting
+  delight's review).
+- Growth round 2: co-op Last Stand endless in hidden invite/dev mode
+  only (private rooms enforced, server-authoritative waves/bosses/
+  blessings/revive/score). Public online remains hidden/disabled.
 - Growth: Mighty Men Last Stand, Daily Trial, blessings, extraction,
   records/mastery, vertical share card and friend challenges.
 - Growth: Valley visual/combat-feel slice; local group/weekly boss/season

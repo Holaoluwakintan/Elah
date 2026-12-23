@@ -91,7 +91,7 @@
     <button id="btn-endless" class="gold" style="background:linear-gradient(180deg,#8b2a1a,#4a1208);box-shadow:0 4px 18px rgba(220,60,30,.45);margin-top:2px;">⚔️ MIGHTY MEN · LAST STAND</button>
     <button id="btn-daily" class="gold" style="background:linear-gradient(180deg,#6b4a12,#2e1d05);margin-top:2px;letter-spacing:.08em;">☀ DAILY TRIAL · SAME SEED FOR EVERYONE</button>
     <div class="mrow" id="endless-variants" aria-label="Endless variants"><button class="ghost" data-variant="adullam">ADULLAM DEFENCE</button><button class="ghost" data-variant="valley">VALLEY WAVES</button><button class="ghost" data-variant="lions">LIONS’ DEN</button><button class="ghost" data-variant="jericho">JERICHO BREACH</button><button class="ghost" data-variant="dagon">DAGON’S HOUSE</button></div>
-    <div id="growth-summary" class="growth-summary" aria-live="polite"></div>
+    <div id="next-goal" class="next-goal" aria-live="polite"></div><div id="growth-summary" class="growth-summary" aria-live="polite"></div>
     <button id="btn-liveops" class="gold" style="background:linear-gradient(180deg,#244e6b,#122938);box-shadow:0 4px 18px rgba(36,78,107,.5);margin-top:2px;letter-spacing:.08em;">📜 SEASON 1 · RELIC WAR BONDS</button>
     <button id="btn-adullam" class="gold" style="margin-top:2px;letter-spacing:.12em;background:linear-gradient(180deg,#7a5220,#3d240a);box-shadow:0 4px 18px rgba(180,110,30,.4);">🏛️ CAVE OF ADULLAM · SANCTUM</button>
     <button id="btn-mp" class="gold mp-btn hidden" style="margin-top:2px;box-shadow:0 6px 24px rgba(220,150,40,.45);">⚔️ MULTIPLAYER REALM</button>
@@ -117,6 +117,7 @@
     <div class="srow"><label for="set-shake">Camera Shake</label><button class="tog" id="set-shake" aria-label="Camera shake" aria-pressed="false"></button></div>
     <div class="srow"><label for="set-gyro">Gyro Aim</label><button class="tog" id="set-gyro" aria-label="Gyro aim" aria-pressed="false"></button></div>
     <div class="srow"><label for="set-subs">Subtitles</label><button class="tog" id="set-subs" aria-label="Subtitles" aria-pressed="false"></button></div>
+    <div class="srow"><label id="set-lang-label">Language / Èdè</label><div class="seg" id="set-lang" role="group" aria-labelledby="set-lang-label"><button data-lang="en">ENGLISH</button><button data-lang="yo">YORÙBÁ</button></div></div><div class="snote" id="set-lang-note"></div>
     <div class="srow"><label id="set-touch-label">Touch Controls</label><div class="seg" id="set-touch-layout" role="group" aria-labelledby="set-touch-label"><button data-tl="standard">DEFAULT</button><button data-tl="large">LARGE</button><button data-tl="left">SOUTHPAW</button></div></div>
     <div class="srow save-backup-row">
       <label>Save Backup</label>
@@ -227,7 +228,7 @@
   <div class="wstats" id="ho-stats"></div>
   <div class="cbtns">
     <button id="ho-btn-again" class="gold">FIGHT AGAIN</button>
-    <button id="ho-btn-share" class="ghost">SHARE RECORD CARD</button><button id="ho-btn-copy" class="ghost">COPY CHALLENGE</button><button id="ho-btn-adullam" class="ghost">RETURN TO ADULLAM</button><button id="ho-btn-menu" class="ghost">MAIN MENU</button>
+    <button id="ho-btn-share" class="ghost">SHARE RECORD CARD</button><button id="ho-btn-clip" class="ghost">🎬 RECORD CLIP</button><button id="ho-btn-copy" class="ghost">COPY CHALLENGE</button><button id="ho-btn-adullam" class="ghost">RETURN TO ADULLAM</button><button id="ho-btn-menu" class="ghost">MAIN MENU</button>
   </div>
 </div>
 
@@ -278,6 +279,11 @@
           <div class="mp-mode-badge">CO-OPERATIVE</div>
           <h3>BROTHERS IN ARMS</h3>
           <p>2–4 players together as David in the Valley of Elah: server-led waves, then Goliath.</p>
+        </div>
+        <div class="mp-mode-card" data-mode="coop-endless" id="card-mode-endless">
+          <div class="mp-mode-badge">INVITE / DEV ONLY</div>
+          <h3>MIGHTY MEN · LAST STAND TOGETHER</h3>
+          <p>Private co-op endless: server-led waves, a champion every 5 waves, shared blessings and revives. Online is not public yet.</p>
         </div>
         <div class="mp-mode-card" data-mode="pvp" id="card-mode-pvp">
           <div class="mp-mode-badge">PVP DUEL</div>

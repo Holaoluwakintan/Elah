@@ -522,6 +522,11 @@ check('save upgrade tracks clamped to panel caps; stale execute press cannot fir
 
 console.log(`\n--- ELAH HONEST PROJECT CHECKS ---`);
 console.log(`Passed: ${ok.length}`);
+check('bespoke biome kits 13-36 lazy procedural', /BIOMES/.test(read('js/core/growth2.js')) && /buildBiomeKit/.test(read('js/core/biome-kit.js')) && gameJs.includes("import('./core/biome-kit.js')"));
+check('unique SVG card art 13-36 + motif layer', /chapterCardArt/.test(gameJs) && /motifTick/.test(gameJs) && /motifFor/.test(read('js/core/growth2.js')));
+check('character tells boss intro signature props', /e\.tell/.test(gameJs) && /bossIntro/.test(gameJs) && /hero signature props/.test(gameJs));
+check('retention next goal yoruba clip', /next-goal/.test(indexHtml) && /applyLanguage/.test(gameJs) && /recordClip/.test(gameJs) && /captureStream/.test(gameJs));
+check('coop endless invite-dev private only', /coop-endless/.test(read('server.js')) && /invite-only/.test(read('server.js')) && /choose_blessing/.test(read('server.js')) && /revive_player/.test(read('server.js')) && indexHtml.includes('INVITE / DEV ONLY'));
 if (warnings.length) { console.log(`\nWarnings (${warnings.length}):`); warnings.forEach(w => console.log(`  ⚠ ${w}`)); }
 if (errors.length) {
   console.log(`\nFailures (${errors.length}):`);

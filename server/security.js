@@ -2,7 +2,7 @@
 const crypto = require('crypto');
 
 const HEROES = new Set(['david', 'samson', 'abram', 'benaiah', 'barak', 'jael', 'mighty', 'adino', 'gideon', 'daniel', 'elijah', 'hezekiah', 'jonah', 'joshua', 'deborah', 'goliath']);
-const MODES = new Set(['coop', 'pvp']);
+const MODES = new Set(['coop', 'pvp', 'coop-endless']); // coop-endless: invite/dev only, private rooms enforced in server.js
 const MAX_KILLS_BY_LEVEL = { 1: 50, 2: 150, 3: 80, 4: 70, 5: 100, 6: 120, 7: 120, 8: 120, 9: 80, 10: 90, 11: 100, 12: 90 };
 const MIN_TIME_BY_LEVEL = { 1: 18, 2: 25, 3: 20, 4: 20, 5: 25, 6: 25, 7: 25, 8: 25, 9: 20, 10: 25, 11: 25, 12: 25 };
 

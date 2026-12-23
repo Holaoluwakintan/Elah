@@ -159,3 +159,73 @@ separate launch blocker if that preview ships publicly.
   biome kits/unique art/music, premium asset pipeline, co-op endless and
   public social/leaderboards pending delight's hosting/accounts/privacy/
   moderation/anti-cheat decisions, signing/store launch decisions.
+
+## 11. Bespoke biome kits, Books II–III — built (growth round 2)
+
+- 24 distinct procedural biome families for chapters 13–36 (Nile, Red Sea,
+  Sinai, Jordan, Ai, Gibeon, Hebron, Michmash, Adullam, Keilah, Ziklag,
+  praise valley, Dothan, palace, wall, furnace/Babylon, dry bones,
+  Nineveh storm, prison, shipwreck, Ephesus, Stephen, seven churches,
+  New Jerusalem), each with its own palette, sky/fog/lighting, weather
+  particles, hazard ring and at least four prop types.
+- Original procedural Three.js only — no external or unlicensed assets.
+  Instanced prop sets, deterministic placement, Low-quality count scaling
+  (0.55×, 130 particles vs 340), colliders only on major side props.
+- The kit builder (`js/core/biome-kit.js`) is lazy-loaded only for
+  chapters 13–36 so the initial shell budget did not grow; sampled kits
+  measured 846–2,971 triangles and 10–16 meshes in browser QA.
+- Honest ceiling: kits dress the shared base worlds with bespoke
+  geometry/atmosphere; they are not bespoke terrain meshes per chapter,
+  and base-world silhouettes can still show at the edges.
+
+## 12. Unique card art + music motifs — built
+
+- Chapters 13–36 each get unique procedurally generated SVG card art
+  (biome palette gradient, silhouettes, icon, chapter number) generated
+  in-repo at runtime; no external images. Book I keeps its existing art
+  (shared-art warning for Book I remains).
+- Recorded tracks are still reused across chapters; an original
+  procedural WebAudio motif layer (per-chapter root/tempo/scale, kinnor
+  plucks + pad + rim) now varies chapters 13–36 under the recorded track.
+  This is variation, not 24 unique recorded scores.
+
+## 13. Character premium pass — built within ceiling
+
+- Hero signature props (Esther crown/sceptre, Nehemiah trowel, Paul/
+  Ezekiel/John scroll, Peter keys, Stephen palm, Elisha mantle, Caleb
+  staff, Jonathan bow, Jehoshaphat harp), shoulder mantles, arm bands.
+- Enemy tell rings (red melee / amber archer) that flare during windup;
+  boss intro with horn, shake, warning toast and brief cinematic framing
+  (reduced-motion safe); victory dance pose for player and allies.
+- Ceiling unchanged: shared base rig/animation library, no new mocap,
+  facial capture or unique hero meshes — stylised polish, not photoreal
+  or COD-level human fidelity.
+
+## 14. Co-op Last Stand (invite/dev only) — built, still hidden
+
+- `coop-endless` room mode behind the existing gates only
+  (`ELAH_ONLINE=1` server + `?online=1` client); public UI stays hidden
+  and the server refuses public endless rooms (private/invite only).
+- Server-authoritative: deterministic seeded waves, elite every 3,
+  champion boss + adds every 5, blessing choices issued and applied by
+  the server (heal/might/guard/swift/endure), proximity revive with
+  server range validation, server score (kills/wave/time/revives).
+  Forged blessings, duplicate choices and client damage claims rejected.
+- Two-client tests cover public-room refusal, wave spawn, blessing sync,
+  once-per-wave enforcement, wave advance, revive and score.
+- Not a public launch: hosting, accounts, privacy, moderation and
+  real-network playtest decisions remain delight's.
+
+## 15. Retention polish — built
+
+- Next-goal home panel with mastery stars/title ladder; first-fight
+  onboarding toast; 6-second canvas clip export (WebM/MP4 via
+  MediaRecorder, share or download, honest unsupported fallback).
+- English/Yorùbá toggle for key menus/objectives. Yorùbá strings are a
+  draft explicitly marked as needing delight's review — not a full
+  localisation claim.
+- Settings panel now scrolls instead of overflowing under the install
+  banner.
+- Browser evidence: `~/workspace/games/elah-qa/2026-12-23/growth3/`
+  (next-goal, Yorùbá settings, 24 unique SVG cards, biome screenshots
+  for chapters 13/14/18/26/28/36, zero console/exception/failed).
