@@ -55,7 +55,7 @@ const BUDGETS = {
   heroGlbBytes:          1800000,
   musicTotalBytes:       4800000, // mirrors check_perf_budget.js
   realismDevRawBytes:    15400000, // measured 14,868,585 // dev-only; must never leak into the public bundle
-  characterDevRawBytes: 18500000, // measured 17,453,041: CC0 David/Goliath/Deborah/Esther x3 LOD, 1K PBR; dev-only, excluded from public/mobile
+  characterDevRawBytes: 19600000, // measured 19,125,324: CC0 x4 x3 LOD + eyeballs/lids/lashes/brow+hair strand cards, PBR; dev-only, excluded from public/mobile
   duplicateRedundantBytes: 1000000, // measured 931,265 // exact-duplicate copies across realism tiers
 };
 

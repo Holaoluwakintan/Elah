@@ -265,33 +265,33 @@
       ],
       "files": {
         "david-base.glb": {
-          "bytes": 2774620,
-          "sha256": "c8e14714c52f12b0e96f7050165d13a128c934c02da26e2aee698d3755949782",
-          "triangles": 31780,
-          "meshes": 9,
-          "draw_calls": 9
+          "bytes": 2700504,
+          "sha256": "8dc62132d11c17cf1408c66fcc1e8905f4b5b5a4436f1ffc34e9eacad8d0036c",
+          "triangles": 34710,
+          "meshes": 15,
+          "draw_calls": 15
         },
         "david-base-lod1.glb": {
-          "bytes": 1023308,
-          "sha256": "db0b7432e177e72a5c617818191e565758025a2527c0bbd6f5b0b08914e66884",
-          "triangles": 13784,
-          "meshes": 9,
-          "draw_calls": 9
+          "bytes": 1453252,
+          "sha256": "b797efe9bd3639802902175499281bffa5d5cb3d0170fee775342e105b4dee56",
+          "triangles": 15442,
+          "meshes": 15,
+          "draw_calls": 15
         },
         "david-base-lod2.glb": {
-          "bytes": 532692,
-          "sha256": "b24d7a17d20f3ef0a02491fae382923e5c235b8ed3ebec1ec63ce7c12de3da49",
-          "triangles": 6062,
-          "meshes": 9,
-          "draw_calls": 9
+          "bytes": 624084,
+          "sha256": "59cd015d0af34dafae34f19cae606e8ccc5ea4283fc5294be76305d02844e728",
+          "triangles": 7358,
+          "meshes": 15,
+          "draw_calls": 15
         },
         "david-fullbody.png": {
-          "bytes": 78426,
-          "sha256": "bcef4fe16b67a488b7885bdfe59aab9955035da68cc162884e180c738510eed7"
+          "bytes": 78646,
+          "sha256": "157d50a91202ee228941a3e5dba6e3dd9b7ae2bd20f9208430f6aba6a022c8de"
         },
         "david-closeup.png": {
-          "bytes": 73532,
-          "sha256": "b1437a02343e6de0d5dc740541df4afda587147b744773df6f3a931536336971"
+          "bytes": 76661,
+          "sha256": "8c7500a7ec67c79fd4682eb8408410f757411f149a80a0106b7ad011db67c340"
         }
       }
     },
@@ -544,33 +544,33 @@
       ],
       "files": {
         "goliath-base.glb": {
-          "bytes": 2592600,
-          "sha256": "8300d2b743b8dd473ba908966625ffbbeebb47311ca241f4cc801c01542e0bed",
-          "triangles": 30872,
-          "meshes": 11,
-          "draw_calls": 11
+          "bytes": 2449480,
+          "sha256": "aca0ef59fcdb09e49d245a5e0b5a4c65a3ca6ffc0b9ff6f0851367b87b7a7f99",
+          "triangles": 32334,
+          "meshes": 16,
+          "draw_calls": 16
         },
         "goliath-base-lod1.glb": {
-          "bytes": 997688,
-          "sha256": "511465a31bac1fab4775c4bdf2d209b613487d530d437d2e67ab97bc0460a043",
-          "triangles": 13779,
-          "meshes": 11,
-          "draw_calls": 11
+          "bytes": 1389608,
+          "sha256": "ce1a858fd0265f52ab81179a5b56cc3edc06e3dee6f81372312314ad981b2c00",
+          "triangles": 14033,
+          "meshes": 16,
+          "draw_calls": 16
         },
         "goliath-base-lod2.glb": {
-          "bytes": 561552,
-          "sha256": "be1c07724330bc90a1fca18a0e6933ca5f504fa81248bc022dc76b9061bb1614",
-          "triangles": 6603,
-          "meshes": 11,
-          "draw_calls": 11
+          "bytes": 637008,
+          "sha256": "ae07fedf553cb0d4d9de918df1b70a003677aaa2d8ea80f683429d554f72313b",
+          "triangles": 6668,
+          "meshes": 16,
+          "draw_calls": 16
         },
         "goliath-fullbody.png": {
-          "bytes": 84126,
-          "sha256": "281932753f9993731ba7753ae27363b703978135aa9aceaeeaf6d33f8bc8d45e"
+          "bytes": 81779,
+          "sha256": "c19f942eb5654e39ac96bf13e523525316da490e07728353a98722516525cdf5"
         },
         "goliath-closeup.png": {
-          "bytes": 69571,
-          "sha256": "91df31095cfd2bcdf410b20e140d5c5cc725fa706daeeafa79ac5ebd66b43996"
+          "bytes": 69419,
+          "sha256": "da0f70a41d0ad0d934a116d21f1367bdd1685a685ce67526ac7776d9275fb3db"
         }
       }
     },
@@ -803,33 +803,33 @@
       ],
       "files": {
         "deborah-base.glb": {
-          "bytes": 2762280,
-          "sha256": "3184794796d29df2cca3abc9871c735f582c4200561b56741cbefb8b2d02edd0",
-          "triangles": 31916,
-          "meshes": 10,
-          "draw_calls": 10
+          "bytes": 2716740,
+          "sha256": "7949577879b9184f8215f4af51994c801590fe8e054287182eb43ddd5576d353",
+          "triangles": 34618,
+          "meshes": 16,
+          "draw_calls": 16
         },
         "deborah-base-lod1.glb": {
-          "bytes": 1029920,
-          "sha256": "755684dfbb16a03f42d07e6f8497346dda5813226d611d7954e30172866e6ee5",
-          "triangles": 13683,
-          "meshes": 10,
-          "draw_calls": 10
+          "bytes": 1462096,
+          "sha256": "2458324016dc28c4c49d0639284f69d7183803084254ed4c9f5f35fabd80bd5e",
+          "triangles": 15101,
+          "meshes": 16,
+          "draw_calls": 16
         },
         "deborah-base-lod2.glb": {
-          "bytes": 552516,
-          "sha256": "28003c2d7397bfb4eed07052520eb49616f49677ae389c427ef82b8fce97b755",
-          "triangles": 6378,
-          "meshes": 10,
-          "draw_calls": 10
+          "bytes": 637844,
+          "sha256": "0d2d1f28ea26adccdc260284d04bdf614ba32b44fc057a96403b20f2f53d6ab2",
+          "triangles": 7509,
+          "meshes": 16,
+          "draw_calls": 16
         },
         "deborah-fullbody.png": {
-          "bytes": 65509,
-          "sha256": "c5e7d33ee29a74b3fe0b82b10d82a81f4c66676661f7a86833c4e9be2087b74b"
+          "bytes": 68473,
+          "sha256": "3a5415481242c093541ae3ab0e4ffe04a97c917b5873438e466f7f70b8c3e451"
         },
         "deborah-closeup.png": {
-          "bytes": 60921,
-          "sha256": "c2d73f6f0f422ff39f5a1df3f9ef447aeb10b43bad1de1ff2dbdefa8dc098781"
+          "bytes": 71390,
+          "sha256": "a5330dafccd676a45e25f172bf596dc4ff17a01b557f7ae0f733aa9eb00ae676"
         }
       }
     },
@@ -1077,33 +1077,33 @@
       ],
       "files": {
         "esther-base.glb": {
-          "bytes": 2862516,
-          "sha256": "0037ee71be9acce23c982f9450fc1fe8ec8515764c11701177fc1892ae2f3d42",
-          "triangles": 34572,
-          "meshes": 14,
-          "draw_calls": 14
+          "bytes": 2650488,
+          "sha256": "ca003f1d05217c859367c6623f71a532496c814cdce9687c10a86c8d1ced75ae",
+          "triangles": 36214,
+          "meshes": 19,
+          "draw_calls": 19
         },
         "esther-base-lod1.glb": {
-          "bytes": 1106464,
-          "sha256": "2759c77f658b210b5cf27511cc331a57c7bd7e3c5f087edc12149284c1f0a176",
-          "triangles": 15588,
-          "meshes": 14,
-          "draw_calls": 14
+          "bytes": 1495264,
+          "sha256": "69731d518c7619fc496fe1916ae34e70ade655ee6431d32274c84a60b9c040f2",
+          "triangles": 15990,
+          "meshes": 19,
+          "draw_calls": 19
         },
         "esther-base-lod2.glb": {
-          "bytes": 556124,
-          "sha256": "944c889a09708a8a7fb719295ad3b6d00ad9f0b9b8686b3375a80189d6025e7a",
-          "triangles": 6727,
-          "meshes": 14,
-          "draw_calls": 14
+          "bytes": 644020,
+          "sha256": "bb94929fe8ff12a9a963730d2576d572743c9ef3fca32df7ed290a2b6a34ed90",
+          "triangles": 6899,
+          "meshes": 19,
+          "draw_calls": 19
         },
         "esther-fullbody.png": {
-          "bytes": 71018,
-          "sha256": "9208a916030a7f83d5fa7ffe1d1249459d37481d0163e5d5d378e2d825934d3d"
+          "bytes": 70165,
+          "sha256": "0a82d0d25126c5d27d2f481abe5ff2cbd02f5d3450a64f4cece1a0a9c1b6a5c7"
         },
         "esther-closeup.png": {
-          "bytes": 66341,
-          "sha256": "42711126b73ad338a497e7fd048a21be3c9bb9c0778cd61ce6fab16f6f78b287"
+          "bytes": 64115,
+          "sha256": "ba86c0c25e87163434baf4ed261fa1c8f365e4933d259fd2ca0d150c2e8ee58c"
         }
       }
     }

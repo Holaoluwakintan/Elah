@@ -159,7 +159,7 @@ test('applyLanguage wiring targets exist and referenced-key floor holds', async 
   for (const id of new Set(ids)) assert.ok(html.includes(`id="${id}"`), `missing #${id} in index.html`);
   const referenced = new Set([...game.matchAll(/'([a-z]+\.[a-zA-Z0-9_.]+)'/g)].map((m) => m[1])
     .filter((k) => STRINGS.en[k]));
-  assert.ok(referenced.size >= 74, `referenced i18n keys ${referenced.size} below floor 74`);
+  assert.ok(referenced.size >= 76, `referenced i18n keys ${referenced.size} below floor 76`);
 });
 
 test('static surface: dialogs labelled, decorative layers hidden, security meta parity', async () => {
@@ -229,6 +229,12 @@ test('leaderboard keys exist in both locales with matching placeholders', async 
   assert.ok(!game.includes('Chronicles unavailable'), 'no hard-coded unavailable copy');
   // Gating unchanged: leaderboard still off unless FEATURES opens it.
   assert.match(game, /function openLeaderboard\(\) \{\s*if \(!FEATURES\.leaderboard\) return;/);
+  // Reset progress: localized label+confirm, deletes every progress copy.
+  assert.ok(game.includes("['btn-reset','menu.resetProgress']"), 'reset label localized');
+  assert.ok(game.includes("'menu.resetConfirm'"), 'reset confirm localized');
+  assert.ok(game.includes("SAVE_KEY + '-backup-before-import'"), 'reset deletes import backup');
+  assert.ok(game.includes("SAVE_KEY + '-quarantine'"), 'reset deletes quarantine copy');
+  assert.match(game, /btn-reset'\).*preventDefault/s, 'reset anchor does not jump');
 });
 
 test('lb/mp hidden dialogs are in focus-trap handling', async () => {

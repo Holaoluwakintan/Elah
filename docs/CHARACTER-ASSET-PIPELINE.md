@@ -142,3 +142,32 @@ sculpt/texture/hair work (now possible in Blender+MPFB locally) or
 commission. Still needed from delight: Moses/Elijah, Samson, Philistine
 soldier, Valley environment references; Deborah literal-vs-translated
 and unlabeled-reference mapping remain delight's call.
+
+## Eye/hair/brow/skin fix round (2026-12-23 late)
+
+Close-ups exposed unacceptable eyes (black/white discs), rectangular brow
+cards, helmet/sheet hair, grey beard wall, flat skin. Generator fixes:
+proper UV eyeball spheres (sclera veins, radial iris striations, limbal
+ring, pupil, baked catchlight, per-character iris colour), eyelid tube
+arcs + tapered lash fringe, 3-segment tapered brow strand cards per brow,
+scalp caps under curl cards, smaller layered curl cards with radial alpha
+falloff, Deborah staggered side falls, Esther close bob cap (strand-texture
+material) + fringe + narrow strand cards, Goliath narrower layered beard
+cards following the jaw + split mustache, KHR_materials_specular low on
+hair/brow (kills grey area-light wash), richer skin mottling/freckles/warm
+blotching + vertex-colour cheek/nose/ear warmth and jaw shadow; Blender
+evidence renders add SSS-ish skin. Character dev-only budget raised
+18.5->19.6 MB with reason (eyeballs/lids/brows/hair cards; still excluded
+from public/mobile).
+
+Honest grade vs delight references: eyes now read as eyes (iris/pupil/
+catchlight) — the single biggest fix. Brows are dark/tapered but scratchy.
+Skin warmer with variation, still smooth/plastic at close range, no pores/
+scars/wrinkles of the Goliath reference. David/Deborah curls still read as
+dark scallop/disc cards, not individual curls; Esther bob still helmet +
+curtain sheets; Goliath beard still a card wall with mask mustache, far
+from strand beard. Overall maybe 3.5-4/10 vs reference fidelity: correct
+anatomy/proportions/rig base with believable eyes, not premium characters.
+Next real step is Blender sculpt/texture/hair-particle work per character
+or commissioned/licensed models — more card tweaks have hit diminishing
+returns. Still need Moses/Elijah, Samson, Philistine, Valley references.

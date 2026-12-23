@@ -54,6 +54,16 @@ def render_one(name):
     path = os.path.join(src_dir, f"{name}-base.glb")
     bpy.ops.import_scene.gltf(filepath=path)
     meshes = [o for o in bpy.context.scene.objects if o.type == "MESH"]
+    for mat in bpy.data.materials:
+        if not mat.use_nodes:
+            continue
+        for node in mat.node_tree.nodes:
+            if node.type != "BSDF_PRINCIPLED":
+                continue
+            if mat.name.startswith("skin"):
+                node.inputs["Subsurface Weight"].default_value = 0.45
+                node.inputs["Subsurface Radius"].default_value = (0.55, 0.22, 0.12)
+                node.inputs["Subsurface Scale"].default_value = 0.012
     height = max((o.matrix_world @ Vector(c)).z for o in meshes for c in o.bound_box)
     scene = bpy.context.scene
     scene.render.engine = "CYCLES"  # headless VM has no libEGL for Eevee

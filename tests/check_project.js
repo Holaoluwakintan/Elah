@@ -212,7 +212,7 @@ check('menu music exists', exists('audio/music_menu.mp3'));
     /export function normalizeSave\(raw\)/.test(read('js/core/save.js')) && /from '.\/core\/save.js'/.test(gameJs)
     && /return normalizeSave\(s\)/.test(gameJs) && /migrateSaveV1toV2\(data/.test(gameJs)
     && /-quarantine/.test(gameJs) && /backup-before-import/.test(gameJs) && /file\.size > 262144/.test(gameJs));
-  check('reset clears v1 and v2 saves', /removeItem\(SAVE_KEY\); localStorage\.removeItem\(SAVE_KEY_V1\)/.test(gameJs));
+  check('reset clears v1, v2, backup and quarantine saves', /\[SAVE_KEY, SAVE_KEY_V1, SAVE_KEY \+ '-backup-before-import', SAVE_KEY \+ '-quarantine'\]/.test(gameJs) && /menu\.resetConfirm/.test(gameJs));
   check('settings values are validated/clamped', /const vol =/.test(read('js/core/save.js')) && /\['auto', 'low', 'med', 'high'\]\.includes\(s\.q\)/.test(read('js/core/save.js')) && /normalizeSettings\(/.test(gameJs));
   // Functional: run normalizeSave against malformed saves.
   const fnSrc = (read('js/core/save.js').match(/export const UP0[\s\S]*?export function migrateSaveV1toV2/) || [])[0] || '';

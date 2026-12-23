@@ -29,27 +29,27 @@ RNG = np.random.default_rng(20261223)
 
 CHARACTERS = {
     "david": dict(
-        height_m=1.65, skin=(0.45, 0.29, 0.19), hair=(0.05, 0.03, 0.02),
+        height_m=1.65, skin=(0.42, 0.26, 0.165), hair=(0.05, 0.03, 0.02),
         macro=dict(gender=0.92, age=0.40, muscle=0.46, weight=0.44,
                    proportions=0.34, height=0.36, cupsize=0.5, firmness=0.5,
                    race=dict(african=0.45, asian=0.0, caucasian=0.55)),
         extra_targets=[("head/head-round", 0.35), ("head/head-scale-vert-incr", 0.30),
                        ("cheek/l-cheek-volume-incr", 0.25), ("cheek/r-cheek-volume-incr", 0.25),
                        ("chin/chin-width-decr", 0.30), ("eyes/l-eye-scale-incr", 0.35), ("eyes/r-eye-scale-incr", 0.35)],
-        hair_style="curls", beard=0.0, outfit="tunic", width_scale=0.94),
+        hair_style="curls", beard=0.0, iris_color=(0.20, 0.11, 0.05), outfit="tunic", width_scale=0.94),
     "goliath": dict(
-        height_m=2.55, skin=(0.55, 0.38, 0.27), hair=(0.04, 0.03, 0.025),
+        height_m=2.55, skin=(0.46, 0.29, 0.19), hair=(0.04, 0.03, 0.025),
         macro=dict(gender=1.0, age=0.63, muscle=0.96, weight=0.76,
                    proportions=0.86, height=0.96, cupsize=0.5, firmness=0.5,
                    race=dict(african=0.25, asian=0.0, caucasian=0.75)),
         extra_targets=[("head/head-square", 0.55), ("chin/chin-width-incr", 0.65),
                        ("chin/chin-prominent-incr", 0.45), ("forehead/forehead-nubian-incr", 0.40),
                        ("neck/neck-scale-horiz-incr", 0.60), ("torso/measure-shoulder-dist-incr", 0.50)],
-        hair_style="bald", beard=1.0, outfit="armour", width_scale=1.20),
+        hair_style="bald", beard=1.0, iris_color=(0.28, 0.20, 0.09), outfit="armour", width_scale=1.20),
     # Deborah: translated reference (expressive, curly-haired, joyful
     # authority) into an adult biblical judge/prophet — no felt/glasses/phone.
     "deborah": dict(
-        height_m=1.68, skin=(0.47, 0.30, 0.20), hair=(0.06, 0.035, 0.02),
+        height_m=1.68, skin=(0.44, 0.27, 0.175), hair=(0.06, 0.035, 0.02),
         macro=dict(gender=0.06, age=0.54, muscle=0.40, weight=0.47,
                    proportions=0.44, height=0.46, cupsize=0.55, firmness=0.55,
                    race=dict(african=0.50, asian=0.0, caucasian=0.50)),
@@ -60,12 +60,12 @@ CHARACTERS = {
                        ("mouth/mouth-lowerlip-volume-incr", 0.40),
                        ("mouth/mouth-cupidsbow-incr", 0.35), ("mouth/mouth-angles-up", 0.30),
                        ("nose/nose-point-width-decr", 0.25)],
-        hair_style="long_curls", beard=0.0, outfit="robe", width_scale=0.96,
+        hair_style="long_curls", beard=0.0, iris_color=(0.18, 0.10, 0.05), outfit="robe", width_scale=0.96,
         cloth_color=(0.55, 0.30, 0.16), lip_color=(0.42, 0.16, 0.13)),
     # Esther: translated reference (poised, sleek hair, layered elegance)
     # into a biblical queen — layered robe + jewellery, no modern fashion.
     "esther": dict(
-        height_m=1.70, skin=(0.56, 0.38, 0.26), hair=(0.03, 0.025, 0.02),
+        height_m=1.70, skin=(0.52, 0.34, 0.23), hair=(0.03, 0.025, 0.02),
         macro=dict(gender=0.05, age=0.46, muscle=0.34, weight=0.42,
                    proportions=0.50, height=0.48, cupsize=0.50, firmness=0.60,
                    race=dict(african=0.30, asian=0.15, caucasian=0.55)),
@@ -77,7 +77,7 @@ CHARACTERS = {
                        ("mouth/mouth-lowerlip-volume-incr", 0.50),
                        ("mouth/mouth-cupidsbow-incr", 0.50),
                        ("nose/nose-point-width-decr", 0.40), ("nose/nose-curve-concave", 0.25)],
-        hair_style="sleek_bob", beard=0.0, outfit="gown", width_scale=0.94,
+        hair_style="sleek_bob", beard=0.0, iris_color=(0.14, 0.08, 0.04), outfit="gown", width_scale=0.94,
         cloth_color=(0.62, 0.55, 0.34), lip_color=(0.48, 0.15, 0.14)),
 }
 
@@ -188,8 +188,10 @@ class Mesh:
     def __init__(self, name, material):
         self.name, self.material = name, material
         self.pos, self.uv, self.joints, self.weights, self.tris = [], [], [], [], []
-    def add_vertex(self, p, uv, joints, weights):
+        self.colors = []
+    def add_vertex(self, p, uv, joints, weights, color=None):
         self.pos.append(p); self.uv.append(uv)
+        self.colors.append(color if color is not None else (1.0, 1.0, 1.0))
         self.joints.append(joints); self.weights.append(weights)
         return len(self.pos) - 1
     def finalize(self):
@@ -198,6 +200,7 @@ class Mesh:
         self.joints = np.array(self.joints, np.uint16)
         self.weights = np.array(self.weights, np.float32)
         self.tris = np.array(self.tris, np.uint32)
+        self.colors = np.array(self.colors, np.float32)
         self.normals = smooth_normals(self.pos.astype(np.float64), self.tris).astype(np.float32)
         return self
 
@@ -211,8 +214,10 @@ def cluster_decimate(mesh, cell):
         remap[i] = table[k]
     n = len(table)
     pos = np.zeros((n, 3)); uv = np.zeros((n, 2)); cnt = np.zeros(n)
+    col = np.zeros((n, 3))
     np.add.at(pos, remap, mesh.pos); np.add.at(uv, remap, mesh.uv); np.add.at(cnt, remap, 1)
-    pos /= cnt[:, None]; uv /= cnt[:, None]
+    np.add.at(col, remap, mesh.colors)
+    pos /= cnt[:, None]; uv /= cnt[:, None]; col /= cnt[:, None]
     # skin weights: sum per (cell, joint), keep top 4
     wmap = [dict() for _ in range(n)]
     for i in range(len(mesh.pos)):
@@ -230,6 +235,7 @@ def cluster_decimate(mesh, cell):
     keep = (tris[:, 0] != tris[:, 1]) & (tris[:, 1] != tris[:, 2]) & (tris[:, 0] != tris[:, 2])
     out = Mesh(mesh.name, mesh.material)
     out.pos, out.uv, out.joints, out.weights = pos.astype(np.float32), uv.astype(np.float32), joints, weights
+    out.colors = col.astype(np.float32)
     out.tris = tris[keep].astype(np.uint32)
     out.normals = smooth_normals(out.pos.astype(np.float64), out.tris).astype(np.float32)
     return out
@@ -263,14 +269,19 @@ def make_textures(spec):
         field += amp * np.array(Image.fromarray((small * 255).astype(np.uint8))
                                 .resize((size, size), Image.BICUBIC), np.float32) / 255
     pores = (rng.random((size, size)) > 0.997).astype(np.float32)
+    freck = (rng.random((size, size)) > 0.9992).astype(np.float32)
     field = field / field.max()
-    v = np.clip(0.88 + 0.24 * field - 0.10 * pores, 0.7, 1.15)
+    v = np.clip(0.80 + 0.38 * field - 0.12 * pores - 0.18 * freck, 0.62, 1.12)
     rgb = np.clip(np.array(spec["skin"])[None, None, :] * v[:, :, None], 0, 1)
+    # warm red-brown blotching (blood flow / sun) so skin is not flat
+    warm = np.clip(field - 0.45, 0, 0.55)
+    rgb[:, :, 0] = np.clip(rgb[:, :, 0] + warm * 0.10, 0, 1)
+    rgb[:, :, 2] = np.clip(rgb[:, :, 2] - warm * 0.05, 0, 1)
     tex["skin"] = Image.fromarray((rgb * 255).astype(np.uint8))
     rough = np.clip(0.58 + 0.22 * (field - 0.5) + 0.15 * pores, 0.35, 0.9)
     tex["skin_rough"] = Image.fromarray(
         (np.stack([np.zeros_like(rough), rough, np.zeros_like(rough)], -1) * 255).astype(np.uint8))
-    tex["skin_normal"] = height_to_normal(field * 0.6 + pores * 0.4, 1.6)
+    tex["skin_normal"] = height_to_normal(field * 0.6 + pores * 0.4, 1.6).resize((512, 512), Image.LANCZOS)
     # 1K woven cloth: warp/weft checker + fibre noise, normal from weave.
     cloth_base = spec.get("cloth_color") or ((0.62, 0.52, 0.36) if spec["outfit"] == "tunic" else (0.36, 0.24, 0.15))
     yy, xx = np.mgrid[0:size, 0:size]
@@ -278,8 +289,8 @@ def make_textures(spec):
     fibre = rng.random((size, size)).astype(np.float32) * 0.12
     v = np.clip(0.82 + 0.20 * weave + fibre, 0.65, 1.15)
     rgb = np.clip(np.array(cloth_base)[None, None, :] * v[:, :, None], 0, 1)
-    tex["cloth"] = Image.fromarray((rgb * 255).astype(np.uint8))
-    tex["cloth_normal"] = height_to_normal(weave * 0.7 + fibre, 2.2)
+    tex["cloth"] = Image.fromarray((rgb * 255).astype(np.uint8)).resize((512, 512), Image.LANCZOS)
+    tex["cloth_normal"] = height_to_normal(weave * 0.7 + fibre, 2.2).resize((512, 512), Image.LANCZOS)
     tex["cloth_rough"] = Image.fromarray(
         (np.stack([np.zeros((size, size), np.float32),
                    np.full((size, size), 0.9, np.float32),
@@ -294,22 +305,74 @@ def make_textures(spec):
             d.pieslice([x, y - 18, x + 34, y + 22], 0, 180, fill=(128 + tone, 112 + tone, 88 + tone), outline=(52, 44, 34))
     tex["scales"] = img
     tex["scales_rough"] = noise_img(256, (0.42, 0.42, 0.42), 0.3, 16)
-    # hair cards: strand alpha
+    # hair cards: tapered strands, alpha fading toward the tip (v=1)
     img = Image.new("RGBA", (512, 512), (0, 0, 0, 0)); d = ImageDraw.Draw(img)
     rng = np.random.default_rng(17)
     base = tuple(int(c * 255) for c in spec["hair"])
-    for _ in range(1100):
-        x = rng.uniform(8, 504); sway = rng.uniform(-52, 52); w = rng.uniform(1.5, 3.5)
-        tone = tuple(min(255, int(c * rng.uniform(0.7, 2.4))) for c in base)
-        d.line([(x, 0), (x + sway * 0.4, 256), (x + sway, 512)], fill=tone + (235,), width=int(w))
-    tex["hair"] = img
-    # curl cards: tight spiral clumps
+    for _ in range(1500):
+        x = rng.uniform(8, 504); sway = rng.uniform(-38, 38); w = rng.uniform(1.2, 2.6)
+        tone = tuple(min(255, int(c * rng.uniform(0.6, 2.0) + rng.uniform(0, 14))) for c in base)
+        steps = 14
+        for i in range(steps):
+            t0, t1 = i / steps, (i + 1) / steps
+            a = int(245 * (1 - t0) ** 0.55)
+            d.line([(x + sway * t0 * t0, t0 * 512), (x + sway * t1 * t1, t1 * 512)],
+                   fill=tone + (a,), width=max(1, int(w * (1 - t0 * 0.7))))
+    tex["hair"] = img.resize((384, 384), Image.LANCZOS)
+    # curl cards: filled dark clumps with spiral highlight strokes
     img = Image.new("RGBA", (512, 512), (0, 0, 0, 0)); d = ImageDraw.Draw(img)
+    for _ in range(420):
+        cx, cy, r = rng.uniform(6, 506), rng.uniform(6, 506), rng.uniform(16, 42)
+        tone = tuple(min(255, int(c * rng.uniform(0.5, 1.25))) for c in base)
+        d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=tone + (250,))
+    for _ in range(1500):
+        cx, cy, r = rng.uniform(6, 506), rng.uniform(6, 506), rng.uniform(8, 26)
+        tone = tuple(min(255, int(c * rng.uniform(1.2, 4.2) + rng.uniform(6, 42))) for c in base)
+        a0 = rng.uniform(0, 360)
+        d.arc([cx - r, cy - r, cx + r, cy + r], a0, a0 + rng.uniform(160, 340),
+              fill=tone + (245,), width=3)
+    arr = np.array(img).astype(np.float32)
+    yy, xx = np.mgrid[0:512, 0:512]
+    dist = np.sqrt(((xx - 256) / 256) ** 2 + ((yy - 256) / 256) ** 2)
+    fall = np.clip(1.15 - dist, 0, 1) ** 0.7
+    noise = 0.75 + 0.25 * rng.random((512, 512)).astype(np.float32)
+    arr[:, :, 3] *= fall * noise
+    tex["curls"] = Image.fromarray(arr.astype(np.uint8)).resize((384, 384), Image.LANCZOS)
+    # brow card: tapered strand wedge (thick inner, fine tail)
+    img = Image.new("RGBA", (256, 64), (0, 0, 0, 0)); d = ImageDraw.Draw(img)
     for _ in range(900):
-        cx, cy, r = rng.uniform(10, 502), rng.uniform(10, 502), rng.uniform(12, 30)
-        tone = tuple(min(255, int(c * rng.uniform(0.5, 1.7))) for c in base)
-        d.arc([cx - r, cy - r, cx + r, cy + r], rng.uniform(0, 360), rng.uniform(200, 560), fill=tone + (240,), width=3)
-    tex["curls"] = img
+        t = rng.random() ** 0.8
+        x = 6 + t * 244
+        thick = 21 * (1 - t) + 4
+        y = 32 + rng.normal(0, thick * 0.32) - 6 * math.sin(t * math.pi)
+        tone = tuple(min(255, int(c * rng.uniform(0.6, 1.9) + rng.uniform(0, 10))) for c in base)
+        d.line([(x, y), (x + rng.uniform(7, 15), y - rng.uniform(0, 3))],
+               fill=tone + (int(240 * (1 - t * 0.45)),), width=2)
+    tex["brow"] = img.resize((128, 32), Image.LANCZOS)
+    # eyeball: sclera with veins, radial iris, limbal ring, pupil, catchlight.
+    # Equirect-ish: iris centred (u .5, v .5) facing +Z on our sphere UVs.
+    W, Hh = 512, 256
+    img = Image.new("RGB", (W, Hh), (232, 222, 208)); d = ImageDraw.Draw(img)
+    for _ in range(46):  # faint veins away from iris
+        x, y = rng.uniform(0, W), rng.uniform(0, Hh)
+        if abs(x - W / 2) < 86 and abs(y - Hh / 2) < 86:
+            continue
+        d.line([(x, y), (x + rng.uniform(-26, 26), y + rng.uniform(-8, 8))],
+               fill=(196, 150, 140), width=1)
+    iris_rgb = spec.get("iris_color", (0.16, 0.09, 0.04))
+    cx, cy, rx, ry = W / 2, Hh / 2, 62, 62
+    d.ellipse([cx - rx, cy - ry, cx + rx, cy + ry],
+              fill=tuple(int(c * 255) for c in iris_rgb))
+    for _ in range(900):  # radial striations
+        a = rng.uniform(0, 2 * math.pi); r0 = rng.uniform(20, 34); r1 = rng.uniform(44, 60)
+        tone = tuple(min(255, int(c * 255 * rng.uniform(0.45, 2.1))) for c in iris_rgb)
+        d.line([(cx + r0 * math.cos(a), cy + r0 * math.sin(a)),
+                (cx + r1 * math.cos(a), cy + r1 * math.sin(a))], fill=tone, width=1)
+    d.ellipse([cx - rx, cy - ry, cx + rx, cy + ry], outline=(18, 10, 6), width=5)
+    d.ellipse([cx - 25, cy - 25, cx + 25, cy + 25], fill=(6, 4, 3))
+    d.ellipse([cx + 12, cy - 34, cx + 30, cy - 16], fill=(255, 252, 246))
+    d.ellipse([cx - 30, cy + 18, cx - 20, cy + 28], fill=(210, 200, 188))
+    tex["eye"] = img.resize((256, 128), Image.LANCZOS)
     return tex
 
 # ---------------------------------------------------------------- rig / anim
@@ -426,6 +489,8 @@ def write_glb(path, meshes, materials, textures, bones, anims, extras):
             mat["normalTexture"] = dict(index=tex_index[m["normal_tex"]], scale=0.6)
         if m.get("double_sided"):
             mat["doubleSided"] = True
+        if m.get("specular") is not None:
+            mat["extensions"] = {"KHR_materials_specular": {"specularFactor": m["specular"]}}
         if m.get("alpha_cutoff") is not None:
             mat["alphaMode"] = "MASK"; mat["alphaCutoff"] = m["alpha_cutoff"]; mat["doubleSided"] = True
         gltf_materials.append(mat)
@@ -438,6 +503,8 @@ def write_glb(path, meshes, materials, textures, bones, anims, extras):
             TEXCOORD_0=b.add(mesh.uv, 5126, "VEC2"),
             JOINTS_0=b.add(mesh.joints, 5123, "VEC4"),
             WEIGHTS_0=b.add(mesh.weights, 5126, "VEC4"))
+        if np.abs(mesh.colors - 1.0).max() > 0.01:
+            attrs["COLOR_0"] = b.add(mesh.colors, 5126, "VEC3")
         idx = b.add(mesh.tris.ravel(), 5125, "SCALAR")
         gltf_meshes.append(dict(name=mesh.name, primitives=[dict(
             attributes=attrs, indices=idx, material=mat_index[mesh.material])]))
@@ -488,6 +555,7 @@ def write_glb(path, meshes, materials, textures, bones, anims, extras):
                 meshes=gltf_meshes, materials=gltf_materials,
                 textures=[dict(source=i) for i in range(len(images))], images=images,
                 skins=[skin], animations=gltf_anims,
+                extensionsUsed=["KHR_materials_specular"],
                 accessors=b.accessors, bufferViews=b.views,
                 buffers=[dict(byteLength=len(b.bin))])
     js = json.dumps(gltf, separators=(",", ":")).encode()
@@ -558,12 +626,31 @@ def build_character(name, spec, mpfb):
     meshes = []
     body = Mesh(name + "_body", "skin")
     vert_map, removed = {}, 0
+    Hm = spec["height_m"]
+    def skin_tint(p):
+        # warm cheeks/nose/ears, cooler jaw shadow, sunlit forehead/shoulders
+        x, y, z = p[0] / Hm, p[1] / Hm, p[2] / Hm
+        r = g = b = 1.0
+        if y > 0.80:  # head
+            cheek = max(0.0, 1 - abs(abs(x) - 0.038) / 0.03) * max(0.0, 1 - abs(y - 0.885) / 0.035)
+            nose = max(0.0, 1 - abs(x) / 0.014) * max(0.0, 1 - abs(y - 0.885) / 0.04)
+            ear = max(0.0, 1 - abs(abs(x) - 0.052) / 0.012) * max(0.0, 1 - abs(y - 0.90) / 0.03)
+            warm = min(1.0, cheek * 0.8 + nose * 0.7 + ear * 0.9)
+            r += warm * 0.16; g -= warm * 0.05; b -= warm * 0.10
+            if y < 0.855:  # jaw/neck shadow
+                r *= 0.92; g *= 0.90; b *= 0.90
+            if y > 0.945:  # forehead light
+                r *= 1.05; g *= 1.04; b *= 1.02
+        if 0.78 < y < 0.85 and abs(x) > 0.10:  # shoulders sun
+            r *= 1.06; g *= 0.99; b *= 0.94
+        return (r, g, b)
     def body_vertex(vi, ti):
         key = (vi, ti)
         if key not in vert_map:
             j, w = skin_of(vi)
             uv = uvs[ti] if ti >= 0 else (0.5, 0.5)
-            vert_map[key] = body.add_vertex(pos_all[vi], (uv[0], 1 - uv[1]), j, w)
+            vert_map[key] = body.add_vertex(pos_all[vi], (uv[0], 1 - uv[1]), j, w,
+                                            color=skin_tint(pos_all[vi]))
         return vert_map[key]
     pelvis_idx = np.unique(np.array([[v for v, _ in f] for f in groups["joint-pelvis"]]).ravel())
     pelvis_y_dm = float(morphed[pelvis_idx, 1].mean())
@@ -579,18 +666,28 @@ def build_character(name, spec, mpfb):
     for side in ("helper-l-eye", "helper-r-eye"):
         eye_idx = np.unique(np.array([[v for v, _ in f] for f in groups[side]]).ravel())
         eye_centres[side] = pos_all[eye_idx].mean(0)
-        eye = Mesh(name + "_" + side, "eye")
-        emap = {}
-        for face in groups[side]:
-            for tri in triangulate([face]):
-                row = []
-                for vi, ti in tri:
-                    if vi not in emap:
-                        j, w = skin_of(vi)
-                        emap[vi] = eye.add_vertex(pos_all[vi], (0.5, 0.5), (bone_index["head"], 0, 0, 0), (1, 0, 0, 0))
-                    row.append(emap[vi])
-                eye.tris.append(row)
-        eye.finalize(); meshes.append(eye)
+    # proper eyeballs: UV sphere, iris texture facing +Z, slight protrusion
+    H_eye = spec["height_m"]
+    for side in ("helper-l-eye", "helper-r-eye"):
+        ec = eye_centres[side]
+        r_eye = 0.0076 * H_eye
+        centre = ec + np.array([0, 0, 0.0022 * H_eye])
+        eye = Mesh(name + "_eyeball_" + side[-5], "eye")
+        rings, segs = 14, 24
+        for ri in range(rings + 1):
+            phi = math.pi * ri / rings  # 0 top .. pi bottom
+            for si in range(segs + 1):
+                th = 2 * math.pi * si / segs  # 0 at +Z front
+                d = np.array([math.sin(phi) * math.sin(th), math.cos(phi),
+                              math.sin(phi) * math.cos(th)])
+                u = 0.5 + th / (2 * math.pi) if th <= math.pi else th / (2 * math.pi) - 0.5
+                eye.add_vertex(centre + d * r_eye, (u, ri / rings),
+                               (bone_index["head"], 0, 0, 0), (1, 0, 0, 0))
+        for ri in range(rings):
+            for si in range(segs):
+                a = ri * (segs + 1) + si; bq = a + segs + 1
+                eye.tris.append([a, bq, a + 1]); eye.tris.append([a + 1, bq, bq + 1])
+        meshes.append(eye.finalize())
     # landmarks (glTF metres)
     head_c = np.array(bones[bone_index["head"]][2])
     neck = np.array(bones[bone_index["neck_01"]][2])
@@ -704,116 +801,178 @@ def build_character(name, spec, mpfb):
     eye_y = float(np.mean([c[1] for c in eye_centres.values()]))
     skull_r = np.array([0.062, 0.075, 0.072]) * H * np.array([spec.get("width_scale",1.0), 1.0, spec.get("width_scale",1.0)])
     skull_c = np.array([0, eye_y + 0.028 * H, head_c[2] - 0.008 * H])
-    cards = []
-    if spec["hair_style"] == "curls":
-        for _ in range(240):
-            th = RNG.uniform(0, 2 * math.pi); phi = math.acos(RNG.uniform(-0.15, 1.0))
-            d = np.array([math.sin(phi) * math.cos(th), math.cos(phi), math.sin(phi) * math.sin(th)])
-            if d[2] > 0.55 and d[1] < 0.22:
-                continue  # keep face clear
-            centre = skull_c + d * skull_r * 1.04
-            right = np.cross(d, [0, 1, 0]); right /= (np.linalg.norm(right) + 1e-9)
-            up = np.cross(right, d)
-            size = RNG.uniform(0.045, 0.075) * H / 1.65
-            cards.append((centre, right, up, size, size, head_bone))
-            cards.append((centre, up, right, size, size, head_bone))
-        meshes.append(card_mesh(name + "_hair_cards", "curls", cards))
-    if spec["hair_style"] == "long_curls":
-        cards = []
-        for _ in range(330):
-            th = RNG.uniform(0, 2 * math.pi); phi = math.acos(RNG.uniform(-0.35, 1.0))
-            d = np.array([math.sin(phi) * math.cos(th), math.cos(phi), math.sin(phi) * math.sin(th)])
-            if d[2] > 0.55 and d[1] < 0.22:
-                continue
-            centre = skull_c + d * skull_r * 1.05
-            right = np.cross(d, [0, 1, 0]); right /= (np.linalg.norm(right) + 1e-9)
-            up = np.cross(right, d)
-            size = RNG.uniform(0.05, 0.085) * H / 1.68
-            cards.append((centre, right, up, size, size, head_bone))
-            cards.append((centre, up, right, size, size, head_bone))
-        # length: curl cards falling past shoulders at sides/back
-        for _ in range(150):
-            th = RNG.uniform(0.7, 2 * math.pi - 0.7)  # avoid face front
-            x = math.sin(th) * skull_r[0] * 1.12
-            z = skull_c[2] + math.cos(th) * skull_r[2] * 1.12
-            drop = RNG.uniform(0.02, 0.16) * H
-            centre = np.array([x, skull_c[1] - drop, z])
-            right = np.array([math.cos(th), 0, -math.sin(th)])
-            size = RNG.uniform(0.05, 0.08) * H / 1.68
-            cards.append((centre, right, np.array([0, 1, 0]), size, size * 1.5, head_bone))
-        meshes.append(card_mesh(name + "_hair_cards", "curls", cards))
-    if spec["hair_style"] == "sleek_bob":
-        # Smooth cap shell + straight strand cards to jaw length.
-        cap = Mesh(name + "_hair_cap", "hair_solid")
-        rings, segs = 10, 20
+    def scalp_cap(scale_r, phi_max, hairline_lift, material="hair_solid"):
+        cap = Mesh(name + "_scalp_cap", material)
+        rings, segs = 10, 24
         for ri in range(rings + 1):
-            phi = math.pi * 0.62 * ri / rings
+            phi = phi_max * ri / rings
             for si in range(segs + 1):
                 th = 2 * math.pi * si / segs
-                front = max(0.0, math.sin(th))  # +Z face side: higher hairline
-                phi_v = phi * (1.0 - 0.42 * front)
-                d = np.array([math.sin(phi_v) * math.cos(th), math.cos(phi_v), math.sin(phi_v) * math.sin(th)])
-                p = skull_c + d * skull_r * np.array([1.10, 1.06, 1.10])
-                cap.add_vertex(p, (si / segs * 3, ri / rings), (head_bone, 0, 0, 0), (1, 0, 0, 0))
+                front = max(0.0, math.sin(th))
+                phi_v = phi * (1.0 - hairline_lift * front)
+                d = np.array([math.sin(phi_v) * math.cos(th), math.cos(phi_v),
+                              math.sin(phi_v) * math.sin(th)])
+                cap.add_vertex(skull_c + d * skull_r * scale_r, (si / segs * 3, ri / rings),
+                               (head_bone, 0, 0, 0), (1, 0, 0, 0))
         for ri in range(rings):
             for si in range(segs):
                 a = ri * (segs + 1) + si; bq = a + segs + 1
                 cap.tris.append([a, a + 1, bq]); cap.tris.append([a + 1, bq + 1, bq])
-        meshes.append(cap.finalize())
+        return cap.finalize()
+    cards = []
+    if spec["hair_style"] == "curls":
+        meshes.append(scalp_cap(np.array([1.04, 1.03, 1.04]), math.pi * 0.58, 0.38))
+        for layer in range(2):
+            for _ in range(300):
+                th = RNG.uniform(0, 2 * math.pi); phi = math.acos(RNG.uniform(-0.05, 1.0))
+                d = np.array([math.sin(phi) * math.cos(th), math.cos(phi), math.sin(phi) * math.sin(th)])
+                if d[2] > 0.45 and d[1] < 0.30:
+                    continue  # keep forehead/face clear
+                centre = skull_c + d * skull_r * (1.05 + layer * 0.07)
+                right = np.cross(d, [0, 1, 0]); right /= (np.linalg.norm(right) + 1e-9)
+                up = np.cross(right, d)
+                size = RNG.uniform(0.026, 0.044) * H / 1.65
+                cards.append((centre, right, up, size, size, head_bone))
+                cards.append((centre, up, right, size, size, head_bone))
+        meshes.append(card_mesh(name + "_hair_cards", "curls", cards))
+    if spec["hair_style"] == "long_curls":
+        meshes.append(scalp_cap(np.array([1.05, 1.04, 1.05]), math.pi * 0.62, 0.34))
         cards = []
-        for _ in range(190):
-            th = RNG.uniform(0.55, 2 * math.pi - 0.55)
-            x = math.sin(th) * skull_r[0] * 1.13
-            z = skull_c[2] + math.cos(th) * skull_r[2] * 1.13
-            length = RNG.uniform(0.10, 0.15) * H
-            centre = np.array([x, skull_c[1] + 0.03 * H - length / 2, z])
+        for layer in range(2):
+            for _ in range(280):
+                th = RNG.uniform(0, 2 * math.pi); phi = math.acos(RNG.uniform(-0.2, 1.0))
+                d = np.array([math.sin(phi) * math.cos(th), math.cos(phi), math.sin(phi) * math.sin(th)])
+                if d[2] > 0.5 and d[1] < 0.26:
+                    continue
+                centre = skull_c + d * skull_r * (1.06 + layer * 0.07)
+                right = np.cross(d, [0, 1, 0]); right /= (np.linalg.norm(right) + 1e-9)
+                up = np.cross(right, d)
+                size = RNG.uniform(0.028, 0.046) * H / 1.68
+                cards.append((centre, right, up, size, size, head_bone))
+                cards.append((centre, up, right, size, size, head_bone))
+        # length: staggered curl falls at sides/back, framing not covering face
+        for _ in range(230):
+            th = RNG.uniform(0.85, 2 * math.pi - 0.85)
+            x = math.sin(th) * skull_r[0] * RNG.uniform(1.08, 1.2)
+            z = skull_c[2] + math.cos(th) * skull_r[2] * RNG.uniform(1.08, 1.2)
+            drop = RNG.uniform(0.0, 0.17) * H
+            centre = np.array([x, skull_c[1] - drop, z])
             right = np.array([math.cos(th), 0, -math.sin(th)])
-            cards.append((centre, right, np.array([0, 1, 0]), 0.045 * H / 1.7, length, head_bone))
+            size = RNG.uniform(0.034, 0.055) * H / 1.68
+            cards.append((centre, right, np.array([0, 1, 0]), size, size * 1.6, head_bone))
+        meshes.append(card_mesh(name + "_hair_cards", "curls", cards))
+    if spec["hair_style"] == "sleek_bob":
+        meshes.append(scalp_cap(np.array([1.045, 1.03, 1.045]), math.pi * 0.66, 0.42, material="hair"))
+        cards = []
+        for _ in range(340):
+            th = RNG.uniform(0.42, 2 * math.pi - 0.42)
+            rad = RNG.uniform(1.05, 1.12)
+            x = math.sin(th) * skull_r[0] * rad
+            z = skull_c[2] + math.cos(th) * skull_r[2] * rad
+            length = RNG.uniform(0.085, 0.125) * H
+            centre = np.array([x, skull_c[1] + 0.035 * H - length / 2, z])
+            right = np.array([math.cos(th), 0, -math.sin(th)])
+            cards.append((centre, right, np.array([0, 1, 0]),
+                          RNG.uniform(0.016, 0.028) * H / 1.7, length, head_bone))
+        # fringe: short cards across forehead, sleek straight edge
+        for fi in range(26):
+            t = fi / 25
+            x = (t - 0.5) * skull_r[0] * 1.72
+            z = skull_c[2] + skull_r[2] * (1.02 - 0.35 * (t - 0.5) ** 2 * 4)
+            centre = np.array([x, eye_y + 0.040 * H, z])
+            cards.append((centre, np.array([1, 0, 0]), np.array([0, 1, 0]),
+                          0.02 * H / 1.7, 0.032 * H, head_bone))
         meshes.append(card_mesh(name + "_hair_cards", "hair", cards))
     if spec["beard"] > 0:
         cards = []
-        jaw_y = eye_y - 0.066 * H
-        for _ in range(170):
-            th = RNG.uniform(-1.25, 1.25)  # around front of jaw
-            x = math.sin(th) * skull_r[0] * 0.98
-            z = skull_c[2] + math.cos(th) * skull_r[2] * 0.96
-            length = (0.13 - 0.045 * abs(th) / 1.25) * H / 1.8 * spec["beard"]
-            centre = np.array([x, jaw_y + 0.018 * H * abs(th) / 1.25 - length / 2 + RNG.uniform(-0.008, 0.008) * H, z])
-            right = np.array([math.cos(th), 0, -math.sin(th)])
-            cards.append((centre, right, np.array([0, 1, 0]), 0.055 * H / 1.8, length, head_bone))
+        jaw_y = eye_y - 0.058 * H
+        for layer in range(2):
+            for _ in range(130):
+                th = RNG.uniform(-1.18, 1.18)
+                rad = 0.94 + layer * 0.045
+                x = math.sin(th) * skull_r[0] * rad
+                z = skull_c[2] + math.cos(th) * skull_r[2] * rad
+                top_y = jaw_y + 0.022 * H * abs(th) / 1.18 + RNG.uniform(-0.009, 0.009) * H
+                length = (0.072 - 0.034 * abs(th) / 1.18) * H / 1.8 * spec["beard"]
+                length *= RNG.uniform(0.8, 1.12)
+                centre = np.array([x, top_y - length / 2, z])
+                right = np.array([math.cos(th), 0, -math.sin(th)])
+                cards.append((centre, right, np.array([0, 1, 0]),
+                              RNG.uniform(0.016, 0.03) * H / 1.8, length, head_bone))
+        # mustache: short cards above lip, angled down-out
+        for _ in range(36):
+            side_m = RNG.choice([-1, 1])
+            x = side_m * RNG.uniform(0.006, 0.02) * H
+            centre = np.array([x, eye_y - 0.0355 * H, skull_c[2] + skull_r[2] * 0.99])
+            right = np.array([side_m * 0.8, -0.45, 0.1]); right /= np.linalg.norm(right)
+            cards.append((centre, right, np.array([0, 1, 0]),
+                          0.015 * H / 1.8, 0.016 * H / 1.8, head_bone))
         meshes.append(card_mesh(name + "_beard_cards", "hair", cards))
-    # brows
+    # eyelids: almond tube arcs hugging each eyeball + lash fringe
+    for side in (-1, 1):
+        ec = eye_centres["helper-l-eye" if side > 0 else "helper-r-eye"]
+        r_eye = 0.0076 * H
+        centre = ec + np.array([0, 0, 0.0022 * H])
+        for upper in (True, False):
+            lid = Mesh(f"{name}_lid_{'l' if side>0 else 'r'}_{'u' if upper else 'd'}", "lid")
+            segs = 16
+            for si in range(segs + 1):
+                t = si / segs
+                ang = math.pi * (0.08 + 0.84 * t)  # across the eye
+                ex = math.cos(ang) * r_eye * 1.28
+                ey = math.sin(ang) * r_eye * (0.82 if upper else 0.55) * (1 if upper else -1)
+                ez = math.sqrt(max(0.0, r_eye ** 2 - (ex * 0.72) ** 2 - (ey * 0.9) ** 2)) * 0.92
+                base_p = centre + np.array([ex, ey, ez])
+                for dy, dz in ((0, 0), (0.0035 * H * (1 if upper else -1), -0.0022 * H)):
+                    lid.add_vertex(base_p + np.array([0, dy, dz]), (t, 0 if dy == 0 else 1),
+                                   (head_bone, 0, 0, 0), (1, 0, 0, 0))
+            for si in range(segs):
+                a = si * 2
+                lid.tris.append([a, a + 1, a + 2]); lid.tris.append([a + 1, a + 3, a + 2])
+            meshes.append(lid.finalize())
+        # lashes: tapered dark triangles along upper lid, angled outward
+        lash = Mesh(f"{name}_lashes_{'l' if side>0 else 'r'}", "lash")
+        for li in range(15):
+            t = li / 14
+            ang = math.pi * (0.14 + 0.72 * t)
+            ex = math.cos(ang) * r_eye * 1.24
+            ey = math.sin(ang) * r_eye * 0.60
+            ez = math.sqrt(max(0.0, r_eye ** 2 - (ex * 0.72) ** 2 - (ey * 0.9) ** 2)) * 0.95
+            root = centre + np.array([ex, ey, ez])
+            length = (0.0032 + 0.0024 * math.sin(math.pi * t)) * H
+            tip = root + np.array([ex * 0.2, length * 0.3, length])
+            wdt = 0.0011 * H
+            base = len(lash.pos)
+            lash.add_vertex(root + np.array([-wdt, 0, 0]), (0, 1), (head_bone, 0, 0, 0), (1, 0, 0, 0))
+            lash.add_vertex(root + np.array([wdt, 0, 0]), (1, 1), (head_bone, 0, 0, 0), (1, 0, 0, 0))
+            lash.add_vertex(tip, (0.5, 0), (head_bone, 0, 0, 0), (1, 0, 0, 0))
+            lash.tris.append([base, base + 1, base + 2])
+        meshes.append(lash.finalize())
+    # brows: 3 tapered strand-card segments following a gentle arc per brow
     cards = []
     for side in (-1, 1):
         ec = eye_centres["helper-l-eye" if side > 0 else "helper-r-eye"]
-        centre = np.array([ec[0], ec[1] + 0.021 * H, ec[2] + 0.010 * H])
-        cards.append((centre, np.array([1, 0.10 * side, 0]), np.array([0, 1, 0]),
-                      0.028 * H, 0.006 * H, head_bone))
-    meshes.append(card_mesh(name + "_brows", "hair_solid", cards))
-    # iris discs in front of the eye spheres (original geometry)
-    iris = Mesh(name + "_iris", "iris")
-    for side in (-1, 1):
-        ec = eye_centres["helper-l-eye" if side > 0 else "helper-r-eye"]
-        c = np.array([ec[0], ec[1], ec[2] + 0.017 * H])
-        base = len(iris.pos)
-        iris.add_vertex(c, (0.5, 0.5), (head_bone, 0, 0, 0), (1, 0, 0, 0))
-        for si in range(10):
-            th = 2 * math.pi * si / 10
-            iris.add_vertex(c + np.array([0.0058 * H * math.cos(th), 0.0058 * H * math.sin(th), 0]),
-                            (0.5, 0.5), (head_bone, 0, 0, 0), (1, 0, 0, 0))
-        for si in range(10):
-            iris.tris.append([base, base + 1 + si, base + 1 + (si + 1) % 10])
-    meshes.append(iris.finalize())
+        for seg in range(3):
+            t = seg / 2  # 0 inner .. 1 outer
+            bx = ec[0] + side * (t - 0.42) * 0.020 * H
+            by = ec[1] + (0.0135 + 0.0035 * math.sin(math.pi * (0.25 + 0.55 * t))) * H
+            bz = ec[2] + 0.0135 * H - abs(t - 0.4) * 0.004 * H
+            tilt = side * (0.10 - 0.28 * t)
+            right = np.array([side * math.cos(tilt), math.sin(tilt), 0.0])
+            right = right / np.linalg.norm(right)
+            cards.append((np.array([bx, by, bz]), right, np.array([0, 1, 0]),
+                          0.0135 * H, 0.0115 * H, head_bone))
+    meshes.append(card_mesh(name + "_brows", "brow", cards))
     # lip tint: flattened ellipse disc at mouth landmark (original geometry)
     if spec.get("lip_color"):
         lips = Mesh(name + "_lips", "lips")
-        mouth_y = eye_y - 0.044 * H
-        c = np.array([0, mouth_y, skull_c[2] + skull_r[2] * 0.97])
+        mouth_y = eye_y - 0.0405 * H
+        c = np.array([0, mouth_y, skull_c[2] + skull_r[2] * 1.01])
         base = len(lips.pos)
         lips.add_vertex(c, (0.5, 0.5), (head_bone, 0, 0, 0), (1, 0, 0, 0))
         for si in range(12):
             th = 2 * math.pi * si / 12
-            lips.add_vertex(c + np.array([0.012 * H * math.cos(th), 0.004 * H * math.sin(th),
+            lips.add_vertex(c + np.array([0.010 * H * math.cos(th), 0.0026 * H * math.sin(th),
                                           -0.004 * H * abs(math.cos(th))]),
                             (0.5, 0.5), (head_bone, 0, 0, 0), (1, 0, 0, 0))
         for si in range(12):
@@ -845,20 +1004,24 @@ def materials_for(spec):
     return [
         dict(name="skin", base="skin", rough_tex="skin_rough", normal_tex="skin_normal",
              metallic=0.0, roughness=1.0),
-        dict(name="eye", base_color=[0.83, 0.75, 0.65, 1], metallic=0.0, roughness=0.15),
+        dict(name="eye", base="eye", metallic=0.0, roughness=0.08),
+        dict(name="brow", base="brow", alpha_cutoff=0.28, metallic=0.0, roughness=1.0, specular=0.15),
+        dict(name="lash", base_color=[0.004, 0.003, 0.002, 1], metallic=0.0, roughness=1.0,
+             specular=0.0, double_sided=True),
         dict(name="cloth", base="cloth", rough_tex="cloth_rough", normal_tex="cloth_normal",
              metallic=0.0, roughness=1.0, double_sided=True),
-        dict(name="hair_solid", base_color=[*[c ** 2.2 for c in spec["hair"]], 1], metallic=0.0, roughness=0.55,
-             double_sided=True),
+        dict(name="hair_solid", base_color=[max(0.012, c * 0.35) for c in spec["hair"]] + [1],
+             metallic=0.0, roughness=0.95, specular=0.2, double_sided=True),
         dict(name="lips", base_color=[*[c ** 2.2 for c in (spec.get("lip_color") or (0.4, 0.18, 0.15))], 1],
              metallic=0.0, roughness=0.45, double_sided=True),
-        dict(name="iris", base_color=[0.008, 0.004, 0.002, 1], metallic=0.0, roughness=0.12, double_sided=True),
+        dict(name="lid", base_color=[*[c ** 1.6 for c in spec["skin"]], 1], metallic=0.0, roughness=0.5,
+             double_sided=True),
         dict(name="gold", base_color=[0.66, 0.35, 0.05, 1], metallic=0.9, roughness=0.32,
              double_sided=True),
         dict(name="leather", base_color=[0.04, 0.016, 0.006, 1], metallic=0.0, roughness=0.7, double_sided=True),
         dict(name="scales", base="scales", rough_tex="scales_rough", metallic=0.75, roughness=1.0, double_sided=True),
-        dict(name="hair", base="hair", alpha_cutoff=0.35, metallic=0.0, roughness=0.85),
-        dict(name="curls", base="curls", alpha_cutoff=0.30, metallic=0.0, roughness=0.9),
+        dict(name="hair", base="hair", alpha_cutoff=0.42, metallic=0.0, roughness=1.0, specular=0.12),
+        dict(name="curls", base="curls", alpha_cutoff=0.30, metallic=0.0, roughness=1.0, specular=0.12),
     ]
 
 # ---------------------------------------------------------------- renders
@@ -870,7 +1033,7 @@ def render(meshes, spec, path, crop=None, size=(760, 1000)):
                "hair": (0.07, 0.05, 0.04), "curls": (0.07, 0.05, 0.04),
                "hair_solid": (0.05, 0.04, 0.035),
                "lips": spec.get("lip_color") or (0.4, 0.18, 0.15),
-               "gold": (0.83, 0.62, 0.25), "iris": (0.05, 0.03, 0.02)}
+               "gold": (0.83, 0.62, 0.25), "lid": spec["skin"], "brow": (0.06, 0.04, 0.03), "lash": (0.03, 0.02, 0.02)}
     faces = []
     for m in meshes:
         n = m.normals[m.tris].mean(1)
@@ -924,9 +1087,14 @@ def main():
         entry = dict(info, animations=list(anims), files={})
         for lod, cell, tex_cap in (("", None, 1024), ("-lod1", 0.016, 512), ("-lod2", 0.034, 256)):
             lod_meshes = meshes if cell is None else [cluster_decimate(m, cell * spec["height_m"] / 1.8) for m in meshes]
-            lod_textures = {k: (v if max(v.size) <= tex_cap else
-                                v.resize((tex_cap, tex_cap), Image.LANCZOS))
-                            for k, v in textures.items()}
+            lod_textures = {}
+            for k, v in textures.items():
+                if max(v.size) <= tex_cap:
+                    lod_textures[k] = v
+                else:
+                    f = tex_cap / max(v.size)
+                    lod_textures[k] = v.resize((max(1, round(v.size[0] * f)),
+                                                max(1, round(v.size[1] * f))), Image.LANCZOS)
             fname = f"{name}-base{lod}.glb"
             write_glb(os.path.join(OUT, fname), lod_meshes, mats, lod_textures, bones, anims, extras)
             tris = int(sum(len(m.tris) for m in lod_meshes))

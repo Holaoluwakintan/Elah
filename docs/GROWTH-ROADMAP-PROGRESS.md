@@ -506,3 +506,16 @@ separate launch blocker if that preview ships publicly.
 - Leaderboard strings localized (8 leaderboard.* keys, Yorùbá draft);
   lb-modal/mp-modal focus trap (open focus, Tab trap, Escape, restore).
 - Still need Moses/Elijah, Samson, Philistine, Valley references.
+
+## 24. Character eye/hair/brow/skin fix; reset i18n/privacy
+
+- Generator: UV eyeball spheres (iris/pupil/limbal/catchlight), eyelid
+  arcs + lashes, tapered brow strand cards, scalp caps, layered curl/
+  bob/beard strand cards, low-specular hair materials, richer skin +
+  vertex-colour warmth; Blender SSS evidence renders recaptured.
+  Honest grade ~3.5-4/10 vs references: eyes fixed, hair/beard still
+  card-like, skin still smooth. Dev-only, not campaign-wired.
+- Reset progress localized (label + confirm, Yorùbá draft) and now
+  deletes backup-before-import + quarantine save copies; anchor
+  preventDefault. Settings/block lists preserved.
+- Still need Moses/Elijah, Samson, Philistine, Valley references.
