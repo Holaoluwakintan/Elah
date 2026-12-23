@@ -375,7 +375,7 @@ check('save upgrade tracks clamped to panel caps; stale execute press cannot fir
 // optional realism preview, so extracted modules work offline too.
 {
   const sw = read('sw.js');
-  const missing = moduleFiles.filter(rel => rel !== 'js/realism.js' && rel !== 'js/realism-gate.js' && rel !== 'js/net.js' && rel !== 'js/procedural-preview.js' && rel !== 'js/core/procedural-actor.js' && rel !== 'js/dev-arena.js' && rel !== 'js/moderation-dev.js' && !sw.includes(`'./${rel}'`)); // realism page+gate runtime-cached on first visit
+  const missing = moduleFiles.filter(rel => rel !== 'js/realism.js' && rel !== 'js/realism-gate.js' && rel !== 'js/net.js' && rel !== 'js/procedural-preview.js' && rel !== 'js/core/procedural-actor.js' && rel !== 'js/dev-arena.js' && rel !== 'js/moderation-dev.js' && rel !== 'js/character-compare.js' && !sw.includes(`'./${rel}'`)); // realism page+gate runtime-cached on first visit
   check('sw precache covers critical runtime js modules (net/realism lazy)', missing.length === 0, `missing: ${missing.join(', ')}`);
 }
 

@@ -1,0 +1,19 @@
+{
+  "when": "2026-12-23T20:08:23.456Z",
+  "consoleErrors": [],
+  "exceptions": [],
+  "failedRequests": [],
+  "lockedWithoutDev": true,
+  "stats": {
+    "hero": {
+      "meshes": 7,
+      "tris": 20389,
+      "animations": 17
+    },
+    "procedural": {
+      "meshes": 40,
+      "tris": 5916
+    }
+  },
+  "ok": true
+}

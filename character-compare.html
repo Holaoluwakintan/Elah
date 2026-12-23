@@ -1,0 +1,10 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="icon.svg"><title>ELAH character quality gate — dev only prototype comparison</title>
+<style>html,body{margin:0;height:100%;overflow:hidden;background:#17120d;color:#fff4dc;font-family:Georgia,serif}canvas{display:block}#hud{position:fixed;left:14px;top:14px;z-index:2;background:#000c;padding:12px 14px;border:1px solid #d8a84a77;border-radius:12px;max-width:640px;line-height:1.4}.warn{color:#ffd98a}button{font:inherit;margin:7px 4px 0 0}</style>
+<script type="importmap">{"imports":{"three":"./vendor/three.module.min.js","three/addons/":"./vendor/addons/"}}</script></head>
+<body><div id="hud"><strong>Character quality gate — prototype comparison (dev only)</strong><br>
+<span class="warn">Left: existing hero GLB. Right: original procedural actor prototype — humanoid mannequin, NOT premium human, not campaign.</span><br>
+<button id="view-full" type="button">Full body</button><button id="view-face" type="button">Face close-up</button><button id="view-hands" type="button">Hands / torso</button>
+<div id="stats">Loading…</div></div>
+<script type="module" src="js/character-compare.js"></script></body></html>

@@ -55,7 +55,7 @@ const MIME = {
 // Only these root files and directories may ever be served.
 const STATIC_ROOT_FILES = new Set([
   'index.html', 'realism.html', 'credits.html', 'style.css', 'realism.css',
-  'dev-arena.html', 'realism-replacement.html', 'moderation-dev.html', 'moderation-dev.css',
+  'dev-arena.html', 'realism-replacement.html', 'moderation-dev.html', 'moderation-dev.css', 'character-compare.html',
   'sw.js', 'manifest.webmanifest', 'icon.svg', 'og.jpg',
 ]);
 const STATIC_DIRS = new Set(['js', 'assets', 'audio', 'vendor']);
@@ -421,7 +421,7 @@ function createElahServer(options = {}) {
       relPosix === 'js/realism.js' || relPosix === 'js/realism-gate.js' ||
       ['assets/tex/', 'assets/mh/', 'assets/models/', 'assets/real/', 'assets/realism-low/', 'assets/realism-med/'].some(p => relPosix.startsWith(p));
     if (realismPath && !config.realismDev) return null;
-    const devArenaPath = ['dev-arena.html','realism-replacement.html','js/dev-arena.js','js/core/procedural-actor.js','procedural-preview.html','js/procedural-preview.js'].includes(relPosix) || relPosix.startsWith('assets/procedural/');
+    const devArenaPath = ['dev-arena.html','realism-replacement.html','character-compare.html','js/character-compare.js','js/dev-arena.js','js/core/procedural-actor.js','procedural-preview.html','js/procedural-preview.js'].includes(relPosix) || relPosix.startsWith('assets/procedural/');
     if (devArenaPath && !config.devArena) return null;
     const moderationDevPath = ['moderation-dev.html','moderation-dev.css','js/moderation-dev.js'].includes(relPosix);
     if (moderationDevPath && !config.moderationAdmin) return null;

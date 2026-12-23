@@ -19,7 +19,7 @@
 - High/medium/low detail variants and `THREE.LOD` actor builder
   (distances 0/9/18), integrated in `dev-arena.html?dev=1` with actor-count
   and detail controls plus a comparative benchmark.
-- `realism-replacement.html?dev=1` — original generated replacement
+- `procedural-scene-prototype.html?dev=1` — original generated replacement
   candidate scene: procedural actors, canvas-generated textures, terrain,
   instanced grass/rocks/trees, banners, brook, dust and light rays. No
   external/unlicensed assets. Both pages require `ELAH_DEV_ARENA=1` on the

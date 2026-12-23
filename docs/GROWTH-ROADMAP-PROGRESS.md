@@ -369,7 +369,7 @@ separate launch blocker if that preview ships publicly.
   arena with high/medium/low LODs, actor-count/detail controls, benchmark
   and screenshots. Nine actors: high 382 meshes/51,276 tris, medium
   382/21,514, low 337/10,739. SwiftShader only, not device FPS.
-- Original procedural realism-replacement preview built from generated
+- Original procedural scene prototype preview (mannequin actors — not realism, see CHARACTER-QUALITY-GATE.md) built from generated
   actors/textures/terrain/instancing only; dev-only and bundle-excluded.
   It is a stylised replacement candidate, not photoreal/COD fidelity.
 - Moderation dev UI added over the loopback token-gated admin API:
