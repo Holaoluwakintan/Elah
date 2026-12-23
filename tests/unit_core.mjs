@@ -147,7 +147,7 @@ import { blessingChoices, dailySeed, endlessWavePlan, runScore, masteryStars, en
 test('growth: deterministic daily/endless/blessings and scoring', () => {
   assert.equal(dailySeed(new Date('2026-12-23T12:00:00Z')), 'elah-daily-2026-12-23');
   assert.deepEqual(endlessWavePlan('seed',5), endlessWavePlan('seed',5));
-  assert.equal(endlessWavePlan('seed',5).boss, true); assert.equal(endlessWavePlan('seed',3).elite, true);
+  assert.equal(endlessWavePlan('seed',5).boss, true); assert.equal(endlessWavePlan('seed',5,'captain').list[0][0],'captain'); assert.equal(endlessWavePlan('seed',3).elite, true);
   assert.equal(blessingChoices('seed',1).length,3); assert.deepEqual(blessingChoices('seed',1),blessingChoices('seed',1));
   assert.ok(runScore({kills:10,wave:5,seconds:60,parries:2,extracted:true}) > runScore({kills:10,wave:5,seconds:60,parries:2}));
   assert.equal(masteryStars({done:true,seconds:300,kills:25,deaths:0}),3); assert.equal(masteryStars({done:false}),0);

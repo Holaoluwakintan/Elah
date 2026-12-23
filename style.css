@@ -573,7 +573,7 @@ body.post:not(.vision):not(.dark) #vignette{background:none}
 .lo-prog-fill { height: 100%; width: 38%; background: linear-gradient(90deg, #2b6cb0, #4299e1); transition: width 0.4s ease; }
 .lo-prog-text { font-size: 0.78rem; color: #cbd5e0; font-weight: 600; text-align: right; }
 .lo-medals { font-size: 0.9rem; letter-spacing: 0.08em; color: #ffd700; margin-bottom: 14px; text-transform: uppercase; }
-.lo-tiers { display: flex; flex-direction: column; gap: 8px; max-height: 42vh; overflow-y: auto; padding-right: 4px; }
+.lo-tiers { display: flex; flex-direction: column; gap: 8px; max-height: none; padding-right: 4px; }
 .lo-card { display: flex; align-items: center; gap: 14px; background: #131c28; border: 1px solid #233446; border-radius: 8px; padding: 10px 14px; transition: transform 0.2s; }
 .lo-card.claimed { border-color: #ffd700; background: linear-gradient(90deg, #1e2838, #18202c); }
 .lo-icon { font-size: 1.8rem; width: 44px; text-align: center; }

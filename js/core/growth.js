@@ -16,10 +16,10 @@ export function seededRng(seed){let a=hashSeed(seed)||1;return()=>{a|=0;a=a+0x6D
 export function dateKey(date=new Date()){return date.toISOString().slice(0,10)}
 export function dailySeed(date=new Date()){return `elah-daily-${dateKey(date)}`}
 export function blessingChoices(seed,wave,owned=[]){const rng=seededRng(`${seed}:blessing:${wave}`);const pool=BLESSINGS.filter(b=>!owned.includes(b.id)||['heal','spoils','endure'].includes(b.id));const out=[];while(out.length<3&&pool.length){out.push(pool.splice(Math.floor(rng()*pool.length),1)[0])}return out}
-export function endlessWavePlan(seed,wave){
+export function endlessWavePlan(seed,wave,bossKind=null){
   const rng=seededRng(`${seed}:wave:${wave}`);const boss=wave%5===0, elite=wave%3===0&&!boss;
   const count=boss?5:Math.min(18,4+Math.floor(wave*1.35)+(elite?2:0));const list=[];
-  if(boss){list.push([wave<=5?'goliath':wave<=10?'ched':'egypt',0,-32]);for(let i=0;i<4;i++)list.push([i%2?'archer':'captain',(i%2?1:-1)*(8+i*3),-27-i*2])}
+  if(boss){list.push([bossKind||(wave<=5?'goliath':wave<=10?'ched':'egypt'),0,-32]);for(let i=0;i<4;i++)list.push([i%2?'archer':'captain',(i%2?1:-1)*(8+i*3),-27-i*2])}
   else for(let i=0;i<count;i++){let kind='phil';if(elite&&i===0)kind='captain';else if(wave>=2&&i%3===0)kind='archer';else if(wave>=3&&i%4===0)kind='shield';else if(wave>=6&&rng()<.16)kind='captain';list.push([kind,((i%4)-1.5)*8+(rng()-.5)*6,-24-Math.floor(i/4)*8-rng()*6])}
   const modifiers=['None','Swift host','Armoured host','Archers’ rain','Champion’s pride','Dust storm'];
   return {wave,boss,elite,modifier:wave<3?'None':modifiers[Math.floor(rng()*(modifiers.length-1))+1],list,name:`${boss?'CHAMPION':elite?'ELITE':'MIGHTY MEN'} WAVE ${wave}`};

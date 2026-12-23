@@ -6438,25 +6438,26 @@ function extractionPanel(){
     if(BOT)after(700,()=>$('btn-stand').click());
   });
 }
-async function startEndlessHorde(mode='laststand',seed=null){
+async function startEndlessHorde(mode='laststand',seed=null,challenge=null){
   if(typeof mode!=='string')mode='laststand';
   bumpFlow();audioInit();show('menu',false);show('title',false);show('paused',false);show('win',false);show('horde-over-screen',false);show('lose',false);
-  const challenge=decodeChallenge(Q.get('challenge')||'');
-  if(challenge&&!seed){mode=challenge.mode||mode;seed=challenge.seed;G.challengeTarget=challenge;}else if(!seed)G.challengeTarget=null;
+  if(!challenge&&!seed)challenge=decodeChallenge(Q.get('challenge')||'');
+  if(challenge&&!['laststand','daily','weekly'].includes(challenge.mode))challenge=null;
+  if(challenge){mode=challenge.mode;seed=challenge.seed;G.challengeTarget=challenge;}else G.challengeTarget=null;
   LEVEL=1;UPG=UPG1;G.coins=SAVE.coins;G.armour=SAVE.armour;G.up=Object.assign(UP0(),SAVE.up);G._joshuaCoins=false;G._jawKills=0;G._chariotT=0;G._brookStoneReady=false;
-  G.isEndless=true;G.endlessMode=mode;G.endlessSeed=seed||(mode==='daily'?dailySeed():mode==='weekly'?weeklyBoss().seed:`laststand-${Date.now()}`);
+  G.isEndless=true;G.endlessMode=mode;G.weeklyBossKind=mode==='weekly'?weeklyBoss().kind:null;G.endlessSeed=seed||(mode==='daily'?dailySeed():mode==='weekly'?weeklyBoss().seed:`laststand-${Date.now()}`);
   G.hordeWave=1;G.kills=0;G.parries=0;G.deaths=0;G.relics=[];G.covenant=null;G.blessings=[];G.blessingMods={dmg:1,spirit:1,cd:1,parry:0,maxHp:0};G.extracted=false;G.endlessT0=now();G.t0=now();G.phase='play';
   if(!SAVE.growth)SAVE=normalizeSave(SAVE);SAVE.growth.runs++;trackGrowth('endless_start',{mode,seed:G.endlessSeed});
-  buildWorld('elah');makeHero();setLevelUI();$('who-name').textContent=mode==='daily'?'DAILY TRIAL':'MIGHTY MEN';updateHeroArmorVisuals();spawnAllies(2);
+  buildWorld('elah');makeHero();setLevelUI();$('who-name').textContent=mode==='daily'?'DAILY TRIAL':mode==='weekly'?'WEEKLY BOSS':'MIGHTY MEN';updateHeroArmorVisuals();spawnAllies(2);
   $('hud').classList.remove('hidden');if(isTouch||BOT)$('touch').classList.remove('hidden');
-  if(G.challengeTarget)toast(`<b>Friend challenge:</b> beat ${G.challengeTarget.score.toLocaleString()} by ${G.challengeTarget.name}`,4200);
+  if(G.challengeTarget)toastText(`Friend challenge: beat ${G.challengeTarget.score.toLocaleString()} by ${G.challengeTarget.name}`,4200);
   await covenantPanel();unlockFeat('covenant_vow');runEndlessLoop();
 }
 async function runEndlessLoop(){
   while(G.isEndless&&G.phase!=='lost'){
-    const plan=endlessWavePlan(G.endlessSeed,G.hordeWave);G.wave=G.hordeWave;G.phase='play';cvOnWaveStart();
+    const plan=endlessWavePlan(G.endlessSeed,G.hordeWave,G.weeklyBossKind);G.wave=G.hordeWave;G.phase='play';cvOnWaveStart();
     const rank=getHordeRank(G.kills);
-    $('wave').textContent=`${G.endlessMode==='daily'?'DAILY TRIAL':'LAST STAND'} · WAVE ${G.hordeWave}${plan.boss?' · CHAMPION':plan.elite?' · ELITE':''} · ${plan.modifier.toUpperCase()} · SCORE ${endlessScore().toLocaleString()}`;
+    $('wave').textContent=`${G.endlessMode==='daily'?'DAILY TRIAL':G.endlessMode==='weekly'?'WEEKLY BOSS':'LAST STAND'} · WAVE ${G.hordeWave}${plan.boss?' · CHAMPION':plan.elite?' · ELITE':''} · ${plan.modifier.toUpperCase()} · SCORE ${endlessScore().toLocaleString()}`;
     toast(`<b>${plan.name}</b><br>${plan.modifier} · Rank: <i>${rank.title}</i>`,2800);SFX.horn();
     G.waveSpawned=plan.list.length;
     plan.list.forEach(([k,x,z],j)=>{const e=spawnEnemy(k,x,z,j*.45);if(e){let scale=1+(G.hordeWave-1)*.08;if(plan.modifier==='Armoured host')scale*=1.25;e.hp=e.maxHp=Math.round(e.maxHp*scale);e.dmg=Math.round((e.dmg||14)*(1+(G.hordeWave-1)*.04)*(plan.modifier==='Champion’s pride'?1.2:1));if(plan.modifier==='Swift host')e.speed*=1.18;}});
@@ -6490,13 +6491,13 @@ function finishEndless(extracted){
   const rank=getHordeRank(G.kills);$('ho-rank').textContent=extracted?'EXTRACTED WITH HONOUR':rank.title;$('ho-title').textContent=extracted?'The Mighty Men Stand Down':'The Sword Rested Not';
   $('ho-verse').innerHTML=`“Saul hath slain his thousands, and David his ten thousands.”<span>${rank.verse}</span>`;
   const target=G.challengeTarget?`<span>Challenge target <b>${G.challengeTarget.score.toLocaleString()}</b></span><span>${score>G.challengeTarget.score?'✓ CHALLENGE BEATEN':'Challenge stands'}</span>`:'';
-  $('ho-stats').innerHTML=`<span>Mode <b>${G.endlessMode==='daily'?'Daily Trial':'Last Stand'}</b></span><span>Score <b>${score.toLocaleString()}</b></span><span>Wave <b>${G.hordeWave}</b></span><span>Time <b>${Math.floor(endlessSeconds()/60)}:${String(endlessSeconds()%60).padStart(2,'0')}</b></span><span>Kills <b>${G.kills}</b></span><span>Perfect parries <b>${G.parries||0}</b></span><span>Personal best <b>${SAVE.growth.bestScore.toLocaleString()}</b></span>${target}`;
+  $('ho-stats').innerHTML=`<span>Mode <b>${G.endlessMode==='daily'?'Daily Trial':G.endlessMode==='weekly'?'Weekly Boss':'Last Stand'}</b></span><span>Score <b>${score.toLocaleString()}</b></span><span>Wave <b>${G.hordeWave}</b></span><span>Time <b>${Math.floor(endlessSeconds()/60)}:${String(endlessSeconds()%60).padStart(2,'0')}</b></span><span>Kills <b>${G.kills}</b></span><span>Perfect parries <b>${G.parries||0}</b></span><span>Personal best <b>${SAVE.growth.bestScore.toLocaleString()}</b></span>${target}`;
   show('horde-over-screen');extracted?SFX.win&&SFX.win():SFX.lose&&SFX.lose();renderGrowthSummary();
 }
 function handleEndlessDefeat(){finishEndless(false)}
 function makeRecordCard(){
   const c=document.createElement('canvas');c.width=720;c.height=1280;const x=c.getContext('2d');const g=x.createLinearGradient(0,0,0,1280);g.addColorStop(0,'#2a1607');g.addColorStop(.55,'#6b2d12');g.addColorStop(1,'#090403');x.fillStyle=g;x.fillRect(0,0,720,1280);
-  x.strokeStyle='#e8c47a';x.lineWidth=8;x.strokeRect(36,36,648,1208);x.textAlign='center';x.fillStyle='#ffe2a0';x.font='700 44px Georgia';x.fillText('ELAH WARRIOR',360,130);x.font='700 58px Georgia';x.fillText('MIGHTY MEN',360,225);x.fillText('LAST STAND',360,295);
+  x.strokeStyle='#e8c47a';x.lineWidth=8;x.strokeRect(36,36,648,1208);x.textAlign='center';x.fillStyle='#ffe2a0';x.font='700 44px Georgia';x.fillText('ELAH WARRIOR',360,130);x.font='700 58px Georgia';x.fillText('MIGHTY MEN',360,225);x.fillText(G.endlessMode==='weekly'?'WEEKLY BOSS':G.endlessMode==='daily'?'DAILY TRIAL':'LAST STAND',360,295);
   x.fillStyle='#fff4d6';x.font='700 118px system-ui';x.fillText(endlessScore(!!G.extracted).toLocaleString(),360,500);x.font='700 34px system-ui';x.fillText('SCORE',360,555);
   x.font='600 38px system-ui';x.fillText(`Wave ${G.hordeWave} · ${G.kills} kills`,360,665);x.fillText(`${Math.floor(endlessSeconds()/60)}:${String(endlessSeconds()%60).padStart(2,'0')} survived · ${G.parries||0} parries`,360,725);
   x.font='italic 34px Georgia';x.fillText('“David his ten thousands.”',360,865);x.font='600 26px system-ui';x.fillText('1 Samuel 18:7',360,915);x.font='700 36px system-ui';x.fillText('CAN YOU STAND LONGER?',360,1060);x.font='24px system-ui';x.fillText(G.endlessMode==='daily'?'Daily Trial · same seed for everyone':'Challenge a friend in ELAH',360,1120);
@@ -6509,14 +6510,14 @@ async function shareRecordCard(){
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=file.name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);toast('Record card downloaded — share it on WhatsApp Status.',3500);
 }
 async function copyChallenge(){const text=`ELAH challenge: beat my ${endlessScore(!!G.extracted).toLocaleString()} in Mighty Men: Last Stand. ${challengeLink()}`;trackGrowth('copy_challenge',{score:endlessScore(!!G.extracted)});try{await navigator.clipboard.writeText(text);toast('Challenge link copied.',3000);}catch{prompt('Copy your ELAH challenge:',text);}}
-function renderGrowthSummary(){const el=$('growth-summary');if(!el)return;if(!SAVE.growth)SAVE=normalizeSave(SAVE);const wb=weeklyBoss();el.textContent=`LAST STAND BEST ${SAVE.growth.bestScore.toLocaleString()} · WAVE ${SAVE.highWave||0} · DAILY BEST ${(SAVE.growth.dailyBest[dateKey()]||0).toLocaleString()} · WEEKLY BOSS ${wb.name.toUpperCase()}`;}
+function renderGrowthSummary(){const el=$('growth-summary');if($('btn-liveops'))$('btn-liveops').textContent='📜 '+seasonFor().name.toUpperCase();if(!el)return;if(!SAVE.growth)SAVE=normalizeSave(SAVE);const wb=weeklyBoss();el.textContent=`LAST STAND BEST ${SAVE.growth.bestScore.toLocaleString()} · WAVE ${SAVE.highWave||0} · DAILY BEST ${(SAVE.growth.dailyBest[dateKey()]||0).toLocaleString()} · WEEKLY BOSS ${wb.name.toUpperCase()}`;}
 if($('btn-endless'))$('btn-endless').onclick=()=>startEndlessHorde('laststand');
 if($('btn-daily'))$('btn-daily').onclick=()=>startEndlessHorde('daily');
 if($('btn-liveops'))$('btn-liveops').onclick=openLiveOpsModal;
 if($('lo-close'))$('lo-close').onclick=()=>{show('liveops-modal',false);};
 if($('btn-feats'))$('btn-feats').onclick=openFeatsModal;
 if($('feats-close'))$('feats-close').onclick=()=>show('feats-modal',false);
-if($('ho-btn-again'))$('ho-btn-again').onclick=()=>startEndlessHorde(G.endlessMode||'laststand',G.endlessMode==='daily'||G.challengeTarget?G.endlessSeed:null);
+if($('ho-btn-again'))$('ho-btn-again').onclick=()=>startEndlessHorde(G.endlessMode||'laststand',G.endlessMode==='daily'||G.challengeTarget?G.endlessSeed:null,G.challengeTarget||null);
 if($('ho-btn-share'))$('ho-btn-share').onclick=()=>shareRecordCard().catch(()=>toast('Sharing was cancelled or unavailable.',3000));
 if($('ho-btn-copy'))$('ho-btn-copy').onclick=copyChallenge;
 if($('ho-btn-adullam'))$('ho-btn-adullam').onclick=()=>{show('horde-over-screen',false);enterAdullam(false);};
@@ -6560,14 +6561,14 @@ function renderSocialPanel(){
   const best=document.createElement('div');best.textContent=`Personal best ${g.bestScore.toLocaleString()} · longest ${Math.floor(g.bestSeconds/60)}:${String(g.bestSeconds%60).padStart(2,'0')} · perfect parries ${g.bestParries} · runs ${g.runs} · extractions ${g.extractions} · local analytics events ${g.analytics.length} (never sent automatically).`;box.appendChild(best);
   const chal=mk('Paste a friend challenge code or link','','ELAH1.…');chal.id='lo-challenge';
   const crow=document.createElement('div');crow.className='row';box.appendChild(crow);
-  const open=document.createElement('button');open.id='lo-open-challenge';open.textContent='OPEN CHALLENGE';open.onclick=()=>{const raw=chal.value.trim();const code=(raw.match(/ELAH1\.[A-Za-z0-9_-]+/)||[])[0]||raw;const c=decodeChallenge(code);if(!c){toast('<b>That challenge code is not valid.</b>',2200);return}G.challengeTarget=c;show('liveops-modal',false);startEndlessHorde(c.mode||'laststand',c.seed)};crow.appendChild(open);
+  const open=document.createElement('button');open.id='lo-open-challenge';open.textContent='OPEN CHALLENGE';open.onclick=()=>{const raw=chal.value.trim();const code=(raw.match(/ELAH1\.[A-Za-z0-9_-]+/)||[])[0]||raw;const c=decodeChallenge(code);if(!c||!['laststand','daily','weekly'].includes(c.mode)){toastText('That challenge code is not valid.',2200);return}const prev=(SAVE.growth.groupScores||[]).find(r=>r.name===c.name);SAVE.growth.groupScores=sortGroupScores([...(SAVE.growth.groupScores||[]).filter(r=>r.name!==c.name),{name:c.name,score:Math.max(c.score,prev?.score||0),wave:Math.max(c.wave,prev?.wave||0)}]);writeSave();trackGrowth('challenge_import',{mode:c.mode,score:c.score});show('liveops-modal',false);startEndlessHorde(c.mode,c.seed,c)};crow.appendChild(open);
 }
 
 function openLiveOpsModal() {
   const modal = $('liveops-modal');
   if (!modal) return;
   const xp = getWarBondXP();
-  $('lo-season').textContent = LIVE_OPS.seasonName;
+  const season=seasonFor();$('lo-season').textContent = season.name.toUpperCase()+' · ENDS '+season.ends;
   $('lo-verse').textContent = LIVE_OPS.verse;
   $('lo-xp').textContent = xp + ' WAR BOND MEDALS';
   
