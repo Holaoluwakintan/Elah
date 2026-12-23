@@ -536,6 +536,7 @@ check('growth retention: Last Stand/daily/blessing/extraction/share wired',
   && /extractionPanel/.test(gameJs) && /makeRecordCard/.test(gameJs) && /navigator\.share/.test(gameJs)
   && /dailySeed/.test(gameJs) && /masteryStars/.test(gameJs) && /encodeChallenge/.test(gameJs));
 
+check('local season/social depth', /seasonObjectives/.test(gameJs) && /encodeGroup/.test(gameJs) && /analyticsFunnel/.test(gameJs) && /Public online stays off/.test(gameJs));
 check('premium human variation and atmosphere', /this\.variation/.test(gameJs) && /userData\.pts/.test(gameJs) && /envMapIntensity=1\.35/.test(gameJs));
 check('endless variants dispatch', /ENDLESS_VARIANTS/.test(gameJs) && /data-variant/.test(indexHtml) && /dailyVariant/.test(gameJs) && /variantBest/.test(gameJs));
 check('Book II/III chapters playable dispatch', /flowGrowthChapter/.test(gameJs) && /BOOK3_CHAPTERS/.test(gameJs) && /growthOverlay/.test(gameJs) && /nonCombat/.test(gameJs));

@@ -131,3 +131,20 @@ separate launch blocker if that preview ships publicly.
   Licensed/original hero sculpts, PBR sets, facial blendshapes, hair cards,
   mocap/authored animation, cloth simulation, bespoke biome kits and device
   lab evidence remain required for that claim. No unlicensed assets added.
+
+## 9. Social/season depth — local-only, built
+
+- Six season objectives with progress and cosmetic title rewards (no power,
+  no paid randomness): chapters, endless runs, score, parries, extractions,
+  shares/challenges. Current cosmetic title shown in Season panel.
+- Weekly boss now rotates boss + endless variant + modifier; launch uses
+  that variant locally.
+- Group/church/clan export code (`ELAHG1.…`), copy, import and merge that
+  never lowers an existing member's score/wave. Records remain on-device;
+  no fake server leaderboard or public online was added.
+- Local analytics funnel summary: chapter clears, endless starts/finishes,
+  finish rate, extractions, shares/challenges, share rate, imports and
+  group saves. Events are capped/local and never sent automatically.
+- Browser evidence: `~/workspace/games/elah-qa/2026-12-23/growth2-final/`
+  — objectives/funnel/weekly variant visible, group save/export/import
+  merge succeeded, zero console/exception/failed requests.
