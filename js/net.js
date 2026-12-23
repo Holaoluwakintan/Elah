@@ -51,10 +51,12 @@ class NetworkClient {
   }
 
   connect() {
-    if (this.ws && (this.ws.readyState === WebSocket.OPEN || this.ws.readyState === WebSocket.CONNECTING)) {
-      return Promise.resolve();
-    }
-    return (async () => {
+    if (this.ws && this.ws.readyState === WebSocket.OPEN) return Promise.resolve();
+    // Share one in-flight attempt: resolving early while CONNECTING let
+    // lobby actions (create/join) send into a not-yet-open socket and
+    // vanish silently (Phase 10 two-client run).
+    if (this._connectPromise) return this._connectPromise;
+    this._connectPromise = (async () => {
       // Guest session first: the server requires the HttpOnly session
       // cookie on the WebSocket upgrade (Phase 7). No token in JS.
       const sessionRes = await fetch('/api/session', {
@@ -94,6 +96,12 @@ class NetworkClient {
         this.ws.onerror = (err) => { reject(err); };
       });
     })();
+    // Clear on settle so a later reconnect starts a fresh attempt.
+    this._connectPromise.then(
+      () => { this._connectPromise = null; },
+      () => { this._connectPromise = null; },
+    );
+    return this._connectPromise;
   }
 
   send(msg) {
@@ -162,23 +170,30 @@ class NetworkClient {
     }
   }
 
-  // Lobby actions
-  listRooms() { this.send({ type: 'list_rooms' }); }
+  // Lobby actions wait for the socket: a click that lands while the
+  // session/WebSocket is still connecting must not vanish silently.
+  async _sendWhenConnected(msg) {
+    try { await this.connect(); }
+    catch { this.emit('error', 'Could not connect — check your connection and try again.'); return; }
+    this.send(msg);
+  }
+
+  listRooms() { this._sendWhenConnected({ type: 'list_rooms' }); }
 
   createRoom(name, mode = 'coop', level = 1, hero = 'david', visibility = 'private') {
     this.name = name;
     localStorage.setItem('elah_mp_name', name);
-    this.send({ type: 'create_room', name, mode, level, hero, visibility });
+    this._sendWhenConnected({ type: 'create_room', name, mode, level, hero, visibility });
   }
 
   joinRoom(code, name, hero = 'david') {
     this.name = name;
     localStorage.setItem('elah_mp_name', name);
-    this.send({ type: 'join_room', code, name, hero });
+    this._sendWhenConnected({ type: 'join_room', code, name, hero });
   }
 
   resumeRoom(code, name, hero = 'david') {
-    this.send({ type: 'resume_room', code, name, hero });
+    this._sendWhenConnected({ type: 'resume_room', code, name, hero });
   }
 
   updateLobby(updates) { this.send({ type: 'update_lobby', ...updates }); }

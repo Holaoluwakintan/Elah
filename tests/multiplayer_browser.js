@@ -124,6 +124,7 @@ async function main() {
     await a.clickVisible('#btn-mp');
     await a.waitFor(`!document.querySelector('#mp-modal').classList.contains('hidden')`, 'mp modal');
     await a.waitFor(`!!document.querySelector('#mp-rooms-list .mp-empty-rooms, #mp-rooms-list .mp-room-item')`, 'room list (socket connected)');
+    await a.clickVisible('#mp-btn-create');
     const code = await a.waitFor(`(() => { const el = document.querySelector('#mp-room-code'); const t = el && el.textContent.trim(); return /^[A-Z2-9]{8}$/.test(t || '') ? t : null; })()`, 'room code');
     report.roomCode = code;
 

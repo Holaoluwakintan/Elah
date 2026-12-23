@@ -179,6 +179,10 @@ check('menu music exists', exists('audio/music_menu.mp3'));
   check('server owns damage/cooldown/range tables', /ATTACKS/.test(mpServer) && /resolveAttack/.test(mpServer) && /validateMove/.test(mpServer));
   check('coop scope is honest (David only)', /COOP_SUPPORTED_LEVELS = new Set\(\[1\]\)/.test(mpServer) && /Co-op currently supports David/.test(server));
   check('reconnect resume + host migration exist', /resume_room/.test(server) && /host_changed/.test(server) && /room_resumed/.test(net));
+  check('lobby actions wait for socket (no silent create/join drop)',
+    /_connectPromise/.test(net) && /_sendWhenConnected\(\{ type: 'create_room'/.test(net)
+    && /_sendWhenConnected\(\{ type: 'join_room'/.test(net)
+    && !/readyState === WebSocket\.CONNECTING\) \{\s*return Promise\.resolve/.test(net));
   check('local damage paths are suppressed in multiplayer',
     /NET\.isMultiplayer\) return; \/\/ Phase 8: server player_damaged/.test(gameJs)
     && /NET\.isCoop\) return; \/\/ Phase 8: server owns enemy/.test(gameJs));
