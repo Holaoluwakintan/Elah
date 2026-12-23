@@ -17,6 +17,8 @@ const path = require('path');
 const crypto = require('crypto');
 
 const ROOT = path.join(__dirname, '..');
+const DEV_QA = process.argv.includes('--dev-qa'); // local QA builds only; public bundle strips QA gates
+const { stripBundleFile } = require('./strip_qa.js');
 const WWW  = path.join(ROOT, 'www');
 
 // Paths (relative to repo root, posix-style) never copied to mobile.
@@ -106,6 +108,14 @@ for (const d of DIRS) {
   }
 }
 
+if (!DEV_QA) {
+  for (const rel of ['js/game.js', 'js/features.js']) {
+    const dest = path.join(WWW, rel);
+    const before = fs.statSync(dest).size;
+    fs.writeFileSync(dest, stripBundleFile(rel, fs.readFileSync(dest, 'utf8')));
+    copiedBytes += fs.statSync(dest).size - before;
+  }
+}
 // Required runtime files must be present; forbidden ones must not be.
 for (const f of ['index.html', 'style.css', 'js/game.js', 'js/pwa.js', 'manifest.webmanifest', 'assets/hero2.glb']) {
   if (!fs.existsSync(path.join(WWW, f))) { console.error(`✗ required mobile file missing from www/: ${f}`); process.exit(1); }
@@ -124,7 +134,8 @@ const manifestFiles = [];
     else manifestFiles.push({ path: path.relative(base, p).split(path.sep).join('/'), bytes: fs.statSync(p).size, sha256: crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex') });
   }
 })(WWW, WWW);
-fs.writeFileSync(path.join(WWW, 'build-manifest.json'), JSON.stringify({ name: pkg.name, version: pkg.version, totalBytes: copiedBytes, files: manifestFiles }, null, 2) + '\n');
+fs.writeFileSync(path.join(WWW, 'build-manifest.json'), JSON.stringify({ name: pkg.name, version: pkg.version, totalBytes: copiedBytes, qaStripped: !DEV_QA, files: manifestFiles }, null, 2) + '\n');
 console.log(`✓ Mobile bundle: ${copiedFiles} files, ${(copiedBytes / 1048576).toFixed(2)} MiB, version ${pkg.version}`);
 console.log(`✓ Realism preview excluded (web-only): ${excludedFiles} files, ${(excludedBytes / 1048576).toFixed(2)} MiB kept out`);
+console.log(`QA gates ${DEV_QA ? 'RETAINED (dev-qa)' : 'stripped from public bundle'}`);
 console.log('🎉 Mobile bundle ready at www/');

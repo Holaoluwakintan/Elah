@@ -1,10 +1,10 @@
 # ELAH — Accessibility & Localization Audit + Expansion
 
-> **Scope of this change (new files only).** Audited at `8d16885`.
-> Added: this doc, `js/core/i18n.js` (pure dictionary/helper, **not
-> imported by the game yet**), and `tests/i18n_accessibility.test.mjs`
-> (standalone; not wired into `package.json`). No existing game, index,
-> style, package, or test file was edited. Nothing here changes public
+> **Update (2026-12-23, §21):** `js/core/i18n.js` is now imported by
+> the game (212 EN/Yorùbá-draft keys, 74 referenced, ratchet-tested),
+> tests are wired into `package.json`, Reduce Flashes caps bloom/
+> lightning, HP/boss are progressbars, and pause has a report
+> shortcut. The audit below is the original `8d16885` record. Nothing here changes public
 > online or realism. Every Yorùbá string is a **DRAFT needing delight /
 > native-speaker review** — see `docs/YORUBA-REVIEW.md`. This doc does
 > **not** claim WCAG conformance; statuses below are code-evidence

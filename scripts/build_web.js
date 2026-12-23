@@ -13,6 +13,8 @@ const OUT = path.join(ROOT, 'dist-web');
 const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
 
 const INCLUDE_REALISM_DEV = process.argv.includes('--include-realism-dev');
+const DEV_QA = process.argv.includes('--dev-qa'); // local QA builds only; public bundle strips QA gates
+const { stripBundleFile, assertNoQa } = require('./strip_qa.js');
 const ROOT_FILES = ['index.html', 'style.css', 'credits.html', ...(INCLUDE_REALISM_DEV ? ['realism.html', 'realism.css'] : []), 'sw.js', 'manifest.webmanifest', 'icon.svg', 'og.jpg'];
 const DIRS = ['js', 'audio', 'assets', 'vendor'];
 // Provenance gate: realism-only files have no complete per-file licence
@@ -47,6 +49,12 @@ if (process.argv.includes('--check')) {
     const p = path.join(OUT, f.path);
     if (!fs.existsSync(p) || sha256(p) !== f.sha256 || fs.statSync(p).size !== f.bytes) { console.error(`✗ hash/size mismatch: ${f.path}`); bad++; }
   }
+  if (manifest.qaStripped) {
+    for (const rel of ['js/game.js', 'js/features.js']) {
+      try { assertNoQa(rel, fs.readFileSync(path.join(OUT, rel), 'utf8')); }
+      catch (e) { console.error(`✗ ${e.message}`); bad++; }
+    }
+  }
   if (bad) process.exit(1);
   console.log(`✓ dist-web verified: ${manifest.files.length} files, ${(manifest.totalBytes / 1048576).toFixed(2)} MiB, version ${manifest.version}`);
   process.exit(0);
@@ -69,6 +77,14 @@ for (const d of DIRS) {
     fs.copyFileSync(path.join(srcDir, rel), dest); files++; bytes += fs.statSync(dest).size;
   }
 }
+if (!DEV_QA) {
+  for (const rel of ['js/game.js', 'js/features.js']) {
+    const dest = path.join(OUT, rel);
+    const before = fs.statSync(dest).size;
+    fs.writeFileSync(dest, stripBundleFile(rel, fs.readFileSync(dest, 'utf8')));
+    bytes += fs.statSync(dest).size - before;
+  }
+}
 // Defence in depth: nothing server-side may ever enter the web bundle.
 for (const rel of listFiles(OUT)) {
   if (/^(server|scripts|android|docs|tests|\.github)\//.test(rel) || rel === 'server.js' || rel === 'package.json'
@@ -77,8 +93,8 @@ for (const rel of listFiles(OUT)) {
   }
 }
 const manifest = {
-  name: pkg.name, version: pkg.version, totalBytes: bytes, realismIncluded: INCLUDE_REALISM_DEV,
+  name: pkg.name, version: pkg.version, totalBytes: bytes, realismIncluded: INCLUDE_REALISM_DEV, qaStripped: !DEV_QA,
   files: listFiles(OUT).map(rel => ({ path: rel, bytes: fs.statSync(path.join(OUT, rel)).size, sha256: sha256(path.join(OUT, rel)) })),
 };
 fs.writeFileSync(path.join(OUT, 'build-manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
-console.log(`✓ Web bundle: ${files} files, ${(bytes / 1048576).toFixed(2)} MiB, version ${pkg.version} -> dist-web/ (allowlist only; realism ${INCLUDE_REALISM_DEV ? 'DEV-ONLY included' : 'excluded pending provenance'})`);
+console.log(`✓ Web bundle: ${files} files, ${(bytes / 1048576).toFixed(2)} MiB, version ${pkg.version} -> dist-web/ (allowlist only; realism ${INCLUDE_REALISM_DEV ? 'DEV-ONLY included' : 'excluded pending provenance'}; QA gates ${DEV_QA ? 'RETAINED (dev-qa)' : 'stripped'})`);

@@ -24,7 +24,16 @@ export function parseReport(raw) {
     phase: grab(/phase:\s*([^\s·]+)/),
     stage: grab(/stage:\s*([^\s·]+)/),
     chaptersDone: grab(/chapters done:\s*(\d+\/\d+)/),
+    dateTime: grab(/date\/time:\s*([^\s·]+)/),
+    wave: grab(/wave:\s*([^\s·]+)/),
+    endlessVariant: grab(/endless variant:\s*([^\s·]+)/),
+    boss: grab(/boss:\s*([^\s·]+)/),
     fps: Number(grab(/fps:\s*(\d+)/)) || null,
+    dpr: grab(/DPR:\s*([\d.]+)/),
+    frameP95: grab(/frame median\/p95\/long\/worst:\s*[\d.]+\/([\d.]+)\//),
+    settings: grab(/settings:\s*(.+)/),
+    standalone: grab(/standalone=(\w+)/),
+    input: grab(/input=([\w/]+)/),
     quality: grab(/quality:\s*([^\s·]+)/),
     screen: grab(/screen=(\d+x\d+)/),
     touch: grab(/touch=(\w+)/),
@@ -74,7 +83,7 @@ export function triage(reports, { wave = 1, start = 1 } = {}) {
     if (!duplicateOf) seen.set(fp, id);
     return {
       id, wave, build: r.version || '?', level: r.level || '-', stage: r.stage || '-',
-      fps: r.fps, quality: r.quality || '-', screen: r.screen || '-', touch: r.touch || '-',
+      fps: r.fps, quality: r.quality || '-', screen: r.screen || '-', touch: r.touch || '-', dpr: r.dpr || '-', frameP95: r.frameP95 || '-', settings: r.settings || '', standalone: r.standalone || '-', input: r.input || '-', endlessVariant: r.endlessVariant || '-', boss: r.boss || '-',
       category, severity, fingerprint: fp, duplicateOf,
       status: duplicateOf ? 'duplicate' : 'new',
       summary: r.feedback.replace(/\s+/g, ' ').slice(0, 120),
@@ -86,7 +95,7 @@ export function formatRows(rows, format = 'md') {
   if (format === 'json') return JSON.stringify(rows, null, 2);
   const cols = ['id', 'build', 'level', 'stage', 'fps', 'quality', 'screen', 'category', 'severity', 'status', 'duplicateOf', 'summary'];
   if (format === 'csv') {
-    const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const esc = (v) => { let t = String(v ?? ''); if (/^[=+\-@\t\r]/.test(t)) t = "'" + t; return `"${t.replace(/"/g, '""')}"`; }; // CSV formula-injection guard
     return [cols.join(','), ...rows.map((r) => cols.map((c) => esc(r[c])).join(','))].join('\n');
   }
   const head = `| ${cols.join(' | ')} |`;
@@ -103,8 +112,18 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   if (args.includes('--stdin') || !reports.length) reports = [readFileSync(0, 'utf8')];
   // Split a pasted bundle on the report header.
   reports = reports.flatMap((t) => t.split(/(?=ELAH WARRIOR beta report)/).filter((s) => s.trim()));
-  const rows = triage(reports, { wave: Number(opt('--wave', 1)), start: Number(opt('--start', 1)) });
-  console.log(formatRows(rows, opt('--format', 'md')));
+  const wave = Number(opt('--wave', 1)), start = Number(opt('--start', 1)), format = opt('--format', 'md');
+  if (!Number.isInteger(wave) || wave < 1 || !Number.isInteger(start) || start < 1 || !['md', 'csv', 'json'].includes(format)) {
+    console.error('Usage: beta_triage.js [files...] [--wave N>=1] [--start N>=1] [--format md|csv|json] [--summary] [--stdin]');
+    process.exit(2);
+  }
+  const rows = triage(reports, { wave, start });
+  console.log(formatRows(rows, format));
+  if (args.includes('--summary')) {
+    const count = (k) => rows.reduce((m, r) => ((m[r[k]] = (m[r[k]] || 0) + 1), m), {});
+    console.error('summary by category:', JSON.stringify(count('category')));
+    console.error('summary by severity:', JSON.stringify(count('severity')));
+  }
   const s0 = rows.filter((r) => r.severity === 'S0').length;
   if (s0) console.error(`⚠ ${s0} S0 report(s): acknowledge ≤2 working hours, consider pausing new invites (docs/BETA-FEEDBACK-TRIAGE.md).`);
 }

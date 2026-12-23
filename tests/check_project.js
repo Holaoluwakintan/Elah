@@ -554,6 +554,16 @@ check('beta/store/android decision packs + asset compression gate',
   exists('docs/BETA-INVITE-RECRUITMENT.md') && exists('docs/BETA-FEEDBACK-TRIAGE.md')
   && exists('docs/ANDROID-VERSION-PACKAGE-DECISION.md') && exists('docs/PLAY-LISTING-FINAL-DRAFT.md')
   && exists('scripts/audit_asset_compression.js') && /createBrotliCompress/.test(read('server.js')));
+check('public bundle strips QA gates, dev-qa retains source path',
+  exists('scripts/strip_qa.js') && /stripBundleFile/.test(read('scripts/build_web.js'))
+  && /stripBundleFile/.test(read('scripts/build_mobile.js')) && /--dev-qa/.test(read('scripts/build_web.js'))
+  && /qaStripped/.test(read('scripts/build_web.js')) && /window\\.__elah/.test(read('scripts/strip_qa.js')));
+check('hero presentation: sculpted GLB costume only, no primitive face overlays',
+  !/nose bridge \+ ears/.test(gameJs) && /costume layers on sculpted base/.test(gameJs)
+  && exists('docs/hero-presentation/david-face-closeup.png') && exists('tests/hero_presentation_browser.js'));
+check('a11y flash gate + progressbars + pause report',
+  /SETTINGS\.flashReduction \? BLM\.base/.test(gameJs) && /role="progressbar"/.test(indexHtml)
+  && /btn-pause-report/.test(indexHtml) && /caption\.bossTell/.test(gameJs));
 check('coop endless invite-dev private only', /coop-endless/.test(read('server.js')) && /invite-only/.test(read('server.js')) && /choose_blessing/.test(read('server.js')) && /revive_player/.test(read('server.js')) && indexHtml.includes('INVITE / DEV ONLY'));
 if (warnings.length) { console.log(`\nWarnings (${warnings.length}):`); warnings.forEach(w => console.log(`  ⚠ ${w}`)); }
 if (errors.length) {

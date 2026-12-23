@@ -1,0 +1,15 @@
+{
+  "when": "2026-12-23T20:42:26.967Z",
+  "renderer": "Chromium SwiftShader (software); not device evidence",
+  "consoleErrors": [],
+  "exceptions": [],
+  "failedRequests": [],
+  "shots": [
+    "david-valley-closeup.png",
+    "david-face-closeup.png",
+    "hero-variants-lineup.png",
+    "valley-environment.png"
+  ],
+  "quality": "high",
+  "ok": true
+}

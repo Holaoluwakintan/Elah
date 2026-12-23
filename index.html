@@ -28,7 +28,7 @@
   <div class="pwa-banner-icon">⚔️</div>
   <div class="pwa-banner-text">
     <b>ELAH WARRIOR</b>
-    <span>Install for a home-screen icon; downloaded levels keep working offline</span>
+    <span id="pwa-install-note">Install for a home-screen icon; downloaded levels keep working offline</span>
   </div>
   <button id="pwa-install-btn" class="pwa-install-btn">INSTALL</button>
   <button id="pwa-dismiss-btn" class="pwa-dismiss-btn" aria-label="Dismiss install prompt">✕</button>
@@ -37,8 +37,8 @@
 <div id="update-banner" class="pwa-banner hidden" role="status">
   <div class="pwa-banner-icon">✦</div>
   <div class="pwa-banner-text">
-    <b>A NEW VERSION IS READY</b>
-    <span>Reload to update now, or keep playing and it applies next launch</span>
+    <b id="update-title">A NEW VERSION IS READY</b>
+    <span id="update-note">Reload to update now, or keep playing and it applies next launch</span>
   </div>
   <button id="update-reload-btn" class="pwa-install-btn">UPDATE</button>
   <button id="update-dismiss-btn" class="pwa-dismiss-btn" aria-label="Dismiss update prompt">✕</button>
@@ -53,14 +53,14 @@
   <div id="mp-hud-roster" class="hidden"></div>
   <div id="hp-wrap">
     <div class="who"><span id="who-name">DAVID</span> <span id="angel-ico" title="Angel rescue ready">✦</span> <span id="hp-badge" class="hp-badge">♥ 100 HP</span></div>
-    <div class="hpbar"><div id="hp-fill"></div><div id="hp-ghost"></div></div>
+    <div class="hpbar" id="hp-bar" role="progressbar" aria-label="Health" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><div id="hp-fill"></div><div id="hp-ghost"></div></div>
     <div id="sp-wrap" class="hidden"><div class="splabel">SPIRIT</div><div class="spbar"><div id="sp-fill"></div></div></div>
     <div id="purse"><span class="coin"></span><b id="coins">0</b><span class="armour"></span><b id="armour">0</b></div>
     <div id="relic-hud"></div>
   </div>
   <div id="wave"></div>
   <div id="goal" class="hidden"><i id="goal-arrow">▲</i><span>CAVE OF ADULLAM</span><b id="goal-d"></b></div>
-  <div id="boss-wrap" class="hidden"><div class="bname" id="bname">GOLIATH OF GATH</div><div class="hpbar boss"><div id="boss-fill"></div></div><div id="boss-badge" class="boss-badge">👑 PHASE 1 · ARMOURED</div></div>
+  <div id="boss-wrap" class="hidden"><div class="bname" id="bname">GOLIATH OF GATH</div><div class="hpbar boss" id="boss-bar" role="progressbar" aria-label="Boss health" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><div id="boss-fill"></div></div><div id="boss-badge" class="boss-badge">👑 PHASE 1 · ARMOURED</div></div>
   <div id="topbtns"><button id="btn-mute" aria-label="Sound">♪</button><button id="btn-pause" aria-label="Pause">❚❚</button></div>
   <div id="prompt" aria-live="polite"></div><div id="sound-caption" aria-live="polite" aria-atomic="true"></div>
   <div id="combo"><b>×2</b><span>COMBO</span></div>
@@ -109,25 +109,25 @@
     <div class="snote" id="set-qnote"></div>
     <div class="srow"><label for="set-music" id="set-music-label">Music</label><input type="range" id="set-music" aria-label="Music volume" min="0" max="100" step="5"></div>
     <div class="srow"><label for="set-sfx" id="set-sfx-label">Sound</label><input type="range" id="set-sfx" aria-label="Sound volume" min="0" max="100" step="5"></div>
-    <div class="srow"><label for="set-vib" id="set-vib-label">Vibration</label><button class="tog" id="set-vib" aria-label="Vibration" aria-pressed="false"></button></div>
-    <div class="srow"><label for="set-narr" id="set-narr-label">Narrator</label><button class="tog" id="set-narr" aria-label="Narrator" aria-pressed="false"></button></div>
+    <div class="srow"><label id="set-vib-label">Vibration</label><button class="tog" id="set-vib" aria-label="Vibration" aria-pressed="false"></button></div>
+    <div class="srow"><label id="set-narr-label">Narrator</label><button class="tog" id="set-narr" aria-label="Narrator" aria-pressed="false"></button></div>
     <div class="snote" id="set-nnote"></div>
-    <div class="srow"><label for="set-motion" id="set-motion-label">Reduced Motion</label><button class="tog" id="set-motion" aria-label="Reduced motion" aria-pressed="false"></button></div>
-    <div class="snote">Reduced Motion softens hit-stop, slow motion, flashes and camera shake.</div>
-    <div class="srow"><label for="set-shake" id="set-shake-label">Camera Shake</label><button class="tog" id="set-shake" aria-label="Camera shake" aria-pressed="false"></button></div>
-    <div class="srow"><label for="set-gyro" id="set-gyro-label">Gyro Aim</label><button class="tog" id="set-gyro" aria-label="Gyro aim" aria-pressed="false"></button></div>
-    <div class="srow"><label for="set-subs" id="set-subs-label">Subtitles</label><button class="tog" id="set-subs" aria-label="Subtitles" aria-pressed="false"></button></div>
-    <div class="snote">Subtitles cover story text and verses. Gameplay toasts and prompts always stay visible.</div>
+    <div class="srow"><label id="set-motion-label">Reduced Motion</label><button class="tog" id="set-motion" aria-label="Reduced motion" aria-pressed="false"></button></div>
+    <div class="snote" id="set-motion-note">Reduced Motion softens hit-stop, slow motion, flashes and camera shake.</div>
+    <div class="srow"><label id="set-shake-label">Camera Shake</label><button class="tog" id="set-shake" aria-label="Camera shake" aria-pressed="false"></button></div>
+    <div class="srow"><label id="set-gyro-label">Gyro Aim</label><button class="tog" id="set-gyro" aria-label="Gyro aim" aria-pressed="false"></button></div>
+    <div class="srow"><label id="set-subs-label">Subtitles</label><button class="tog" id="set-subs" aria-label="Subtitles" aria-pressed="false"></button></div>
+    <div class="snote" id="set-subs-note">Subtitles cover story text and verses. Gameplay toasts and prompts always stay visible.</div>
     <div class="srow"><label id="set-difficulty-label">Difficulty</label><div class="seg" id="set-difficulty" role="group" aria-labelledby="set-difficulty-label"><button data-difficulty="story">STORY</button><button data-difficulty="warrior">WARRIOR</button><button data-difficulty="mighty">MIGHTY</button></div></div>
     <div class="snote" id="set-difficulty-note">Story softens damage taken; Mighty is for mastery runs. Progress and unlocks are the same.</div>
     <div class="srow"><label for="set-camera" id="set-camera-label">Camera Sensitivity</label><input type="range" id="set-camera" aria-label="Camera sensitivity" min="40" max="200" step="5"><b id="set-camera-value">100%</b></div>
     <div class="srow"><label id="set-subsize-label">Subtitle Size</label><div class="seg" id="set-subsize" role="group" aria-labelledby="set-subsize-label"><button data-subsize="normal">NORMAL</button><button data-subsize="large">LARGE</button><button data-subsize="xlarge">XL</button></div></div>
-    <div class="srow"><label for="set-contrast" id="set-contrast-label">High Contrast HUD</label><button class="tog" id="set-contrast" aria-label="High contrast HUD" aria-pressed="false"></button></div>
-    <div class="srow"><label for="set-flash" id="set-flash-label">Reduce Flashes</label><button class="tog" id="set-flash" aria-label="Reduce flashes" aria-pressed="false"></button></div>
+    <div class="srow"><label id="set-contrast-label">High Contrast HUD</label><button class="tog" id="set-contrast" aria-label="High contrast HUD" aria-pressed="false"></button></div>
+    <div class="srow"><label id="set-flash-label">Reduce Flashes</label><button class="tog" id="set-flash" aria-label="Reduce flashes" aria-pressed="false"></button></div>
     <div class="snote" id="set-flash-note">Softens bright flashes. Turn this on if flashing light troubles you.</div>
-    <div class="srow"><label for="set-captions" id="set-captions-label">Sound Captions</label><button class="tog" id="set-captions" aria-label="Sound captions" aria-pressed="false"></button></div>
+    <div class="srow"><label id="set-captions-label">Sound Captions</label><button class="tog" id="set-captions" aria-label="Sound captions" aria-pressed="false"></button></div>
     <div class="snote" id="set-captions-note">Shows important sounds as text, like a boss tell or an incoming attack.</div>
-    <details class="beta-box" id="remap-box"><summary>KEYBOARD CONTROLS · TAP TO REMAP</summary><div class="snote">Choose an action, then press a key. Escape cancels. Movement stays WASD/arrows; Q/E turn camera.</div><div class="remap-grid" id="remap-grid"></div><button id="remap-reset" type="button">RESET KEYS</button></details>
+    <details class="beta-box" id="remap-box"><summary id="remap-summary">KEYBOARD CONTROLS · TAP TO REMAP</summary><div class="snote" id="remap-note">Choose an action, then press a key. Escape cancels. Movement stays WASD/arrows; Q/E turn camera.</div><div class="remap-grid" id="remap-grid"></div><button id="remap-reset" type="button">RESET KEYS</button></details>
     <div class="snote build-version" data-build-version>ELAH WARRIOR v2.0.0-beta.1</div>
     <div class="srow"><label id="set-lang-label">Language / Èdè</label><div class="seg" id="set-lang" role="group" aria-labelledby="set-lang-label"><button data-lang="en">ENGLISH</button><button data-lang="yo">YORÙBÁ</button></div></div><div class="snote" id="set-lang-note"></div>
     <div class="srow"><label id="set-touch-label">Touch Controls</label><div class="seg" id="set-touch-layout" role="group" aria-labelledby="set-touch-label"><button data-tl="standard">DEFAULT</button><button data-tl="large">LARGE</button><button data-tl="left">SOUTHPAW</button><button data-tl="left-large">SOUTHPAW + LARGE</button></div></div>
@@ -279,7 +279,7 @@
   <button id="btn-retry" class="gold">RISE AGAIN</button>
 </div>
 
-<div id="paused" class="screen" role="dialog" aria-modal="true" aria-labelledby="paused-title" tabindex="-1"><h2 id="paused-title">Paused</h2><button id="btn-resume" class="gold">RESUME</button><button id="btn-pause-adullam" class="ghost" style="margin-top:4px">RETURN TO ADULLAM</button><div class="mrow"><button id="btn-restart" class="ghost">RESTART GAME</button><button id="btn-psettings" class="ghost">SETTINGS</button><button id="btn-menu" class="ghost">MAIN MENU</button></div></div>
+<div id="paused" class="screen" role="dialog" aria-modal="true" aria-labelledby="paused-title" tabindex="-1"><h2 id="paused-title">Paused</h2><button id="btn-resume" class="gold">RESUME</button><button id="btn-pause-adullam" class="ghost" style="margin-top:4px">RETURN TO ADULLAM</button><button id="btn-pause-report" class="ghost" style="margin-top:4px">REPORT A BUG</button><div class="mrow"><button id="btn-restart" class="ghost">RESTART GAME</button><button id="btn-psettings" class="ghost">SETTINGS</button><button id="btn-menu" class="ghost">MAIN MENU</button></div></div>
 
 <div id="rotate"><div class="phone"></div><div id="rotate-text">Turn your phone sideways to play</div></div>
 <div id="fade"></div>

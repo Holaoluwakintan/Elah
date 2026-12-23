@@ -148,3 +148,16 @@ test('gameplay announcements + southpaw-large keys exist in both locales', () =>
   }
   assert.match(translate('en','announce.bossIntro',{name:'Goliath'}),/Goliath/);
 });
+
+test('applyLanguage wiring targets exist and referenced-key floor holds', async () => {
+  const fs = await import('node:fs');
+  const game = fs.readFileSync(new URL('../js/game.js', import.meta.url), 'utf8');
+  const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const ids = [...game.matchAll(/(?:setI|aria)\('([a-z0-9-]+)'/g)].map((m) => m[1])
+    .concat([...game.matchAll(/\['([a-z0-9-]+)','[a-z]+\.[a-zA-Z0-9_.]+'\]/g)].map((m) => m[1]));
+  assert.ok(ids.length > 40, `wiring ids ${ids.length}`);
+  for (const id of new Set(ids)) assert.ok(html.includes(`id="${id}"`), `missing #${id} in index.html`);
+  const referenced = new Set([...game.matchAll(/'([a-z]+\.[a-zA-Z0-9_.]+)'/g)].map((m) => m[1])
+    .filter((k) => STRINGS.en[k]));
+  assert.ok(referenced.size >= 74, `referenced i18n keys ${referenced.size} below floor 74`);
+});

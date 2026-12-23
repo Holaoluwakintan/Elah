@@ -168,7 +168,7 @@ camera.position.set(0, 6, 14);
 // Low renders straight to the screen (no extra passes) and keeps the CSS vignette.
 let POST = QP[QUALITY].post && !Q.has('nopost'), BLOOM = QP[QUALITY].bloom && !Q.has('nobloom'), composer = null, bloomPass = null, gradePass = null, ShaderPass = null, _gradeName = 'def', _composerLoading = false;
 const BLM = { base: 0.36, cur: 0.36, target: 0.36 };
-function bloomPulse(str = 1.4, dur = 0.6) { BLM.target = Math.max(BLM.target, str); BLM._decay = dur; }
+function bloomPulse(str = 1.4, dur = 0.6) { const cap = SETTINGS.flashReduction ? BLM.base + 0.08 : str; BLM.target = Math.max(BLM.target, Math.min(str, cap)); BLM._decay = dur; }
 function updateBloom(dt) {
   if (!bloomPass) return;
   BLM.target = Math.max(BLM.base, BLM.target - dt * (1 / (BLM._decay || 0.6)));
@@ -262,9 +262,9 @@ function updateGodRay(dt) {
 document.body.dataset.q = QUALITY;
 
 const SUN_DIR = new THREE.Vector3(-0.55, 0.42, -0.72).normalize();
-const hemi = new THREE.HemisphereLight(0xffe2b8, 0x4a3420, 0.85);
+const hemi = new THREE.HemisphereLight(0xffe8cc, 0x4a3826, 0.72);
 scene.add(hemi);
-const sun = new THREE.DirectionalLight(0xffd29a, 3.1);
+const sun = new THREE.DirectionalLight(0xffd9ae, 2.75);
 const heroFill = new THREE.PointLight(0xffd9a8, 0, 9, 2); scene.add(heroFill); // premium slice: soft face/rim fill, follows hero in Valley/Last Stand
 sun.castShadow = QP[QUALITY].shadow > 0;
 sun.shadow.mapSize.set(QP[QUALITY].shadow || 512, QP[QUALITY].shadow || 512);
@@ -292,6 +292,7 @@ function hgtElah(x, z) {
   let h = Math.max(0, az - 17);
   h = h * h * 0.028 + h * 0.3;
   h += fbm(x * 0.045, z * 0.045) * 1.5 + fbm(x * 0.16, z * 0.16) * 0.28;
+  if (az > 24) h = 3.5 + (h - 3.5) * 0.42;
   const bz = z - brookZ(x);
   h -= Math.exp(-bz * bz * 0.5) * 0.55;
   return h;
@@ -344,7 +345,7 @@ function buildTerrain() {
   const size = 340, seg = LOWQ ? 90 : 120;
   const g = new THREE.PlaneGeometry(size, size, seg, seg); g.rotateX(-Math.PI / 2);
   const pos = g.attributes.position, col = new Float32Array(pos.count * 3);
-  const c = new THREE.Color(), dry = new THREE.Color(0.66, 0.55, 0.32), green = new THREE.Color(0.38, 0.45, 0.2), rock = new THREE.Color(0.52, 0.46, 0.4), dirt = new THREE.Color(0.6, 0.46, 0.3);
+  const c = new THREE.Color(), dry = new THREE.Color(0.62, 0.52, 0.33), green = new THREE.Color(0.34, 0.43, 0.21), rock = new THREE.Color(0.5, 0.45, 0.4), dirt = new THREE.Color(0.56, 0.44, 0.31);
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i), z = pos.getZ(i);
     // denser near center: squash outer
@@ -375,7 +376,7 @@ function buildTerrain() {
     if (i < N) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
   }
   const wg = new THREE.BufferGeometry(); wg.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3)); wg.setIndex(idx); wg.computeVertexNormals();
-  const water = new THREE.Mesh(wg, new THREE.MeshLambertMaterial({ color: 0x3d6a72, emissive: 0x0e2a30, transparent: true, opacity: 0.92 }));
+  const water = new THREE.Mesh(wg, new THREE.MeshStandardMaterial({ color: 0x386a72, emissive: 0x0a242a, roughness: 0.18, metalness: 0.05, transparent: true, opacity: 0.9 }));
   W.add(water);
   // far mountains ring
   const mg = new THREE.CylinderGeometry(260, 260, 1, 96, 1, true);
@@ -397,29 +398,37 @@ function scatter(geo, mat, count, place, shadow = false) {
 function vcol(geo, color) { const c = new THREE.Color(color), n = geo.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) a.set([c.r, c.g, c.b], i * 3); geo.setAttribute('color', new THREE.BufferAttribute(a, 3)); return geo; }
 function buildProps() {
   const lam = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+  const lamSmooth = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.94, metalness: 0, envMapIntensity: 0.32 });
   // rocks
-const rockG = vcol(new THREE.DodecahedronGeometry(1, 0), 0x9b8b78);
-  scatter(rockG, lam, 170, () => { const x = (rng() - 0.5) * 220, z = (rng() - 0.5) * 160; const inA = x > ARENA.x0 - 12 && x < ARENA.x1 + 12 && z > ARENA.z0 - 10 && z < ARENA.z1 + 10; const s = inA ? 0.12 + rng() * 0.28 : 0.4 + rng() * 2.2; if (s > 0.22) COL.push({ x, z, r: s * 0.85 }); return { x, y: hgt(x, z) + s * 0.2, z, s, sy: 0.55 + rng() * 0.4, ry: rng() * 6, rx: rng() }; }, true);
+const rockG = vcol(new THREE.DodecahedronGeometry(1, 1), 0x96866f);
+  scatter(rockG, lamSmooth, 170, () => { const x = (rng() - 0.5) * 220, z = (rng() - 0.5) * 160; const inA = x > ARENA.x0 - 12 && x < ARENA.x1 + 12 && z > ARENA.z0 - 10 && z < ARENA.z1 + 10; const s = inA ? 0.12 + rng() * 0.28 : 0.4 + rng() * 2.2; if (s > 0.22) COL.push({ x, z, r: s * 0.85 }); return { x, y: hgt(x, z) + s * 0.02, z, s, sy: 0.5 + rng() * 0.35, ry: rng() * 6, rx: rng() * 0.5 }; }, true);
   addBoulders([[-17, -7, 1.0], [18, -5, 0.9], [-22, 9, 1.2], [23, 11, 1.0], [-10, 13, 0.7], [12, -12, 0.8]], 0x9b8b78);
   // smooth stones by the brook
   const stoneG = vcol(new THREE.IcosahedronGeometry(1, 1), 0xd8d2c6);
   scatter(stoneG, new THREE.MeshLambertMaterial({ vertexColors: true }), 60, () => { const x = (rng() - 0.5) * 70, z = brookZ(x) + (rng() - 0.5) * 2.6; const s = 0.06 + rng() * 0.12; return { x, y: hgt(x, z) + s * 0.3, z, s, sy: 0.6 }; });
   // olive / terebinth trees ("the valley of the terebinth")
-  const trunk = vcol(new THREE.CylinderGeometry(0.12, 0.22, 1.8, 5).translate(0, 0.9, 0), 0x5b4128);
-  const can1 = vcol(new THREE.IcosahedronGeometry(1.25, 0).scale(1.2, 0.75, 1.2).translate(0, 2.25, 0), 0x6f7a3c);
-  const can2 = vcol(new THREE.IcosahedronGeometry(0.9, 0).scale(1.1, 0.7, 1.1).translate(0.6, 2.6, 0.3), 0x7d8645);
-  const treeG = mergeGeometries([trunk, can1, can2].map(g => g.index ? g.toNonIndexed() : g));
-  scatter(treeG, lam, 70, () => { const x = (rng() - 0.5) * 240, z = (rng() - 0.5) * 150; if (x > ARENA.x0 - 3 && x < ARENA.x1 + 3 && z > ARENA.z0 - 3 && z < ARENA.z1 + 3) return null; return { x, y: hgt(x, z) - 0.1, z, s: 0.8 + rng() * 0.9, ry: rng() * 6 }; }, true);
+  const trunk = vcol(new THREE.CylinderGeometry(0.13, 0.27, 1.8, 8).translate(0, 0.9, 0), 0x5b4128);
+  const branchL = vcol(new THREE.CylinderGeometry(0.05, 0.09, 1.05, 6).rotateZ(0.72).translate(-0.34, 1.82, 0), 0x5b4128);
+  const branchR = vcol(new THREE.CylinderGeometry(0.045, 0.085, 1.0, 6).rotateZ(-0.66).rotateX(0.18).translate(0.34, 1.86, 0.08), 0x63482c);
+  const can1 = vcol(new THREE.IcosahedronGeometry(1.18, 1).scale(1.28, 0.62, 1.18).translate(0, 2.32, 0), 0x66743a);
+  const can2 = vcol(new THREE.IcosahedronGeometry(0.82, 1).scale(1.18, 0.58, 1.05).translate(0.68, 2.62, 0.3), 0x76824a);
+  const can3 = vcol(new THREE.IcosahedronGeometry(0.68, 1).scale(1.12, 0.55, 1.02).translate(-0.72, 2.52, -0.24), 0x5d6d38);
+  const can4 = vcol(new THREE.IcosahedronGeometry(0.55, 1).scale(1.05, 0.5, 0.95).translate(0.08, 2.78, -0.42), 0x707c42);
+  const treeG = mergeGeometries([trunk, branchL, branchR, can1, can2, can3, can4].map(g => g.index ? g.toNonIndexed() : g));
+  scatter(treeG, lamSmooth, 70, () => { const x = (rng() - 0.5) * 240, z = (rng() - 0.5) * 150; if (x > ARENA.x0 - 3 && x < ARENA.x1 + 3 && z > ARENA.z0 - 3 && z < ARENA.z1 + 3) return null; return { x, y: hgt(x, z) - 0.1, z, s: 0.8 + rng() * 0.9, ry: rng() * 6 }; }, true);
   // dry grass tufts
-  const bush = vcol(new THREE.DodecahedronGeometry(0.5, 0).scale(1, 0.55, 1), 0x7a7a3a);
-  scatter(bush, lam, LOWQ ? 120 : 260, () => { const x = (rng() - 0.5) * 140, z = (rng() - 0.5) * 80; const inA = x > ARENA.x0 && x < ARENA.x1 && z > ARENA.z0 && z < ARENA.z1; const s = (inA ? 0.4 : 0.6) + rng() * 0.8; return { x, y: hgt(x, z) + 0.05, z, s, ry: rng() * 6 }; });
-  const blade = vcol(mergeGeometries([0, 1, 2].map(i => new THREE.PlaneGeometry(0.05, 0.42).translate(0, 0.21, 0).rotateZ((i - 1) * 0.35).rotateY(i * 2.1))), 0xd6bd72);
-  scatter(blade, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, emissive: 0x5a4620 }), LOWQ ? 400 : 1000, () => { const x = (rng() - 0.5) * 90, z = (rng() - 0.5) * 60; return { x, y: hgt(x, z) - 0.02, z, s: 0.7 + rng() * 0.9, ry: rng() * 6 }; });
+  const bush = mergeGeometries([vcol(new THREE.IcosahedronGeometry(0.42, 1).scale(1, 0.72, 1).translate(0,0.16,0), 0x68703a).toNonIndexed(), vcol(new THREE.IcosahedronGeometry(0.3, 1).scale(1, 0.68, 1).translate(0.3,0.12,0.12), 0x757c40).toNonIndexed(), vcol(new THREE.IcosahedronGeometry(0.26, 1).scale(1, 0.66, 1).translate(-0.3,0.1,-0.08), 0x5f6a36).toNonIndexed()]);
+  scatter(bush, lamSmooth, LOWQ ? 120 : 260, () => { const x = (rng() - 0.5) * 140, z = (rng() - 0.5) * 80; const inA = x > ARENA.x0 && x < ARENA.x1 && z > ARENA.z0 && z < ARENA.z1; const s = (inA ? 0.32 : 0.45) + rng() * 0.55; return { x, y: hgt(x, z) - 0.03, z, s, ry: rng() * 6 }; });
+  const blade = vcol(mergeGeometries([0, 1, 2, 3, 4].map(i => new THREE.PlaneGeometry(0.022, 0.3).translate(0, 0.15, 0).rotateZ((i - 2) * 0.18).rotateY(i * 1.26))), 0xbfa968);
+  scatter(blade, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, emissive: 0x2e2410 }), LOWQ ? 400 : 1000, () => { const x = (rng() - 0.5) * 90, z = (rng() - 0.5) * 60; return { x, y: hgt(x, z) - 0.02, z, s: 0.55 + rng() * 0.55, ry: rng() * 6 }; });
   // tents: Israel (south hill) and Philistia (north hill)
-  const tentG = vcol(new THREE.ConeGeometry(2.2, 2.6, 4).translate(0, 1.3, 0), 0xcbb48c);
-  const tentP = vcol(new THREE.ConeGeometry(2.2, 2.6, 4).translate(0, 1.3, 0), 0x8f3a2a);
-  scatter(tentG, lam, 26, () => { const x = (rng() - 0.5) * 80, z = 42 + rng() * 22; return { x, y: hgt(x, z) - 0.2, z, s: 0.8 + rng() * 0.5, ry: rng() * 6 }; });
-  scatter(tentP, lam, 30, () => { const x = (rng() - 0.5) * 80, z = -40 - rng() * 22; return { x, y: hgt(x, z) - 0.2, z, s: 0.8 + rng() * 0.6, ry: rng() * 6 }; });
+  const tentGeo=()=>{const g=new THREE.ConeGeometry(2.2,2.6,9,3).translate(0,1.3,0),pp=g.attributes.position;for(let i=0;i<pp.count;i++){const y=pp.getY(i),a=Math.atan2(pp.getZ(i),pp.getX(i)),k=1+Math.sin(a*9)*.018*(1-y/2.6);pp.setX(i,pp.getX(i)*k);pp.setZ(i,pp.getZ(i)*k);}g.computeVertexNormals();return g;};
+  const tentDoor=()=>vcol(new THREE.ConeGeometry(.52,1.25,3).scale(1,1,.28).translate(0,.62,2.02),0x3a2a1c);
+  const tentPole=()=>vcol(new THREE.CylinderGeometry(.035,.035,.55,6).translate(0,2.78,0),0x4a3420);
+  const tentG = mergeGeometries([vcol(tentGeo(), 0xc4ab82).toNonIndexed(), tentDoor().toNonIndexed(), tentPole().toNonIndexed()]);
+  const tentP = mergeGeometries([vcol(tentGeo(), 0x84402e).toNonIndexed(), tentDoor().toNonIndexed(), tentPole().toNonIndexed()]);
+  scatter(tentG, lamSmooth, 26, () => { const x = (rng() - 0.5) * 80, z = 42 + rng() * 22; return { x, y: hgt(x, z) - 0.55, z, s: 0.8 + rng() * 0.5, ry: rng() * 6 }; });
+  scatter(tentP, lamSmooth, 30, () => { const x = (rng() - 0.5) * 80, z = -40 - rng() * 22; return { x, y: hgt(x, z) - 0.55, z, s: 0.8 + rng() * 0.6, ry: rng() * 6 }; });
   // banners
   const pole = vcol(new THREE.CylinderGeometry(0.05, 0.05, 5, 4).translate(0, 2.5, 0), 0x3b2a1a);
   const flagR = vcol(new THREE.PlaneGeometry(1.6, 1).translate(0.8, 4.3, 0), 0xa3271c);
@@ -441,7 +450,7 @@ const rockG = vcol(new THREE.DodecahedronGeometry(1, 0), 0x9b8b78);
   const soldierGeo = mergeGeometries([solHelm.toNonIndexed(), solBody.toNonIndexed(), solSpear.toNonIndexed(), solShield.toNonIndexed()]);
 
   // Philistine Army on North Ridge (Z: -48 to -78) — Red tunics & bronze shields
-  const philArmyMat = new THREE.MeshStandardMaterial({ color: 0x822a1c, roughness: 0.7, metalness: 0.45 });
+  const philArmyMat = new THREE.MeshStandardMaterial({ color: 0x822a1c, roughness: 0.86, metalness: 0.14, envMapIntensity: 0.35 });
   const philCount = LOWQ ? 120 : 360;
   scatter(soldierGeo, philArmyMat, philCount, () => {
     const x = (rng() - 0.5) * 160;
@@ -450,7 +459,7 @@ const rockG = vcol(new THREE.DodecahedronGeometry(1, 0), 0x9b8b78);
   });
 
   // Israelite Army on South Ridge (Z: +44 to +74) — Blue tunics & iron spears
-  const isrArmyMat = new THREE.MeshStandardMaterial({ color: 0x244272, roughness: 0.75, metalness: 0.35 });
+  const isrArmyMat = new THREE.MeshStandardMaterial({ color: 0x244272, roughness: 0.86, metalness: 0.14, envMapIntensity: 0.35 });
   const isrCount = LOWQ ? 120 : 360;
   scatter(soldierGeo, isrArmyMat, isrCount, () => {
     const x = (rng() - 0.5) * 160;
@@ -460,7 +469,7 @@ const rockG = vcol(new THREE.DodecahedronGeometry(1, 0), 0x9b8b78);
 
   // Fluttering war banners along both ridge crests
   const bannerPole = new THREE.CylinderGeometry(0.04, 0.05, 5.5, 5).translate(0, 2.75, 0);
-  const bannerClothP = new THREE.PlaneGeometry(1.6, 2.4).rotateY(-Math.PI / 2).translate(0, 3.8, 0.8);
+  const bannerClothP = (()=>{const g=new THREE.PlaneGeometry(1.6,2.4,8,6),pp=g.attributes.position;for(let i=0;i<pp.count;i++){const x=pp.getX(i),y=pp.getY(i);pp.setZ(i,Math.sin((x+.8)*4.2+y*.7)*.09*((x+.8)/1.6));}g.computeVertexNormals();return g.rotateY(-Math.PI/2).translate(0,3.8,.8);})();
   const bannerP = mergeGeometries([bannerPole.toNonIndexed(), bannerClothP.toNonIndexed()]);
   const banPMat = new THREE.MeshStandardMaterial({ color: 0x9e2014, side: THREE.DoubleSide, roughness: 0.9 });
   scatter(bannerP, banPMat, LOWQ ? 12 : 28, () => {
@@ -1084,7 +1093,7 @@ function buildWorld(name) {
 function collide(p, r) { let hit = false; for (const c of COL) { const dx = p.x - c.x, dz = p.z - c.z, R = r + c.r, d2 = dx * dx + dz * dz; if (d2 < R * R) { const d = Math.sqrt(d2) || 0.001; p.x = c.x + dx / d * R; p.z = c.z + dz / d * R; hit = true; } } return hit; }
 function updateWorld(dt) {
   const t = now();
-  if(heroFill){const on=P&&P.obj.visible&&G.phase==='play';heroFill.intensity=on?(LOWQ?2.2:5.5):0;if(on)heroFill.position.set(P.pos.x-Math.sin(P.yaw)*1.6,P.pos.y+2.15,P.pos.z-Math.cos(P.yaw)*1.6); if(typeof BOOK2_OVERLAY!=='undefined'&&BOOK2_OVERLAY&&BOOK2_OVERLAY.userData.update)BOOK2_OVERLAY.userData.update(BOOK2_OVERLAY,now(),dt,reducedMotion());}
+  if(heroFill){const on=P&&P.obj.visible&&G.phase==='play';heroFill.intensity=on?(LOWQ?1.35:3.1):0;if(on){const fx=camera.position.x-P.pos.x,fz=camera.position.z-P.pos.z,fl=Math.hypot(fx,fz)||1;heroFill.position.set(P.pos.x+fx/fl*2.3-Math.cos(P.yaw)*.55,P.pos.y+2.05,P.pos.z+fz/fl*2.3+Math.sin(P.yaw)*.55);} if(typeof BOOK2_OVERLAY!=='undefined'&&BOOK2_OVERLAY&&BOOK2_OVERLAY.userData.update)BOOK2_OVERLAY.userData.update(BOOK2_OVERLAY,now(),dt,reducedMotion());}
   updateFires(t);
   { G.terrainSlow = 1;
     const hz = (typeof BOOK2_OVERLAY !== 'undefined' && BOOK2_OVERLAY && BOOK2_OVERLAY.userData.hazardZones) || [];
@@ -1258,7 +1267,7 @@ if (skinHere && p.y > 1.55 && p.y < 1.75 && p.z > 0.0) {
   col = mix(col, mix(col, uHair, 0.55) * 0.8, uStub * stub * (0.65 + 0.35 * sn));
 }
 if (!skinHere) {
-  clothK = 1.0; col *= 0.94 + 0.1*nz;
+  clothK = 1.0; float weave = 0.5 + 0.5*sin(p.x*420.0)*sin(p.y*420.0); col *= 0.92 + 0.08*nz + 0.035*weave;
   if (isMetal < 0.5) {
     // woven cloth: soft large-scale mottling, darker folds running down the skirt, dust at the hem
     float m1 = fract(sin(dot(floor(p*22.0), vec3(12.9898,78.233,37.719)))*43758.5453), m2 = fract(sin(dot(floor(p*9.0 + 3.1), vec3(12.9898,78.233,37.719)))*43758.5453);
@@ -1417,7 +1426,7 @@ const MOUTH_GLSL = `
 `;
 function paintMat(L) {
   const B = BODY_MAT;
-  const m = new THREE.MeshStandardMaterial({ map: B.map, normalMap: B.normalMap, normalScale: B.normalScale.clone(), roughnessMap: B.roughnessMap, roughness: 1.0, metalness: 0.0 });
+  const m = new THREE.MeshStandardMaterial({ map: B.map, normalMap: B.normalMap, normalScale: B.normalScale.clone().multiplyScalar(0.82), roughnessMap: B.roughnessMap, roughness: 1.0, metalness: 0.0, envMapIntensity: 0.52 });
   const u = {
     uSkin: { value: new THREE.Color(L.skin).multiply(SKIN_REF_INV) }, uTunic: { value: new THREE.Color(L.tunic) }, uTrim: { value: new THREE.Color(L.trim) },
     uHair: { value: new THREE.Color(L.hair) }, uMetal: { value: new THREE.Color(L.metal || 0xb07a3a) }, uShoe: { value: new THREE.Color(L.shoe || 0x4a321c) },
@@ -1433,11 +1442,11 @@ function paintMat(L) {
       sh.fragmentShader
         .replace('#include <color_fragment>', '#include <color_fragment>\n' + PAINT + MOUTH_GLSL)
         .replace('#include <normal_fragment_maps>', 'vec3 nBefore = normal;\n#include <normal_fragment_maps>\n normal = normalize(mix(normal, nBefore, clothK * 0.8));')
-        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = mix(roughnessFactor * 0.95, 0.93, clothK); roughnessFactor = mix(roughnessFactor, 0.34, isMetal);')
+        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = mix(roughnessFactor * 0.82, 0.95, clothK); roughnessFactor = mix(roughnessFactor, 0.31, isMetal);')
         .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n metalnessFactor = mix(metalnessFactor, 0.9, isMetal);')
         .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += uFlash*vec3(1.0,0.45,0.3) + uGlow*diffuseColor.rgb;\n float rimF = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 3.0); totalEmissiveRadiance += uRimC * rimF * (1.0 - 0.5*isMetal) + uRimC * 0.12 * isMetal;');
   };
-  m.customProgramCacheKey = () => m.userData.fu ? 'paint-v6f' : 'paint-v5';
+  m.customProgramCacheKey = () => m.userData.fu ? 'paint-v7f' : 'paint-v7';
   return m;
 }
 const LOOKS = {
@@ -1590,9 +1599,9 @@ const BONE_ALIAS = { 'DEF-head': 'Head', 'DEF-handR': 'hand_r', 'DEF-handL': 'ha
 let BODY_MAT = null, HAIR_MAT = {}; const SKIN_REF_INV = (() => { const c = new THREE.Color(0xa97250); return new THREE.Color(1 / c.r, 1 / c.g, 1 / c.b); })();
 function findBone(root, name) { const n = BONE_ALIAS[name] || name; let b = null; root.traverse(o => { if (o.name === n && (o.isBone || !b)) b = o; }); return b; }
 const HMC = {};
-function hairMat(src, hex, glow) { const k = src.uuid + hex + (glow ? 'g' : ''); if (!HMC[k]) { const m = src.clone(); const c = new THREE.Color(hex); m.color.setRGB(Math.min(1.15, c.r / 0.26), Math.min(1.15, c.g / 0.26), Math.min(1.15, c.b / 0.26)); m.roughness = 0.62; m.side = THREE.DoubleSide; if (glow) { m.emissive = new THREE.Color(0x6a5a30); }
+function hairMat(src, hex, glow) { const k = src.uuid + hex + (glow ? 'g' : ''); if (!HMC[k]) { const m = src.clone(); const c = new THREE.Color(hex); m.color.setRGB(Math.min(1.15, c.r / 0.26), Math.min(1.15, c.g / 0.26), Math.min(1.15, c.b / 0.26)); m.roughness = 0.78; m.envMapIntensity = 0.38; m.side = THREE.DoubleSide; if (glow) { m.emissive = new THREE.Color(0x6a5a30); }
     // a soft sheen on the rim, so black hair reads as hair and not as a hole
-    m.onBeforeCompile = (sh) => { sh.uniforms.uRimC = RIM; sh.fragmentShader = 'uniform vec3 uRimC;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += uRimC * 0.8 * pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 2.5);'); }; m.customProgramCacheKey = () => 'hair-rim';
+    m.onBeforeCompile = (sh) => { sh.uniforms.uRimC = RIM; sh.fragmentShader = 'uniform vec3 uRimC;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += uRimC * 0.42 * pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 2.5);'); }; m.customProgramCacheKey = () => 'hair-rim';
     HMC[k] = m; } return HMC[k]; }
 function attach(root, boneName, geo, mat, worldPos, opts = {}) {
   const bone = findBone(root, boneName); const m = new THREE.Mesh(geo, mat); m.castShadow = !!opts.shadow;
@@ -1601,62 +1610,11 @@ function attach(root, boneName, geo, mat, worldPos, opts = {}) {
 
 // ------------------------------------------------------------------ faces, hair and armour built as geometry on the head and body bones
 const MCACHE = {};
-function smat(color, rough = 0.7, metal = 0, extra = {}) { const k = color + '|' + rough + '|' + metal + '|' + (extra.key || ''); if (!MCACHE[k]) { const o = Object.assign({ color, roughness: rough, metalness: metal }, extra); delete o.key; MCACHE[k] = new THREE.MeshStandardMaterial(o); } return MCACHE[k]; }
+function smat(color, rough = 0.7, metal = 0, extra = {}) { const k = color + '|' + rough + '|' + metal + '|' + (extra.key || ''); if (!MCACHE[k]) { const o = Object.assign({ color, roughness: rough, metalness: metal, envMapIntensity: metal > 0.5 ? 0.85 : 0.42 }, extra); delete o.key; MCACHE[k] = new THREE.MeshStandardMaterial(o); } return MCACHE[k]; }
 const NI = (g) => (g.index ? g.toNonIndexed() : g);
 function merged(list) { const g = mergeGeometries(list.map(NI)); g.computeVertexNormals(); return g; }
 const ell = (r, sx, sy, sz, x, y, z, ws = 10, hs = 8) => new THREE.SphereGeometry(r, ws, hs).scale(sx, sy, sz).translate(x, y, z);
-function hairCap(c, curls, rnd) {
-  // a skull cap that leaves the forehead clear, plus optional curls
-  const cap = new THREE.SphereGeometry(0.1, 18, 12, 0, Math.PI * 2, 0, 1.75).scale(0.93, 0.95, 1.08).rotateX(-0.42).translate(0, 1.708, -0.012);
-  const parts = [cap];
-  if (curls) for (let i = 0; i < curls; i++) { const a = rnd() * Math.PI * 2, e = 0.1 + rnd() * 1.15; const d = new THREE.Vector3(Math.sin(a) * Math.sin(e), Math.cos(e), Math.cos(a) * Math.sin(e)); if (d.z > 0.55 && d.y < 0.75) continue; parts.push(new THREE.IcosahedronGeometry(0.024 + rnd() * 0.012, 0).translate(d.x * 0.094, 1.71 + d.y * 0.095, -0.012 + d.z * 0.1)); }
-  return merged(parts);
-}
-function beardGeo(len = 1, full = true) {
-  const parts = [new THREE.SphereGeometry(0.088, 14, 8, Math.PI / 2 - 1.35, 2.7, Math.PI * 0.52, Math.PI * 0.36).scale(1, 1.15 + len * 0.25, 1.08).translate(0, 1.668, 0.012)];
-  parts.push(new THREE.CapsuleGeometry(0.0075, 0.032, 2, 6).rotateZ(Math.PI / 2).translate(0, 1.618, 0.112)); // moustache
-  if (full && len > 1) parts.push(new THREE.ConeGeometry(0.05, 0.1 * len, 7).rotateX(Math.PI).translate(0, 1.54 - 0.03 * len, 0.07));
-  return merged(parts);
-}
 function tint(g, hex) { g = NI(g); const c = new THREE.Color(hex), n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) a.set([c.r, c.g, c.b], i * 3); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); if (g.attributes.uv) g.deleteAttribute('uv'); return g; }
-function faceKit(root, kind, L, rnd) {
-  // one vertex-coloured mesh per head (one draw call): eyes, lids, brow ridge, nose, cheekbones, chin, ears, lips, brows, hair, beard
-  const big = kind === 'goliath', y = 1.688, ex = 0.034;
-  const skinC = new THREE.Color(L.skin).multiplyScalar(0.97).getHex(), lipC = new THREE.Color(L.skin).lerp(new THREE.Color(0x7a2a20), 0.42).getHex();
-  const P = [];
-  for (const s of [-1, 1]) {
-    P.push(tint(ell(0.0165, 1.15, 0.8, 0.7, s * ex, y, 0.093), 0xf0e8da));
-    P.push(tint(ell(0.0088, 1, 1, 0.45, s * ex, y, 0.1048, 8, 6), L.eye || 0x2e1a0e));
-    P.push(tint(ell(0.0042, 1, 1, 0.4, s * ex, y, 0.1085, 6, 4), 0x050302));
-    P.push(tint(new THREE.SphereGeometry(0.0185, 10, 6, 0, Math.PI * 2, 0, Math.PI * 0.42).scale(1.15, 0.75, 0.75).rotateX(0.25).translate(s * ex, y + 0.002, 0.094), skinC));
-    P.push(tint(ell(0.022, 1.2, 0.7, 0.6, s * 0.052, 1.652, 0.088), skinC));
-    P.push(tint(ell(0.026, 0.35, 1, 0.72, s * 0.087, 1.672, 0.0), skinC));
-    P.push(tint(new THREE.BoxGeometry(0.036, big ? 0.011 : 0.0075, 0.012).rotateZ(s * (big ? -0.22 : -0.1)).translate(s * 0.036, 1.716, 0.113), L.hair));
-  }
-  P.push(tint(ell(0.06, 1.05, big ? 0.32 : 0.22, big ? 0.5 : 0.38, 0, 1.712, 0.093), skinC));
-  P.push(tint(new THREE.CylinderGeometry(0.006, 0.017, 0.058, 4, 1).rotateY(Math.PI / 4).scale(1, 1, 0.9).rotateX(-0.42).translate(0, 1.66, 0.112), skinC));
-  P.push(tint(ell(0.0125, 1.25, 0.85, 0.9, 0, 1.634, 0.122, 8, 6), skinC));
-  P.push(tint(ell(0.03, 1.1, 0.75, 0.75, 0, 1.566, 0.085), skinC));
-  P.push(tint(new THREE.CapsuleGeometry(0.0062, 0.026, 2, 6).rotateZ(Math.PI / 2).translate(0, 1.603, 0.109), lipC));
-  P.push(tint(new THREE.CapsuleGeometry(0.0072, 0.022, 2, 6).rotateZ(Math.PI / 2).translate(0, 1.593, 0.106), lipC));
-  if (L.age) {
-    // an older face: forehead lines, heavier lids and bags under the eyes, folds from nose to mouth, crow's feet, grey at the temples
-    const lineC = new THREE.Color(L.skin).multiplyScalar(0.62).getHex(), bagC = new THREE.Color(L.skin).multiplyScalar(0.8).getHex();
-    for (const [yy, zz, w] of [[1.737, 0.1035, 0.056], [1.75, 0.1005, 0.06], [1.763, 0.0965, 0.05]]) P.push(tint(new THREE.BoxGeometry(w, 0.0024, 0.008).translate(0, yy, zz), lineC));
-    for (const s of [-1, 1]) {
-      P.push(tint(ell(0.0155, 1.35, 0.55, 0.55, s * ex, 1.6735, 0.0975), bagC));
-      P.push(tint(new THREE.SphereGeometry(0.0195, 10, 6, 0, Math.PI * 2, 0, Math.PI * 0.4).scale(1.18, 0.9, 0.78).rotateX(0.32).translate(s * ex, y + 0.004, 0.0935), bagC));
-      P.push(tint(new THREE.CapsuleGeometry(0.0022, 0.034, 2, 4).rotateZ(s * 0.42).translate(s * 0.027, 1.618, 0.1065), lineC));
-      for (const k of [-1, 0, 1]) P.push(tint(new THREE.BoxGeometry(0.016, 0.0018, 0.006).rotateZ(k * 0.35 * s).translate(s * 0.064, 1.69 + k * 0.006, 0.084), lineC));
-      P.push(tint(ell(0.03, 0.4, 1.2, 0.9, s * 0.092, 1.705, 0.02), L.grey || 0x77726c));
-    }
-  }
-  if (kind !== 'goliath' && kind !== 'shield') P.push(tint(hairCap(L.hair, L.curls || 0, rnd), L.hair));
-  if (L.beardLen) P.push(tint(beardGeo(L.beardLen, true), L.hair));
-  const g = mergeGeometries(P); g.computeVertexNormals();
-  const m = smat(0xffffff, 0.62, 0, { vertexColors: true, key: 'vc' + (kind === 'angel' ? 'a' : ''), emissive: kind === 'angel' ? 0x6a5a40 : 0x000000 });
-  attach(root, 'DEF-head', g, m, new THREE.Vector3(), { shadow: true });
-}
 
 // ------------------------------------------------------------------ phase 2: helmets and headdresses per army (one vertex-coloured mesh per head, so one draw call)
 function armyOf(look) {
@@ -1861,7 +1819,7 @@ class Actor {
       if (!o.isMesh) return; o.frustumCulled = false;
       if (o.name === 'SuperHero_Male') { o.material = this.mat; o.castShadow = true; }
       else if (o.name === 'Eyebrows' && (HD & 4)) { o.visible = false; }
-      else if (o.name === 'Eyebrows') { o.material = faceMat(hairMat(o.material, L0.hair, kind === 'angel'), 'brows', this, false); }
+      else if (o.name === 'Eyebrows') { o.material = faceMat(hairMat(o.material, L0.hair, kind === 'angel'), 'brows', this, false); o.material.color.multiplyScalar(1.38); o.material.roughness = 0.92; }
       else if (o.name === 'Eyes') { o.material = faceMat(o.material, 'eyes', this, true); if('roughness' in o.material)o.material.roughness=.16; if('envMapIntensity' in o.material)o.material.envMapIntensity=1.35; }
       else if (/^HAIR_/.test(o.name)) hairs[o.name.slice(5)] = o;
     });
@@ -1991,14 +1949,16 @@ class Actor {
     const SK = { samson: [0.17, 0.28, 0.4, 0.98], archer: [0.17, 0.27, 0.44, 0.98], shield: [0.17, 0.28, 0.46, 0.98], david: [0.17, 0.27, 0.42, 0.98], phil: [0.17, 0.27, 0.44, 0.98], captain: [0.17, 0.28, 0.46, 0.98], goliath: [0.18, 0.3, 0.5, 0.98], moses: [0.17, 0.4, 0.9, 1.0], angel: [0.17, 0.42, 0.95, 1.0], abram: [0.17, 0.3, 0.56, 0.98], servant: [0.17, 0.27, 0.42, 0.98], captive: [0.17, 0.3, 0.6, 0.98], runner: [0.17, 0.28, 0.5, 0.98], ched: [0.18, 0.3, 0.56, 0.98], melch: [0.17, 0.42, 0.95, 1.0], saul: [0.18, 0.3, 0.56, 0.98], isr: [0.17, 0.27, 0.44, 0.98], woman: [0.17, 0.4, 0.92, 1.0], benaiah: [0.17, 0.28, 0.46, 0.98], barak: [0.17, 0.28, 0.46, 0.98], egypt: [0.18, 0.28, 0.5, 0.98], joshua: [0.17, 0.28, 0.46, 0.98], gideon: [0.17, 0.28, 0.46, 0.98], elijah: [0.17, 0.38, 0.88, 1.0], daniel: [0.17, 0.38, 0.88, 1.0], hezekiah: [0.17, 0.28, 0.46, 0.98], rabshakeh: [0.18, 0.28, 0.5, 0.98], jonah: [0.17, 0.28, 0.44, 0.98] }[kind];
     if (SK) {
       const [rt, rb, h, top] = SK; const cm = new THREE.MeshStandardMaterial({ color: L.tunic, roughness: 0.92, side: THREE.DoubleSide, emissive: kind === 'angel' ? 0xfff2d0 : 0x000000, emissiveIntensity: kind === 'angel' ? 0.7 : 0 });
-      const robe = kind === 'moses' || kind === 'angel' || kind === 'melch' || kind === 'woman' || kind === 'elijah' || kind === 'daniel'; const rbx = robe ? rb : rb * 1.24, hx = robe ? h : h * 0.92; // wider, shorter hem: less leg poke-through
-      const sg = new THREE.CylinderGeometry(rt, rbx, hx, 14, 2, true).translate(0, top - hx / 2, 0.0);
-      if (kind === 'phil' || kind === 'captain' || kind === 'goliath' || kind === 'archer' || kind === 'shield' || kind === 'ched') { const p = sg.attributes.position; for (let i = 0; i < p.count; i++) if (p.getY(i) < top - hx + 0.01) p.setY(i, p.getY(i) + Math.sin(Math.atan2(p.getZ(i), p.getX(i)) * 7) * 0.035); }
+      const robe = kind === 'moses' || kind === 'angel' || kind === 'melch' || kind === 'woman' || kind === 'elijah' || kind === 'daniel'; const rbx = robe ? rb : rb * 1.08, hx = h;
+      const sg = new THREE.CylinderGeometry(rt, rbx, hx, 28, 4, true).scale(1, 1, 0.84).translate(0, top - hx / 2, 0.0);
+      { const p = sg.attributes.position; for (let i = 0; i < p.count; i++) { const x=p.getX(i),y=p.getY(i),z=p.getZ(i),a=Math.atan2(z,x),fall=THREE.MathUtils.clamp((top-y)/hx,0,1),fold=1+Math.sin(a*11+fall*1.7)*0.028*fall+Math.sin(a*5)*0.012*fall; p.setX(i,x*fold); p.setZ(i,z*fold); if (y < top - hx + 0.01) p.setY(i, y + Math.sin(a * 7) * 0.018); } sg.computeVertexNormals(); }
+      cm.envMapIntensity = 0.38;
       const sk = attach(root, 'DEF-hips', sg, cm, new THREE.Vector3(0, 0, 0.0), { shadow: true }); this.skirt = sk;
-      const belt = attach(root, 'DEF-hips', new THREE.CylinderGeometry(rt + 0.012, rt + 0.014, 0.06, 14, 1, true).translate(0, top - 0.02, 0), new THREE.MeshStandardMaterial({ color: L.trim, roughness: 0.6, side: THREE.DoubleSide }), new THREE.Vector3());
+      attach(root, 'DEF-hips', new THREE.TorusGeometry(rbx*0.99, 0.011, 5, 28).rotateX(Math.PI/2).scale(1,1,0.84).translate(0, top-hx+0.012, 0), smat(L.trim,0.82,0,{key:'hem-trim'}), new THREE.Vector3());
+      const belt = attach(root, 'DEF-hips', new THREE.CylinderGeometry(rt + 0.012, rt + 0.014, 0.06, 24, 1, true).translate(0, top - 0.02, 0), new THREE.MeshStandardMaterial({ color: L.trim, roughness: 0.78, side: THREE.DoubleSide, envMapIntensity:0.4 }), new THREE.Vector3());
     }
     { if(this.variation.accessory===0&&!/woman|deborah|jael|esther|angel/.test(this.look))attach(root,'DEF-head',new THREE.TorusGeometry(.122,.014,5,18).rotateX(Math.PI/2).scale(.98,1,1.08),smat(L0.trim,.72,0,{key:'headband'}),new THREE.Vector3(0,1.765,-.012),{shadow:true});
-      else if(this.variation.accessory===1)attach(root,'DEF-hips',new THREE.TorusGeometry(.205,.018,5,18).rotateX(Math.PI/2).scale(1,1,.82),smat(L0.trim,.8,0,{key:'sash'}),new THREE.Vector3(0,1.02,0),{shadow:true}); }
+      else if(this.variation.accessory===1)attach(root,'DEF-hips',new THREE.TorusGeometry(.188,.011,5,24).rotateX(Math.PI/2).scale(1,1,.84),smat(L0.trim,.86,0,{key:'sash'}),new THREE.Vector3(0,1.0,0),{shadow:true}); }
     { // premium pass: shoulder mantle / arm bands / hero signature props (procedural, original)
     if(this.variation.accessory===2)attach(root,'DEF-spine003',new THREE.CylinderGeometry(.24,.34,.3,12,1,true).translate(0,1.38,0),smat(L0.cloak||L0.trim,.94,0,{key:'mantle',side:THREE.DoubleSide}),new THREE.Vector3(),{shadow:true});
     if(/captain|shield|goliath|ched/.test(kind)||this.variation.accessory===2){for(const bn of ['DEF-upper_armL','DEF-upper_armR']){const b=findBone(root,bn);if(b){const bp=b.getWorldPosition(new THREE.Vector3());attach(root,bn,new THREE.TorusGeometry(.085,.018,5,14).rotateX(Math.PI/2),smat(L0.metal||0xc0904a,.38,.85,{key:'armband'}),bp.clone().add(new THREE.Vector3(0,-.06,0)));}}}
@@ -2014,26 +1974,20 @@ class Actor {
     else if(look==='jehoshaphat'){attach(root,'DEF-handL',new THREE.TorusGeometry(.24,.03,5,14,Math.PI*1.25),smat(0xd8b860,.35,.85,{key:'harp'}),hLp.clone().add(new THREE.Vector3(-.06*Math.sign(hLp.x),.08,.08)),{shadow:true});}
   }
 
-    { // premium character pass 2: face, hair locks, beard braid, armour, cloth, trail (procedural/original)
-      const skinM=smat(L0.skin,.72,0,{key:'skin-detail'}), hairM=smat(L0.hair,.94,0,{key:'hair-detail'}), metalM=smat(L0.metal||0xc0904a,.38,.85,{key:'armour-detail'}), clothM=smat(L0.cloak||L0.trim,.96,0,{key:'cloth-detail',side:THREE.DoubleSide});
-      // nose bridge + ears + jaw shadow: small forms that catch rim light in close-up
-      attach(root,'DEF-head',new THREE.ConeGeometry(.028,.085,6).rotateX(1.25),skinM,new THREE.Vector3(0,1.705,.105));
-      for(const sx of[-1,1])attach(root,'DEF-head',new THREE.SphereGeometry(.032,7,5).scale(.55,1,.75),skinM,new THREE.Vector3(sx*.112*this.variation.face,1.715,-.005));
-      attach(root,'DEF-head',new THREE.TorusGeometry(.085,.016,5,14,Math.PI).rotateX(.35).rotateZ(Math.PI),skinM,new THREE.Vector3(0,1.655,.045));
-      // hair locks at sides/back (never across the face), count varies per actor
-      if(!/angel/.test(this.look))for(let i=0;i<this.variation.locks;i++){const a=-2.25+i*(4.5/Math.max(1,this.variation.locks-1));attach(root,'DEF-head',new THREE.ConeGeometry(.035,.34+((vSeed>>i)%3)*.07,6),hairM,new THREE.Vector3(Math.sin(a)*.105,1.62,Math.cos(a)*.085-.025),{shadow:true});}
-      if(L0.beardS)attach(root,'DEF-head',new THREE.CylinderGeometry(.018,.03,.24,6),hairM,new THREE.Vector3(0,1.5,.085),{shadow:true});
-      // layered chest armour for armoured kinds; cloth cloak panel for heroes/variants
-      if(/captain|shield|goliath|ched|archer|phil|joshua|benaiah|barak|caleb|jonathan/.test(kind)||this.variation.accessory===2){
-        attach(root,'DEF-spine003',new THREE.CylinderGeometry(.235,.27,.34,12,1,true,Math.PI*.72,Math.PI*.56).translate(0,1.34,0),metalM,new THREE.Vector3(),{shadow:true});
-        attach(root,'DEF-spine003',new THREE.TorusGeometry(.24,.018,5,16,Math.PI).rotateX(Math.PI/2).rotateZ(Math.PI*.5).translate(0,1.49,0),metalM,new THREE.Vector3());
+    { // costume layers on sculpted base only
+      const metalM=smat(L0.metal||0xc0904a,.34,.85,{key:'armour-detail'}), clothM=smat(L0.cloak||L0.trim,.96,0,{key:'cloth-detail',side:THREE.DoubleSide}), leatherM=smat(0x6b4a2a,.9,0,{key:'pouch'});
+      const sash=new THREE.CylinderGeometry(.205,.215,.072,28,1,true); sash.scale(1,1,.86); sash.rotateZ(.52); sash.translate(0,1.28,.006);
+      attach(root,'DEF-spine003',sash,smat(L0.trim,.94,0,{key:'woven-sash',side:THREE.DoubleSide}),new THREE.Vector3(),{shadow:true});
+      const strap=new THREE.CylinderGeometry(.21,.218,.028,28,1,true); strap.scale(1,1,.87); strap.rotateZ(-.52); strap.translate(0,1.285,.008);
+      attach(root,'DEF-spine003',strap,leatherM,new THREE.Vector3(),{shadow:true});
+      attach(root,'DEF-spine003',new THREE.TorusGeometry(.021,.005,5,14).translate(0,1.28,.198),metalM,new THREE.Vector3());
+      if(this.variation.cloak||/david|moses|elijah|elisha|esther|deborah/.test(this.look)){
+        const cg=new THREE.PlaneGeometry(.42,.74,8,6),cp=cg.attributes.position;
+        for(let i=0;i<cp.count;i++){const x=cp.getX(i),y=cp.getY(i),fall=(.37-y)/.74;cp.setZ(i,-Math.abs(x)*.34+Math.sin(x*19)*.014*fall-fall*fall*.09);cp.setX(i,x*(.72+fall*.48));if(fall<.02)cp.setY(i,y-Math.abs(x)*.22);}
+        cg.computeVertexNormals(); cg.rotateX(-.07); cg.translate(0,1.08,-.2);
+        attach(root,'DEF-spine003',cg,clothM,new THREE.Vector3(),{shadow:true});
       }
-      if(this.variation.cloak||/david|moses|elijah|elisha|esther|deborah/.test(this.look))
-        attach(root,'DEF-spine003',new THREE.PlaneGeometry(.46,.78,1,3).translate(0,1.08,-.2),clothM,new THREE.Vector3(),{shadow:true});
-      // belt pouches + knee guards read as kit, not costume paint
-      for(const sx of[-1,1]){attach(root,'DEF-hips',new THREE.BoxGeometry(.11,.14,.07),smat(0x6b4a2a,.9,0,{key:'pouch'}),new THREE.Vector3(sx*.19,.94,.07),{shadow:true});
-        attach(root,'DEF-hips',new THREE.SphereGeometry(.075,8,6).scale(1,1.15,.55),metalM,new THREE.Vector3(sx*.11,.52,.09));}
-      // weapon trail: additive arc shown only during attack swings
+      for(const sx of[-1,1])attach(root,'DEF-hips',new THREE.SphereGeometry(.075,10,7).scale(.82,1.05,.55),leatherM,new THREE.Vector3(sx*.19,.94,.07),{shadow:true});
       if(this.weapon){const tm=new THREE.MeshBasicMaterial({color:/angel|esther|david/.test(this.look)?0xffd98a:0xffb070,transparent:true,opacity:0,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide});
         this.trail=attach(root,'DEF-handR',new THREE.PlaneGeometry(.16,1.25).translate(0,.55,0),tm,grip.clone().add(new THREE.Vector3(0,.08,0)));this.trail.renderOrder=6;}
     }
@@ -2052,7 +2006,7 @@ class Actor {
     if (!a) { const clip = CLIPS[name]; if (!clip) { console.warn('missing clip', name); return null; } a = this.mixer.clipAction(clip); this.actions[name] = a; }
     return a;
   }
-  play(name, { fade = null, loop = true, ts = 1, restart = false } = {}) { if(fade===null)fade=/Attack|Punch|Hit|Death|Dodge|Roll/.test(name)?0.07:/Jog|Sprint|Walk/.test(name)?0.22:0.18;
+  play(name, { fade = null, loop = true, ts = 1, restart = false } = {}) { if(fade===null)fade=/Attack|Punch|Hit|Death|Dodge|Roll/.test(name)?0.08:/Jog|Sprint|Walk/.test(name)?0.26:/Idle|Talking/.test(name)?0.34:0.2;
     if (this.curName === name && !restart) { if (this.cur) this.cur.timeScale = ts; return this.cur; }
     const a = this.act(name); if (!a) return null;
     a.reset(); a.timeScale = ts; a.setLoop(loop ? THREE.LoopRepeat : THREE.LoopOnce, Infinity); a.clampWhenFinished = !loop; a.enabled = true;
@@ -2423,7 +2377,7 @@ function bossPhase(e,phase,name){
 }
 function bossIntro(e,name){
   if(!e)return;SFX.horn&&SFX.horn();shake(reducedMotion()?0.12:0.45);
-  announceSr('announce.bossIntro',{name},true); toast(`<b>⚔ ${name.toUpperCase()}</b><br><i>Watch the red tell ring — dodge or parry the committed strike.</i>`,3400);
+  announceSr('announce.bossIntro',{name},true); soundCaption('caption.bossTell'); toast(`<b>⚔ ${name.toUpperCase()}</b><br><i>Watch the red tell ring — dodge or parry the committed strike.</i>`,3400);
   flashAt(e.pos.clone().setY(e.pos.y+2.2),3.2,0.5,0xffd98a);
   if(!reducedMotion()){const hp=e.headPos(new THREE.Vector3());G.cine={pos:new THREE.Vector3(e.pos.x+2.6,e.pos.y+2.1,e.pos.z+5.2),look:hp,snap:false};after(1500,()=>{if(G.phase==='play')G.cine=null;});}
 }
@@ -2845,10 +2799,10 @@ const LTN = { active: false, t: 0, next: 4 + Math.random()*6 };
 function lightningStrike() {
   if (!gradePass) return;
   LTN.active = true; LTN.t = 0;
-  gradePass.uniforms.uFlash.value = reducedMotion() ? 0.15 : 0.6;
+  gradePass.uniforms.uFlash.value = SETTINGS.flashReduction ? 0.06 : reducedMotion() ? 0.15 : 0.6;
   shake(0.4); SFX.shofar && SFX.shofar();
-  if (bloomPass) { BLM.target = Math.max(BLM.target, reducedMotion() ? 1.1 : 1.8); BLM._decay = 0.3; }
-  godRayPulse(0.18);
+  if (bloomPass) { BLM.target = Math.max(BLM.target, SETTINGS.flashReduction ? BLM.base + 0.08 : reducedMotion() ? 1.1 : 1.8); BLM._decay = 0.3; }
+  if (!SETTINGS.flashReduction) godRayPulse(0.18);
 }
 function updateLightning(dt) {
   if (WORLD !== 'kishon' || !G.storm) return;
@@ -6084,7 +6038,7 @@ function updateCamera(dt) {
   // ── AAA Dynamic Target Framing (Goliath / Enemies) ───────
   if (lock) {
     const isGiant = lock === b && LEVEL === 1;
-    dist = isGiant ? 9.8 : (WORLD === 'pit' ? 7.4 : 8.2);
+    dist = isGiant ? 9.8 : (WORLD === 'pit' ? 7.0 : 7.6);
     if (now() - CAM.lastDrag > 1.2) {
       const wantYaw = Math.atan2(P.pos.x - lock.pos.x, P.pos.z - lock.pos.z);
       CAM.yaw = turnTo(CAM.yaw, wantYaw, dt * 1.6);
@@ -6092,7 +6046,7 @@ function updateCamera(dt) {
   }
 
   const pushing = P.state === 'push' || (P.state === 'spirit' && P.heave);
-  const basePitch = pushing ? 0.1 : (WORLD === 'pit' ? 0.62 : (lock === b && LEVEL === 1 ? 0.28 : 0.33));
+  const basePitch = pushing ? 0.1 : (WORLD === 'pit' ? 0.58 : (lock === b && LEVEL === 1 ? 0.27 : 0.30));
   CAM.pitch += (basePitch - CAM.pitch) * Math.min(1, dt * 2.5);
   if (pushing) { dist = 8.4; if (now() - CAM.lastDrag > 1.5) CAM.yaw = turnTo(CAM.yaw, 0, dt * 2); }
 
@@ -6287,6 +6241,9 @@ function updateHud() {
   const pushOn = !!(G.fin && !G.fin.collapsing && TEMPLE && Math.hypot(P.pos.x - TEMPLE.spot.x, P.pos.z - TEMPLE.spot.z) < 3.2);
   const key = hpP + '|' + G.coins + '|' + G.armour + '|' + bp + '|' + cd + '|' + pushOn; if (key === lastHud) return; lastHud = key;
   hud.hp.style.width = hpP + '%'; hud.ghost.style.width = hpP + '%'; hud.coins.textContent = G.coins; hud.armour.textContent = G.armour; hud.boss.style.width = bp + '%'; hud.cd.style.height = cd + '%';
+  const _pb=(id,v,label)=>{const e=$(id);if(e){e.setAttribute('aria-valuenow',String(Math.round(+v)));e.setAttribute('aria-label',label);}};
+  _pb('hp-bar',hpP,I18N?i18n(SETTINGS.lang||'en','hud.health',{current:Math.max(0,Math.round(P.hp)),max:st.maxHp}):'Health');
+  _pb('boss-bar',bp,I18N?i18n(SETTINGS.lang||'en','hud.bossHealth',{name:($('bname')||{}).textContent||'Boss'}):'Boss health');
   // Non-colour-only accessibility badges (§03)
   const hpBadge = $('hp-badge');
   if (hpBadge && P) {
@@ -6480,7 +6437,7 @@ function frame() {
     const gu = gradePass.uniforms;
     gu.uExp.value = renderer.toneMappingExposure;
     gu.uTime.value = (gu.uTime.value + 0.013) % 7;
-    gu.uFlash.value = Math.min(G.flashV || 0, reducedMotion() ? 0.03 : 1);
+    gu.uFlash.value = Math.min(G.flashV || 0, SETTINGS.flashReduction ? 0.02 : reducedMotion() ? 0.03 : 1);
     // Chromatic aberration: decays over time, boosted by hits
     if (gu.uChroma) { gu.uChroma.value = Math.max(0, (gu.uChroma.value || 0) - rdt * 3.5); }
     updateBloom(rdt);
@@ -6689,10 +6646,11 @@ function betaDiagnostics(){
   return [
     'ELAH WARRIOR beta report',
     `version: ${BUILD_VERSION} · chapters: 36 · online: hidden/disabled by default · realism: dev-only, not in public build`,
+    `date/time: ${new Date().toISOString()} · wave: ${G.hordeWave||G.wave||'-'} · endless variant: ${G.endlessVariant||'-'} · boss: ${G.boss?G.boss.kind||'boss':'-'}`,
     `level/world: ${LEVEL}/${WORLD} · phase: ${G.phase} · stage: ${G.stage || '-'} · chapters done: ${done}/36`,
     `fps: ${G.fps || 0} · quality: ${QUALITY} · DPR: ${DPR.toFixed(2)} · draw calls: ${renderer.info.render.calls} · tris: ${renderer.info.render.triangles}`,
     `cpu update/render ms: ${(G.cpuU || 0).toFixed(1)}/${(G.cpuR || 0).toFixed(1)} · frame median/p95/long/worst: ${perfSummary(G.frameMs||[]).medianMs}/${perfSummary(G.frameMs||[]).p95Ms}/${perfSummary(G.frameMs||[]).longFrames}/${perfSummary(G.frameMs||[]).worstMs}ms · load ms: ${nav ? Math.round(nav.duration) : 'n/a'}`,
-    `device: touch=${isTouch} cores=${navigator.hardwareConcurrency || '?'} memoryGB=${navigator.deviceMemory || '?'} screen=${innerWidth}x${innerHeight}`,
+    `device: touch=${isTouch} cores=${navigator.hardwareConcurrency || '?'} memoryGB=${navigator.deviceMemory || '?'} screen=${innerWidth}x${innerHeight} standalone=${!!(window.matchMedia && matchMedia('(display-mode: standalone)').matches)} input=${isTouch ? 'touch' : 'keyboard/mouse'} ua=${navigator.userAgent}`,
     `settings: difficulty=${SETTINGS.difficulty} cameraSens=${SETTINGS.cameraSens} subtitleSize=${SETTINGS.subtitleSize} highContrast=${!!SETTINGS.highContrast} flashReduction=${!!SETTINGS.flashReduction} soundCaptions=${!!SETTINGS.soundCaptions} lang=${SETTINGS.lang || 'en'} reducedMotion=${!!SETTINGS.reducedMotion} shake=${!!SETTINGS.shake} touch=${SETTINGS.touchLayout || 'standard'} remap=${JSON.stringify(SETTINGS.remap)}`,
     `errors: ${ERROR_RING.length?ERROR_RING.slice(-5).map(e=>e.at+' '+e.kind+': '+e.msg).join(' || '):'none captured'}`,
     `recent log: ${(G.log || []).slice(-8).map(x => x.type).join(', ') || '-'}`,
@@ -6732,14 +6690,17 @@ function applyLanguage(){
   setI('set-difficulty-label','settings.difficulty');setI('set-difficulty-note','settings.difficultyNote');
   setI('set-subsize-label','a11y.subtitleSize');setI('set-save-note','settings.saveNote');setI('set-apply','settings.restartToApply');
   setI('btn-again','menu.playAgain');setI('btn-win-adullam','menu.returnAdullam');setI('btn-retry','lose.riseAgain');
+  for(const [id,k] of [['btn-adullam','menu.adullam'],['btn-liveops','menu.season'],['ho-btn-again','endless.fightAgain'],['ho-btn-copy','endless.copyChallenge'],['ho-btn-adullam','menu.returnAdullam'],['ho-btn-menu','menu.mainMenu'],['blessing-title','endless.chooseBlessing'],['blessing-sub','endless.blessingSub'],['btn-extract','endless.extract'],['btn-stand','endless.stand'],['wh2','win.title'],['lose-title','lose.title'],['beta-feedback-label','settings.whatHappened'],['remap-summary','settings.keyboardControls'],['remap-note','settings.remapNote'],['remap-reset','settings.resetKeys'],['pwa-install-note','menu.installNote'],['pwa-install-btn','menu.install'],['update-title','menu.updateReady'],['update-note','menu.updateNote'],['update-reload-btn','menu.update'],['btn-pause-report','settings.reportBug']])setI(id,k);
+  document.querySelectorAll('#endless-variants button').forEach(b=>b.textContent=i18n(lang,'endless.variant.'+b.dataset.variant+'.name'));
+  aria('pwa-dismiss-btn','menu.dismiss');aria('update-dismiss-btn','menu.dismiss');
   const seg=(sel,map)=>document.querySelectorAll(sel).forEach(b=>{const k=map[b.dataset.tl||b.dataset.difficulty||b.dataset.q||b.dataset.subsize];if(k)b.textContent=i18n(lang,k);});
   seg('#set-touch-layout button',{standard:'settings.touchDefault',large:'settings.touchLarge',left:'settings.touchSouthpaw','left-large':'settings.touchSouthpawLarge'});
   seg('#set-difficulty button',{story:'settings.difficultyStory',warrior:'settings.difficultyWarrior',mighty:'settings.difficultyMighty'});
   seg('#set-q button',{auto:'settings.graphicsAuto',low:'settings.graphicsLow',med:'settings.graphicsMedium',high:'settings.graphicsHigh'});
   seg('#set-subsize button',{normal:'a11y.subtitleNormal',large:'a11y.subtitleLarge',xlarge:'a11y.subtitleXLarge'});
   const skip=$('story-skip');if(skip)skip.textContent=i18n(lang,'prompt.tapToSkip');
-  aria('b-dodge','action.dodge');aria('b-parry','action.parry');aria('b-exec','action.execute');aria('b-lock','action.lockOn');aria('btn-pause','action.pause');aria('btn-mute','action.sound');aria('c','hud.gameView');
-  if(lang==='yo'){const bs=$('beta-summary');if(bs)bs.textContent=tr(lang,'feedback')+' & '+tr(lang,'diagnostics');const bc=$('beta-checklist');if(bc&&bc.querySelector('b'))bc.querySelector('b').textContent=tr(lang,'betaChecklist');}
+  aria('b-attack','action.staff');aria('b-sling','action.sling');aria('b-push','action.pushPillars');aria('hub-prompt','action.interact');aria('b-dodge','action.dodge');aria('b-parry','action.parry');aria('b-exec','action.execute');aria('b-lock','action.lockOn');aria('btn-pause','action.pause');aria('btn-mute','action.sound');aria('c','hud.gameView');
+  {const bs=$('beta-summary');if(bs)bs.textContent=lang==='yo'?tr(lang,'feedback')+' & '+tr(lang,'diagnostics'):'BETA FEEDBACK & DIAGNOSTICS';const bc=$('beta-checklist');if(bc&&bc.querySelector('b'))bc.querySelector('b').textContent=lang==='yo'?tr(lang,'betaChecklist'):'Beta checklist';}
   document.querySelectorAll('#set-lang button').forEach(b=>{b.classList.toggle('on',b.dataset.lang===lang);b.setAttribute('aria-pressed',String(b.dataset.lang===lang))});
   const note=$('set-lang-note');if(note)note.textContent=lang==='yo'?tr(lang,'reviewNote'):'Yoruba covers key menus/objectives; full translation awaits review.';
 }
@@ -7322,6 +7283,7 @@ function renderSettings() {
 function openSettings(from) { setFrom = from; show(from, false); renderSettings(); show('settings'); }
 $('btn-settings').onclick = () => { audioInit(); openSettings('menu'); };
 $('btn-psettings').onclick = () => openSettings('paused');
+if($('btn-pause-report'))$('btn-pause-report').onclick=()=>{openSettings('paused');const bb=$('beta-box');if(bb){bb.open=true;renderDiagnostics();const fb=$('beta-feedback');if(fb)fb.focus();}};
 $('set-done').onclick = () => { show('settings', false); show(setFrom); };
 document.querySelectorAll('#set-q button').forEach(b => b.onclick = () => { SETTINGS.q = b.dataset.q; saveSettings(); renderSettings(); });
 $('set-apply').onclick = () => { location.reload(); };

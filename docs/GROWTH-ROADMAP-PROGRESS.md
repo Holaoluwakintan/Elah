@@ -419,3 +419,52 @@ separate launch blocker if that preview ships publicly.
   `npm run beta:triage`): parses in-game reports, redacts contacts,
   classifies category/severity, dedupes by fingerprint, emits
   markdown/CSV/JSON log. No network/tracker.
+
+## 21. Hero GLB presentation, Valley polish, public QA strip
+
+- Delight visual correction applied: procedural actors stay dev-only,
+  never campaign. Campaign presentation work is on the sculpted hero
+  GLB only. Removed primitive nose/ear/jaw/hair-lock/beard-braid/
+  knee-sphere overlays that made the sculpted base look toy-like.
+- Costume layers on the sculpted base: folded/hem-trimmed skirt,
+  woven diagonal sash + leather strap + bronze ring, tapered displaced
+  cloak, rounded pouches; cloth weave shader detail, skin/cloth/metal
+  roughness separation, env-map intensity, softer camera-side hero
+  fill, less orange sun/hemi, closer/lower combat camera (giant
+  framing unchanged), longer locomotion/idle animation blends.
+  Hero variants remain costume/skin/hair/accessory on the same base.
+- Valley/David environment: terraced camp ridges (tents/hosts sit on
+  ground, not a cliff), branched olive trees with irregular canopies,
+  clustered bushes, finer grass, smoother rocks, tent doors/poles,
+  wavy banners, standard-material brook, calmer host materials.
+- Close-up evidence for delight review: `docs/hero-presentation/`
+  (David full/face, hero variants, Valley) via
+  `tests/hero_presentation_browser.js`. Headless SwiftShader only —
+  shape/material judgement, not device FPS or photorealism. Honest
+  ceiling unchanged: stylised-realistic, not COD/photoreal; premium
+  humans still need licensed/original sculpt pipeline + delight
+  visual approval.
+- Public QA strip: `scripts/strip_qa.js` removes `?bot`, `?qaSpeed`,
+  `?qaRender`, `?botMenu`, direct `?l=N` jump, `window.__elah`,
+  `?online=1`, `?realism=1`, `?dev=1` from web/mobile bundles by
+  default (manifest `qaStripped: true`, `--check` re-verifies).
+  `--dev-qa` retains source behaviour for local QA builds only.
+  Strict locking, hidden online and dev-only realism now hold even
+  if a player edits the URL. Source/browser tests keep the bot/hook.
+- Accessibility/i18n: Reduce Flashes now caps bloom pulses, lightning
+  flash/bloom/god-rays and grade flash; HP/boss progressbars with
+  localized labels; boss-tell sound caption; wider focus-visible;
+  subtitle-size scaling for toast/prompt; invalid label-for removed;
+  already-translated keys wired (variants, season/Adullam, horde-over,
+  blessing, win/lose titles, remap, PWA banners, touch aria);
+  EN-revert bug fixed. Referenced i18n keys 55→74 (ratchet-tested).
+  Yorùbá remains draft for delight/native review.
+- Beta triage integration: pause → REPORT A BUG opens Settings beta
+  box; diagnostics gain date/time, wave/variant/boss, standalone,
+  input, UA; triage parser reads them plus DPR/frame-p95/settings,
+  CSV formula-injection guard, option validation, `--summary` counts.
+- gltfpack animation-quantization prototype: **not run** — no
+  gltfpack/gltf-transform encoder is installed locally and installing
+  one needs delight approval (no spend/install in this round). Gate
+  and success criterion remain in `docs/ASSET-COMPRESSION.md`;
+  hero2.glb untouched.

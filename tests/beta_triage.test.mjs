@@ -36,3 +36,28 @@ test('triage assigns IDs and flags duplicates by fingerprint', () => {
   assert.match(formatRows(rows, 'csv'), /"crash\/softlock","S0"/);
   assert.equal(JSON.parse(formatRows(rows, 'json')).length, 2);
 });
+
+test('parses diagnostics v2 fields (date/wave/variant/boss/dpr/p95/settings/input)', () => {
+  const r = parseReport(`ELAH WARRIOR beta report
+version: 2.0.0-beta.1 · chapters: 36
+date/time: 2026-12-23T20:00:00.000Z · wave: 7 · endless variant: valley · boss: captain
+level/world: 1/1 · phase: play · stage: - · chapters done: 0/36
+fps: 30 · quality: med · DPR: 2.00 · draw calls: 40 · tris: 1000
+cpu update/render ms: 1.0/2.0 · frame median/p95/long/worst: 16/33/2/50ms · load ms: 900
+device: touch=true cores=8 memoryGB=4 screen=800x360 standalone=true input=touch ua=Test
+settings: difficulty=warrior lang=yo flashReduction=true
+errors: none captured
+feedback: captions too small`);
+  assert.equal(r.endlessVariant, 'valley');
+  assert.equal(r.boss, 'captain');
+  assert.equal(r.dpr, '2.00');
+  assert.equal(r.frameP95, '33');
+  assert.match(r.settings, /flashReduction=true/);
+  assert.equal(r.standalone, 'true');
+  assert.equal(r.input, 'touch');
+});
+
+test('csv output guards formula injection', () => {
+  const rows = triage([`ELAH WARRIOR beta report\nfeedback: =cmd|calc`], { wave: 1, start: 1 });
+  assert.match(formatRows(rows, 'csv'), /"'=cmd/);
+});

@@ -247,3 +247,11 @@ closest matrix row.
 - [ ] Launch gate re-checked against `BETA-READINESS.md` /
       `BETA-PLAYTEST.md` exit criteria — triage alone never declares
       launch readiness.
+
+
+## Tool
+
+`npm run beta:triage -- report.txt [--wave N] [--start N] [--format md|csv|json] [--summary]`
+parses in-game reports locally (no network/tracker), redacts contacts,
+classifies category/severity, dedupes by fingerprint. IDs restart each
+run: pass `--start` past the last issued ID for the wave.
