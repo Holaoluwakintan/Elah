@@ -55,6 +55,7 @@ const BUDGETS = {
   heroGlbBytes:          1800000,
   musicTotalBytes:       4800000, // mirrors check_perf_budget.js
   realismDevRawBytes:    15400000, // measured 14,868,585 // dev-only; must never leak into the public bundle
+  characterDevRawBytes:  7600000, // measured CC0 David/Goliath prototypes; dev-only, excluded from public/mobile
   duplicateRedundantBytes: 1000000, // measured 931,265 // exact-duplicate copies across realism tiers
 };
 
@@ -67,9 +68,11 @@ const REALISM_FILES = new Set([
   'js/realism.js', 'js/realism-gate.js', 'js/procedural-preview.js',
   'js/core/procedural-actor.js', 'realism.html', 'realism.css', 'js/dev-arena.js', 'js/moderation-dev.js', 'dev-arena.html', 'realism-replacement.html', 'moderation-dev.html', 'moderation-dev.css',
 ]);
+const CHARACTER_DEV_PREFIXES = ['assets/cc0-prototypes/'];
 const INTERNAL_FILES = new Set(['audio/narration/narrator_script.txt']);
 function scopeOf(rel) {
   if (INTERNAL_FILES.has(rel)) return 'internal';
+  if (CHARACTER_DEV_PREFIXES.some(p => rel.startsWith(p))) return 'character-dev-only';
   if (REALISM_FILES.has(rel) || REALISM_PREFIXES.some(p => rel.startsWith(p))) return 'realism-dev-only';
   return 'public-runtime';
 }
@@ -174,7 +177,7 @@ const files = listFiles().map(rel => {
 
 const sum = (arr, k) => arr.reduce((n, f) => n + (f[k] ?? f.bytes), 0);
 const byScope = {};
-for (const scope of ['public-runtime', 'realism-dev-only', 'internal']) {
+for (const scope of ['public-runtime', 'realism-dev-only', 'character-dev-only', 'internal']) {
   const a = files.filter(f => f.scope === scope);
   byScope[scope] = { files: a.length, rawBytes: sum(a, 'bytes'), gzipBytes: sum(a, 'gzipBytes'),
     // Transfer mix: brotli where measured, raw where already-compressed media.
@@ -248,6 +251,7 @@ const checks = [
   ['hero GLB', hero.bytes, BUDGETS.heroGlbBytes],
   ['music total', sum(music, 'bytes'), BUDGETS.musicTotalBytes],
   ['realism dev-only raw (excluded from public)', byScope['realism-dev-only'].rawBytes, BUDGETS.realismDevRawBytes],
+  ['character dev-only raw (excluded from public)', byScope['character-dev-only'].rawBytes, BUDGETS.characterDevRawBytes],
   ['exact-duplicate redundant bytes', duplicateRedundantBytes, BUDGETS.duplicateRedundantBytes],
 ].map(([label, value, limit]) => ({ label, value, limit, ok: value <= limit }));
 

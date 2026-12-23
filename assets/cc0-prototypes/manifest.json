@@ -1,0 +1,584 @@
+{
+  "generated_by": "scripts/generate_character_prototypes.py",
+  "source": "makehumancommunity/mpfb2 v2.0.18 (commit d0a32e57a7f915cb2f2b95410e2117648c7bbb7e)",
+  "licence": "MPFB bundled assets (base mesh, targets, rig, weights) CC0 1.0 per LICENSE.md section C / LICENSE.ASSETS.md; hair/beard cards, clothing, textures, animations original to this script. No MPFB GPL code copied or executed; no third-party asset packs used.",
+  "status": "BASE PROTOTYPES ONLY - proportion/rig/LOD evaluation, not final characters",
+  "input_sha256": {
+    "base.obj": "8e761e6624b8f54536409135d1636da63b32486a90d4897f84e121d144f6fb4c",
+    "rig.game_engine.json": "b324ddb4b707721c19630bfadb87c3e3b38eed3b6e4590bb3cead43ea918f799",
+    "weights.game_engine.json": "9f4a773e74ce5ba08415b4f30070338e9f75bae5971b5075b10cd6b9caa58473",
+    "LICENSE.ASSETS.md": "f6089cba01cb570a24712b41ab8a586ccd3cc5ef53dc266ca50b95c288956d2c",
+    "LICENSE.md": "5cefb60680cb9efd4550a2e65d719021cfbec9dad3658481d11d48ae863ce04d"
+  },
+  "characters": {
+    "david": {
+      "height_m": 1.65,
+      "head_joint_y": 1.49,
+      "removed_genital_faces": 58,
+      "macro": {
+        "gender": 0.92,
+        "age": 0.4,
+        "muscle": 0.46,
+        "weight": 0.44,
+        "proportions": 0.34,
+        "height": 0.36,
+        "cupsize": 0.5,
+        "firmness": 0.5,
+        "race": {
+          "african": 0.45,
+          "asian": 0.0,
+          "caucasian": 0.55
+        }
+      },
+      "targets_used": [
+        [
+          "macrodetails/african-female-child",
+          0.0127,
+          "71478670a8285dc6469e10e74e4746c75fef0592190e4eb3a63130178e4fd865"
+        ],
+        [
+          "macrodetails/african-male-child",
+          0.1313,
+          "578c3aad252de0868da7445d095f5acd8925b182c80812154065a37687c29b72"
+        ],
+        [
+          "macrodetails/african-female-young",
+          0.027,
+          "1147ae55ecb0f66bade3f45176b3af187e265878322db172ad1090e9f3108e84"
+        ],
+        [
+          "macrodetails/african-male-young",
+          0.279,
+          "05ed84d6df36e788cdfa8da0be15376850524b960cf2f17f3e592b9cf7d21c85"
+        ],
+        [
+          "macrodetails/caucasian-female-child",
+          0.0155,
+          "ad1ce6b7955e4d610b75648ebdcc456cc8aa7e9e46af399f65265164ea39c844"
+        ],
+        [
+          "macrodetails/caucasian-male-child",
+          0.1605,
+          "18188350f6cfca20725f4057ba207ac5c7c759bfcc5badb212edabfd8563a544"
+        ],
+        [
+          "macrodetails/caucasian-female-young",
+          0.033,
+          "e9d6212373ac5f1e2c596fa145e363385f4d169c3c6c88ede3bab93b681af041"
+        ],
+        [
+          "macrodetails/caucasian-male-young",
+          0.341,
+          "ffe69537e53148edff2776204ba48cf3bf1f3cbc72966592c8a562ab80b07333"
+        ],
+        [
+          "macrodetails/universal-female-child-averagemuscle-averageweight",
+          0.023,
+          "8cd73335ac6f84b1f85b2fa2f44a5b23586aa7f152f0beb189b184761a8cc0ed"
+        ],
+        [
+          "macrodetails/universal-female-young-averagemuscle-averageweight",
+          0.0488,
+          "30046c85a461249824548d5319d74c16392842a1ee00ca9a4485ea3eeb06e2e8"
+        ],
+        [
+          "macrodetails/height/female-young-averagemuscle-averageweight-minheight",
+          0.0127,
+          "74ac00a058c43d5779169897234ed90cf3570ece15b13f1497afee68527c2504"
+        ],
+        [
+          "macrodetails/proportions/female-young-averagemuscle-averageweight-uncommonproportions",
+          0.0153,
+          "c16ee8d4ec37dec92bff01b2084f1733504dd07facd9765f4eaadf06bd0c5afa"
+        ],
+        [
+          "macrodetails/universal-male-child-minmuscle-averageweight",
+          0.0202,
+          "d6744fb32500d8e0c83be2aebfb20dca1ba4e0f20f0639e164ce6cee12244e86"
+        ],
+        [
+          "macrodetails/universal-male-child-averagemuscle-minweight",
+          0.0316,
+          "b8bf6b715c3ae4393f048bfcb2fa65379931ac5e4d435acc203ffb7c0cf04a73"
+        ],
+        [
+          "macrodetails/universal-male-child-averagemuscle-averageweight",
+          0.2373,
+          "2249784050014a68afac7efdbb9cae9e427fd8bdd2d7965f7898a6e8aec019dc"
+        ],
+        [
+          "macrodetails/height/male-child-averagemuscle-averageweight-minheight",
+          0.0617,
+          "dab11d7e290633eac9fefa52c738fe29f055474a3938bb1da50e9e47e1a30599"
+        ],
+        [
+          "macrodetails/proportions/male-child-averagemuscle-averageweight-uncommonproportions",
+          0.0744,
+          "deefa55d5295c2fbe7883eeee9365ba211c84dcbe4c8690628ece0efd03d682b"
+        ],
+        [
+          "macrodetails/universal-male-young-minmuscle-averageweight",
+          0.0429,
+          "d1c0a768f42219e9630f08805939510efbe2a390b451fa52cc575205bc761d7e"
+        ],
+        [
+          "macrodetails/height/male-young-minmuscle-averageweight-minheight",
+          0.0112,
+          "3ca08048b7293667e5ccd2a169a2055a6248427daa63dbeb3cee3c9e9e3b39a9"
+        ],
+        [
+          "macrodetails/proportions/male-young-minmuscle-averageweight-uncommonproportions",
+          0.0135,
+          "bf1f4e55bb106f2ddcc70bea2d86c2141c58ce6d1431949f7efdbc38ff4574eb"
+        ],
+        [
+          "macrodetails/universal-male-young-averagemuscle-minweight",
+          0.0672,
+          "e4a993057e265088e082ee2aeccc860505e759b27251dc63a78314e1f8c78a16"
+        ],
+        [
+          "macrodetails/height/male-young-averagemuscle-minweight-minheight",
+          0.0175,
+          "5b9079815ccf6cb15fecd3b2a1bd88a7853f62ae86afaa3fb84f8623ede33254"
+        ],
+        [
+          "macrodetails/proportions/male-young-averagemuscle-minweight-uncommonproportions",
+          0.0211,
+          "5847dee5dcda9217a50a2c65ae4cd1dcdcff993daf5f6d44c336f582cdc80b0e"
+        ],
+        [
+          "macrodetails/universal-male-young-averagemuscle-averageweight",
+          0.5042,
+          "e814651195c53971503d9823d6841216718a561951ef064f81d132297f4fa494"
+        ],
+        [
+          "macrodetails/height/male-young-averagemuscle-averageweight-minheight",
+          0.1311,
+          "8d62bfc00708e12589d4c59204cb75cd529c49f3c7c48930ce14361c1237c268"
+        ],
+        [
+          "macrodetails/proportions/male-young-averagemuscle-averageweight-uncommonproportions",
+          0.1581,
+          "6c4671204cfab1432711b01a4b6e154b456446a247546fdde186e274ae5fc007"
+        ],
+        [
+          "head/head-round",
+          0.35,
+          "9c5661568155231f4c5f13b0d332c09b0c27452cafc02f5685ff4d7c69010f50"
+        ],
+        [
+          "head/head-scale-vert-incr",
+          0.3,
+          "be8b270ec67817578128396433d6e8ab9d530c9d81ea21db92cd1b9627a8110b"
+        ],
+        [
+          "cheek/l-cheek-volume-incr",
+          0.25,
+          "75bf330b96d0036c46f779ed003782c7380c77dd06c14fd80f1fa20a5093fee1"
+        ],
+        [
+          "cheek/r-cheek-volume-incr",
+          0.25,
+          "4df3e61e843c2d3381ef534e90d347b6b8ea763428d69eba8ef2ed5ab0affb8c"
+        ],
+        [
+          "chin/chin-width-decr",
+          0.3,
+          "6c3aaca074630e89951184130a4a158b6f62c9d0cf57cf8eb828c445ff40c21a"
+        ],
+        [
+          "eyes/l-eye-scale-incr",
+          0.35,
+          "2d2d2d088931ce206eb6dad91e26318f045c7e4e6b6580acc812750b0f18f4bc"
+        ],
+        [
+          "eyes/r-eye-scale-incr",
+          0.35,
+          "af556b9a6f930ce74f86d64f32b2f801bb5f4bb91f49c3ed37225b7d0413c5af"
+        ]
+      ],
+      "bone_count": 53,
+      "bone_names": [
+        "Root",
+        "ball_l",
+        "ball_r",
+        "calf_l",
+        "calf_r",
+        "clavicle_l",
+        "clavicle_r",
+        "foot_l",
+        "foot_r",
+        "hand_l",
+        "hand_r",
+        "head",
+        "index_01_l",
+        "index_01_r",
+        "index_02_l",
+        "index_02_r",
+        "index_03_l",
+        "index_03_r",
+        "lowerarm_l",
+        "lowerarm_r",
+        "middle_01_l",
+        "middle_01_r",
+        "middle_02_l",
+        "middle_02_r",
+        "middle_03_l",
+        "middle_03_r",
+        "neck_01",
+        "pelvis",
+        "pinky_01_l",
+        "pinky_01_r",
+        "pinky_02_l",
+        "pinky_02_r",
+        "pinky_03_l",
+        "pinky_03_r",
+        "ring_01_l",
+        "ring_01_r",
+        "ring_02_l",
+        "ring_02_r",
+        "ring_03_l",
+        "ring_03_r",
+        "spine_01",
+        "spine_02",
+        "spine_03",
+        "thigh_l",
+        "thigh_r",
+        "thumb_01_l",
+        "thumb_01_r",
+        "thumb_02_l",
+        "thumb_02_r",
+        "thumb_03_l",
+        "thumb_03_r",
+        "upperarm_l",
+        "upperarm_r"
+      ],
+      "animations": [
+        "idle",
+        "walk",
+        "attack",
+        "sling",
+        "hit",
+        "death",
+        "victory",
+        "prayer"
+      ],
+      "files": {
+        "david-base.glb": {
+          "bytes": 1821220,
+          "sha256": "7af589e6fbae9e1499c6be5e62d757991ea82700c1e36d07bbde0aba55e2e9ea",
+          "triangles": 31780,
+          "meshes": 9,
+          "draw_calls": 9
+        },
+        "david-base-lod1.glb": {
+          "bytes": 955976,
+          "sha256": "f8555c7f905caf21d9f97454a31d27af290d0417fce74ca9081d085ffcee9891",
+          "triangles": 13788,
+          "meshes": 9,
+          "draw_calls": 9
+        },
+        "david-base-lod2.glb": {
+          "bytes": 630268,
+          "sha256": "28e9a98c0e724c4b65ec2fa2d06050dad8c742bb179c6020d5492ee4b4ff3145",
+          "triangles": 6064,
+          "meshes": 9,
+          "draw_calls": 9
+        },
+        "david-fullbody.png": {
+          "bytes": 78153,
+          "sha256": "841fb45392c6f3de2037f053bddb361c888b15e35624beab46efdf91ab0a68f5"
+        },
+        "david-closeup.png": {
+          "bytes": 72672,
+          "sha256": "a5af7144ed11e32906f7fcbc520fe8cfc7a483cfdefbab452d4795c07fdf669a"
+        }
+      }
+    },
+    "goliath": {
+      "height_m": 2.55,
+      "head_joint_y": 2.345,
+      "removed_genital_faces": 52,
+      "macro": {
+        "gender": 1.0,
+        "age": 0.63,
+        "muscle": 0.96,
+        "weight": 0.76,
+        "proportions": 0.86,
+        "height": 0.96,
+        "cupsize": 0.5,
+        "firmness": 0.5,
+        "race": {
+          "african": 0.25,
+          "asian": 0.0,
+          "caucasian": 0.75
+        }
+      },
+      "targets_used": [
+        [
+          "macrodetails/african-male-young",
+          0.1844,
+          "05ed84d6df36e788cdfa8da0be15376850524b960cf2f17f3e592b9cf7d21c85"
+        ],
+        [
+          "macrodetails/african-male-old",
+          0.0631,
+          "fb3477ab3c05d6ea421d82717c3df89ff23f926d1e5148092e30c0efe2ea96de"
+        ],
+        [
+          "macrodetails/caucasian-male-young",
+          0.5533,
+          "ffe69537e53148edff2776204ba48cf3bf1f3cbc72966592c8a562ab80b07333"
+        ],
+        [
+          "macrodetails/caucasian-male-old",
+          0.1893,
+          "123cb7758c86aa2aa71d80ea0c8f5f4b3e96f394180edc1682e34720c4949df6"
+        ],
+        [
+          "macrodetails/universal-male-young-averagemuscle-averageweight",
+          0.0354,
+          "e814651195c53971503d9823d6841216718a561951ef064f81d132297f4fa494"
+        ],
+        [
+          "macrodetails/height/male-young-averagemuscle-averageweight-maxheight",
+          0.0319,
+          "d9cfea6360e29628fdcaeb1991ba1fb11f64e4ae5067cd7d0ebc494e393d83e5"
+        ],
+        [
+          "macrodetails/proportions/male-young-averagemuscle-averageweight-idealproportions",
+          0.025,
+          "b6cccc61b5f5af2e7c668b0a18013e5f3fa8ff082bf8513dcb9578c41275baeb"
+        ],
+        [
+          "macrodetails/universal-male-young-averagemuscle-maxweight",
+          0.0369,
+          "13b79074ecf00a0d028495a51865ae9e86c06b5801b6a614257b455ffbec7d10"
+        ],
+        [
+          "macrodetails/height/male-young-averagemuscle-maxweight-maxheight",
+          0.0332,
+          "b606aefb157a0732da16ce7326f9c987ab0b2defbee113710ca3c0015015ee7e"
+        ],
+        [
+          "macrodetails/proportions/male-young-averagemuscle-maxweight-idealproportions",
+          0.026,
+          "89e85432718a5cb0b0d57ce0837eec05ebf114cc139f00da344ba1012e8d8ebe"
+        ],
+        [
+          "macrodetails/universal-male-young-maxmuscle-averageweight",
+          0.3262,
+          "833caafc302bd9306de494f32ee1bc51d3a2e6641183329b031ac06ef0f4277e"
+        ],
+        [
+          "macrodetails/height/male-young-maxmuscle-averageweight-maxheight",
+          0.2936,
+          "76258b59bd6d0230f012054bf8d7c1294e57cb5fdb4ebeae3dbcfd974b0e6ed4"
+        ],
+        [
+          "macrodetails/proportions/male-young-maxmuscle-averageweight-idealproportions",
+          0.2303,
+          "6a6dee42f9acddd3cf4c29eb498757e4cde1b694ade455298d38ee56dbe7f25a"
+        ],
+        [
+          "macrodetails/universal-male-young-maxmuscle-maxweight",
+          0.3393,
+          "4c88d7850d64ae8a455bd375755769a2153cce98a7e0b1acce6fa0454083d14d"
+        ],
+        [
+          "macrodetails/height/male-young-maxmuscle-maxweight-maxheight",
+          0.3053,
+          "ea4997a07594db525823be61fb344c79f95e5f5ee7af94c8e1e9d486fd89a9a8"
+        ],
+        [
+          "macrodetails/proportions/male-young-maxmuscle-maxweight-idealproportions",
+          0.2395,
+          "4f0c94305105ab3578f52027de3678bac3f4c101fb7894f7c8b5c26099a34d67"
+        ],
+        [
+          "macrodetails/universal-male-old-averagemuscle-averageweight",
+          0.0121,
+          "3721ecc3f7a6af1d7c22ef20c709b1d37402445b3d203fe31e762b12356b59a6"
+        ],
+        [
+          "macrodetails/height/male-old-averagemuscle-averageweight-maxheight",
+          0.0109,
+          "c522d7c8595c9c3f1ef21ec9c087f060c13f12c54c616d482e5da3296dca02b8"
+        ],
+        [
+          "macrodetails/universal-male-old-averagemuscle-maxweight",
+          0.0126,
+          "185c7fba104d170770240e8700f0ff8ea03b348412af7f3496d6f047d50beb39"
+        ],
+        [
+          "macrodetails/height/male-old-averagemuscle-maxweight-maxheight",
+          0.0113,
+          "e4dacc999dfc4047dd29d18f78cd7889abcafe8a114ead0187bb29a76fe87c01"
+        ],
+        [
+          "macrodetails/universal-male-old-maxmuscle-averageweight",
+          0.1116,
+          "d2443e0ce0b3acc60ee68e5617ab15c9ee2dffc646ef4ea2411ab4d123310327"
+        ],
+        [
+          "macrodetails/height/male-old-maxmuscle-averageweight-maxheight",
+          0.1004,
+          "8de399aac5578568f214628e26e23c899f11c629a10dbca462fa515ea0499c9d"
+        ],
+        [
+          "macrodetails/proportions/male-old-maxmuscle-averageweight-idealproportions",
+          0.0788,
+          "456ed4fcd20130dd660f6aeca984d2f73879374b36b913e09d848f42659da8c7"
+        ],
+        [
+          "macrodetails/universal-male-old-maxmuscle-maxweight",
+          0.1161,
+          "d62997eae51a94b30ab91fb04c34698e2a019c43a36c21b975b8024649eed941"
+        ],
+        [
+          "macrodetails/height/male-old-maxmuscle-maxweight-maxheight",
+          0.1045,
+          "369b48f241b11a6d5007023107c6815649f12bb0bba8a54d9de930453966fe72"
+        ],
+        [
+          "macrodetails/proportions/male-old-maxmuscle-maxweight-idealproportions",
+          0.0819,
+          "a618ba54a7ff64262ae148b1dcd7d105d60ef13fcca24b7b8658994dde0f3ae8"
+        ],
+        [
+          "head/head-square",
+          0.55,
+          "94b484ae145970e5368706d4f42711f50e18fcbf7d9f1ee800572c3fa69f855a"
+        ],
+        [
+          "chin/chin-width-incr",
+          0.65,
+          "68764b6ec7c923597beaaf643f71c41f00c93639d9bb522c169c279db2ad299e"
+        ],
+        [
+          "chin/chin-prominent-incr",
+          0.45,
+          "e0d5ec5e213b88719def0f43ddaa7107796fc02f7447e2b2f140d9fe513a6ac8"
+        ],
+        [
+          "forehead/forehead-nubian-incr",
+          0.4,
+          "5039c1af5309eb9cf12333d9a37dc0e3a189a6fcf6d10316df0b34ab043f5baf"
+        ],
+        [
+          "neck/neck-scale-horiz-incr",
+          0.6,
+          "8428be2a7c0e1554dbf6bb516e6ffbdfa564a8cc94d6a9ff08580c0127e44aeb"
+        ],
+        [
+          "torso/measure-shoulder-dist-incr",
+          0.5,
+          "d9508362063fee6f697bee2d7204cb6a799d9711fb2436f93f781242a104494f"
+        ]
+      ],
+      "bone_count": 53,
+      "bone_names": [
+        "Root",
+        "ball_l",
+        "ball_r",
+        "calf_l",
+        "calf_r",
+        "clavicle_l",
+        "clavicle_r",
+        "foot_l",
+        "foot_r",
+        "hand_l",
+        "hand_r",
+        "head",
+        "index_01_l",
+        "index_01_r",
+        "index_02_l",
+        "index_02_r",
+        "index_03_l",
+        "index_03_r",
+        "lowerarm_l",
+        "lowerarm_r",
+        "middle_01_l",
+        "middle_01_r",
+        "middle_02_l",
+        "middle_02_r",
+        "middle_03_l",
+        "middle_03_r",
+        "neck_01",
+        "pelvis",
+        "pinky_01_l",
+        "pinky_01_r",
+        "pinky_02_l",
+        "pinky_02_r",
+        "pinky_03_l",
+        "pinky_03_r",
+        "ring_01_l",
+        "ring_01_r",
+        "ring_02_l",
+        "ring_02_r",
+        "ring_03_l",
+        "ring_03_r",
+        "spine_01",
+        "spine_02",
+        "spine_03",
+        "thigh_l",
+        "thigh_r",
+        "thumb_01_l",
+        "thumb_01_r",
+        "thumb_02_l",
+        "thumb_02_r",
+        "thumb_03_l",
+        "thumb_03_r",
+        "upperarm_l",
+        "upperarm_r"
+      ],
+      "animations": [
+        "idle",
+        "walk",
+        "attack",
+        "sling",
+        "hit",
+        "death",
+        "victory",
+        "prayer"
+      ],
+      "files": {
+        "goliath-base.glb": {
+          "bytes": 1730148,
+          "sha256": "4d96b8439b2f3916cd90cb6b30151a8efa1f9b66d1e66f743045dfbf9683cb0d",
+          "triangles": 30872,
+          "meshes": 11,
+          "draw_calls": 11
+        },
+        "goliath-base-lod1.glb": {
+          "bytes": 944428,
+          "sha256": "3ef97bbf3f64742fb0a272fbc59bfac3c4607041879d3d4c7603067f80567871",
+          "triangles": 13783,
+          "meshes": 11,
+          "draw_calls": 11
+        },
+        "goliath-base-lod2.glb": {
+          "bytes": 651496,
+          "sha256": "3294699333122fc0f9c2503fdc74b88b1a774e57a5fa5797bd2f4d74adca5545",
+          "triangles": 6603,
+          "meshes": 11,
+          "draw_calls": 11
+        },
+        "goliath-fullbody.png": {
+          "bytes": 84022,
+          "sha256": "87c5eb40560e4c5607391a6e3fc91ed17d6f618b979302cd2c2e45e4143e70b4"
+        },
+        "goliath-closeup.png": {
+          "bytes": 68893,
+          "sha256": "3049f35778bff0c11b92f707c7647099c03ff204489f4621d164052bf4fc2d64"
+        }
+      }
+    }
+  },
+  "validation_screenshot": {
+    "file": "threejs-posed-validation.png",
+    "bytes": 116943,
+    "sha256": "c9dfdd36c70052904bbb7fb09c06e66896510c29d995766be431ae21db580d76",
+    "note": "Headless Chromium + repo vendor three.js r160 GLTFLoader; David sling @1.05s, Goliath attack @0.5s; 53 bones, 8 animations each; posed bounds david y[0,1.709] goliath y[-0.034,2.531]. Not regenerated by the generator script."
+  }
+}

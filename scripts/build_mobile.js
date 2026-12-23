@@ -35,6 +35,7 @@ const EXCLUDE_PREFIXES = [
   'assets/realism-low/',
   'assets/realism-med/',
   'assets/procedural/',
+  'assets/cc0-prototypes/',
   'js/procedural-preview.js', 'js/core/procedural-actor.js', 'js/dev-arena.js', 'js/moderation-dev.js', 'dev-arena.html', 'character-compare.html', 'js/character-compare.js', 'realism-replacement.html', 'moderation-dev.html', 'moderation-dev.css',
 ];
 function excluded(rel) {

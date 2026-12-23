@@ -20,7 +20,7 @@ const DIRS = ['js', 'audio', 'assets', 'vendor'];
 // Provenance gate: realism-only files have no complete per-file licence
 // record (docs/REALISM-ASSET-PROVENANCE.md), so the default public bundle
 // excludes the whole preview. --include-realism-dev is local-only.
-const REALISM_EXCLUDE_PREFIXES = ['js/realism.js', 'js/realism-gate.js', 'js/procedural-preview.js', 'js/core/procedural-actor.js', 'js/dev-arena.js', 'js/moderation-dev.js', 'dev-arena.html', 'character-compare.html', 'js/character-compare.js', 'realism-replacement.html', 'moderation-dev.html', 'moderation-dev.css', 'assets/procedural/', 'assets/tex/', 'assets/mh/', 'assets/models/', 'assets/real/', 'assets/realism-low/', 'assets/realism-med/'];
+const REALISM_EXCLUDE_PREFIXES = ['js/realism.js', 'js/realism-gate.js', 'js/procedural-preview.js', 'js/core/procedural-actor.js', 'js/dev-arena.js', 'js/moderation-dev.js', 'dev-arena.html', 'character-compare.html', 'js/character-compare.js', 'realism-replacement.html', 'moderation-dev.html', 'moderation-dev.css', 'assets/procedural/', 'assets/cc0-prototypes/', 'assets/tex/', 'assets/mh/', 'assets/models/', 'assets/real/', 'assets/realism-low/', 'assets/realism-med/'];
 const excluded = rel => !INCLUDE_REALISM_DEV && REALISM_EXCLUDE_PREFIXES.some(p => rel === p || rel.startsWith(p));
 // Internal working files inside runtime dirs must never ship (Phase 10):
 // the narrator recording script is production notes, not game content.
