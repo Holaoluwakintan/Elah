@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-labelledby="title desc">
+  <title id="title">ELAH WARRIOR icon variant B — Shield and lampstand</title>
+  <desc id="desc">Original procedural artwork: a bronze shield bearing a seven-branch lampstand and a star.</desc>
+  <defs>
+    <radialGradient id="bg" cx="0.5" cy="0.38" r="0.85">
+      <stop offset="0" stop-color="#243447"/>
+      <stop offset="0.65" stop-color="#16222f"/>
+      <stop offset="1" stop-color="#0b1219"/>
+    </radialGradient>
+    <linearGradient id="bronze" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f2c14e"/>
+      <stop offset="0.5" stop-color="#c9862b"/>
+      <stop offset="1" stop-color="#8a4d16"/>
+    </linearGradient>
+    <linearGradient id="field" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3a1e0c"/>
+      <stop offset="1" stop-color="#1c0f05"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" fill="url(#bg)"/>
+  <!-- faint stars -->
+  <g fill="#ffe9b0">
+    <circle cx="78" cy="84" r="4" opacity="0.8"/>
+    <circle cx="434" cy="84" r="4" opacity="0.8"/>
+    <circle cx="60" cy="210" r="3" opacity="0.55"/>
+    <circle cx="452" cy="210" r="3" opacity="0.55"/>
+    <circle cx="110" cy="420" r="3" opacity="0.45"/>
+    <circle cx="402" cy="420" r="3" opacity="0.45"/>
+  </g>
+  <!-- shield -->
+  <path d="M256 62 L400 108 V252 Q400 388 256 456 Q112 388 112 252 V108 Z" fill="url(#bronze)"/>
+  <path d="M256 88 L374 126 V250 Q374 368 256 428 Q138 368 138 250 V126 Z" fill="url(#field)"/>
+  <path d="M256 88 L374 126 V250 Q374 368 256 428 Q138 368 138 250 V126 Z" fill="none" stroke="#ffe9b0" stroke-width="3" opacity="0.65"/>
+  <!-- rivets -->
+  <g fill="#ffe9b0">
+    <circle cx="256" cy="76" r="7"/>
+    <circle cx="386" cy="116" r="7"/>
+    <circle cx="126" cy="116" r="7"/>
+    <circle cx="386" cy="252" r="7"/>
+    <circle cx="126" cy="252" r="7"/>
+  </g>
+  <!-- seven-branch lampstand -->
+  <g fill="none" stroke="url(#bronze)" stroke-width="13" stroke-linecap="round">
+    <path d="M256 356 V196"/>
+    <path d="M256 300 Q206 300 206 222"/>
+    <path d="M256 300 Q306 300 306 222"/>
+    <path d="M256 268 Q176 268 172 210"/>
+    <path d="M256 268 Q336 268 340 210"/>
+    <path d="M256 238 Q150 238 146 202"/>
+    <path d="M256 238 Q362 238 366 202"/>
+  </g>
+  <path d="M212 376 H300 L282 356 H230 Z" fill="url(#bronze)"/>
+  <!-- flames -->
+  <g fill="#ffd970" stroke="#d98a1f" stroke-width="3">
+    <path d="M256 148 Q272 172 256 192 Q240 172 256 148 Z"/>
+    <path d="M206 178 Q220 198 206 216 Q192 198 206 178 Z"/>
+    <path d="M306 178 Q320 198 306 216 Q292 198 306 178 Z"/>
+    <path d="M172 168 Q185 186 172 203 Q159 186 172 168 Z"/>
+    <path d="M340 168 Q353 186 340 203 Q327 186 340 168 Z"/>
+    <path d="M146 162 Q158 178 146 194 Q134 178 146 162 Z"/>
+    <path d="M366 162 Q378 178 366 194 Q354 178 366 162 Z"/>
+  </g>
+  <!-- star above -->
+  <path d="M256 104 L262 120 L279 120 L266 130 L271 146 L256 136 L241 146 L246 130 L233 120 L250 120 Z" fill="#fff3d6"/>
+</svg>

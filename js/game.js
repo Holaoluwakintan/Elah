@@ -1072,6 +1072,16 @@ function updateWorld(dt) {
   const t = now();
   if(heroFill){const on=P&&P.obj.visible&&G.phase==='play';heroFill.intensity=on?(LOWQ?2.2:5.5):0;if(on)heroFill.position.set(P.pos.x-Math.sin(P.yaw)*1.6,P.pos.y+2.15,P.pos.z-Math.cos(P.yaw)*1.6); if(typeof BOOK2_OVERLAY!=='undefined'&&BOOK2_OVERLAY&&BOOK2_OVERLAY.userData.update)BOOK2_OVERLAY.userData.update(BOOK2_OVERLAY,now(),dt,reducedMotion());}
   updateFires(t);
+  { G.terrainSlow = 1;
+    const hz = (typeof BOOK2_OVERLAY !== 'undefined' && BOOK2_OVERLAY && BOOK2_OVERLAY.userData.hazardZones) || [];
+    if (G.phase === 'play' && P && P.state !== 'dead') for (const z of hz) {
+      if (Math.hypot(P.pos.x - z.x, P.pos.z - z.z) < z.r) {
+        if (z.type === 'water') G.terrainSlow = 0.62;
+        if (z.type === 'heat') { G._heatT = (G._heatT || 0) + dt; if (!G._heatTold) { G._heatTold = true; toast('<b>🔥 Furnace heat!</b> Move out of the glowing channel.', 2600); }
+          if (G._heatT > 1) { G._heatT = 0; damagePlayer(3, P.pos.clone().add(new THREE.Vector3(0, 0, 1))); } }
+      }
+    }
+  }
   if (LEHI_HORDE) updateLehi(dt);
   if (ADULLAM) updateAdullam(dt);
   // Pillar 3: Dynamic Skirmish & Vanguard Patrol AI
@@ -1828,7 +1838,7 @@ class Actor {
     const vSeed=((Actor.n=(Actor.n||0)+1)*2654435761>>>0); const vr=k=>(((vSeed>>>(k*5))&31)/31-.5);
     const jitter=(hex,h,l)=>{const c=new THREE.Color(hex);c.offsetHSL(h*vr(1),.025*vr(2),l*vr(3));return c.getHex()};
     const L0={...L0base,skin:jitter(L0base.skin,.012,.045),tunic:jitter(L0base.tunic,.025,.055),hair:jitter(L0base.hair,.01,.035),trim:jitter(L0base.trim,.02,.04)};
-    this.variation={seed:vSeed,build:1+vr(4)*.07,height:1+vr(5)*.025,beard:1+vr(6)*.22,accessory:vSeed%3};
+    this.variation={seed:vSeed,build:1+vr(4)*.09,height:1+vr(5)*.035,beard:1+vr(6)*.26,accessory:vSeed%3,face:1+vr(2)*.06,locks:2+(vSeed%3),cloak:vSeed%4===0};
     this.mat = paintMat(L0);
     faceSetup(this, this.look, /^(e_|m_|k_)|phil|archer|captain|shield|goliath|ched|egypt|canaan|sisera|lionman/.test(this.look)); this.mat.userData.fu = this.fu;
     if (L0.stub === undefined && (/woman|deborah|jael|angel|captive/.test(this.look) || kind === 'angel')) this.mat.userData.u.uStub.value = 0; else if (L0.stub === undefined && this.look === 'david') this.mat.userData.u.uStub.value = 0.22;
@@ -1989,8 +1999,32 @@ class Actor {
     else if(look==='jonathan'){attach(root,'DEF-spine003',G_bow().rotateY(Math.PI/2).rotateZ(.5).translate(-.02,1.32,-.18),MAT.bow,new THREE.Vector3(),{shadow:true});}
     else if(look==='jehoshaphat'){attach(root,'DEF-handL',new THREE.TorusGeometry(.24,.03,5,14,Math.PI*1.25),smat(0xd8b860,.35,.85,{key:'harp'}),hLp.clone().add(new THREE.Vector3(-.06*Math.sign(hLp.x),.08,.08)),{shadow:true});}
   }
+
+    { // premium character pass 2: face, hair locks, beard braid, armour, cloth, trail (procedural/original)
+      const skinM=smat(L0.skin,.72,0,{key:'skin-detail'}), hairM=smat(L0.hair,.94,0,{key:'hair-detail'}), metalM=smat(L0.metal||0xc0904a,.38,.85,{key:'armour-detail'}), clothM=smat(L0.cloak||L0.trim,.96,0,{key:'cloth-detail',side:THREE.DoubleSide});
+      // nose bridge + ears + jaw shadow: small forms that catch rim light in close-up
+      attach(root,'DEF-head',new THREE.ConeGeometry(.028,.085,6).rotateX(1.25),skinM,new THREE.Vector3(0,1.705,.105));
+      for(const sx of[-1,1])attach(root,'DEF-head',new THREE.SphereGeometry(.032,7,5).scale(.55,1,.75),skinM,new THREE.Vector3(sx*.112*this.variation.face,1.715,-.005));
+      attach(root,'DEF-head',new THREE.TorusGeometry(.085,.016,5,14,Math.PI).rotateX(.35).rotateZ(Math.PI),skinM,new THREE.Vector3(0,1.655,.045));
+      // hair locks at sides/back (never across the face), count varies per actor
+      if(!/angel/.test(this.look))for(let i=0;i<this.variation.locks;i++){const a=-2.25+i*(4.5/Math.max(1,this.variation.locks-1));attach(root,'DEF-head',new THREE.ConeGeometry(.035,.34+((vSeed>>i)%3)*.07,6),hairM,new THREE.Vector3(Math.sin(a)*.105,1.62,Math.cos(a)*.085-.025),{shadow:true});}
+      if(L0.beardS)attach(root,'DEF-head',new THREE.CylinderGeometry(.018,.03,.24,6),hairM,new THREE.Vector3(0,1.5,.085),{shadow:true});
+      // layered chest armour for armoured kinds; cloth cloak panel for heroes/variants
+      if(/captain|shield|goliath|ched|archer|phil|joshua|benaiah|barak|caleb|jonathan/.test(kind)||this.variation.accessory===2){
+        attach(root,'DEF-spine003',new THREE.CylinderGeometry(.235,.27,.34,12,1,true,Math.PI*.72,Math.PI*.56).translate(0,1.34,0),metalM,new THREE.Vector3(),{shadow:true});
+        attach(root,'DEF-spine003',new THREE.TorusGeometry(.24,.018,5,16,Math.PI).rotateX(Math.PI/2).rotateZ(Math.PI*.5).translate(0,1.49,0),metalM,new THREE.Vector3());
+      }
+      if(this.variation.cloak||/david|moses|elijah|elisha|esther|deborah/.test(this.look))
+        attach(root,'DEF-spine003',new THREE.PlaneGeometry(.46,.78,1,3).translate(0,1.08,-.2),clothM,new THREE.Vector3(),{shadow:true});
+      // belt pouches + knee guards read as kit, not costume paint
+      for(const sx of[-1,1]){attach(root,'DEF-hips',new THREE.BoxGeometry(.11,.14,.07),smat(0x6b4a2a,.9,0,{key:'pouch'}),new THREE.Vector3(sx*.19,.94,.07),{shadow:true});
+        attach(root,'DEF-hips',new THREE.SphereGeometry(.075,8,6).scale(1,1.15,.55),metalM,new THREE.Vector3(sx*.11,.52,.09));}
+      // weapon trail: additive arc shown only during attack swings
+      if(this.weapon){const tm=new THREE.MeshBasicMaterial({color:/angel|esther|david/.test(this.look)?0xffd98a:0xffb070,transparent:true,opacity:0,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide});
+        this.trail=attach(root,'DEF-handR',new THREE.PlaneGeometry(.16,1.25).translate(0,.55,0),tm,grip.clone().add(new THREE.Vector3(0,.08,0)));this.trail.renderOrder=6;}
+    }
   { let seed = (kind.length * 9301 + (Actor.n = (Actor.n || 0) + 1) * 49297) % 233280; const rnd = () => (seed = (seed * 9301 + 49297) % 233280) / 233280; armourKit(root, kind, L, rnd, this.look); }
-    this.obj = new THREE.Group(); this.obj.add(root); root.scale.setScalar(scale); if (kind === 'samson') root.scale.set(scale * 1.1, scale, scale * 1.08); if (kind === 'david') root.scale.set(scale * 0.95, scale * 0.985, scale * 0.95); if (kind === 'woman') root.scale.set(scale * 0.92, scale, scale * 0.93); if (kind === 'benaiah' || kind === 'barak') root.scale.set(scale * 1.04, scale, scale * 1.03); if (kind === 'joshua') root.scale.set(scale * 1.08, scale * 1.04, scale * 1.06); if (kind === 'gideon') root.scale.set(scale * 1.04, scale * 1.02, scale * 1.03); root.scale.x*=this.variation.build;root.scale.z*=this.variation.build;root.scale.y*=this.variation.height;this.scale = scale; this.root = root; this.baseScale=root.scale.clone(); this.lifePhase=Math.random()*Math.PI*2;
+    this.obj = new THREE.Group(); this.obj.add(root); root.scale.setScalar(scale); if (kind === 'samson') root.scale.set(scale * 1.1, scale, scale * 1.08); if (kind === 'david') root.scale.set(scale * 0.95, scale * 0.985, scale * 0.95); if (kind === 'woman') root.scale.set(scale * 0.92, scale, scale * 0.93); if (kind === 'benaiah' || kind === 'barak') root.scale.set(scale * 1.04, scale, scale * 1.03); if (kind === 'joshua') root.scale.set(scale * 1.08, scale * 1.04, scale * 1.06); if (kind === 'gideon') root.scale.set(scale * 1.04, scale * 1.02, scale * 1.03); root.scale.x*=this.variation.build;root.scale.z*=this.variation.build;root.scale.y*=this.variation.height; if(kind==='archer')root.scale.x*=.94; if(kind==='shield')root.scale.x*=1.09; if(kind==='captain')root.scale.y*=1.035; if(kind==='goliath')root.scale.x*=1.12;this.scale = scale; this.root = root; this.baseScale=root.scale.clone(); this.lifePhase=Math.random()*Math.PI*2;
     scene.add(this.obj);
     { const b = new THREE.Mesh(blobGeo(), blobMat()); b.position.y = 0.035; b.scale.setScalar(scale); b.renderOrder = 2; this.obj.add(b); this.blob = b; }
     this.mixer = new THREE.AnimationMixer(root);
@@ -2021,6 +2055,8 @@ class Actor {
     this.obj.rotation.y = this.yaw;
     faceUpdate(this, dt);
     if (this.flash > 0) { this.flash = Math.max(0, this.flash - dt * 5); }
+    if(this.impactT>0){this.impactT=Math.max(0,this.impactT-dt*5);const k=this.impactT*(reducedMotion()?.35:1);this.root.rotation.x=-.09*k;this.root.scale.y=this.baseScale.y*(1-.045*k);}
+    if(this.trail){const swinging=/Attack|Sword|Punch/.test(this.curName||'')&&this.alive;this.trail.material.opacity+=(((swinging&&!reducedMotion())?.34:0)-this.trail.material.opacity)*Math.min(1,dt*18);this.trail.rotation.z=Math.sin(now()*22+this.lifePhase)*.5;}
     this.mat.userData.u.uFlash.value = this.flash;
   }
   headPos(out) { return this.head.getWorldPosition(out).add(tmpV2.set(0, 0.12 * this.scale, 0)); }
@@ -2333,7 +2369,7 @@ function smp(kind, vol = 1, rate = 1) {
   const g = AU.ctx.createGain(); g.gain.value = vol; s.connect(g); g.connect(AU.master); s.start(); return true;
 }
 
-// Original WebAudio motif per Book II/III chapter, layered quietly under the
+// Original WebAudio motif per chapter (all 36), layered quietly under the
 // existing licensed/CC0 recorded track (never replaces it at full volume).
 let _motifNext=0,_motifStep=0;
 function motifTick(c){
@@ -2346,9 +2382,18 @@ function motifTick(c){
     if(_motifStep%2===0)mKinnor(_motifNext,f,0.16+MUSIC.inten*0.12);
     if(_motifStep%8===0)mPad(_motifNext,m.root,beat*8,0.35);
     if(_motifStep%4===2)mRim(_motifNext,0.22+MUSIC.inten*0.2);
+    if(_motifStep%16===0)mString(_motifNext,m.root/2,beat*8,0.32,520);
+    if(_motifStep%8===4)mKinnor(_motifNext,m.root*Math.pow(2,7/12)*2,0.1+MUSIC.inten*0.08);
+    if(MUSIC.inten>0.72&&_motifStep%16===12)mDrum(_motifNext,1.25,0.42);
     _motifStep++;_motifNext+=beat/2;
   }
   if(MUSIC.bus)MUSIC.bus.gain.setTargetAtTime(0.34,c.currentTime,0.4);
+}
+function bossPhase(e,phase,name){
+  if(!e||e._phaseShown>=phase)return;e._phaseShown=phase;e.speed=(e.speed||3)*(phase===2?1.07:1.12);e.dmg=(e.dmg||10)*(phase===2?1.08:1.14);
+  SFX.horn&&SFX.horn();shake(reducedMotion()?.1:.4);flashAt(e.pos.clone().setY(e.pos.y+2.3),3.6,.55,phase===2?0xffd98a:0xff7a40);
+  toast(`<b>${(name||e.kind||'BOSS').toUpperCase()} · PHASE ${phase}</b><br><i>${phase===2?'He presses harder — watch the tell.':'Final fury — dodge, parry, finish him.'}</i>`,3200);
+  LOG('boss_phase',{kind:e.kind,phase});
 }
 function bossIntro(e,name){
   if(!e)return;SFX.horn&&SFX.horn();shake(reducedMotion()?0.12:0.45);
@@ -2796,7 +2841,13 @@ function toast(html, ms = 2600) { const t = $('toast'); t.innerHTML = html; t.cl
 function toastText(text, ms = 2600) { const t = $('toast'); t.textContent = String(text); t.classList.add('on'); toastT = ms / 1000; }
 // prompts wait while a "SEQUENCE n" title card is on screen (they shared the same spot); the latest text shows when the card fades
 let promptWant = '', promptHeld = false;
-function prompt(text) { promptWant = text || ''; const p = $('prompt'); if (text && G.seqOn) { promptHeld = true; p.classList.remove('on'); return; } promptHeld = false; if (text) { p.textContent = text; p.classList.add('on'); } else p.classList.remove('on'); }
+function localizePrompt(text){
+  if(!text||(SETTINGS.lang||'en')!=='yo')return text;
+  return text.replace(/\bStage\b/g,tr('yo','stage')).replace(/\bWave\b/g,tr('yo','wave')).replace(/\bBoss\b/g,tr('yo','boss'))
+    .replace(/\bSurvive\b/g,tr('yo','objectiveSurvive')).replace(/\bProtect\b/g,tr('yo','objectiveProtect'))
+    .replace(/\bDefeat the enemy\b/g,tr('yo','objectiveDefeat')).replace(/\bseconds\b/g,tr('yo','seconds'));
+}
+function prompt(text) { text=localizePrompt(text); promptWant = text || ''; const p = $('prompt'); if (text && G.seqOn) { promptHeld = true; p.classList.remove('on'); return; } promptHeld = false; if (text) { p.textContent = text; p.classList.add('on'); } else p.classList.remove('on'); }
 function seqBannerDone() { if (!G.seqOn) return; G.seqOn = false; clearTimeout(G.seqT); if (promptHeld && promptWant) prompt(promptWant); promptHeld = false; }
 // Dialog semantics + focus management: modal screens trap Tab, take
 // focus on open and restore it on close. Menu/title are navigation
@@ -2994,7 +3045,7 @@ function updatePlayer(dt) {
         if (LEVEL === 2 && G.fin && !G.fin.collapsing && pushHeld() && nearSpot()) { startPush(); break; }
         if (LEVEL !== 2 && p.slingCd <= 0) { startSling(); break; }
       }
-      const sp = (iv.m > 0.7 ? 6.0 : 2.4 + 3.6 * iv.m) * (p._rage ? 1.4 : 1);
+      const sp = (iv.m > 0.7 ? 6.0 : 2.4 + 3.6 * iv.m) * (p._rage ? 1.4 : 1) * (G.terrainSlow || 1);
       if (iv.m > 0) { p.pos.x += iv.x * sp * dt; p.pos.z += iv.z * sp * dt; p.yaw = turnTo(p.yaw, Math.atan2(iv.x, iv.z), dt * 12); p.play(iv.m > 0.7 ? 'Jog_Fwd_Loop' : 'Walk_Loop', { ts: iv.m > 0.7 ? 1.05 : 0.8 + iv.m * 0.6 }); p.state = 'move'; }
       else { p.play('Idle_Loop'); p.state = 'idle'; }
       break;
@@ -3348,7 +3399,7 @@ function hurtEnemy(e, dmg, dir, src, crit = false, from = P) {
       return;
     }
   }
-  e.hp -= dmg; e.flash = 1; LOG('enemy_hit', { src, dmg: Math.round(dmg), hp: Math.round(e.hp), kind: e.kind }); if (from === P) comboHit();
+  e.hp -= dmg; e.flash = 1; e.impactT = crit ? 1 : 0.65; if(e.maxHp>=420&&e.hp>0){const f=e.hp/e.maxHp; if(f<=0.34)bossPhase(e,3,e.kind); else if(f<=0.67)bossPhase(e,2,e.kind);} LOG('enemy_hit', { src, dmg: Math.round(dmg), hp: Math.round(e.hp), kind: e.kind }); if (from === P) comboHit();
   const poiseDmg = (src === 'staff' ? 35 : src === 'sling' ? 25 : src === 'spirit' ? 100 : 22) * (crit ? 1.8 : 1.0);
   e.poise = Math.max(0, (e.poise ?? e.maxPoise) - poiseDmg);
   if (e.poise <= 0 && e.stagger <= 0 && e.alive) {
@@ -3653,7 +3704,7 @@ function hurtBoss(b, dmg, dir, src) {
   if (LEVEL !== 1) {
     // Generic later-level bosses (Jericho king, Zebah/Zalmunna, Rabshakeh): full kill path.
     // The 30 HP floor below is Goliath-only (he falls to the forehead stone, 1 Samuel 17).
-    const open = bossWindow(b) || b.state === 'reel', v = dmg * (open ? 1.4 : 1); b.hp -= v; b.flash = open ? 1 : 0.6;
+    const open = bossWindow(b) || b.state === 'reel', v = dmg * (open ? 1.4 : 1); b.hp -= v; b.flash = open ? 1 : 0.6; b.impactT=0.8; if(b.hp>0){const f=b.hp/b.maxHp; if(f<=0.34)bossPhase(b,3,b.kind); else if(f<=0.67)bossPhase(b,2,b.kind);}
     const hp = b.pos.clone().setY(b.pos.y + 2.2);
     SFX.hit(); flashAt(hp, open ? 2.0 : 1.3, 0.18, 0xfff0d0); dmgText(hp.clone().setY(hp.y + 0.7), Math.round(v) + (open ? '!' : ''), open ? 'crit' : '');
     LOG('boss_hit', { src, dmg: Math.round(v), hp: Math.round(b.hp), open });
@@ -6566,12 +6617,45 @@ async function shareRecordCard(){
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=file.name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);toast('Record card downloaded — share it on WhatsApp Status.',3500);
 }
 async function copyChallenge(){const text=`ELAH challenge: beat my ${endlessScore(!!G.extracted).toLocaleString()} in ${endlessVariant(G.endlessVariant).name}. ${challengeLink()}`;trackGrowth('copy_challenge',{score:endlessScore(!!G.extracted)});try{await navigator.clipboard.writeText(text);toast('Challenge link copied.',3000);}catch{prompt('Copy your ELAH challenge:',text);}}
+function betaDiagnostics(){
+  const nav = performance.getEntriesByType ? performance.getEntriesByType('navigation')[0] : null;
+  const done = Object.keys(SAVE.done || {}).filter(k => SAVE.done[k]).length;
+  return [
+    'ELAH WARRIOR beta report',
+    'version: 2.0.0 · chapters: 36 · online: hidden/disabled by default · realism: optional preview',
+    `level/world: ${LEVEL}/${WORLD} · phase: ${G.phase} · stage: ${G.stage || '-'} · chapters done: ${done}/36`,
+    `fps: ${G.fps || 0} · quality: ${QUALITY} · DPR: ${DPR.toFixed(2)} · draw calls: ${renderer.info.render.calls} · tris: ${renderer.info.render.triangles}`,
+    `cpu update/render ms: ${(G.cpuU || 0).toFixed(1)}/${(G.cpuR || 0).toFixed(1)} · load ms: ${nav ? Math.round(nav.duration) : 'n/a'}`,
+    `device: touch=${isTouch} cores=${navigator.hardwareConcurrency || '?'} memoryGB=${navigator.deviceMemory || '?'} screen=${innerWidth}x${innerHeight}`,
+    `settings: lang=${SETTINGS.lang || 'en'} reducedMotion=${!!SETTINGS.reducedMotion} shake=${!!SETTINGS.shake} touch=${SETTINGS.touchLayout || 'standard'}`,
+    `recent log: ${(G.log || []).slice(-8).map(x => x.type).join(', ') || '-'}`,
+    'feedback: ' + (($('beta-feedback') && $('beta-feedback').value.trim()) || '(none written)'),
+  ].join('\n');
+}
+function renderDiagnostics(){ const el = $('beta-diagnostics'); if (el) el.textContent = betaDiagnostics(); }
+async function copyBetaReport(){
+  const text = betaDiagnostics();
+  try { await navigator.clipboard.writeText(text); toast('✅ Beta report copied — paste it to the Blossom team.', 3200); }
+  catch (e) { downloadBetaReport(); }
+}
+function downloadBetaReport(){
+  const blob = new Blob([betaDiagnostics()], { type: 'text/plain' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'elah-beta-report.txt'; a.click();
+  after(2000, () => URL.revokeObjectURL(a.href)); toast('✅ Beta report downloaded.', 3200);
+}
 function applyLanguage(){
   const lang=SETTINGS.lang||'en';document.documentElement.lang=lang==='yo'?'yo':'en';
   const set=(id,key,prefix='')=>{const el=$(id);if(el)el.textContent=prefix+tr(lang,key)};
   set('btn-play','play');set('btn-endless','lastStand','⚔️ ');set('btn-daily','daily','☀ ');
   set('btn-levels','levels');set('btn-feats','feats','🏆 ');set('btn-settings','settings');
   set('ho-btn-share','shareCard');set('ho-btn-clip','recordClip','🎬 ');
+  set('settings-title','settings');set('set-q-label','graphics');set('set-music-label','music');set('set-sfx-label','sound');
+  set('set-vib-label','vibration');set('set-narr-label','narrator');set('set-motion-label','reducedMotion');set('set-shake-label','cameraShake');
+  set('set-subs-label','subtitles');set('set-touch-label','touchControls');set('set-save-label','saveBackup');
+  set('set-export-save','exportSave','📤 ');set('set-import-save','importSave','📥 ');set('set-done','done');
+  const bb=$('btn-back');if(bb){bb.textContent='‹';bb.setAttribute('aria-label',tr(lang,'back'));}set('paused-title','pause');set('btn-resume','resume');set('btn-restart','restart');set('btn-menu','mainMenu');
+  set('beta-copy','copyReport');set('beta-download','downloadReport');
+  if(lang==='yo'){const bs=$('beta-summary');if(bs)bs.textContent=tr(lang,'feedback')+' & '+tr(lang,'diagnostics');const bc=$('beta-checklist');if(bc&&bc.querySelector('b'))bc.querySelector('b').textContent=tr(lang,'betaChecklist');}
   document.querySelectorAll('#set-lang button').forEach(b=>{b.classList.toggle('on',b.dataset.lang===lang);b.setAttribute('aria-pressed',String(b.dataset.lang===lang))});
   const note=$('set-lang-note');if(note)note.textContent=lang==='yo'?tr(lang,'reviewNote'):'Yoruba covers key menus/objectives; full translation awaits review.';
 }
@@ -6861,6 +6945,17 @@ async function growthOverlay(ch){
   W.add(kit);BOOK2_OVERLAY=kit;
   LOG('biome',{run:ch.run,family:b.family,meshes:kit.userData.stats.meshes,tris:kit.userData.stats.tris});
 }
+async function book1Dressing(){
+  if(LEVEL>12)return; const lvl=LEVEL, world=WORLD, flow=G.flowId||0;
+  try{
+    const {buildBiomeKit,updateBiomeKit}=await import('./core/biome-kit.js');
+    if(LEVEL!==lvl||WORLD!==world||(G.flowId||0)!==flow)return;
+    if(BOOK2_OVERLAY&&BOOK2_OVERLAY.parent)BOOK2_OVERLAY.parent.remove(BOOK2_OVERLAY);
+    const kit=buildBiomeKit(THREE,{run:lvl},{lowq:LOWQ,hgt,colliders:null,dressingOnly:true});
+    if(!kit)return; kit.userData.update=updateBiomeKit; W.add(kit); BOOK2_OVERLAY=kit;
+    LOG('book1_dressing',{run:lvl,terrain:kit.userData.terrain,meshes:kit.userData.stats.meshes,tris:kit.userData.stats.tris});
+  }catch(e){ LOG('book1_dressing_failed',{run:lvl}); }
+}
 async function flowGrowthChapter(retry=false){
   const ch=growthChapter(LEVEL);if(!ch)return;const flow=G.flowId||0;G.t0=now();G.phase='play';G.stage='growth';G.nonCombat=!!ch.nonCombat;await growthOverlay(ch);if((G.flowId||0)!==flow)return;
   if(!retry){await card({who:`${LEVEL>=25?'BOOK III':'BOOK II'} · LEVEL ${NUM(LEVEL)} · ${ch.name.toUpperCase()}`,text:`<b>${ch.place}</b><br>${ch.objective}${ch.hazard?`<br><i>Hazard: ${ch.hazard}</i>`:''}`,verse:ch.verse,ref:ch.ref,tips:ch.nonCombat?'<b>Dodge/parry</b> and endure. <b>Do not strike back.</b> Allies witness beside you.':'<b>Sword/staff</b> up close · <b>bow/sling</b> at range · <b>dodge/parry</b> · allies fight beside you.',btn:'BEGIN'});if((G.flowId||0)!==flow)return;await covenantPanel();if((G.flowId||0)!==flow)return;}
@@ -6889,7 +6984,7 @@ function startLevel() {
   requestRunToken();
   show('title', false); show('win', false); $('hud').classList.remove('hidden'); if (isTouch || BOT) $('touch').classList.remove('hidden');
   SAVE.level = LEVEL; writeSave(); G.cine = null; if(LEVEL===1&&!Object.keys(SAVE.done||{}).length&&!BOT)after(900,()=>toast(`<b>${tr(SETTINGS.lang,'firstFight')}</b>`,4200));
-  resetRun(true); MOSES.play('Idle_Loop'); MOSES.obj.visible = true; LOG('level_start', { level: LEVEL });
+  resetRun(true); if(LEVEL<=12)book1Dressing(); MOSES.play('Idle_Loop'); MOSES.obj.visible = true; LOG('level_start', { level: LEVEL });
   if (LEVEL === 2 && BOT && Q.get('dev') === 'temple') { resetRun(false); finale(true); } else if (LEVEL === 3 && BOT && Q.get('dev') === 'king') { G.t0 = now(); kingFight(); } else if (LEVEL === 3 && BOT && Q.get('dev') === 'end') { G.t0 = now(); endingL3(); } else if (LEVEL === 3) flow3(); else if (LEVEL === 4 && BOT && Q.get('dev') === 'pit') { G.t0 = now(); pitFight(); } else if (LEVEL === 4 && BOT && Q.get('dev') === 'egypt') { G.t0 = now(); egyptFight(); } else if (LEVEL === 4) flow4(); else if (LEVEL === 5 && BOT && Q.get('dev') === 'chariots') { G.t0 = now(); chariotSeq(); } else if (LEVEL === 5 && BOT && Q.get('dev') === 'river') { G.t0 = now(); riverSeq(); } else if (LEVEL === 5 && BOT && Q.get('dev') === 'pursue') { G.t0 = now(); pursueSisera(); } else if (LEVEL === 5) flow5(); else if (LEVEL === 6 && BOT && Q.get('dev') === 'barley') { G.t0 = now(); barleySeq(); } else if (LEVEL === 6 && BOT && Q.get('dev') === 'lentil') { G.t0 = now(); lentilSeq(); } else if (LEVEL === 6 && BOT && Q.get('dev') === 'well') { G.t0 = now(); wellSeq(); } else if (LEVEL === 6) flow6(); else if (LEVEL>=13) flowGrowthChapter(); else if (LEVEL === 7) flow7(); else if (LEVEL === 11) flow11(); else if (LEVEL === 12) flow12(); else if (LEVEL === 10) flow10(); else if (LEVEL === 9) flow9(); else if (LEVEL === 8) flow8(); else if (LEVEL === 2) flow2(); else if (BOT && Q.get('dev') === 'escape') { G.t0 = now(); runEscape(false); } else if (BOT && Q.get('dev') === 'jub') { G.t0 = now(); afterGoliath(); } else { cinemaIntro().then(() => flow()); }
 }
 $('btn-start').onclick = async () => {
@@ -7015,7 +7110,7 @@ function switchLevel(l) {
       };
     } else {
       const prev = PREV(o.run); b.dataset.l = o.run;
-      b.innerHTML = `<div class="art" data-art="${o.run>12?chapterCardArt(o.run):'assets/art/l'+o.run+'.jpg'}"></div><small class="lvc-arc">${o.arcShort || 'CAMPAIGN'}</small><b>LEVEL ${NUM(o.run)}</b><span>${o.name}</span><i>${o.place}</i>${prev ? `<em>🔒 Finish Level ${NUM(prev.run)}</em>` : ''}`;
+      b.innerHTML = `<div class="art" data-art="${chapterCardArt(o.run)}"></div><small class="lvc-arc">${o.arcShort || 'CAMPAIGN'}</small><b>LEVEL ${NUM(o.run)}</b><span>${o.name}</span><i>${o.place}</i>${prev ? `<em>🔒 Finish Level ${NUM(prev.run)}</em>` : ''}`;
       b.onclick = async () => {
         const l = o.run; audioInit();
         if (!isOpen(l)) {
@@ -7031,7 +7126,7 @@ function switchLevel(l) {
   }
   // Lazy level-card art: only fetch a card image when it nears the
   // carousel viewport, not all 12 on first level-select open.
-  const loadArt = (el) => { if (el.dataset.art) { el.style.backgroundImage = `url(${el.dataset.art})`; delete el.dataset.art; } };
+  const loadArt = (el) => { if (el.dataset.art) { el.style.backgroundImage = `url("${el.dataset.art}")`; delete el.dataset.art; } };
   if (window.IntersectionObserver) {
     const io = new IntersectionObserver((entries) => { for (const en of entries) if (en.isIntersecting) { loadArt(en.target); io.unobserve(en.target); } }, { root: box, rootMargin: '240px' });
     box.querySelectorAll('.art[data-art]').forEach(el => io.observe(el));
@@ -7086,12 +7181,13 @@ document.querySelectorAll('#set-touch-layout button').forEach(b => b.onclick = (
   applyTouchLayout();
   renderSettings();
 });
+if($('beta-copy'))$('beta-copy').onclick=copyBetaReport; if($('beta-download'))$('beta-download').onclick=downloadBetaReport; if($('beta-refresh'))$('beta-refresh').onclick=renderDiagnostics; renderDiagnostics();
 const bExport = $('set-export-save'); if (bExport) bExport.onclick = exportSave;
 const bImport = $('set-import-save'); if (bImport) bImport.onclick = importSave; $('set-narr').onclick = () => { SETTINGS.narr = !SETTINGS.narr; saveSettings(); if (!SETTINGS.narr) narrStop(); renderSettings(); };
 $('btn-reset').onclick = () => { if (!confirm('Reset all saved progress?')) return; try { localStorage.removeItem(SAVE_KEY); localStorage.removeItem(SAVE_KEY_V1); } catch (e) { } location.href = location.pathname; };
 
 // QA hook
-window.__elah = { G, camera, scene, growth: () => ({ mode:G.endlessMode, variant:G.endlessVariant, nonCombat:!!G.nonCombat, seed:G.endlessSeed, wave:G.hordeWave, score:typeof endlessScore==='function'?endlessScore(!!G.extracted):0, challenge:typeof currentChallenge==='function'?currentChallenge():null, card:typeof makeRecordCard==='function'?(()=>{const c=makeRecordCard();return {w:c.width,h:c.height,data:c.toDataURL('image/png').length}})():null, save:SAVE.growth }), get calls() { G.wantCalls = true; return G.calls || null; }, get quality() { return QUALITY; }, bindStats() { let a = null; BASE.traverse(o => { if (o.isSkinnedMesh && o.name === 'SuperHero_Male') a = o.geometry.attributes.aBind; }); const rows = {}; for (let i = 0; i < a.count; i++) { const y = a.getY(i), z = a.getZ(i), x = a.getX(i); if (y < 1.45 || Math.abs(x) > 0.12) continue; const k = y.toFixed(2); const r = rows[k] || (rows[k] = { zmax: -9, zmin: 9, xmax: 0, n: 0 }); r.zmax = Math.max(r.zmax, z); r.zmin = Math.min(r.zmin, z); r.xmax = Math.max(r.xmax, Math.abs(x)); r.n++; } return rows; }, faceshot(kind, look, sc) {
+window.__elah = { G, camera, scene, diagnostics: () => betaDiagnostics(), overlay: () => BOOK2_OVERLAY ? { terrain: BOOK2_OVERLAY.userData.terrain, stats: BOOK2_OVERLAY.userData.stats, hazardZones: BOOK2_OVERLAY.userData.hazardZones } : null, growth: () => ({ mode:G.endlessMode, variant:G.endlessVariant, nonCombat:!!G.nonCombat, seed:G.endlessSeed, wave:G.hordeWave, score:typeof endlessScore==='function'?endlessScore(!!G.extracted):0, challenge:typeof currentChallenge==='function'?currentChallenge():null, card:typeof makeRecordCard==='function'?(()=>{const c=makeRecordCard();return {w:c.width,h:c.height,data:c.toDataURL('image/png').length}})():null, save:SAVE.growth }), get calls() { G.wantCalls = true; return G.calls || null; }, get quality() { return QUALITY; }, bindStats() { let a = null; BASE.traverse(o => { if (o.isSkinnedMesh && o.name === 'SuperHero_Male') a = o.geometry.attributes.aBind; }); const rows = {}; for (let i = 0; i < a.count; i++) { const y = a.getY(i), z = a.getZ(i), x = a.getX(i); if (y < 1.45 || Math.abs(x) > 0.12) continue; const k = y.toFixed(2); const r = rows[k] || (rows[k] = { zmax: -9, zmin: 9, xmax: 0, n: 0 }); r.zmax = Math.max(r.zmax, z); r.zmin = Math.min(r.zmin, z); r.xmax = Math.max(r.xmax, Math.abs(x)); r.n++; } return rows; }, faceshot(kind, look, sc) {
     // QA: one character, close on the face, in this world's light
     if (window._fs) window._fs.remove(); const a = new Actor(kind, sc || 1, look); window._fs = a; a.pos.set(P.pos.x + 30, 0, P.pos.z); ground(a); a.yaw = 0; a.play('Idle_Loop'); a.update(0.01);
     const h = a.headPos(new THREE.Vector3()); G.phase = 'cine'; const d = (window._fsd || 0.5) * (sc || 1); G.cine = { pos: new THREE.Vector3(h.x + d * 0.3, h.y + (window._fsy || 0) * (sc || 1), h.z + d), look: h.clone().add(new THREE.Vector3(0, -0.07 * (sc || 1) + (window._fsy || 0) * 0.5 * (sc || 1), 0)), snap: true }; return h.toArray(); }, get audio() { return { ctx: AU.ctx && AU.ctx.state, track: TRACK.cur, playing: !!(TRACK.el && !TRACK.el.paused), t: TRACK.el ? +TRACK.el.currentTime.toFixed(1) : 0, failed: Object.keys(TRACK.failed), smp: Object.keys(SMP.buf) }; }, get tris() { return renderer.info.render.triangles; }, get chariots() { return CH.list.map(c => c.state + ':' + Math.round(c.d || 0) + '/' + Math.round(c.stuckAt < 1e8 ? c.stuckAt : -1)); }, get moses() { return MOSES && MOSES.pos.toArray(); }, get player() { return P && { hp: P.hp, state: P.state, pos: P.pos.toArray().map(v => +v.toFixed(2)) }; }, get boss() { return G.boss && { hp: G.boss.hp, state: G.boss.state, dist: +G.boss.pos.distanceTo(P.pos).toFixed(1) }; }, hurt(n) { G.angel = null; G.angelUsed = true; if (P.state === 'dodge' || P.state === 'spirit' || P.state === 'parry') P.state = 'idle'; damagePlayer(n, P.pos.clone().add(new THREE.Vector3(0, 0, 1))); }, win() { winGame(); }, get angel() { return !!G.angel; }, get dpr() { return DPR; }, renderer, get level() { return LEVEL; }, get fin() { return G.fin && { prog: +G.fin.prog.toFixed(3), collapsing: G.fin.collapsing }; }, get spirit() { return G.spirit; }, get world() { return WORLD; }, get allies() { return ALLIES.map(a => ({ hp: Math.round(a.hp), down: a.down, st: a.state })); }, get captives() { return (G.captives || []).map(c => ({ n: c.name, freed: c.freed, prog: +c.prog.toFixed(2) })); }, get spoils() { return spoils.filter(x => x.live).map(x => ({ type: x.type, t: +(x.t || 0).toFixed(1), pos: x.m.position.toArray().map(v => +v.toFixed(1)) })); }, get enemiesTotal() { return G.enemies.length; }, get stage() { return G.stage; }, get esc() { return ESC && { stamina: Math.round(ESC.stamina), hidden: ESC.hidden, hiding: ESC.hiding, near: +ESC.near.toFixed(1), hunters: ESC.hunters.length, chasing: ESC.hunters.filter(h => h.state === 'chase' || h.state === 'grab').length, caught: ESC.caught, toCave: WILD ? +Math.hypot(WILD.cave.x - P.pos.x, WILD.cave.z - P.pos.z).toFixed(1) : null, won: ESC.won }; }, get seq() { return G.seq; }, get l6() { return LEVEL === 6 ? { hold: +L6.hold.toFixed(1), field: Math.round(L6.field), run: L6.run, drawn: +L6.drawn.toFixed(1), hero: P.look, horde: G.horde } : null; }, dbgHide() { const r = WILD.rocks[3]; P.pos.set(r.x + r.s + 0.9, 0, r.z); ground(P); BOTI.x = BOTI.y = 0; ESC.hiding = true; return [r.x, r.z]; }, dbgH() { return ESC && { esc: this.esc, p: P.pos.toArray().map(v => +v.toFixed(1)), pst: P.state, hp: Math.round(P.hp), hs: ESC.hunters.map(h => [h.state, +h.pos.distanceTo(P.pos).toFixed(2), +h.cd.toFixed(1)]).sort((a, b) => a[1] - b[1]).slice(0, 4), log: G.log.slice(-4).map(l => l.type) }; }, devFin(p) { if (G.fin) G.fin.prog = p; }, lineup(kinds, close) { show('title', false); kinds = kinds || ['david', 'phil', 'archer', 'captain', 'shield', 'samson', 'moses']; const base = P.pos.clone(); const out = kinds.map((k, i) => { const a = new Actor(k, k === 'goliath' ? 2.25 : 1); a.pos.set(base.x + (i - (kinds.length - 1) / 2) * 0.9, 0, base.z - 3); ground(a); a.yaw = 0; a.play('Idle_Loop'); a.update(0.6); a.obj.updateMatrixWorld(true); return a; }); const c = out[0].pos; G.cine = close ? { pos: new THREE.Vector3(c.x + 0.25, c.y + close, c.z + 0.75), look: new THREE.Vector3(c.x, c.y + close - 0.05, c.z), snap: true } : { pos: new THREE.Vector3(base.x, base.y + 1.5, base.z + 1.2), look: new THREE.Vector3(base.x, base.y + 1.1, base.z - 3), snap: true }; P.obj.visible = false; MOSES.obj.visible = false; return kinds.length; }, get tdbg() { const T = TEMPLE; return T && T.collapse && { t: +T.collapse.t.toFixed(2), f: T.falling.slice(0, 6).map(f => +f.m.position.y.toFixed(2)), c0: T.crowdBase[0][4].p.y.toFixed(2), slow: G.slow, hs: G.hitstop }; }, bindDump() { const out = {}; BASE.updateMatrixWorld(true); BASE.traverse(o => { if (!o.isSkinnedMesh) return; const pa = o.geometry.attributes.position, v = new THREE.Vector3(), arr = []; for (let i = 0; i < pa.count; i++) { v.fromBufferAttribute(pa, i); o.applyBoneTransform(i, v); v.applyMatrix4(o.matrixWorld); if (v.y > (window._bdy ?? 1.45)) arr.push([+v.x.toFixed(4), +v.y.toFixed(4), +v.z.toFixed(4)]); } out[o.name] = { n: pa.count, head: arr, mw: o.matrixWorld.elements.map(x => +x.toFixed(5)), norm: pa.normalized, type: pa.array.constructor.name }; }); return out; }, sceneStats() { const res = {}; let n = 0, inst = 0; scene.traverse(o => { if (!(o.isMesh || o.isSprite || o.isPoints || o.isLine) || !o.visible) return; let p = o, vis = true; while (p) { if (!p.visible) vis = false; p = p.parent; } if (!vis) return; let a = o; while (a.parent && a.parent !== scene) a = a.parent; const isActor = !!a.children.find(c => c.isBone || (c.children && c.children.find && c.children.find(cc => cc.isBone))) || a.userData.actor; const key = (a.userData.actor ? 'ACTOR ' : isActor ? 'ACT? ' : '') + (o.isInstancedMesh ? 'I:' : '') + o.type + ' ' + (o.material && (o.material.name || o.material.type)) + ' ' + (o.geometry && o.geometry.type) + ' p=' + (a.name || a.type); res[key] = (res[key] || 0) + 1; n++; }); return { n, res: Object.entries(res).sort((x, y) => y[1] - x[1]).slice(0, 40) }; }, narr: () => ({ files: [...NARR.files], last: NARR.last, on: SETTINGS.narr }), narrScript: () => ({ L1: STORY_L1, L3: STORY_L3, L4: STORY_L4, L5: STORY_L5, L6: STORY_L6, L2: typeof STORY_L2 !== 'undefined' ? STORY_L2 : null }), narrId, save: () => SAVE, musicRenderTest, get music() { return { step: MUSIC.step, mode: MUSIC.mode, inten: +MUSIC.inten.toFixed(2), ctx: AU.ctx && AU.ctx.state }; } };

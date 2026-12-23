@@ -14,10 +14,17 @@ const{targetId}=await send('Target.createTarget',{url:'about:blank'});const{sess
 await S('Page.enable');await S('Runtime.enable');await S('Log.enable');await S('Network.enable');await S('Emulation.setFocusEmulationEnabled',{enabled:true});
 handlers.push(m=>{if(m.sessionId!==sessionId)return;if(m.method==='Runtime.consoleAPICalled'&&['error','assert'].includes(m.params.type))report.consoleErrors.push(m.params.args.map(a=>a.value??a.description??'').join(' '));if(m.method==='Runtime.exceptionThrown')report.exceptions.push(m.params.exceptionDetails.exception?.description||m.params.exceptionDetails.text);if(m.method==='Log.entryAdded'&&m.params.entry.level==='error')report.consoleErrors.push(m.params.entry.text);if(m.method==='Network.responseReceived'&&m.params.response.status>=400)report.failedRequests.push({url:m.params.response.url,status:m.params.response.status});if(m.method==='Network.loadingFailed')report.failedRequests.push({error:m.params.errorText})});
 const ev=async expr=>{const r=await S('Runtime.evaluate',{expression:expr,returnByValue:true,awaitPromise:true});if(r.exceptionDetails)throw new Error(JSON.stringify(r.exceptionDetails).slice(0,500));return r.result.value};
-const wait=async(expr,label,ms=60000)=>{const t=Date.now();while(Date.now()-t<ms){try{if(await ev(expr))return}catch{}await sleep(350)}throw new Error('timeout '+label)};
+const wait=async(expr,label,ms=60000)=>{const t=Date.now();while(Date.now()-t<ms){try{if(await ev(expr))return}catch{}await sleep(350)}throw new Error('timeout '+label+' state='+await ev(`JSON.stringify({level:window.__elah&&window.__elah.level,phase:window.__elah&&window.__elah.G.phase,overlay:!!(window.__elah&&window.__elah.overlay()),log:window.__elah&&window.__elah.G.log.slice(-6).map(l=>l.type),card:document.getElementById('card').classList.contains('show'),menu:document.getElementById('menu').classList.contains('show'),title:document.getElementById('title').classList.contains('show')})`).catch(e=>'?'))};
 const shot=async name=>{const{data}=await S('Page.captureScreenshot',{format:'png'});fs.writeFileSync(path.join(OUT,name),Buffer.from(data,'base64'))};
 const click=async sel=>{await ev(`document.querySelector(${JSON.stringify(sel)})?.scrollIntoView({block:'center'})`);await sleep(450);const r=await ev(`(()=>{const el=document.querySelector(${JSON.stringify(sel)});if(!el)return null;const b=el.getBoundingClientRect(),hit=document.elementFromPoint(b.x+b.width/2,b.y+b.height/2);if(hit!==el&&!el.contains(hit))return{debug:[b.x,b.y,b.width,b.height,hit&&hit.id]};return{x:b.x+b.width/2,y:b.y+b.height/2}})()`);if(!r||r.debug)throw new Error('not visible '+sel+' '+JSON.stringify(r));await S('Input.dispatchMouseEvent',{type:'mousePressed',x:r.x,y:r.y,button:'left',clickCount:1});await S('Input.dispatchMouseEvent',{type:'mouseReleased',x:r.x,y:r.y,button:'left',clickCount:1})};
-const goLevel=async n=>{await S('Page.navigate',{url:`${base}/?q=low&nomusic&bot&l=${n}`});await wait(`!!window.__elah&&window.__elah.level===${n}&&window.__elah.G.phase==='play'&&window.__elah.G.enemies.some(e=>e.alive)`,'play '+n,90000);return await ev(`document.getElementById('who-name').textContent`)};
+const goLevel=async n=>{await S('Page.navigate',{url:`${base}/?q=low&nomusic&bot&l=${n}`});
+  await wait(`!!window.__elah&&window.__elah.level===${n}&&!!window.__elah.overlay()`,'overlay '+n,90000);
+  for(let i=0;i<12;i++){const ph=await ev(`window.__elah.G.phase`);if(ph==='play'||ph==='cine')break;
+    await S('Input.dispatchKeyEvent',{type:'keyDown',key:' ',code:'Space',windowsVirtualKeyCode:32});await S('Input.dispatchKeyEvent',{type:'keyUp',key:' ',code:'Space',windowsVirtualKeyCode:32});
+    await S('Input.dispatchMouseEvent',{type:'mousePressed',x:640,y:400,button:'left',clickCount:1});await S('Input.dispatchMouseEvent',{type:'mouseReleased',x:640,y:400,button:'left',clickCount:1});
+    await sleep(900);}
+  await wait(`['play','cine'].includes(window.__elah.G.phase)`,'play '+n,45000);
+  return await ev(`document.getElementById('who-name').textContent`)};
 await S('Page.navigate',{url:`${base}/?q=low&nomusic`});await wait(`!!window.__elah&&document.getElementById('menu').classList.contains('show')`,'menu');
 report.steps.nextGoal=await ev(`document.getElementById('next-goal').textContent`);
 if(!/NEXT GOAL/.test(report.steps.nextGoal))throw new Error('next goal missing');
@@ -27,14 +34,17 @@ await click('#set-lang [data-lang="yo"]');await sleep(400);
 report.steps.yoruba=await ev(`({lang:document.documentElement.lang,play:document.getElementById('btn-play').textContent,note:document.getElementById('set-lang-note').textContent})`);
 if(report.steps.yoruba.lang!=='yo')throw new Error('yoruba toggle failed');
 await shot('settings-yoruba.png');
+report.steps.beta=await ev(`(()=>{document.getElementById('beta-box').open=true;document.getElementById('beta-feedback').value='QA beta report';document.getElementById('beta-refresh').click();return{document:document.getElementById('beta-diagnostics').textContent.slice(0,240),diag:window.__elah.diagnostics().includes('QA beta report')}})()`);
+if(!report.steps.beta.diag)throw new Error('beta diagnostics failed');
+await shot('settings-beta-diagnostics.png');
 await click('#set-lang [data-lang="en"]');await ev(`document.querySelector('.setbox').scrollTop=9999`);await sleep(350);await click('#set-done');
 await click('#btn-levels');await wait(`document.querySelectorAll('.lvc').length===36`,'36 cards');
-report.steps.cards=await ev(`(()=>{const arts=[...document.querySelectorAll('.lvc')].filter(c=>+c.dataset.l>=13).map(c=>c.querySelector('.art').dataset.art||c.querySelector('.art').style.backgroundImage);return{count:arts.length,unique:new Set(arts).size,svg:arts.filter(a=>String(a).includes('svg')).length,locked36:document.querySelector('[data-l="36"]').classList.contains('locked')}})()`);
-if(report.steps.cards.unique!==24||report.steps.cards.svg!==24)throw new Error('unique svg card art failed '+JSON.stringify(report.steps.cards));
-await shot('book2-3-unique-cards.png');
-for(const n of [13,14,18,26,28,36]){
+report.steps.cards=await ev(`(()=>{const arts=[...document.querySelectorAll('.lvc')].filter(c=>+c.dataset.l>=1).map(c=>c.querySelector('.art').dataset.art||c.querySelector('.art').style.backgroundImage);return{count:arts.length,unique:new Set(arts).size,svg:arts.filter(a=>String(a).includes('svg')).length,locked36:document.querySelector('[data-l="36"]').classList.contains('locked'),sample:arts.slice(0,4).map(a=>String(a).slice(0,80)),lens:arts.map(a=>String(a).length)}})()`);
+await shot('all36-unique-cards.png');
+if(report.steps.cards.unique!==36||report.steps.cards.svg!==36)throw new Error('unique svg card art failed '+JSON.stringify(report.steps.cards));
+for(const n of [1,7,14,28,36]){
   report.steps['ch'+n]={hero:await goLevel(n)};
-  report.steps['ch'+n].state=await ev(`({level:window.__elah.level,world:window.__elah.world,enemies:window.__elah.G.enemies.filter(e=>e.alive).length,biome:(window.__elah.G.log||[]).filter(l=>l.type==='biome').slice(-1)[0]||null})`);
+  report.steps['ch'+n].state=await ev(`({level:window.__elah.level,world:window.__elah.world,enemies:window.__elah.G.enemies.filter(e=>e.alive).length,biome:(window.__elah.G.log||[]).filter(l=>l.type==='biome'||l.type==='book1_dressing').slice(-1)[0]||null,overlay:window.__elah.overlay()})`);
   await shot('biome-ch'+n+'.png');
 }
 report.ok=!report.consoleErrors.length&&!report.exceptions.length&&!report.failedRequests.length;

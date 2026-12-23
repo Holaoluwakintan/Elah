@@ -1,4 +1,4 @@
-// Lazy-loaded procedural biome kits for chapters 13-36 (original Three.js
+// Lazy-loaded procedural biome kits for all 36 chapters (original Three.js
 // geometry only, instanced, low-quality scaled). Dynamic-imported so the
 // first-fight shell does not pay for late-chapter environments.
 import { biomeFor, rng } from './growth2.js';
@@ -6,10 +6,10 @@ import { biomeFor, rng } from './growth2.js';
 // ---- procedural biome kit builder (instanced, low-quality scaled)
 export function buildBiomeKit(THREE, ch, opts = {}) {
   const b = biomeFor(ch.run); if (!b) return null;
-  const low = !!opts.lowq, hgt = opts.hgt || (() => 0), colliders = opts.colliders || null;
+  const low = !!opts.lowq, dressingOnly = !!opts.dressingOnly, hgt = opts.hgt || (() => 0), colliders = opts.colliders || null;
   const r = rng(ch.run * 104729);
   const g = new THREE.Group(); g.name = 'biome-' + b.family;
-  const animated = { water: [], flames: [], spin: [], bob: [], pts: null, hazard: b.hazard, family: b.family };
+  const animated = { water: [], flames: [], spin: [], bob: [], pts: null, hazard: b.hazard, family: b.family, terrain: b.terrain, hazardZones: [], crowd: null, crowdBase: [] };
   const mat = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: o.rough ?? 0.92, metalness: o.metal ?? 0.02, flatShading: true, transparent: !!o.alpha, opacity: o.alpha ?? 1, emissive: o.emissive ?? 0x000000, emissiveIntensity: o.ei ?? 0, side: o.double ? THREE.DoubleSide : THREE.FrontSide });
   const M = { ground: mat(b.ground), accent: mat(b.accent, { rough: 0.6 }), deep: mat(b.deep), stone: mat(0x9a8f7c), wood: mat(0x6b4a2a), cloth: mat(b.accent, { rough: 1, double: true }), water: mat(b.accent, { rough: 0.25, alpha: 0.72, emissive: b.accent, ei: 0.12, double: true }), glow: mat(b.accent, { emissive: b.accent, ei: 1.6, rough: 0.4 }), gold: mat(0xd8b050, { metal: 0.85, rough: 0.35 }), bone: mat(0xe8e0cc), crystal: mat(b.accent, { alpha: 0.66, emissive: b.accent, ei: 0.7, rough: 0.2 }) };
   const add = (mesh, x, z, y = 0, collide = 0) => { mesh.position.set(x, hgt(x, z) + y, z); mesh.castShadow = !low; mesh.receiveShadow = true; g.add(mesh); if (collide && colliders) colliders.push({ x, z, r: collide }); return mesh; };
@@ -27,6 +27,84 @@ export function buildBiomeKit(THREE, ch, opts = {}) {
   const disc = new THREE.Mesh(new THREE.CircleGeometry(24, low ? 28 : 44).rotateX(-Math.PI / 2), mat(b.ground, { alpha: 0.5 }));
   add(disc, 0, -6, 0.03);
   inst(new THREE.DodecahedronGeometry(0.55, 0), M.deep, ring(cnt(26), 23, -4), 0.5);
+
+  // ---- terrain / base-world differentiation overlay (all chapters)
+  const terrain = b.terrain || b.family;
+  const flat = (geo, material, x, z, y = 0.055) => { const m = new THREE.Mesh(geo, material); m.position.set(x, hgt(x, z) + y, z); m.receiveShadow = true; g.add(m); return m; };
+  // concentric ground rings + soft edge masking so the shared base world reads as this place
+  [7.5, 12.5, 18.5, 24.5].forEach((rad, i) => {
+    const ringM = flat(new THREE.RingGeometry(rad - 0.32, rad, low ? 36 : 56).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ color: i % 2 ? b.accent : b.deep, transparent: true, opacity: 0.16 + i * 0.05, depthWrite: false, side: THREE.DoubleSide }), 0, -6, 0.045 + i * 0.004);
+    ringM.renderOrder = 1;
+  });
+  // silhouette mask ring: dark procedural skyline hiding base-world edges
+  inst(new THREE.ConeGeometry(2.6, 8.5, 6), mat(b.deep, { rough: 1 }),
+    Array.from({ length: cnt(22) }, (_, i) => { const a = (i / 22) * Math.PI * 2; return { x: Math.sin(a) * 31, z: -6 - Math.cos(a) * 27, y: 3.4, ry: a, sx: 1 + (i % 4) * 0.35, sy: 0.75 + ((ch.run + i) % 5) * 0.22 }; }));
+  const slabMat = mat(0xa99a7c), darkMat = mat(b.deep);
+  if (['path','street','valley','field','mountain','pass','hill','cave'].includes(terrain)) {
+    // worn central path of instanced slabs, angled per chapter
+    const ang = ((ch.run * 37) % 21 - 10) * Math.PI / 180;
+    inst(new THREE.BoxGeometry(2.6, 0.09, 1.7), slabMat,
+      Array.from({ length: cnt(18) }, (_, i) => { const d = 13 - i * 1.75; return { x: Math.sin(ang) * d + (r() - 0.5) * 0.5, z: -6 + Math.cos(ang) * d, y: 0.05, ry: ang + (r() - 0.5) * 0.16 }; }));
+  }
+  if (terrain === 'field') inst(new THREE.BoxGeometry(0.32, 0.16, 34), mat(0x6e5a30), Array.from({ length: cnt(12) }, (_, i) => ({ x: -16 + i * 2.9, z: -7, y: 0.07 })));
+  if (['river','sea','furnace','gold','lamp'].includes(terrain)) {
+    const chanMat = terrain === 'furnace' ? mat(0xff6a18, { emissive: 0xff4a08, ei: 1.5, alpha: 0.9 })
+      : terrain === 'gold' ? mat(0xe8c86a, { metal: 0.75, rough: 0.3, emissive: 0x8a6414, ei: 0.35 })
+      : M.water;
+    for (const side of [-1, 1]) {
+      const w = flat(new THREE.PlaneGeometry(terrain === 'gold' ? 4.2 : 6.4, 46).rotateX(-Math.PI / 2), chanMat, side * 15.5, -7, 0.07);
+      if (terrain !== 'gold') animated.water.push(w);
+      animated.hazardZones.push({ x: side * 15.5, z: -7, r: 5.2, type: terrain === 'furnace' ? 'heat' : terrain === 'gold' ? 'glory' : 'water' });
+    }
+    if (terrain === 'sea') inst(new THREE.ConeGeometry(1.0, 2.4, 6), mat(0xdff2fa, { alpha: 0.7 }), sides(cnt(20), 13, 12, 2.6).map(p => ({ ...p, y: 0.7 })));
+  }
+  if (terrain === 'street' || terrain === 'palace') {
+    inst(new THREE.BoxGeometry(0.22, 0.07, 40), darkMat, Array.from({ length: cnt(9) }, (_, i) => ({ x: -14 + i * 3.5, z: -7, y: 0.06 })));
+    inst(new THREE.BoxGeometry(30, 0.07, 0.22), darkMat, Array.from({ length: cnt(9) }, (_, i) => ({ x: 0, z: 11 - i * 4.4, y: 0.065 })));
+    if (terrain === 'palace') flat(new THREE.PlaneGeometry(5.4, 40).rotateX(-Math.PI / 2), mat(0x8a244e, { rough: 1 }), 0, -7, 0.085);
+  }
+  if (terrain === 'wall') {
+    inst(new THREE.BoxGeometry(3.1, 1.15, 1.1), slabMat, Array.from({ length: cnt(13) }, (_, i) => ({ x: -19 + i * 3.2, z: -24.5, y: 0.58, sy: i % 4 === 2 ? 0.55 : 1 })), dressingOnly ? 0 : 1.3);
+    flat(new THREE.PlaneGeometry(34, 3.4).rotateX(-Math.PI / 2), mat(0x8a7a5c, { alpha: 0.55 }), 0, -21.5, 0.06);
+  }
+  if (terrain === 'prison' || terrain === 'den') {
+    inst(new THREE.BoxGeometry(0.16, 4.6, 0.16), mat(0x3c4048, { metal: 0.7, rough: 0.45 }),
+      [...sides(cnt(30), 13.5, 11, 1.5), ...Array.from({ length: cnt(16) }, (_, i) => ({ x: -12 + i * 1.6, z: -24, ry: 0 }))].map(p => ({ ...p, y: 2.3 })), dressingOnly ? 0 : 0.35);
+    const rim = flat(new THREE.TorusGeometry(10.5, 0.42, 7, low ? 28 : 44).rotateX(Math.PI / 2), darkMat, 0, -6, 0.28);
+    rim.scale.z = 0.82;
+  }
+  if (terrain === 'ship') {
+    inst(new THREE.BoxGeometry(19, 0.14, 1.55), M.wood, Array.from({ length: cnt(22) }, (_, i) => ({ x: 0, z: 12 - i * 1.72, y: 0.08 })));
+    for (const side of [-1, 1]) {
+      inst(new THREE.BoxGeometry(0.24, 1.05, 1.8), M.wood, Array.from({ length: cnt(16) }, (_, i) => ({ x: side * 10.4, z: 11 - i * 2.5, y: 0.55 })), dressingOnly ? 0 : 0.55);
+      animated.hazardZones.push({ x: side * 14.5, z: -7, r: 4.6, type: 'water' });
+    }
+    const sea = flat(new THREE.PlaneGeometry(64, 58).rotateX(-Math.PI / 2), M.water, 0, -7, 0.015); animated.water.push(sea);
+  }
+  if (terrain === 'pit' || terrain === 'altar' || terrain === 'cave') {
+    const rim = flat(new THREE.TorusGeometry(terrain === 'pit' ? 8.8 : 11.5, 0.5, 7, low ? 28 : 44).rotateX(Math.PI / 2), terrain === 'altar' ? slabMat : darkMat, 0, -8, 0.3);
+    rim.scale.z = 0.8;
+    if (terrain === 'altar') inst(new THREE.BoxGeometry(6.5, 0.5, 1.4), slabMat, Array.from({ length: cnt(5) }, (_, i) => ({ x: 0, z: -17 - i * 1.35, y: 0.28 + i * 0.48, sx: 1 - i * 0.11 })), dressingOnly ? 0 : 0.8);
+    if (terrain === 'pit') flat(new THREE.CircleGeometry(8.4, low ? 28 : 40).rotateX(-Math.PI / 2), mat(0x2c2118, { alpha: 0.72 }), 0, -8, 0.04);
+  }
+  // background crowd actors (instanced bodies + heads, gentle bob in update)
+  {
+    const crowdN = low ? 10 : 20;
+    const bodies = new THREE.InstancedMesh(new THREE.CapsuleGeometry(0.34, 1.0, 3, 7), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95, flatShading: true }), crowdN);
+    const heads = new THREE.InstancedMesh(new THREE.SphereGeometry(0.24, 8, 6), new THREE.MeshStandardMaterial({ color: 0x8a5c3c, roughness: 0.8, flatShading: true }), crowdN);
+    const cols = [0x8e2c22, 0xd8c39a, 0x3b2a5a, 0x6b5a2c, 0xc9a25a, 0x2a3a5a, 0x7a4a2a, b.accent];
+    const cc = new THREE.Color();
+    for (let i = 0; i < crowdN; i++) {
+      const a = -1.15 + (i / Math.max(1, crowdN - 1)) * 2.3;
+      const x = Math.sin(a) * (19 + (i % 3) * 2.2), z = -10 - Math.cos(a) * 13 - (i % 2) * 1.6;
+      animated.crowdBase.push({ x, z, ph: r() * 6.28, s: 0.92 + r() * 0.16 });
+      bodies.setColorAt(i, cc.set(cols[i % cols.length]).multiplyScalar(0.82 + r() * 0.36));
+    }
+    bodies.castShadow = !low; bodies.receiveShadow = true;
+    g.add(bodies); g.add(heads);
+    animated.crowd = { bodies, heads };
+  }
 
   const P = {
     reeds: () => inst(new THREE.ConeGeometry(0.16, 2.6, 5), mat(0x3a8a4a), sides(cnt(44), 12, 12, 1.5)),
@@ -123,10 +201,10 @@ export function buildBiomeKit(THREE, ch, opts = {}) {
     tree: () => { add(new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.66, 6.4, 8), M.wood), 11, -20, 3.2, 0.8); inst(new THREE.SphereGeometry(1.5, 8, 6), mat(0x3e9a5c, { emissive: 0x1e6a34, ei: 0.4 }), Array.from({ length: cnt(9) }, (_, i) => ({ x: 11 + Math.cos(i * 2.4) * 1.8, z: -20 + Math.sin(i * 2.4) * 1.8, y: 7 + (i % 3) * 0.8 }))); },
   };
   P.arches2 = P.arches;
-  for (const prop of b.props) { const fn = P[prop]; if (fn) fn(); }
+  if (!dressingOnly) for (const prop of b.props) { const fn = P[prop]; if (fn) fn(); }
 
   // weather particles (rain/hail/embers/mist/light motes), scaled by quality
-  const pn = low ? 130 : 340, pos = new Float32Array(pn * 3);
+  const pn = dressingOnly ? (low ? 60 : 130) : (low ? 130 : 340), pos = new Float32Array(pn * 3);
   for (let i = 0; i < pn; i++) { pos[i * 3] = (r() - 0.5) * 52; pos[i * 3 + 1] = r() * 13; pos[i * 3 + 2] = 14 - r() * 52; }
   const pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   const falling = /rain|hail|thunder|storm/.test(b.weather);
@@ -138,10 +216,10 @@ export function buildBiomeKit(THREE, ch, opts = {}) {
   ringMesh.position.set(0, hgt(0, -6) + 0.09, -6); g.add(ringMesh); animated.ring = ringMesh;
   const light = new THREE.PointLight(b.accent, low ? 7 : 15, 36, 1.8); light.position.set(0, hgt(0, -14) + 5.5, -14); g.add(light);
 
-  g.userData = { ...animated, biome: b, propCount: b.props.length };
+  g.userData = { ...animated, biome: b, propCount: b.props.length, THREE };
   let meshes = 0, tris = 0;
   g.traverse(o => { if (o.isMesh || o.isPoints) { meshes++; const geo = o.geometry; if (geo) { const n = (geo.index ? geo.index.count : geo.attributes.position.count) / 3; tris += n * (o.isInstancedMesh ? o.count : 1); } } });
-  g.userData.stats = { meshes, tris: Math.round(tris), particles: pn };
+  g.userData.stats = { meshes, tris: Math.round(tris), particles: pn, terrain, crowd: animated.crowdBase.length, hazardZones: animated.hazardZones.length };
   return g;
 }
 
@@ -154,6 +232,19 @@ export function updateBiomeKit(g, t, dt, reduced = false) {
   for (const b of u.bob || []) b.position.y += Math.sin(t * 1.3 + b.position.x) * 0.0022 * k;
   if (u.ring) u.ring.material.opacity = 0.3 + Math.sin(t * 2.4) * 0.13;
   if (u.lightning) u.lightning.intensity = (!reduced && Math.sin(t * 0.7) > 0.985) ? 160 : Math.max(0, u.lightning.intensity - dt * 900);
+  if (u.crowd && u.crowdBase) {
+    const T3 = u.THREE; if (!T3) return; const m4 = new T3.Matrix4(), q = new T3.Quaternion(), e = new T3.Euler();
+    u.crowdBase.forEach((c, i) => {
+      const bob = reduced ? 0 : Math.abs(Math.sin(t * 2.1 + c.ph)) * 0.09;
+      e.set(0, Math.atan2(-c.x, 8 - c.z), reduced ? 0 : Math.sin(t * 1.4 + c.ph) * 0.04); q.setFromEuler(e);
+      m4.compose(new T3.Vector3(c.x, 1.0 * c.s + bob, c.z), q, new T3.Vector3(c.s, c.s, c.s));
+      u.crowd.bodies.setMatrixAt(i, m4);
+      m4.compose(new T3.Vector3(c.x, 1.92 * c.s + bob, c.z), q, new T3.Vector3(c.s, c.s, c.s));
+      u.crowd.heads.setMatrixAt(i, m4);
+    });
+    u.crowd.bodies.instanceMatrix.needsUpdate = true;
+    u.crowd.heads.instanceMatrix.needsUpdate = true;
+  }
   if (u.pts) {
     const p = u.pts.geometry.attributes.position, fall = u.pts.userData.fall * k;
     for (let i = 0; i < p.count; i++) { let y = p.getY(i) - fall * dt; if (y < 0) y = 13; p.setY(i, y); }

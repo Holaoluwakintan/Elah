@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-labelledby="title desc">
+  <title id="title">ELAH WARRIOR icon variant A — Valley dawn</title>
+  <desc id="desc">Original procedural artwork: a rising sun over two valley hills, a sling-stone arc and five smooth stones.</desc>
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2a1608"/>
+      <stop offset="0.55" stop-color="#5a2e0e"/>
+      <stop offset="1" stop-color="#8a4d16"/>
+    </linearGradient>
+    <radialGradient id="sun" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#ffe9b0"/>
+      <stop offset="0.7" stop-color="#f2c14e"/>
+      <stop offset="1" stop-color="#d98a1f"/>
+    </radialGradient>
+    <linearGradient id="hillL" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#3d2410"/>
+      <stop offset="1" stop-color="#1c0f05"/>
+    </linearGradient>
+    <linearGradient id="hillR" x1="1" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#4a2c12"/>
+      <stop offset="1" stop-color="#211206"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" fill="url(#sky)"/>
+  <!-- sun rays -->
+  <g stroke="#f2c14e" stroke-width="7" stroke-linecap="round" opacity="0.55">
+    <line x1="256" y1="52" x2="256" y2="92"/>
+    <line x1="150" y1="86" x2="174" y2="120"/>
+    <line x1="362" y1="86" x2="338" y2="120"/>
+    <line x1="102" y1="170" x2="142" y2="186"/>
+    <line x1="410" y1="170" x2="370" y2="186"/>
+  </g>
+  <circle cx="256" cy="212" r="86" fill="url(#sun)"/>
+  <circle cx="256" cy="212" r="86" fill="none" stroke="#ffe9b0" stroke-width="4" opacity="0.8"/>
+  <!-- sling-stone arc -->
+  <path d="M96 392 Q256 96 416 392" fill="none" stroke="#fff3d6" stroke-width="6" stroke-dasharray="2 16" stroke-linecap="round" opacity="0.9"/>
+  <circle cx="256" cy="150" r="15" fill="#fff8e6" stroke="#d98a1f" stroke-width="4"/>
+  <!-- valley hills -->
+  <path d="M0 512 L0 300 Q120 250 196 356 Q240 418 256 512 Z" fill="url(#hillL)"/>
+  <path d="M512 512 L512 300 Q392 250 316 356 Q272 418 256 512 Z" fill="url(#hillR)"/>
+  <path d="M196 356 Q256 402 316 356 Q286 440 256 512 Q226 440 196 356 Z" fill="#120a04"/>
+  <!-- brook glint -->
+  <path d="M256 402 Q246 446 256 500" fill="none" stroke="#9fd4e8" stroke-width="6" stroke-linecap="round" opacity="0.85"/>
+  <!-- five smooth stones -->
+  <g fill="#e8c27a" stroke="#8a4d16" stroke-width="3">
+    <ellipse cx="176" cy="452" rx="24" ry="16"/>
+    <ellipse cx="216" cy="468" rx="24" ry="16"/>
+    <ellipse cx="256" cy="476" rx="26" ry="17"/>
+    <ellipse cx="296" cy="468" rx="24" ry="16"/>
+    <ellipse cx="336" cy="452" rx="24" ry="16"/>
+  </g>
+</svg>

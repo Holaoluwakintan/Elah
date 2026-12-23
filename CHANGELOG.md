@@ -6,6 +6,12 @@ every store upload and never decreases. The service-worker cache name
 embeds the version so PWA updates cannot be trapped on a stale build.
 
 ## 2.0.0 — unreleased (roadmap Phases 0–10 + growth build, 2026-12-23)
+- Growth round 3: Book I unique procedural SVG card art + motifs +
+  dressing (shared JPG art deleted, shared-art warning gone); terrain
+  overlays/crowd/hazard zones all chapters; premium character pass 2
+  (face/hair/armour/cloth/trails/impact/boss phases); beta feedback +
+  diagnostics + checklist in Settings; store prep docs/assets/screenshot
+  capture set (prep only); Yorùbá draft expanded with review sheet.
 - Growth round 2: 24 bespoke procedural biome kits for chapters 13–36
   (lazy-loaded, Low-quality scaling), unique procedural SVG card art
   13–36, per-chapter WebAudio motif layer over reused recorded tracks.

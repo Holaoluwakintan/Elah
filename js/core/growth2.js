@@ -1,13 +1,26 @@
 // Growth round 2: original procedural biome kits, chapter card art,
-// WebAudio motifs and Yoruba/English key-UI strings for chapters 13-36.
+// WebAudio motifs and Yoruba/English key-UI strings for all 36 chapters.
 // No external assets. Pure data + builders that receive THREE from game.js,
 // so this module stays unit-testable in Node without a WebGL context.
 
-const B = (family, sky, fog, ground, accent, deep, weather, hazard, props, motif, icon) =>
-  ({ family, sky, fog, ground, accent, deep, weather, hazard, props, motif, icon });
+const B = (family, sky, fog, ground, accent, deep, weather, hazard, props, motif, icon, terrain = family) =>
+  ({ family, sky, fog, ground, accent, deep, weather, hazard, props, motif, icon, terrain });
 
 // sky/fog/ground/accent/deep are hex colours; motif = [rootHz, bpm, scaleSteps]
 export const BIOMES = {
+  // Book I (runs 1-12): unique card art, motif and dressing per chapter.
+  1: B('elah-valley',0xf2c98a,0xe8d2a8,0x9a7a44,0xffb84a,0x4a3418,'golden-dust','The brook runs between two armies.',['valley','stones','scrub','banners','foam'],[196,76,[0,2,4,7,9]],'🪨','valley'),
+  2: B('dagon-house',0x8a6a72,0xa8847c,0x7a5c48,0xd84a3a,0x2c1c22,'temple-smoke','Dagon pillars bear the roof.',['columns','curtains','lamps','rubble','banners'],[146,88,[0,1,5,7,8]],'🏛','street'),
+  3: B('dan-night',0x24304e,0x34405e,0x4a4438,0xffc86a,0x121826,'night-wind','Torches mark the kings’ camp at Dan.',['tents','fires','banners','scrub','stones'],[164,92,[0,2,3,7,10]],'🌙','path'),
+  4: B('moab-pit',0xd8c49a,0xe4d4ae,0xa8895c,0xb44a2a,0x4a3420,'pit-dust','Snow, stone and a lion in the pit.',['rocks','stones','scrub','banners','rubble'],[174,84,[0,3,5,7,10]],'🦁','pit'),
+  5: B('kishon',0x9fc4d8,0xbcd4dc,0x6a7a4a,0x2a7a9a,0x2e3c2a,'river-storm','The Kishon rises against chariots.',['river','willows','foam','banners','stones'],[185,96,[0,2,4,7,11]],'🌧','river'),
+  6: B('pasdammim',0xe8c898,0xdcc49c,0x8a6f42,0xe8a83a,0x3c2a14,'barley-wind','Shammah stands in the barley field.',['valley','wheat','banners','stones','fires'],[207,90,[0,2,5,7,9]],'🌾','field'),
+  7: B('jericho-wall',0xf0d8a8,0xe8d8b4,0xb09a6c,0xc86a2a,0x4c3820,'wall-dust','Trumpets circle the wall of stone.',['wall','gate','tower','banners','rubble'],[175,72,[0,2,4,5,7]],'🎺','wall'),
+  8: B('moreh-night',0x2c3654,0x3c4664,0x54503e,0xffd24a,0x161c2c,'torch-night','Three hundred torches in the night raid.',['tents','fires','lamps','banners','scrub'],[220,100,[0,2,3,7,9]],'🔥','path'),
+  9: B('lions-den',0x4c4438,0x5e5648,0x6a5e4c,0xffc86a,0x1c1812,'den-dust','Lions circle in the sealed den.',['cells','chains','torches','rocks','stones'],[138,64,[0,1,5,7,8]],'🦁','den'),
+  10: B('carmel',0xb8d4e8,0xcce0e8,0x7a7a52,0xff8a2a,0x36301e,'fire-from-heaven','Water in the trench; fire from heaven.',['peak','stones','lightrays','banners','fires'],[247,80,[0,2,4,7,11]],'⚡','altar'),
+  11: B('jerusalem-siege',0xd8c8a8,0xe0d4b8,0x9a8a68,0xb08a4a,0x40341e,'siege-dust','Assyria camps outside Jerusalem’s wall.',['wall','tower','gate','banners','stones'],[155,86,[0,3,5,7,10]],'🛡','wall'),
+  12: B('great-fish',0x2e5a6e,0x3e6e7e,0x7a4a52,0x7ad4c8,0x142c36,'deep-sea','Out of the belly of the deep.',['waves','coral','foam','rocks','lightrays'],[131,68,[0,2,3,7,8]],'🐋','sea'),
   13: B('nile',      0x9fd4e8, 0xc8e2d8, 0x8a6a3a, 0x2a8a6a, 0x5a3a1a, 'river-mist', 'Brick kilns flare beside the reed beds.', ['reeds','bricks','kilns','palm','bush'], [196, 72, [0,2,3,7,10]], '🌿'),
   14: B('redsea',    0x7ab8d8, 0xa8d0e0, 0xd8c090, 0x1a6a9a, 0x0a3a5a, 'sea-spray', 'Walls of water tower on both sides.', ['waterwalls','coral','chariot','foam','banner'], [174, 84, [0,3,5,7,10]], '🌊'),
   15: B('sinai',     0x3a3a5a, 0x5a5a7a, 0x6a5a4a, 0xffd24a, 0x2a2018, 'thunder', 'Lightning strikes the mountain crown.', ['peak','tablets','calf','tents','lightning'], [146, 66, [0,1,5,7,8]], '⚡'),
@@ -33,6 +46,8 @@ export const BIOMES = {
   35: B('churches',  0x2e2a4a, 0x3e3a5c, 0x4a4438, 0xffc84a, 0x141226, 'lamp-glow', 'Seven lampstands burn in the dark.', ['lampstands','arches','stars','scrolls','lightrays'], [220, 70, [0,2,4,6,7]], '🕯'),
   36: B('newjerusalem', 0xbfe8f4, 0xd8f2f8, 0xe8e2cc, 0x7ad4e8, 0x5a7a8a, 'crystal-light', 'Gates of pearl; streets of gold.', ['crystal-gates','gold-street','river','tree','lightrays'], [262, 66, [0,2,4,7,9]], '💎'),
 };
+const TERRAIN_BY_FAMILY = { nile:'river', redsea:'sea', sinai:'mountain', jordan:'river', ai:'street', gibeon:'field', hebron:'mountain', michmash:'pass', adullam2:'cave', keilah:'street', ziklag:'ash', praise:'valley', dothan:'hill', palace:'palace', wall:'wall', furnace:'furnace', bones:'valley', nineveh:'street', prison:'prison', shipwreck:'ship', ephesus:'street', stephen:'street', churches:'lamp', newjerusalem:'gold' };
+for (const b of Object.values(BIOMES)) if (!b.terrain || b.terrain === b.family) b.terrain = TERRAIN_BY_FAMILY[b.family] || b.family;
 export const biomeFor = run => BIOMES[run] || null;
 
 export function rng(seed) { let a = seed >>> 0 || 1; return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
@@ -57,12 +72,22 @@ export function chapterCardArt(run) {
     ];
     return shapes[(run + i) % shapes.length];
   }).join('');
+  const sil = (() => { const c = hex(b.deep), a = hex(b.accent);
+    if (/sea|river|fish|kishon|jordan|nile/.test(b.family)) return `<path d="M0 168 Q45 148 90 168 T180 168 T270 168 T360 168 V210 H0 Z" fill="${a}" opacity="0.55"/><path d="M0 184 Q45 166 90 184 T180 184 T270 184 T360 184 V210 H0 Z" fill="${c}" opacity="0.65"/>`;
+    if (/wall|jericho|jerusalem|nehemiah/.test(b.family) || b.terrain === 'wall') return `<g fill="${c}" opacity="0.88">${Array.from({length:9},(_,i)=>`<rect x="${i*42}" y="${150-(i%2)*12}" width="34" height="60"/>`).join('')}</g><rect y="146" width="360" height="8" fill="${a}" opacity="0.8"/>`;
+    if (/palace|dagon|theatre|ephesus|churches/.test(b.family)) return `<g fill="${c}" opacity="0.9">${Array.from({length:6},(_,i)=>`<rect x="${28+i*56}" y="92" width="16" height="104"/><rect x="${20+i*56}" y="84" width="32" height="10"/>`).join('')}</g><polygon points="10,84 180,42 350,84" fill="${a}" opacity="0.85"/>`;
+    if (/den|prison|cave|adullam/.test(b.family) || b.terrain === 'den') return `<path d="M70 210 V120 Q180 28 290 120 V210 H238 V132 Q180 76 122 132 V210 Z" fill="${c}" opacity="0.92"/>`;
+    if (/furnace|ziklag|moreh|gideon/.test(b.family)) return `<g fill="${a}" opacity="0.9">${Array.from({length:7},(_,i)=>`<path d="M${24+i*50} 210 Q${42+i*50} ${138-(i%3)*18} ${58+i*50} 210 Z"/>`).join('')}</g>`;
+    if (/ship|nineveh/.test(b.family)) return `<path d="M70 178 H292 L258 208 H104 Z" fill="${c}"/><rect x="176" y="74" width="7" height="104" fill="${c}"/><polygon points="184,78 184,150 248,150" fill="#fff4dc" opacity="0.94"/>`;
+    if (/lamp|churches|newjerusalem|stephen/.test(b.family)) return `<g stroke="${a}" stroke-width="5" opacity="0.95">${Array.from({length:7},(_,i)=>`<line x1="${36+i*48}" y1="196" x2="${36+i*48}" y2="128"/><circle cx="${36+i*48}" cy="116" r="11" fill="${a}" stroke="none"/>`).join('')}</g>`;
+    return `<polygon points="0,210 74,112 132,168 196,88 268,164 322,118 360,210" fill="${c}" opacity="0.72"/>`;
+  })();
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 210">`
     + `<defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${hex(b.sky)}"/><stop offset="0.62" stop-color="${hex(b.fog)}"/><stop offset="1" stop-color="${hex(b.ground)}"/></linearGradient></defs>`
     + `<rect width="360" height="210" fill="url(#g)"/>${stars}${rays}`
     + `<circle cx="${70 + (run * 37) % 220}" cy="${42 + (run * 13) % 30}" r="${20 + run % 9}" fill="${hex(b.accent)}" opacity="0.92"/>`
     + `<polygon points="-20,210 ${peaks} 380,210" fill="${hex(b.deep)}" opacity="0.55"/>`
-    + `<rect y="188" width="360" height="22" fill="${hex(b.ground)}"/>${props}`
+    + `<rect y="188" width="360" height="22" fill="${hex(b.ground)}"/>${sil}${props}`
     + `<text x="180" y="112" font-family="Georgia,serif" font-size="44" text-anchor="middle" fill="#fff8e8" opacity="0.95">${b.icon}</text>`
     + `<text x="180" y="204" font-family="Georgia,serif" font-size="15" letter-spacing="4" text-anchor="middle" fill="#fff8e8">${run}</text></svg>`;
   return 'data:image/svg+xml;utf8,' + encodeURIComponent(svg);
@@ -70,8 +95,8 @@ export function chapterCardArt(run) {
 
 // ---- Yoruba / English key UI (draft translations: delight to review)
 export const STRINGS = {
-  en: { play: 'PLAY CAMPAIGN', lastStand: 'MIGHTY MEN · LAST STAND', daily: 'DAILY TRIAL', levels: 'LEVELS', feats: 'FEATS', settings: 'SETTINGS', nextGoal: 'NEXT GOAL', objective: 'Objective', wave: 'Wave', score: 'Score', chooseBlessing: 'CHOOSE A BLESSING', extract: 'EXTRACT WITH HONOUR', stand: 'STAND AND FIGHT ON', victory: 'VICTORY', defeat: 'THE SWORD RESTED NOT', language: 'Language', firstFight: 'Your first fight: move, strike, dodge. David stands with you.', mastery: 'Mastery', recordClip: 'RECORD CLIP', shareCard: 'SHARE RECORD CARD', reviewNote: '' },
-  yo: { play: 'ṢERÉ ÌTÀN NÁÀ', lastStand: 'ÀWỌN AKÍKANJÚ · ÌDÚRÓ ÌKẸYÌN', daily: 'ÌDÁNWO OJOJÚMỌ́', levels: 'ÀWỌN ÌPELE', feats: 'ÀWỌN ÀṢEYỌRÍ', settings: 'ÈTÒ', nextGoal: 'ÈRÒ TÓ KÀN', objective: 'Èrò', wave: 'Ìgbì', score: 'Àmì', chooseBlessing: 'YAN ÌBÙKÚN KAN', extract: 'JÁDE PẸ̀LÚ ỌLÁ', stand: 'DÚRÓ KÍ O JÀ LỌ', victory: 'ÌṢẸ́GUN', defeat: 'IDÀ KÒ SINMI', language: 'Èdè', firstFight: 'Ìjà àkọ́kọ́ rẹ: rìn, lù, yẹ̀. Dáfídì wà pẹ̀lú rẹ.', mastery: 'Ìmọ̀ ìjìnlẹ̀', recordClip: 'GBÀ FÍDÍÒ SÍLẸ̀', shareCard: 'PÍN KÁÀDÌ ÀMÌ', reviewNote: 'Àtúnṣe Yorùbá yìí nílò àyẹ̀wò delight.' },
+  en: { play:'PLAY CAMPAIGN',lastStand:'MIGHTY MEN · LAST STAND',daily:'DAILY TRIAL',levels:'LEVELS',feats:'FEATS',settings:'SETTINGS',nextGoal:'NEXT GOAL',objective:'Objective',wave:'Wave',score:'Score',chooseBlessing:'CHOOSE A BLESSING',extract:'EXTRACT WITH HONOUR',stand:'STAND AND FIGHT ON',victory:'VICTORY',defeat:'THE SWORD RESTED NOT',language:'Language',firstFight:'Your first fight: move, strike, dodge. David stands with you.',mastery:'Mastery',recordClip:'RECORD CLIP',shareCard:'SHARE RECORD CARD',reviewNote:'',graphics:'Graphics',music:'Music',sound:'Sound',vibration:'Vibration',narrator:'Narrator',reducedMotion:'Reduced Motion',cameraShake:'Camera Shake',subtitles:'Subtitles',touchControls:'Touch Controls',saveBackup:'Save Backup',exportSave:'EXPORT',importSave:'IMPORT',done:'DONE',back:'BACK',continue:'CONTINUE',pause:'Paused',resume:'RESUME',restart:'RESTART',mainMenu:'MAIN MENU',winTitle:'VICTORY',loseTitle:'RISE AGAIN',stage:'Stage',boss:'Boss',challenge:'Challenge',feedback:'Feedback',diagnostics:'Diagnostics',betaChecklist:'Beta Checklist',reportBug:'REPORT A BUG',copyReport:'COPY REPORT',downloadReport:'DOWNLOAD REPORT',objectiveDefeat:'Defeat the enemy',objectiveSurvive:'Survive',objectiveProtect:'Protect them',seconds:'seconds',kills:'Kills',parries:'Parries',personalBest:'Personal best',newRecord:'NEW RECORD' },
+  yo: { play:'ṢERÉ ÌTÀN NÁÀ',lastStand:'ÀWỌN AKÍKANJÚ · ÌDÚRÓ ÌKẸYÌN',daily:'ÌDÁNWO OJOJÚMỌ́',levels:'ÀWỌN ÌPELE',feats:'ÀWỌN ÀṢEYỌRÍ',settings:'ÈTÒ',nextGoal:'ÈRÒ TÓ KÀN',objective:'Èrò',wave:'Ìgbì',score:'Àmì',chooseBlessing:'YAN ÌBÙKÚN KAN',extract:'JÁDE PẸ̀LÚ ỌLÁ',stand:'DÚRÓ KÍ O JÀ LỌ',victory:'ÌṢẸ́GUN',defeat:'IDÀ KÒ SINMI',language:'Èdè',firstFight:'Ìjà àkọ́kọ́ rẹ: rìn, lù, yẹ̀. Dáfídì wà pẹ̀lú rẹ.',mastery:'Ìmọ̀ ìjìnlẹ̀',recordClip:'GBÀ FÍDÍÒ SÍLẸ̀',shareCard:'PÍN KÁÀDÌ ÀMÌ',reviewNote:'Àtúnṣe Yorùbá yìí nílò àyẹ̀wò delight.',graphics:'Àwòrán',music:'Orin',sound:'Ohùn',vibration:'Ìgbọ̀n',narrator:'Olùròyìn',reducedMotion:'Dín ìṣípò kù',cameraShake:'Ìmì kámẹ́rà',subtitles:'Àkọlé ìsàlẹ̀',touchControls:'Ìdarí ìfọwọ́kàn',saveBackup:'Àfipamọ́ ìtẹ̀síwájú',exportSave:'KÓ JÁDE',importSave:'KÓ WỌLÉ',done:'Ó DÁRA',back:'PADÀ',continue:'TẸ̀SÍWÁJÚ',pause:'Dúró díẹ̀',resume:'TẸ̀SÍWÁJÚ',restart:'BẸ̀RẸ̀ LẸ́Ẹ̀KAN SÍ',mainMenu:'OJÚ-ÌWÉ ÀKỌ́KỌ́',winTitle:'O ṢẸ́GUN!',loseTitle:'DÌDE LẸ́Ẹ̀KAN SÍ',stage:'Ìpele',boss:'Olórí ọ̀tá',challenge:'Ìpèníjà',feedback:'Èsì',diagnostics:'Àyẹ̀wò ẹ̀rọ',betaChecklist:'Àkójọ ìdánwò Beta',reportBug:'RÒYÌN ÀṢÌṢE',copyReport:'DAKỌ ÌRÒYÌN',downloadReport:'GBÀ ÌRÒYÌN SÍLẸ̀',objectiveDefeat:'Ṣẹ́gun àwọn ọ̀tá',objectiveSurvive:'Dúró ṣinṣin',objectiveProtect:'Dáàbò bo wọ́n',seconds:'ìṣẹ́jú-àáyá',kills:'Àwọn ọ̀tá tí a ṣẹ́gun',parries:'Ìdènà pípé',personalBest:'Àmì tó dára jùlọ rẹ',newRecord:'ÀMÌ TUNTUN!' },
 };
 export const t = (lang, key) => (STRINGS[lang] && STRINGS[lang][key]) || STRINGS.en[key] || key;
 

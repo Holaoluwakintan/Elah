@@ -1,0 +1,87 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 500" width="1024" height="500" role="img" aria-labelledby="title desc">
+  <title id="title">ELAH WARRIOR feature graphic</title>
+  <desc id="desc">Original procedural artwork: dawn over a valley with city walls and lampstands, with the ELAH WARRIOR title. No gameplay screenshot is depicted.</desc>
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#16222f"/>
+      <stop offset="0.45" stop-color="#4a2c12"/>
+      <stop offset="0.78" stop-color="#8a4d16"/>
+      <stop offset="1" stop-color="#2a1608"/>
+    </linearGradient>
+    <radialGradient id="sun" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#ffe9b0"/>
+      <stop offset="0.7" stop-color="#f2c14e"/>
+      <stop offset="1" stop-color="#d98a1f" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffe9b0"/>
+      <stop offset="0.55" stop-color="#f2c14e"/>
+      <stop offset="1" stop-color="#c9862b"/>
+    </linearGradient>
+  </defs>
+  <rect width="1024" height="500" fill="url(#sky)"/>
+  <!-- stars -->
+  <g fill="#ffe9b0">
+    <circle cx="70" cy="52" r="3" opacity="0.8"/>
+    <circle cx="180" cy="34" r="2.5" opacity="0.6"/>
+    <circle cx="850" cy="42" r="3" opacity="0.8"/>
+    <circle cx="950" cy="78" r="2.5" opacity="0.6"/>
+    <circle cx="760" cy="26" r="2" opacity="0.5"/>
+    <circle cx="280" cy="60" r="2" opacity="0.5"/>
+  </g>
+  <!-- sun + sling arc -->
+  <circle cx="512" cy="300" r="190" fill="url(#sun)" opacity="0.9"/>
+  <circle cx="512" cy="300" r="72" fill="#ffd970"/>
+  <path d="M212 398 Q512 60 812 398" fill="none" stroke="#fff3d6" stroke-width="5" stroke-dasharray="2 15" stroke-linecap="round" opacity="0.85"/>
+  <circle cx="512" cy="176" r="13" fill="#fff8e6" stroke="#d98a1f" stroke-width="4"/>
+  <!-- distant walls (left: Jericho-like, right: city gate) -->
+  <g fill="#241407">
+    <path d="M0 500 V330 h36 v-26 h30 v26 h34 v-26 h30 v26 h40 V500 Z"/>
+    <path d="M854 500 V330 h40 v-26 h30 v26 h34 v-26 h30 v26 h36 V500 Z"/>
+    <rect x="892" y="404" width="44" height="96" rx="22" fill="#120a04"/>
+  </g>
+  <g fill="#ffd970" opacity="0.9">
+    <rect x="44" y="368" width="10" height="16"/>
+    <rect x="118" y="368" width="10" height="16"/>
+    <rect x="884" y="368" width="10" height="16"/>
+    <rect x="958" y="368" width="10" height="16"/>
+  </g>
+  <!-- valley hills -->
+  <path d="M0 500 L0 392 Q220 330 392 424 Q470 466 512 500 Z" fill="#1c0f05"/>
+  <path d="M1024 500 L1024 392 Q804 330 632 424 Q554 466 512 500 Z" fill="#211206"/>
+  <path d="M392 424 Q512 468 632 424 Q574 472 512 500 Q450 472 392 424 Z" fill="#0d0703"/>
+  <path d="M512 438 Q502 466 512 496" fill="none" stroke="#9fd4e8" stroke-width="5" stroke-linecap="round" opacity="0.85"/>
+  <!-- lampstands flanking the title -->
+  <g stroke="url(#gold)" stroke-width="7" stroke-linecap="round" fill="none">
+    <path d="M150 452 V372"/>
+    <path d="M150 414 Q118 414 116 380"/>
+    <path d="M150 414 Q182 414 184 380"/>
+    <path d="M874 452 V372"/>
+    <path d="M874 414 Q842 414 840 380"/>
+    <path d="M874 414 Q906 414 908 380"/>
+  </g>
+  <g fill="#ffd970" stroke="#d98a1f" stroke-width="2.5">
+    <path d="M150 338 Q162 356 150 370 Q138 356 150 338 Z"/>
+    <path d="M116 350 Q126 364 116 376 Q106 364 116 350 Z"/>
+    <path d="M184 350 Q194 364 184 376 Q174 364 184 350 Z"/>
+    <path d="M874 338 Q886 356 874 370 Q862 356 874 338 Z"/>
+    <path d="M840 350 Q850 364 840 376 Q830 364 840 350 Z"/>
+    <path d="M908 350 Q918 364 908 376 Q898 364 908 350 Z"/>
+  </g>
+  <path d="M126 466 H174 L164 452 H136 Z" fill="url(#gold)"/>
+  <path d="M850 466 H898 L888 452 H860 Z" fill="url(#gold)"/>
+  <!-- five smooth stones -->
+  <g fill="#e8c27a" stroke="#8a4d16" stroke-width="2.5">
+    <ellipse cx="442" cy="462" rx="20" ry="13"/>
+    <ellipse cx="477" cy="474" rx="20" ry="13"/>
+    <ellipse cx="512" cy="479" rx="22" ry="14"/>
+    <ellipse cx="547" cy="474" rx="20" ry="13"/>
+    <ellipse cx="582" cy="462" rx="20" ry="13"/>
+  </g>
+  <!-- title lockup -->
+  <text x="512" y="128" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="92" font-weight="bold" letter-spacing="10" fill="url(#gold)" stroke="#2a1608" stroke-width="2">ELAH WARRIOR</text>
+  <text x="512" y="172" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="30" letter-spacing="8" fill="#fff3d6">A BIBLE COMBAT SAGA</text>
+  <line x1="312" y1="196" x2="712" y2="196" stroke="#f2c14e" stroke-width="3" stroke-linecap="round"/>
+  <circle cx="512" cy="196" r="6" fill="#ffd970"/>
+  <text x="512" y="238" text-anchor="middle" font-family="Verdana, Geneva, sans-serif" font-size="27" font-weight="bold" fill="#ffffff">36 CHAPTERS · MIGHTY MEN: LAST STAND · DAILY TRIAL</text>
+</svg>

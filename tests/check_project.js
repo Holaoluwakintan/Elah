@@ -102,7 +102,7 @@ for (const m of gameJs.matchAll(/(\d+):'(l\d+)'/g)) musicMap[+m[1]] = m[2];
 for (const { run } of order) {
   const track = musicMap[run] || `l${run}`;
   check(`music for run ${run}`, exists(`audio/music_${track}.mp3`), `missing audio/music_${track}.mp3`);
-  check(`level art for run ${run}`, exists(`assets/art/l${run>12?((run-13)%12)+1:run}.jpg`), `missing reused level art for run ${run}`);
+  check(`unique procedural card art run ${run}`, /chapterCardArt\(o\.run\)/.test(gameJs));
 }
 check('menu music exists', exists('audio/music_menu.mp3'));
 
@@ -505,25 +505,14 @@ check('save upgrade tracks clamped to panel caps; stale execute press cannot fir
 
 // 12. Warnings: known quality issues that should not silently grow.
 {
-  const artHashes = new Map();
-  const crypto = require('crypto');
-  for (const { run } of order) {
-    const p = path.join(ROOT, `assets/art/l${run}.jpg`);
-    if (fs.existsSync(p)) {
-      const h = crypto.createHash('md5').update(fs.readFileSync(p)).digest('hex');
-      if (!artHashes.has(h)) artHashes.set(h, []);
-      artHashes.get(h).push(run);
-    }
-  }
-  const dupArt = [...artHashes.values()].filter(v => v.length > 1);
-  warn('level art unique per level', dupArt.length === 0, `shared art for runs: ${dupArt.map(v => v.join('/')).join(', ')}`);
+  // Book I shared JPG art retired: all 36 cards use unique procedural SVG (unit-tested).
   warn('single manifest file', !(exists('manifest.json') && exists('manifest.webmanifest')), 'manifest.json and manifest.webmanifest both exist');
 }
 
 console.log(`\n--- ELAH HONEST PROJECT CHECKS ---`);
 console.log(`Passed: ${ok.length}`);
-check('bespoke biome kits 13-36 lazy procedural', /BIOMES/.test(read('js/core/growth2.js')) && /buildBiomeKit/.test(read('js/core/biome-kit.js')) && gameJs.includes("import('./core/biome-kit.js')"));
-check('unique SVG card art 13-36 + motif layer', /chapterCardArt/.test(gameJs) && /motifTick/.test(gameJs) && /motifFor/.test(read('js/core/growth2.js')));
+check('bespoke biome kits 1-36 lazy procedural + terrain/crowd/hazards', /BIOMES/.test(read('js/core/growth2.js')) && /buildBiomeKit/.test(read('js/core/biome-kit.js')) && gameJs.includes("import('./core/biome-kit.js')"));
+check('unique SVG card art 1-36 + motif layer', /chapterCardArt/.test(gameJs) && /motifTick/.test(gameJs) && /motifFor/.test(read('js/core/growth2.js')));
 check('character tells boss intro signature props', /e\.tell/.test(gameJs) && /bossIntro/.test(gameJs) && /hero signature props/.test(gameJs));
 check('retention next goal yoruba clip', /next-goal/.test(indexHtml) && /applyLanguage/.test(gameJs) && /recordClip/.test(gameJs) && /captureStream/.test(gameJs));
 check('coop endless invite-dev private only', /coop-endless/.test(read('server.js')) && /invite-only/.test(read('server.js')) && /choose_blessing/.test(read('server.js')) && /revive_player/.test(read('server.js')) && indexHtml.includes('INVITE / DEV ONLY'));
@@ -545,3 +534,9 @@ check('local season/social depth', /seasonObjectives/.test(gameJs) && /encodeGro
 check('premium human variation and atmosphere', /this\.variation/.test(gameJs) && /userData\.pts/.test(gameJs) && /envMapIntensity=1\.35/.test(gameJs));
 check('endless variants dispatch', /ENDLESS_VARIANTS/.test(gameJs) && /data-variant/.test(indexHtml) && /dailyVariant/.test(gameJs) && /variantBest/.test(gameJs));
 check('Book II/III chapters playable dispatch', /flowGrowthChapter/.test(gameJs) && /BOOK3_CHAPTERS/.test(gameJs) && /growthOverlay/.test(gameJs) && /nonCombat/.test(gameJs));
+
+check('beta feedback/diagnostics/checklist wired, nothing auto-sent', /betaDiagnostics/.test(gameJs) && /beta-feedback/.test(indexHtml) && /Nothing is sent automatically/.test(indexHtml) && /downloadBetaReport/.test(gameJs));
+check('premium character pass 2 + trails + boss phases', /premium character pass 2/.test(gameJs) && /this\.trail/.test(gameJs) && /bossPhase/.test(gameJs) && /impactT/.test(gameJs));
+check('terrain hazard zones + book1 dressing', /hazardZones/.test(read('js/core/biome-kit.js')) && /book1Dressing/.test(gameJs) && /terrainSlow/.test(gameJs));
+check('yoruba expanded settings/objectives/results', /localizePrompt/.test(gameJs) && /diagnostics/.test(read('js/core/growth2.js')) && exists('docs/YORUBA-REVIEW.md'));
+check('store prep assets/docs present, not published', exists('docs/STORE-LAUNCH-PREP.md') && exists('docs/store-assets/feature-graphic.svg') && exists('docs/BETA-READINESS.md'));

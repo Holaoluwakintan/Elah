@@ -1,0 +1,17 @@
+{
+  "when": "2026-12-23",
+  "provenance": "Real ELAH gameplay captures in headless Chromium/SwiftShader at Low quality (menu/levels/chapters and Last Stand captured in two runs of tests/store_screenshots.js on the same build). Recapture on target device/Medium-High before store submission; do not present as device screenshots.",
+  "shots": [
+    "01-menu.jpg",
+    "02-level-select-36.jpg",
+    "03-david-valley.jpg",
+    "04-red-sea.jpg",
+    "05-fiery-furnace.jpg",
+    "06-new-jerusalem.jpg",
+    "07-mighty-men-last-stand.jpg"
+  ],
+  "consoleErrors": [],
+  "exceptions": [],
+  "failedRequests": [],
+  "ok": true
+}

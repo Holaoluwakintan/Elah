@@ -229,3 +229,50 @@ separate launch blocker if that preview ships publicly.
 - Browser evidence: `~/workspace/games/elah-qa/2026-12-23/growth3/`
   (next-goal, Yorùbá settings, 24 unique SVG cards, biome screenshots
   for chapters 13/14/18/26/28/36, zero console/exception/failed).
+
+## 16. Growth round 3 — Book I art/motifs, terrain, character, beta, store, Yorùbá
+
+- Book I chapters 1–12 now have unique procedural SVG card art (bespoke
+  silhouette masks: valley/river/wall/columns/den/fire/sea), per-chapter
+  WebAudio motifs (root/tempo/scale + harmony/drum layers) and lazy
+  dressing-only biome overlay (terrain rings/path, silhouette mask ring,
+  background crowd, particles; no colliders, so campaign flows/escape are
+  untouched). Shared Book I JPG card art deleted (165 KB); shared-art
+  warning removed honestly — unit test proves 36 unique SVG cards.
+  Card-art data URIs are quoted in CSS (unquoted data URIs rendered blank;
+  found by browser screenshot, fixed).
+- Terrain/base-world differentiation for 13–36 (and Book I dressing):
+  concentric ground rings, worn slab paths, field rows, river/sea/furnace/
+  gold channels, street grid, palace carpet, wall parapet, prison/den bars
+  and rim, ship deck planks + rails + sea, pit/altar/cave rims and steps,
+  silhouette skyline mask ring, instanced background crowd actors with bob.
+  Hazard zones are real: water slows the player (0.62×), furnace heat
+  warns then ticks damage; colliders only on major side props/rails/wall.
+  Honest ceiling remains: procedural overlays dress shared base worlds;
+  they are not bespoke terrain meshes, and SwiftShader screenshots are
+  not device/FPS evidence.
+- Premium character pass 2 (procedural/original only): nose/ears/jaw forms,
+  hair locks, beard braid, layered chest armour, cloak panel, belt pouches,
+  knee guards, per-kind proportions, weapon trails during swings, impact
+  squash/recoil, boss phase 2/3 presentation (horn/flash/toast, speed/damage
+  step) for generic/growth bosses. Ceiling unchanged: shared rig/animation,
+  no mocap/facial blendshapes/unique sculpts — stylised polish, not
+  photoreal/COD human fidelity.
+- Human beta readiness: Settings → Beta Feedback & Diagnostics (nothing
+  auto-sent; copy/download report with version, level/world, FPS, quality,
+  DPR, draw calls/tris, CPU ms, load ms, device cores/memory/screen,
+  settings, recent log, tester text), beta checklist, save-backup note,
+  44–48px targets, touch-action polish. Audit + session script:
+  `docs/BETA-READINESS.md` (audit at 30db845; P0 report/diagnostics items
+  above implemented after it — human/device beta still required).
+- Store/launch prep only (nothing published): `docs/STORE-LAUNCH-PREP.md`
+  (36-chapter/endless copy, privacy/data-safety draft accurate to hidden
+  online + local-only analytics, unrelated-history reconciliation plan),
+  original procedural icon variants + 1024×500 feature graphic in
+  `docs/store-assets/`, real gameplay screenshot capture set via
+  `tests/store_screenshots.js` with provenance README (headless
+  Chromium/SwiftShader Low — recapture on device before listing).
+- Yorùbá draft expanded to settings/objectives/results/feedback keys
+  (EN/YO key parity unit-tested; prompt localisation for
+  stage/wave/boss/survive/protect/defeat/seconds). Review sheet for
+  delight: `docs/YORUBA-REVIEW.md` — draft, not final translation.

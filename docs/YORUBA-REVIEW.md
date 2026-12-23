@@ -1,0 +1,129 @@
+# ELAH — Yorùbá Review Sheet
+
+> **DRAFT — NEEDING DELIGHT / NATIVE-SPEAKER REVIEW**
+>
+> This is **not a final translation**. Every Yorùbá line below is a draft
+> proposal for delight (and, ideally, another native Yorùbá-speaking
+> reviewer) to correct, replace, or approve. Nothing here should ship as
+> “final Yorùbá” until delight has reviewed it line by line.
+>
+> Tone aim: respectful, warm, and Christian — victory by God's grace,
+> encouragement rather than shame in defeat, and clear, kind language
+> for younger and older players alike.
+
+## How to review
+
+For each row, delight can:
+
+- ✅ **Approve** — keep as written
+- ✏️ **Correct** — write the preferred wording in the *Delight decision* column
+- 🔁 **Replace** — suggest a completely different phrase, especially where
+  the draft is literal but unnatural
+- ❓ **Check** — flag for another native speaker, a pastor/teacher, or a
+  hymn/Bible wording check
+
+Please pay special attention to:
+
+1. **Diacritics (tone marks and underdots).** Yorùbá meaning changes with
+   tone. Drafts below include tone marks (`à`, `á`, `è`, `é`, etc.) and
+   underdots (`ẹ`, `ọ`, `ṣ`) where they are believed correct, but every
+   mark needs checking. Examples where tone/dot changes meaning and must
+   be verified in context: `ìjà` (fight/battle) vs. other forms,
+   `ìbùkún` (blessing), `ìṣẹ́gun` (victory), `dáàbò bo` (protect),
+   `ṣeré` (play).
+2. **Font rendering.** Confirm the game font actually renders `ẹ ọ ṣ`
+   and stacked tone marks cleanly on Android/web before locking text.
+   If a glyph is missing, do not silently strip diacritics — choose a
+   font that supports them, or record delight's explicit decision.
+3. **Short UI fit.** Buttons need short text. Where a draft is long
+   (e.g. `recordClip`, `loseTitle`), a shorter approved alternative is
+   welcome — clarity over literal translation.
+4. **Christian wording.** Check that blessing, victory, and defeat lines
+   sound like respectful church language delight would be proud to share,
+   not generic game slang.
+5. **Consistency.** E.g. `levels` vs. `stage`, `continue` vs. `resume`,
+   `score` vs. `personalBest` — delight may prefer one consistent term.
+
+## Draft translations
+
+| # | Key | English | Draft Yorùbá (DRAFT) | Review notes / alternative to check | Delight decision |
+|---|---|---|---|---|---|
+| 1 | `play` | Play | Ṣeré | Short button form. Alternative if “start the battle” is preferred: `Bẹ̀rẹ̀ ìjà`. | ☐ Approve ☐ Correct: |
+| 2 | `lastStand` | Last Stand | Ìdúró Ìkẹyìn | Check naturalness; alternative: `Ìdúróṣinṣin Ìkẹyìn`. | ☐ Approve ☐ Correct: |
+| 3 | `daily` | Daily Trial | Ìdánwò Ojoojúmọ́ | If key means only “Daily”: `Ojoojúmọ́`. | ☐ Approve ☐ Correct: |
+| 4 | `levels` | Levels | Àwọn Ìpele | If chapters are preferred: `Àwọn Orí`. | ☐ Approve ☐ Correct: |
+| 5 | `feats` | Feats | Àwọn Àṣeyọrí | Literally “achievements”. Check if `Àwọn Iṣẹ́ Akíkanjú` (heroic deeds) fits better. | ☐ Approve ☐ Correct: |
+| 6 | `settings` | Settings | Àwọn Ètò | Common UI term; confirm. | ☐ Approve ☐ Correct: |
+| 7 | `nextGoal` | Next Goal | Ibi-afẹ́ Tó Kàn | Check `afẹ́` wording; alternative: `Ète Tó Kàn`. | ☐ Approve ☐ Correct: |
+| 8 | `objective` | Objective | Ète | Short form; fuller: `Ète ìjà yìí`. | ☐ Approve ☐ Correct: |
+| 9 | `wave` | Wave | Ìgbì ọ̀tá | Literally “wave of enemies”, clearer than `Ìgbì` alone. | ☐ Approve ☐ Correct: |
+| 10 | `score` | Score | Àmì | Alternative: `Ìṣírò àmì`. | ☐ Approve ☐ Correct: |
+| 11 | `chooseBlessing` | Choose a Blessing | Yan Ìbùkún Kan | Respectful Christian wording — please confirm. | ☐ Approve ☐ Correct: |
+| 12 | `extract` | Extract / Withdraw to safety | Jáde lọ sí ààbò | Avoid military jargon; alternative: `Kúrò ní pápá ìjà`. | ☐ Approve ☐ Correct: |
+| 13 | `stand` | Stand / Hold your ground | Dúró ṣinṣin | Encouraging tone; confirm. | ☐ Approve ☐ Correct: |
+| 14 | `victory` | Victory | Ìṣẹ́gun | Confirm diacritics. | ☐ Approve ☐ Correct: |
+| 15 | `defeat` | Defeat | Ìjákulẹ̀ | Check tone; ensure not shaming. Alternative in sentence form needed. | ☐ Approve ☐ Correct: |
+| 16 | `language` | Language | Èdè | Confirm. | ☐ Approve ☐ Correct: |
+| 17 | `firstFight` | First Fight | Ìjà Àkọ́kọ́ | Confirm. | ☐ Approve ☐ Correct: |
+| 18 | `mastery` | Mastery | Ìmọ̀ kíkún | Alternative: `Ìṣàkóso kíkún`. Which sounds more natural? | ☐ Approve ☐ Correct: |
+| 19 | `recordClip` | Record Clip | Gba fídíò kúkúrú sílẹ̀ | Long for a button; shorter alternative welcome. | ☐ Approve ☐ Correct: |
+| 20 | `shareCard` | Share Card | Pín káàdì ìpín | Check `káàdì` loanword spelling. | ☐ Approve ☐ Correct: |
+| 21 | `graphics` | Graphics | Ìrísí àwòrán | Alternative short: `Àwòrán`. | ☐ Approve ☐ Correct: |
+| 22 | `music` | Music | Orin | Confirm. | ☐ Approve ☐ Correct: |
+| 23 | `sound` | Sound | Ohùn | Alternative: `Ìró`. Check which fits sound effects. | ☐ Approve ☐ Correct: |
+| 24 | `vibration` | Vibration | Ìgbọ̀n | Alternative: `Ìmìtìtì`. Check device-setting usage. | ☐ Approve ☐ Correct: |
+| 25 | `narrator` | Narrator | Aláṣàlàyé | Alternative: `Olùsọ̀rọ̀ ìtàn`. | ☐ Approve ☐ Correct: |
+| 26 | `reducedMotion` | Reduced Motion | Dín ìṣípòpadà kù | Accessibility setting — check clarity. | ☐ Approve ☐ Correct: |
+| 27 | `cameraShake` | Camera Shake | Ìmì kámẹ́rà | Check `kámẹ́rà` loanword spelling. | ☐ Approve ☐ Correct: |
+| 28 | `subtitles` | Subtitles | Ọ̀rọ̀ ìtìlẹ́yìn | Alternative: `Àkọsílẹ̀ ìsàlẹ̀`. Which is clearer? | ☐ Approve ☐ Correct: |
+| 29 | `touchControls` | Touch Controls | Ìṣàkóso ìfọwọ́kàn | Check naturalness. | ☐ Approve ☐ Correct: |
+| 30 | `saveBackup` | Save Backup | Ìfipamọ́ àtìlẹ́yìn | Check `àtìlẹ́yìn` in this technical sense. | ☐ Approve ☐ Correct: |
+| 31 | `exportSave` | Export Save | Kó ìfipamọ́ jáde | Confirm verb choice. | ☐ Approve ☐ Correct: |
+| 32 | `importSave` | Import Save | Mú ìfipamọ́ wọlé | Confirm verb choice. | ☐ Approve ☐ Correct: |
+| 33 | `done` | Done | Ó parí | Alternative: `Ó ṣe tán`. | ☐ Approve ☐ Correct: |
+| 34 | `back` | Back | Padà sẹ́yìn | Confirm. | ☐ Approve ☐ Correct: |
+| 35 | `continue` | Continue | Tẹ̀síwájú | Confirm. | ☐ Approve ☐ Correct: |
+| 36 | `pause` | Pause | Dá dúró díẹ̀ | Literally “stop for a while”. Shorter alternative welcome. | ☐ Approve ☐ Correct: |
+| 37 | `resume` | Resume | Tẹ̀síwájú lẹ́ẹ̀kan sí i | Must read differently from `continue` if both appear. Alternative: `Bẹ̀rẹ̀ padà`. | ☐ Approve ☐ Correct: |
+| 38 | `restart` | Restart | Bẹ̀rẹ̀ láti ìbẹ̀rẹ̀ | Confirm. | ☐ Approve ☐ Correct: |
+| 39 | `mainMenu` | Main Menu | Àkójọpọ̀ Àkọ́kọ́ | Alternative: `Ibi Ìbẹ̀rẹ̀`. Which is clearer for players? | ☐ Approve ☐ Correct: |
+| 40 | `winTitle` | You Win! | O Ṣẹ́gun! Nípa oore-ọ̀fẹ́ Ọlọ́run | “You have won! By God's grace.” Respectful Christian tone — delight to confirm exact wording. | ☐ Approve ☐ Correct: |
+| 41 | `loseTitle` | You Fall | O Ṣubú, ṣùgbọ́n Ọlọ́run ṣì wà pẹ̀lú rẹ | “You fell, but God is still with you.” Encouraging, not shaming — delight to confirm. | ☐ Approve ☐ Correct: |
+| 42 | `stage` | Stage | Ìpele | Same root as `levels`; check if a distinct term is wanted. | ☐ Approve ☐ Correct: |
+| 43 | `boss` | Boss | Olórí ọ̀tá | Literally “leader of the enemies”. Alternative: `Àgbà ọ̀tá`. | ☐ Approve ☐ Correct: |
+| 44 | `challenge` | Challenge | Ìpèníjà | Confirm diacritics. | ☐ Approve ☐ Correct: |
+| 45 | `feedback` | Feedback | Èsì | Alternative fuller: `Ìdáhùn rẹ`. | ☐ Approve ☐ Correct: |
+| 46 | `diagnostics` | Diagnostics | Àyẹ̀wò ìṣòro | Technical term — check clarity for non-technical players. | ☐ Approve ☐ Correct: |
+| 47 | `betaChecklist` | Beta Checklist | Àkójọ àyẹ̀wò Beta | “Beta” kept as loanword — confirm. | ☐ Approve ☐ Correct: |
+| 48 | `reportBug` | Report a Bug | Jábọ̀ ìṣòro kan | Avoid literal “insect” translation; `ìṣòro` = problem. | ☐ Approve ☐ Correct: |
+| 49 | `copyReport` | Copy Report | Da ìjábọ̀ kọ | Check verb for copying text. | ☐ Approve ☐ Correct: |
+| 50 | `downloadReport` | Download Report | Gba ìjábọ̀ sílẹ̀ | Confirm. | ☐ Approve ☐ Correct: |
+| 51 | `objectiveDefeat` | Defeat all enemies | Ṣẹ́gun gbogbo ọ̀tá | Sentence form; confirm. | ☐ Approve ☐ Correct: |
+| 52 | `objectiveSurvive` | Survive | Dúró láàyè | Alternative: `Yege ìdánwò náà` (“come through the trial”). | ☐ Approve ☐ Correct: |
+| 53 | `objectiveProtect` | Protect | Dáàbò bo | Needs object in-game (protect whom/what) — check full sentence. | ☐ Approve ☐ Correct: |
+| 54 | `seconds` | Seconds | Àwọn ìṣẹ́jú-àáyá | Confirm standard term and diacritics. | ☐ Approve ☐ Correct: |
+| 55 | `kills` | Kills / Enemies defeated | Àwọn ọ̀tá tí a ṣẹ́gun | Softer, respectful wording preferred over literal “killings” — delight to confirm. | ☐ Approve ☐ Correct: |
+| 56 | `parries` | Parries | Àwọn ìdènà ìkọlù | Literally “blocks of attacks” — check combat term. | ☐ Approve ☐ Correct: |
+| 57 | `personalBest` | Personal Best | Àmì tó dára jùlọ fún ọ | Long; shorter alternative welcome. | ☐ Approve ☐ Correct: |
+| 58 | `newRecord` | New Record! | Àkọsílẹ̀ tuntun tó ga jùlọ! | Check naturalness; alternative wording welcome. | ☐ Approve ☐ Correct: |
+
+## Open questions for delight
+
+1. Should UI Yorùbá use full diacritics everywhere, even on small buttons,
+   or full diacritics in headings/story and a simplified form only where
+   space/font forces it? (Recommendation: full diacritics, with a font
+   that renders them properly.)
+2. For `winTitle` / `loseTitle`, does delight want a short title only
+   (e.g. `Ìṣẹ́gun!`) with the grace/encouragement line as a subtitle?
+3. Are there Bible/hymn phrases delight wants echoed for blessing,
+   victory, and standing firm — so the game sounds like church, not
+   just translated English?
+4. Loanwords (`káàdì`, `kámẹ́rà`, `fídíò`, `Beta`): keep, respell, or
+   replace with descriptive Yorùbá?
+
+## Status
+
+- **Status: DRAFT for review — not approved, not final, not shipped.**
+- Next step: delight corrects/approves each row (or marks rows for a
+  second native reviewer), then approved wording is entered into the
+  game's language files in a separate, reviewed change.

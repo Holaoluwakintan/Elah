@@ -152,8 +152,10 @@ const graph = new Set();
 const shell = ['index.html', 'style.css', 'icon.svg', 'manifest.webmanifest', ...graph];
 const shellRaw = shell.reduce((n, f) => n + fileBytes(f), 0);
 const shellGzip = shell.reduce((n, f) => n + gzipBytes(f), 0);
-budget('initial shell+code raw', shellRaw, 1750000);
-budget('initial shell+code gzip', shellGzip, 480000);
+// +Book I procedural art/motifs, beta diagnostics, Yoruba: shell +~14KB raw,
+// offset by deleting 165KB shared card JPGs from the bundle.
+budget('initial shell+code raw', shellRaw, 1770000);
+budget('initial shell+code gzip', shellGzip, 486000);
 budget('initial static modules', graph.size, 20, 'files');
 if ([...graph].some(f => f.includes('postprocessing'))) { console.error('  ✗ post-processing leaked into static import graph (Low must not download it)'); errors++; }
 else console.log('  ✓ post-processing is dynamic-import only (Low initial graph excludes it)');
@@ -170,9 +172,9 @@ try {
   }
   budget('hero triangles', tris, 24000, 'tris');
 } catch (e) { console.error('  ✗ hero GLB parse failed', e.message); errors++; }
-const art = fs.readdirSync(path.join(ROOT, 'assets/art')).filter(f => f.endsWith('.jpg'));
-budget('level-card art total', art.reduce((n, f) => n + fileBytes('assets/art/' + f), 0), 180000);
-budget('level-card art largest', Math.max(...art.map(f => fileBytes('assets/art/' + f))), 20000);
+// Level cards are unique procedural SVG generated in growth2.js (no JPG payload).
+budget('growth2 card/biome/motif module', fileBytes('js/core/growth2.js'), 26000);
+budget('biome-kit terrain/crowd module (lazy)', fileBytes('js/core/biome-kit.js'), 42000);
 const music = fs.readdirSync(path.join(ROOT, 'audio')).filter(f => f.startsWith('music_'));
 budget('music total (streamed per track, not initial)', music.reduce((n, f) => n + fileBytes('audio/' + f), 0), 4800000);
 budget('music largest track', Math.max(...music.map(f => fileBytes('audio/' + f))), 950000);
