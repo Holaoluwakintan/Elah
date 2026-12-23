@@ -152,6 +152,13 @@ export function actorSpec(presetId = 'hero', overrides = {}) {
 // injected; returned joints can be posed with applyPose().
 export function buildProceduralActor(THREE, presetId = 'hero', overrides = {}) {
   const spec = actorSpec(presetId, overrides);
+  const detail = ['high','medium','low'].includes(overrides.detail) ? overrides.detail : 'high';
+  const seg = detail === 'high' ? 1 : detail === 'medium' ? 0.62 : 0.38;
+  const S = n => Math.max(5, Math.round(n * seg));
+  const SphereGeometry = class extends THREE.SphereGeometry { constructor(r,w=12,h=8,...a){ super(r,S(w),S(h),...a); } };
+  const CylinderGeometry = class extends THREE.CylinderGeometry { constructor(a,b,h,r=10,...rest){ super(a,b,h,S(r),...rest); } };
+  const ConeGeometry = class extends THREE.ConeGeometry { constructor(r,h,s=10,...a){ super(r,h,S(s),...a); } };
+  const TorusGeometry = class extends THREE.TorusGeometry { constructor(r,t,rs=8,ts=16,...a){ super(r,t,S(rs),S(ts),...a); } };
   const s = spec.height / 1.78, b = spec.build;
   const mat = (color, roughness = 0.82, metalness = 0.02) =>
     new THREE.MeshStandardMaterial({ color, roughness, metalness });
@@ -171,58 +178,58 @@ export function buildProceduralActor(THREE, presetId = 'hero', overrides = {}) {
   };
   joints.root = root;
   const pelvis = joint('pelvis', root, 0, 0.96 * s, 0);
-  mesh(pelvis, new THREE.SphereGeometry(0.19 * s, 18, 12), tunic, 0, 0, 0, 1.05 * b, 0.72, 0.78);
-  mesh(pelvis, new THREE.CylinderGeometry(0.20 * s * b, 0.27 * s * b, 0.34 * s, 18, 1, true), tunic, 0, -0.17 * s, 0);
-  mesh(pelvis, new THREE.TorusGeometry(0.20 * s * b, 0.025 * s, 8, 24), trim, 0, 0.08 * s, 0).rotation.x = Math.PI / 2;
+  mesh(pelvis, new SphereGeometry(0.19 * s, 18, 12), tunic, 0, 0, 0, 1.05 * b, 0.72, 0.78);
+  mesh(pelvis, new CylinderGeometry(0.20 * s * b, 0.27 * s * b, 0.34 * s, 18, 1, true), tunic, 0, -0.17 * s, 0);
+  mesh(pelvis, new TorusGeometry(0.20 * s * b, 0.025 * s, 8, 24), trim, 0, 0.08 * s, 0).rotation.x = Math.PI / 2;
   const torso = joint('torso', pelvis, 0, 0.10 * s, 0);
-  mesh(torso, new THREE.SphereGeometry(0.24 * s, 20, 14), armour, 0, 0.25 * s, 0, 1.08 * b, 1.18, 0.72);
-  mesh(torso, new THREE.CylinderGeometry(0.13 * s * b, 0.19 * s * b, 0.24 * s, 16), tunic, 0, 0.02 * s, 0);
-  for (let i = -2; i <= 2; i++) mesh(torso, new THREE.BoxGeometry(0.055 * s, 0.20 * s, 0.018 * s), trim, i * 0.075 * s * b, 0.28 * s, 0.165 * s);
+  mesh(torso, new SphereGeometry(0.24 * s, 20, 14), armour, 0, 0.25 * s, 0, 1.08 * b, 1.18, 0.72);
+  mesh(torso, new CylinderGeometry(0.13 * s * b, 0.19 * s * b, 0.24 * s, 16), tunic, 0, 0.02 * s, 0);
+  for (let i = detail === 'low' ? 99 : -2; i <= 2; i++) mesh(torso, new THREE.BoxGeometry(0.055 * s, 0.20 * s, 0.018 * s), trim, i * 0.075 * s * b, 0.28 * s, 0.165 * s);
   const head = joint('head', torso, 0, 0.56 * s, 0);
-  mesh(head, new THREE.SphereGeometry(0.145 * s, 24, 18), skin, 0, 0.10 * s, 0, 0.88, 1.08, 0.94);
-  mesh(head, new THREE.SphereGeometry(0.148 * s, 20, 12), hair, 0, 0.16 * s, -0.018 * s, 0.92, 0.78, 0.96);
-  mesh(head, new THREE.ConeGeometry(0.085 * s, 0.24 * s * spec.beard, 14), hair, 0, -0.035 * s, 0.085 * s).rotation.x = Math.PI;
-  mesh(head, new THREE.SphereGeometry(0.018 * s, 10, 8), dark, -0.052 * s, 0.115 * s, 0.128 * s);
-  mesh(head, new THREE.SphereGeometry(0.018 * s, 10, 8), dark, 0.052 * s, 0.115 * s, 0.128 * s);
-  mesh(head, new THREE.ConeGeometry(0.026 * s, 0.075 * s, 10), skin, 0, 0.075 * s, 0.145 * s).rotation.x = Math.PI / 2;
-  if (spec.crest === 'headband') mesh(head, new THREE.TorusGeometry(0.145 * s, 0.022 * s, 8, 24), trim, 0, 0.17 * s, 0).rotation.x = Math.PI / 2;
+  mesh(head, new SphereGeometry(0.145 * s, 24, 18), skin, 0, 0.10 * s, 0, 0.88, 1.08, 0.94);
+  mesh(head, new SphereGeometry(0.148 * s, 20, 12), hair, 0, 0.16 * s, -0.018 * s, 0.92, 0.78, 0.96);
+  mesh(head, new ConeGeometry(0.085 * s, 0.24 * s * spec.beard, 14), hair, 0, -0.035 * s, 0.085 * s).rotation.x = Math.PI;
+  mesh(head, new SphereGeometry(0.018 * s, 10, 8), dark, -0.052 * s, 0.115 * s, 0.128 * s);
+  mesh(head, new SphereGeometry(0.018 * s, 10, 8), dark, 0.052 * s, 0.115 * s, 0.128 * s);
+  mesh(head, new ConeGeometry(0.026 * s, 0.075 * s, 10), skin, 0, 0.075 * s, 0.145 * s).rotation.x = Math.PI / 2;
+  if (spec.crest === 'headband') mesh(head, new TorusGeometry(0.145 * s, 0.022 * s, 8, 24), trim, 0, 0.17 * s, 0).rotation.x = Math.PI / 2;
   if (spec.crest === 'feathered' || spec.crest === 'horned') {
     for (let i = -3; i <= 3; i++) {
-      const f = mesh(head, new THREE.ConeGeometry(0.028 * s, 0.30 * s, 8), i % 2 ? trim : armour, i * 0.045 * s, 0.34 * s, -0.02 * s);
+      const f = mesh(head, new ConeGeometry(0.028 * s, 0.30 * s, 8), i % 2 ? trim : armour, i * 0.045 * s, 0.34 * s, -0.02 * s);
       f.rotation.z = -i * 0.16;
     }
   }
   const limb = (side) => {
     const sign = side === 'L' ? -1 : 1;
     const upper = joint(`upperArm${side}`, torso, sign * 0.27 * s * b, 0.43 * s, 0);
-    mesh(upper, new THREE.SphereGeometry(0.105 * s, 16, 12), armour, 0, 0.01 * s, 0, 1, 0.82, 1);
-    mesh(upper, new THREE.CylinderGeometry(0.062 * s * b, 0.052 * s * b, 0.30 * s, 14), skin, 0, -0.16 * s, 0);
+    mesh(upper, new SphereGeometry(0.105 * s, 16, 12), armour, 0, 0.01 * s, 0, 1, 0.82, 1);
+    mesh(upper, new CylinderGeometry(0.062 * s * b, 0.052 * s * b, 0.30 * s, 14), skin, 0, -0.16 * s, 0);
     const fore = joint(`forearm${side}`, upper, 0, -0.31 * s, 0);
-    mesh(fore, new THREE.CylinderGeometry(0.052 * s * b, 0.043 * s * b, 0.28 * s, 14), skin, 0, -0.14 * s, 0);
-    mesh(fore, new THREE.CylinderGeometry(0.062 * s, 0.058 * s, 0.10 * s, 14), armour, 0, -0.20 * s, 0);
+    mesh(fore, new CylinderGeometry(0.052 * s * b, 0.043 * s * b, 0.28 * s, 14), skin, 0, -0.14 * s, 0);
+    mesh(fore, new CylinderGeometry(0.062 * s, 0.058 * s, 0.10 * s, 14), armour, 0, -0.20 * s, 0);
     const hand = joint(`hand${side}`, fore, 0, -0.30 * s, 0);
-    mesh(hand, new THREE.SphereGeometry(0.055 * s, 14, 10), skin, 0, -0.025 * s, 0, 0.82, 1.15, 0.9);
+    mesh(hand, new SphereGeometry(0.055 * s, 14, 10), skin, 0, -0.025 * s, 0, 0.82, 1.15, 0.9);
     const thigh = joint(`thigh${side}`, pelvis, sign * 0.11 * s * b, -0.05 * s, 0);
-    mesh(thigh, new THREE.CylinderGeometry(0.085 * s * b, 0.066 * s * b, 0.42 * s, 16), skin, 0, -0.21 * s, 0);
+    mesh(thigh, new CylinderGeometry(0.085 * s * b, 0.066 * s * b, 0.42 * s, 16), skin, 0, -0.21 * s, 0);
     const shin = joint(`shin${side}`, thigh, 0, -0.43 * s, 0);
-    mesh(shin, new THREE.CylinderGeometry(0.064 * s * b, 0.047 * s * b, 0.40 * s, 16), skin, 0, -0.20 * s, 0);
-    mesh(shin, new THREE.CylinderGeometry(0.072 * s, 0.062 * s, 0.18 * s, 14), armour, 0, -0.16 * s, 0.012 * s);
+    mesh(shin, new CylinderGeometry(0.064 * s * b, 0.047 * s * b, 0.40 * s, 16), skin, 0, -0.20 * s, 0);
+    mesh(shin, new CylinderGeometry(0.072 * s, 0.062 * s, 0.18 * s, 14), armour, 0, -0.16 * s, 0.012 * s);
     const foot = joint(`foot${side}`, shin, 0, -0.41 * s, 0);
     mesh(foot, new THREE.BoxGeometry(0.095 * s, 0.045 * s, 0.24 * s), dark, 0, -0.025 * s, 0.055 * s);
   };
   limb('L'); limb('R');
   if (spec.shield) {
-    const shield = mesh(joints.forearmL, new THREE.CylinderGeometry(0.30 * s, 0.30 * s, 0.035 * s, 28), armour, -0.10 * s, -0.18 * s, 0.08 * s);
+    const shield = mesh(joints.forearmL, new CylinderGeometry(0.30 * s, 0.30 * s, 0.035 * s, 28), armour, -0.10 * s, -0.18 * s, 0.08 * s);
     shield.rotation.z = Math.PI / 2;
-    mesh(joints.forearmL, new THREE.SphereGeometry(0.075 * s, 16, 12), trim, -0.13 * s, -0.18 * s, 0.08 * s);
+    mesh(joints.forearmL, new SphereGeometry(0.075 * s, 16, 12), trim, -0.13 * s, -0.18 * s, 0.08 * s);
   }
   if (spec.weapon === 'sword') {
-    mesh(joints.handR, new THREE.CylinderGeometry(0.018 * s, 0.022 * s, 0.18 * s, 10), dark, 0, -0.08 * s, 0);
+    mesh(joints.handR, new CylinderGeometry(0.018 * s, 0.022 * s, 0.18 * s, 10), dark, 0, -0.08 * s, 0);
     mesh(joints.handR, new THREE.BoxGeometry(0.16 * s, 0.025 * s, 0.035 * s), trim, 0, -0.17 * s, 0);
     mesh(joints.handR, new THREE.BoxGeometry(0.045 * s, 0.72 * s, 0.012 * s), armour, 0, -0.55 * s, 0);
   } else if (spec.weapon === 'spear') {
-    mesh(joints.handR, new THREE.CylinderGeometry(0.018 * s, 0.022 * s, 1.65 * s, 10), dark, 0, -0.45 * s, 0);
-    mesh(joints.handR, new THREE.ConeGeometry(0.045 * s, 0.24 * s, 12), armour, 0, -1.38 * s, 0).rotation.x = Math.PI;
+    mesh(joints.handR, new CylinderGeometry(0.018 * s, 0.022 * s, 1.65 * s, 10), dark, 0, -0.45 * s, 0);
+    mesh(joints.handR, new ConeGeometry(0.045 * s, 0.24 * s, 12), armour, 0, -1.38 * s, 0).rotation.x = Math.PI;
   }
   let triangles = 0, meshes = 0;
   root.traverse(o => {
@@ -231,7 +238,7 @@ export function buildProceduralActor(THREE, presetId = 'hero', overrides = {}) {
     const g = o.geometry;
     triangles += (g.index ? g.index.count : g.attributes.position.count) / 3;
   });
-  return { root, joints, spec, stats: { meshes, triangles: Math.round(triangles) } };
+  return { root, joints, spec, detail, stats: { meshes, triangles: Math.round(triangles), detail } };
 }
 
 export function applyPose(actor, pose) {
@@ -242,4 +249,32 @@ export function applyPose(actor, pose) {
     if (joint === 'root') node.position.y = v[1];
     else node.rotation.set(v[0], v[1], v[2]);
   }
+}
+
+
+export const ACTOR_LOD_DISTANCES = Object.freeze({ high: 0, medium: 9, low: 18 });
+export function buildProceduralActorLOD(THREE, presetId = 'hero', overrides = {}) {
+  const lod = new THREE.LOD();
+  lod.name = `procedural-lod-${presetId}`;
+  const levels = {};
+  for (const detail of ['high', 'medium', 'low']) {
+    const actor = buildProceduralActor(THREE, presetId, { ...overrides, detail });
+    levels[detail] = actor;
+    lod.addLevel(actor.root, ACTOR_LOD_DISTANCES[detail]);
+  }
+  return {
+    root: lod, lod, levels,
+    joints: levels.high.joints,
+    stats: Object.fromEntries(Object.entries(levels).map(([k, v]) => [k, v.stats])),
+    setDetail(detail) {
+      const actor = levels[detail] || levels.high;
+      lod.levels.forEach(level => { level.object.visible = level.object === actor.root; });
+      lod.autoUpdate = false;
+      return actor.stats;
+    },
+    setAuto() { lod.autoUpdate = true; lod.levels.forEach(level => { level.object.visible = true; }); },
+  };
+}
+export function poseActorLOD(actorLOD, pose) {
+  for (const actor of Object.values(actorLOD.levels)) applyPose(actor, pose);
 }

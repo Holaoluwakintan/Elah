@@ -19,6 +19,7 @@ export const FEATURES = Object.freeze({
   // Per-file provenance is incomplete, so the public web/mobile bundles
   // exclude it. Local development may reveal the source preview with
   // ?realism=1; that flag is not a public launch switch.
+  proceduralArena: params.get('dev') === '1',
   realismPreview: params.get('realism') === '1' &&
     !(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()),
 });

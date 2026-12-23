@@ -375,7 +375,7 @@ check('save upgrade tracks clamped to panel caps; stale execute press cannot fir
 // optional realism preview, so extracted modules work offline too.
 {
   const sw = read('sw.js');
-  const missing = moduleFiles.filter(rel => rel !== 'js/realism.js' && rel !== 'js/realism-gate.js' && rel !== 'js/net.js' && rel !== 'js/procedural-preview.js' && rel !== 'js/core/procedural-actor.js' && !sw.includes(`'./${rel}'`)); // realism page+gate runtime-cached on first visit
+  const missing = moduleFiles.filter(rel => rel !== 'js/realism.js' && rel !== 'js/realism-gate.js' && rel !== 'js/net.js' && rel !== 'js/procedural-preview.js' && rel !== 'js/core/procedural-actor.js' && rel !== 'js/dev-arena.js' && rel !== 'js/moderation-dev.js' && !sw.includes(`'./${rel}'`)); // realism page+gate runtime-cached on first visit
   check('sw precache covers critical runtime js modules (net/realism lazy)', missing.length === 0, `missing: ${missing.join(', ')}`);
 }
 
@@ -538,6 +538,22 @@ check('moderation local/dev tools, filters, mute/block, leaderboard review',
   && /ELAH_MODERATION_ADMIN/.test(read('server.js')) && /isLoopback/.test(read('server.js'))
   && /containsBlockedTerm/.test(read('server/security.js')) && /mutePlayer/.test(read('js/net.js'))
   && /unmute/.test(gameJs) && /setScoreHidden/.test(read('server/store.js')));
+check('procedural arena LOD + original realism replacement dev-only',
+  exists('dev-arena.html') && exists('realism-replacement.html') && exists('js/dev-arena.js')
+  && /buildProceduralActorLOD/.test(read('js/core/procedural-actor.js'))
+  && /ELAH_DEV_ARENA/.test(read('server.js')) && /dev-arena\.js/.test(read('scripts/build_web.js'))
+  && /dev-arena\.js/.test(read('scripts/build_mobile.js')) && /canvasTexture/.test(read('js/dev-arena.js')));
+check('moderation dev UI loopback gated and bundle-excluded',
+  exists('moderation-dev.html') && exists('js/moderation-dev.js')
+  && /moderationDevPath/.test(read('server.js')) && /moderation-dev\.js/.test(read('scripts/build_web.js'))
+  && /moderation-dev\.js/.test(read('scripts/build_mobile.js')));
+check('accessibility flash captions i18n integrated',
+  exists('js/core/i18n.js') && /flashReduction/.test(gameJs) && /soundCaptions/.test(gameJs)
+  && /sound-caption/.test(indexHtml) && /set-flash/.test(indexHtml) && /set-captions/.test(indexHtml));
+check('beta/store/android decision packs + asset compression gate',
+  exists('docs/BETA-INVITE-RECRUITMENT.md') && exists('docs/BETA-FEEDBACK-TRIAGE.md')
+  && exists('docs/ANDROID-VERSION-PACKAGE-DECISION.md') && exists('docs/PLAY-LISTING-FINAL-DRAFT.md')
+  && exists('scripts/audit_asset_compression.js') && /createBrotliCompress/.test(read('server.js')));
 check('coop endless invite-dev private only', /coop-endless/.test(read('server.js')) && /invite-only/.test(read('server.js')) && /choose_blessing/.test(read('server.js')) && /revive_player/.test(read('server.js')) && indexHtml.includes('INVITE / DEV ONLY'));
 if (warnings.length) { console.log(`\nWarnings (${warnings.length}):`); warnings.forEach(w => console.log(`  ⚠ ${w}`)); }
 if (errors.length) {

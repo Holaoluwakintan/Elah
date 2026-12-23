@@ -19,6 +19,7 @@ const PRECACHE = [
   './js/core/growth.js',
   './js/core/growth2.js',
   './js/core/biome-kit.js',
+  './js/core/i18n.js',
   './js/core/input.js',
   './js/core/level-nav.js',
   './js/core/math.js',

@@ -55,6 +55,7 @@ const MIME = {
 // Only these root files and directories may ever be served.
 const STATIC_ROOT_FILES = new Set([
   'index.html', 'realism.html', 'credits.html', 'style.css', 'realism.css',
+  'dev-arena.html', 'realism-replacement.html', 'moderation-dev.html', 'moderation-dev.css',
   'sw.js', 'manifest.webmanifest', 'icon.svg', 'og.jpg',
 ]);
 const STATIC_DIRS = new Set(['js', 'assets', 'audio', 'vendor']);
@@ -72,6 +73,7 @@ function envConfig(env = process.env) {
     trustProxy: env.ELAH_TRUST_PROXY === '1',
     realismDev: env.ELAH_REALISM_DEV === '1',
     moderationAdmin: env.ELAH_MODERATION_ADMIN === '1',
+    devArena: env.ELAH_DEV_ARENA === '1',
     adminToken: env.ELAH_ADMIN_TOKEN || '',
   };
 }
@@ -419,6 +421,10 @@ function createElahServer(options = {}) {
       relPosix === 'js/realism.js' || relPosix === 'js/realism-gate.js' ||
       ['assets/tex/', 'assets/mh/', 'assets/models/', 'assets/real/', 'assets/realism-low/', 'assets/realism-med/'].some(p => relPosix.startsWith(p));
     if (realismPath && !config.realismDev) return null;
+    const devArenaPath = ['dev-arena.html','realism-replacement.html','js/dev-arena.js','js/core/procedural-actor.js','procedural-preview.html','js/procedural-preview.js'].includes(relPosix) || relPosix.startsWith('assets/procedural/');
+    if (devArenaPath && !config.devArena) return null;
+    const moderationDevPath = ['moderation-dev.html','moderation-dev.css','js/moderation-dev.js'].includes(relPosix);
+    if (moderationDevPath && !config.moderationAdmin) return null;
     const ext = path.extname(parts[parts.length - 1]).toLowerCase();
     if (!MIME[ext]) return null;
     const candidate = path.join(ROOT, ...parts);
@@ -443,7 +449,12 @@ function createElahServer(options = {}) {
       fs.stat(realPath, (err, stats) => {
         if (err || !stats.isFile()) return sendError(req, res, 404, 'Not found');
         const ext = path.extname(realPath).toLowerCase();
-        const etag = `W/"${stats.size}-${Math.floor(stats.mtimeMs)}"`;
+        const compressible = ['.html', '.js', '.css', '.json', '.webmanifest', '.svg', '.glb', '.hdr'].includes(ext);
+        const acceptEncoding = String(req.headers['accept-encoding'] || '').toLowerCase();
+        const encoding = compressible && stats.size > 1024 && !req.headers.range
+          ? (/(^|,)\s*br\b/.test(acceptEncoding) ? 'br' : /(^|,)\s*gzip\b/.test(acceptEncoding) ? 'gzip' : '')
+          : '';
+        const etag = `W/"${stats.size}-${Math.floor(stats.mtimeMs)}${encoding ? '-' + encoding : ''}"`;
         const noCache = ext === '.html' || path.basename(realPath) === 'sw.js';
         const headers = {
           ...securityHeaders(req),
@@ -466,11 +477,13 @@ function createElahServer(options = {}) {
           if (req.method === 'HEAD') return res.end();
           return fs.createReadStream(realPath, { start, end }).pipe(res);
         }
-        const compressible = ['.html', '.js', '.css', '.json', '.webmanifest', '.svg'].includes(ext);
-        if (compressible && stats.size > 1024 && /\bgzip\b/.test(req.headers['accept-encoding'] || '')) {
-          res.writeHead(200, { ...headers, 'Content-Encoding': 'gzip' });
+        if (encoding) {
+          res.writeHead(200, { ...headers, 'Content-Encoding': encoding });
           if (req.method === 'HEAD') return res.end();
-          return fs.createReadStream(realPath).pipe(zlib.createGzip({ level: 6 })).pipe(res);
+          const compressor = encoding === 'br'
+            ? zlib.createBrotliCompress({ params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 5 } })
+            : zlib.createGzip({ level: 6 });
+          return fs.createReadStream(realPath).pipe(compressor).pipe(res);
         }
         res.writeHead(200, { ...headers, 'Content-Length': stats.size });
         if (req.method === 'HEAD') return res.end();

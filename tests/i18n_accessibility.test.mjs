@@ -1,0 +1,140 @@
+// Standalone tests for js/core/i18n.js (not wired into package.json yet).
+// Run: node --test tests/i18n_accessibility.test.mjs
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  STRINGS, SUPPORTED_LOCALES, LOCALE_META, DEFAULT_LOCALE,
+  normalizeLocale, translate, createTranslator, missingKeys, coverage, formatNumber,
+} from '../js/core/i18n.js';
+
+const placeholders = (s) => [...String(s).matchAll(/\{([A-Za-z0-9_]+)\}/g)].map((m) => m[1]).sort();
+
+test('supported locales and draft status are explicit', () => {
+  assert.deepEqual([...SUPPORTED_LOCALES], ['en', 'yo']);
+  assert.equal(DEFAULT_LOCALE, 'en');
+  assert.equal(LOCALE_META.en.draft, false);
+  // Yoruba must keep announcing itself as draft until delight/native review.
+  assert.equal(LOCALE_META.yo.draft, true);
+  assert.equal(LOCALE_META.yo.htmlLang, 'yo');
+});
+
+test('normalizeLocale accepts tags and falls back safely', () => {
+  for (const v of ['yo', 'yo-NG', 'YO_ng', ' Yorùbá ', 'yoruba']) assert.equal(normalizeLocale(v), 'yo', v);
+  for (const v of ['en', 'en-US', 'EN_gb', 'english']) assert.equal(normalizeLocale(v), 'en', v);
+  for (const v of [null, undefined, 42, {}, [], '', '  ', 'fr', 'yoNG', 'e']) {
+    assert.equal(normalizeLocale(v), 'en', String(v));
+  }
+});
+
+test('every English key has a non-empty Yoruba draft (parity)', () => {
+  assert.deepEqual(missingKeys('yo'), []);
+  assert.deepEqual(missingKeys('en'), []);
+  const enKeys = Object.keys(STRINGS.en).sort();
+  const yoKeys = Object.keys(STRINGS.yo).sort();
+  assert.deepEqual(yoKeys, enKeys, 'no orphan Yoruba keys either');
+  for (const key of enKeys) {
+    assert.equal(typeof STRINGS.en[key], 'string', key);
+    assert.notEqual(STRINGS.en[key].trim(), '', key);
+    assert.notEqual(STRINGS.yo[key].trim(), '', key);
+  }
+});
+
+test('dictionary covers menus, objectives, endless, settings, accessibility', () => {
+  const groups = ['menu.', 'endless.', 'objective.', 'prompt.', 'settings.', 'a11y.', 'caption.', 'announce.', 'action.', 'hud.', 'pause.', 'win.', 'lose.'];
+  for (const g of groups) {
+    assert.ok(Object.keys(STRINGS.en).some((k) => k.startsWith(g)), `missing group ${g}`);
+  }
+  // All six endless variants carry name + objective + hazard.
+  for (const v of ['laststand', 'adullam', 'valley', 'lions', 'jericho', 'dagon']) {
+    for (const part of ['name', 'objective', 'hazard']) {
+      assert.ok(STRINGS.en[`endless.variant.${v}.${part}`], `${v}.${part}`);
+      assert.ok(STRINGS.yo[`endless.variant.${v}.${part}`], `yo ${v}.${part}`);
+    }
+  }
+  // Accessibility surfaces named in the audit all have copy ready.
+  for (const key of ['a11y.reducedMotion', 'a11y.flashReduction', 'a11y.subtitles',
+    'a11y.subtitleSize', 'a11y.highContrast', 'a11y.captions',
+    'settings.touchSouthpaw', 'settings.touchLarge', 'settings.keyboardControls']) {
+    assert.ok(STRINGS.en[key] && STRINGS.yo[key], key);
+  }
+});
+
+test('placeholders match exactly between locales', () => {
+  for (const key of Object.keys(STRINGS.en)) {
+    assert.deepEqual(placeholders(STRINGS.yo[key]), placeholders(STRINGS.en[key]), key);
+  }
+});
+
+test('translate falls back yo -> en -> key, never blank', () => {
+  assert.equal(translate('yo', 'menu.levels'), STRINGS.yo['menu.levels']);
+  assert.equal(translate('en', 'menu.levels'), 'LEVELS');
+  assert.equal(translate('fr', 'menu.levels'), 'LEVELS'); // unknown locale -> en
+  assert.equal(translate('yo', 'no.such.key'), 'no.such.key');
+  assert.equal(translate('yo', ''), '');
+  assert.equal(translate('yo', null), '');
+  assert.equal(translate('yo', 42), '');
+  // Prototype pollution / inherited keys are not translations.
+  for (const k of ['__proto__', 'constructor', 'toString', 'hasOwnProperty']) {
+    assert.equal(translate('yo', k), k);
+  }
+});
+
+test('interpolation fills params and leaves missing ones visible', () => {
+  assert.equal(translate('en', 'menu.levelComplete', { level: 7 }), 'LEVEL 7 COMPLETE');
+  assert.match(translate('yo', 'menu.levelComplete', { level: 7 }), /7/);
+  assert.equal(translate('en', 'menu.levelComplete'), 'LEVEL {level} COMPLETE');
+  assert.equal(translate('en', 'menu.levelComplete', {}), 'LEVEL {level} COMPLETE');
+  assert.equal(translate('en', 'menu.levelComplete', { level: null }), 'LEVEL {level} COMPLETE');
+  assert.equal(translate('en', 'menu.levelComplete', { level: 0 }), 'LEVEL 0 COMPLETE');
+  assert.equal(
+    translate('en', 'objective.protectNamed', { name: 'Lot', extra: 'ignored' }),
+    'Protect Lot',
+  );
+  // Non-object params do not throw.
+  assert.equal(translate('en', 'menu.levels', 'nope'), 'LEVELS');
+});
+
+test('createTranslator binds locale and exposes draft meta', () => {
+  const t = createTranslator('yo-NG');
+  assert.equal(t.locale, 'yo');
+  assert.equal(t.meta.draft, true);
+  assert.equal(t('settings.title'), STRINGS.yo['settings.title']);
+  const bad = createTranslator('xx');
+  assert.equal(bad.locale, 'en');
+  assert.equal(bad('settings.title'), 'SETTINGS');
+});
+
+test('coverage reports presence, not review approval', () => {
+  const yo = coverage('yo');
+  assert.equal(yo.percent, 100);
+  assert.equal(yo.translated, yo.total);
+  assert.deepEqual(yo.missing, []);
+  assert.equal(yo.draft, true, '100% key coverage must not imply reviewed Yoruba');
+  assert.ok(yo.total >= 140, `expanded dictionary, got ${yo.total} keys`);
+  assert.equal(coverage('nonsense').locale, 'en');
+});
+
+test('Yoruba drafts keep diacritics (tone marks / underdots)', () => {
+  // Stripping these changes meaning; guard against a future cleanup doing so.
+  assert.match(STRINGS.yo['menu.settings'], /È/);
+  assert.match(STRINGS.yo['win.title'], /ṢẸ́/);
+  assert.match(STRINGS.yo['settings.languageDraftNote'], /Yorùbá/);
+  const withDiacritics = Object.values(STRINGS.yo)
+    .filter((s) => /[àáèéìíòóùúẹọṣÀÁÈÉÌÍÒÓÙÚẸỌṢ]/.test(s)).length;
+  assert.ok(withDiacritics > 100, `only ${withDiacritics} Yoruba strings carry diacritics`);
+});
+
+test('formatNumber is locale-aware and never throws', () => {
+  assert.equal(formatNumber('en', 1234567), new Intl.NumberFormat('en-NG').format(1234567));
+  assert.equal(typeof formatNumber('yo', 1234567), 'string');
+  assert.equal(formatNumber('yo', NaN), formatNumber('yo', 0));
+  assert.equal(formatNumber(null, undefined), formatNumber('en', 0));
+  assert.equal(formatNumber('yo', '12'), formatNumber('yo', 0));
+});
+
+test('dictionaries are frozen against accidental mutation', () => {
+  assert.ok(Object.isFrozen(STRINGS));
+  assert.ok(Object.isFrozen(STRINGS.en));
+  assert.ok(Object.isFrozen(STRINGS.yo));
+  assert.ok(Object.isFrozen(SUPPORTED_LOCALES));
+});

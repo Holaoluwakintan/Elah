@@ -5,7 +5,7 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "test": "node scripts/audit_realism_assets.js --check && node scripts/audit_android_ci.js --check && node --experimental-vm-modules scripts/verify_boot.js && node scripts/check_perf_budget.js && node --test tests/unit_core.mjs tests/server_security.test.mjs tests/multiplayer.test.mjs tests/pwa_update.test.mjs tests/moderation.test.mjs && node --experimental-vm-modules tests/check_project.js && node tests/balance_sim.mjs >/dev/null",
+    "test": "node scripts/audit_realism_assets.js --check && node scripts/audit_android_ci.js --check && node scripts/audit_asset_compression.js --check && node --experimental-vm-modules scripts/verify_boot.js && node scripts/check_perf_budget.js && node --test tests/unit_core.mjs tests/server_security.test.mjs tests/multiplayer.test.mjs tests/pwa_update.test.mjs tests/moderation.test.mjs tests/i18n_accessibility.test.mjs && node --experimental-vm-modules tests/check_project.js && node tests/balance_sim.mjs >/dev/null",
     "build:mobile": "node scripts/build_mobile.js && npx cap sync android",
     "open:android": "npx cap open android",
     "test:project": "node --experimental-vm-modules tests/check_project.js",
@@ -20,6 +20,7 @@
     "build:web:check": "node scripts/build_web.js --check",
     "audit:realism": "node scripts/audit_realism_assets.js --check",
     "audit:android-ci": "node scripts/audit_android_ci.js --check",
+    "audit:assets": "node scripts/audit_asset_compression.js --check",
     "history:dry-run": "node scripts/history_reconciliation_dry_run.js",
     "build:mobile:www": "node scripts/build_mobile.js",
     "test:pwa-browser": "node tests/pwa_browser.js",
@@ -28,7 +29,8 @@
     "test:balance": "node tests/balance_sim.mjs",
     "test:pwa-update": "node --test tests/pwa_update.test.mjs",
     "test:growth-wins": "node tests/growth_wins_browser.js",
-    "package:preview": "bash scripts/package_preview.sh"
+    "package:preview": "bash scripts/package_preview.sh",
+    "test:dev-browser": "node tests/dev_arena_browser.js"
   },
   "keywords": [
     "threejs",

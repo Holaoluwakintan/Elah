@@ -40,6 +40,15 @@ Even then, requests must come from loopback and carry
 
 Never put the admin token in the repo, chat, client code, or a URL.
 
+## Local dev UI
+
+With the same loopback/token environment, open `moderation-dev.html` on the
+local server. It lists reports/actions/leaderboard scores and can resolve or
+dismiss reports, mute/unmute/block/unblock a warrior, and hide/restore or
+flag/unflag scores. The page and script are served only when
+`ELAH_MODERATION_ADMIN=1`, excluded from public/mobile bundles, and the token
+is kept only in tab session storage (never a URL).
+
 ## Local CLI
 
 ```bash

@@ -62,7 +62,7 @@
   <div id="goal" class="hidden"><i id="goal-arrow">▲</i><span>CAVE OF ADULLAM</span><b id="goal-d"></b></div>
   <div id="boss-wrap" class="hidden"><div class="bname" id="bname">GOLIATH OF GATH</div><div class="hpbar boss"><div id="boss-fill"></div></div><div id="boss-badge" class="boss-badge">👑 PHASE 1 · ARMOURED</div></div>
   <div id="topbtns"><button id="btn-mute" aria-label="Sound">♪</button><button id="btn-pause" aria-label="Pause">❚❚</button></div>
-  <div id="prompt" aria-live="polite"></div>
+  <div id="prompt" aria-live="polite"></div><div id="sound-caption" aria-live="polite" aria-atomic="true"></div>
   <div id="combo"><b>×2</b><span>COMBO</span></div>
 </div>
 
@@ -122,7 +122,11 @@
     <div class="snote" id="set-difficulty-note">Story softens damage taken; Mighty is for mastery runs. Progress and unlocks are the same.</div>
     <div class="srow"><label for="set-camera">Camera Sensitivity</label><input type="range" id="set-camera" aria-label="Camera sensitivity" min="40" max="200" step="5"><b id="set-camera-value">100%</b></div>
     <div class="srow"><label id="set-subsize-label">Subtitle Size</label><div class="seg" id="set-subsize" role="group" aria-labelledby="set-subsize-label"><button data-subsize="normal">NORMAL</button><button data-subsize="large">LARGE</button><button data-subsize="xlarge">XL</button></div></div>
-    <div class="srow"><label for="set-contrast">High Contrast HUD</label><button class="tog" id="set-contrast" aria-label="High contrast HUD" aria-pressed="false"></button></div>
+    <div class="srow"><label for="set-contrast" id="set-contrast-label">High Contrast HUD</label><button class="tog" id="set-contrast" aria-label="High contrast HUD" aria-pressed="false"></button></div>
+    <div class="srow"><label for="set-flash" id="set-flash-label">Reduce Flashes</label><button class="tog" id="set-flash" aria-label="Reduce flashes" aria-pressed="false"></button></div>
+    <div class="snote" id="set-flash-note">Softens bright flashes. Turn this on if flashing light troubles you.</div>
+    <div class="srow"><label for="set-captions" id="set-captions-label">Sound Captions</label><button class="tog" id="set-captions" aria-label="Sound captions" aria-pressed="false"></button></div>
+    <div class="snote" id="set-captions-note">Shows important sounds as text, like a boss tell or an incoming attack.</div>
     <details class="beta-box" id="remap-box"><summary>KEYBOARD CONTROLS · TAP TO REMAP</summary><div class="snote">Choose an action, then press a key. Escape cancels. Movement stays WASD/arrows; Q/E turn camera.</div><div class="remap-grid" id="remap-grid"></div><button id="remap-reset" type="button">RESET KEYS</button></details>
     <div class="snote build-version" data-build-version>ELAH WARRIOR v2.0.0-beta.1</div>
     <div class="srow"><label id="set-lang-label">Language / Èdè</label><div class="seg" id="set-lang" role="group" aria-labelledby="set-lang-label"><button data-lang="en">ENGLISH</button><button data-lang="yo">YORÙBÁ</button></div></div><div class="snote" id="set-lang-note"></div>

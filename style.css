@@ -970,3 +970,10 @@ input,textarea{user-select:text;-webkit-user-select:text}
 .setbox .cbtns{position:sticky;bottom:0;background:rgba(20,12,4,.96);padding:10px 0 4px;z-index:2}
 #settings,#paused{z-index:3100}
 @media (max-height:760px){#menu{justify-content:flex-start;overflow-y:auto;padding-bottom:96px}#menu .mbox{padding-top:2px}.logo.big .l1{font-size:clamp(36px,6vw,58px)}#menu .mtag{margin:2px 0 4px}#menu .gold{padding:8px 24px;margin:3px}#menu .ghost{padding:7px 16px;margin:3px}.next-goal{padding:4px 8px;font-size:11px}.growth-summary{font-size:10px;margin:1px auto}.tfoot{margin-top:4px}}
+
+/* Accessibility expansion: sound captions + flash reduction */
+#sound-caption{position:fixed;left:50%;bottom:18%;transform:translateX(-50%);z-index:60;max-width:min(88vw,620px);padding:7px 12px;border-radius:8px;background:rgba(0,0,0,.78);color:#fff4dc;font:700 15px/1.35 system-ui,sans-serif;text-align:center;pointer-events:none;opacity:0;transition:opacity .18s}
+#sound-caption.on{opacity:1} body.subs-large #sound-caption{font-size:18px} body.subs-xlarge #sound-caption{font-size:21px}
+body.high-contrast #sound-caption{background:#000;color:#fff;outline:2px solid #fff}
+body.flash-reduction #flash{opacity:0!important}
+@media (prefers-reduced-motion:reduce){#sound-caption{transition:none}}

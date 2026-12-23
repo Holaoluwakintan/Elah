@@ -1,0 +1,11 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="icon.svg"><title>ELAH original realism-replacement preview — dev only</title>
+<style>html,body{margin:0;height:100%;overflow:hidden;background:#17120d;color:#fff4dc;font-family:Georgia,serif}canvas{display:block}#hud{position:fixed;left:14px;top:14px;z-index:2;background:#000b;padding:12px 14px;border:1px solid #d8a84a77;border-radius:12px;max-width:560px;line-height:1.35}select,button{font:inherit;margin:7px 4px 0 0}#stats{white-space:pre-wrap;font-family:ui-monospace,monospace;font-size:12px;margin-top:8px}</style>
+<script type="importmap">{"imports":{"three":"./vendor/three.module.min.js","three/addons/":"./vendor/addons/"}}</script></head>
+<body><div id="hud"><strong id="title">ELAH original realism-replacement preview</strong><br><span id="subtitle">Every actor, texture and environment element is generated in code. Dev-only replacement candidate; no external/unlicensed assets.</span><br>
+<label>Detail <select id="detail"><option value="auto">Auto LOD</option><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option></select></label>
+<label>Actors <select id="count"><option>5</option><option selected>9</option><option>17</option><option>25</option></select></label>
+<button id="benchmark" type="button">Benchmark LODs</button><button id="pause" type="button">Pause</button>
+<div id="stats">Loading…</div></div>
+<script type="module" src="js/dev-arena.js"></script></body></html>

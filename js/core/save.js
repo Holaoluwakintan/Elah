@@ -28,7 +28,7 @@ export function normalizeSettings(raw, defaults = {}) {
     difficulty: ['story','warrior','mighty'].includes(s.difficulty)?s.difficulty:'warrior',
     cameraSens: (typeof s.cameraSens==='number'&&Number.isFinite(s.cameraSens))?Math.min(2,Math.max(.4,s.cameraSens)):1,
     subtitleSize: ['normal','large','xlarge'].includes(s.subtitleSize)?s.subtitleSize:'normal',
-    highContrast: bool(s.highContrast,false), remap,
+    highContrast: bool(s.highContrast,false), flashReduction: bool(s.flashReduction,!!defaults.reducedMotion), soundCaptions: bool(s.soundCaptions,false), remap,
   };
 }
 

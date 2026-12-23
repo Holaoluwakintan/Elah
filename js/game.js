@@ -20,6 +20,7 @@ import { createFlowTimers } from './core/timers.js';
 import { QP, PITH, PITD, ARENA_BY, MUSIC_CFG } from './data/config.js';
 import { UPG1, WAVES6, upgradeTableForRun, wavesForRun } from './data/tables.js';
 import { BIOMES, biomeFor, chapterCardArt, motifFor, STRINGS, t as tr, nextGoal, masteryTitle } from './core/growth2.js';
+let I18N=null,I18N_LOAD=null;const i18n=(lang,key,params)=>I18N?I18N.translate(lang,key,params):key;function ensureI18n(){if(!I18N_LOAD)I18N_LOAD=import('./core/i18n.js').then(m=>{I18N=m;applyLanguage();return m;}).catch(()=>null);return I18N_LOAD;}
 import { blessingChoices, dailySeed, dateKey, endlessWavePlan, runScore, masteryStars, encodeChallenge, decodeChallenge, weeklyBoss, seasonFor, sortGroupScores, analyticsEvent, BOOK2_CHAPTERS, BOOK3_CHAPTERS, GROWTH_CHAPTERS, growthChapter, ENDLESS_VARIANTS, endlessVariant, dailyVariant, seasonObjectives, cosmeticTitle, chapterStages, BOSS_PROFILES, encodeGroup, decodeGroup, mergeGroupScores, analyticsFunnel, objectiveSpec, objectiveTick, bossPatternFor, effortProfile, perfSummary } from './core/growth.js';
 
 // ------------------------------------------------------------------ setup
@@ -50,7 +51,7 @@ function detectQuality() {
 const _prefersReduced = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 const SETTINGS = normalizeSettings((() => { try { return JSON.parse(localStorage.getItem(SET_KEY) || '{}'); } catch (e) { return {}; } })(),
   { shake: !_prefersReduced, reducedMotion: _prefersReduced });
-function applyAccessibilitySettings(){if(!document.body)return;document.body.classList.toggle('subs-off',!SETTINGS.subs);document.body.classList.toggle('subs-large',SETTINGS.subtitleSize==='large');document.body.classList.toggle('subs-xlarge',SETTINGS.subtitleSize==='xlarge');document.body.classList.toggle('high-contrast',!!SETTINGS.highContrast);document.body.classList.toggle('reduced-motion',SETTINGS.reducedMotion);document.querySelectorAll('[data-build-version]').forEach(el=>el.textContent='ELAH WARRIOR v'+BUILD_VERSION);}
+function applyAccessibilitySettings(){if(!document.body)return;document.body.classList.toggle('subs-off',!SETTINGS.subs);document.body.classList.toggle('subs-large',SETTINGS.subtitleSize==='large');document.body.classList.toggle('subs-xlarge',SETTINGS.subtitleSize==='xlarge');document.body.classList.toggle('high-contrast',!!SETTINGS.highContrast);document.body.classList.toggle('reduced-motion',SETTINGS.reducedMotion);document.body.classList.toggle('flash-reduction',!!SETTINGS.flashReduction);document.querySelectorAll('[data-build-version]').forEach(el=>el.textContent='ELAH WARRIOR v'+BUILD_VERSION);}
 if (typeof document !== 'undefined' && document.body) applyAccessibilitySettings();
 const difficultyProfile=()=>DIFFICULTY[SETTINGS.difficulty]||DIFFICULTY.warrior;
 const reducedMotion = () => !!SETTINGS.reducedMotion;
@@ -2879,7 +2880,8 @@ function hitstop(t, dir = null) {
   }
 }
 const flashEl = $('flash');
-function hurtFlash() { flashEl.style.opacity = reducedMotion() ? 0.35 : 1; setTimeout(() => flashEl.style.opacity = 0, reducedMotion() ? 70 : 120); }
+function hurtFlash() { if(SETTINGS.flashReduction){flashEl.style.opacity=0;return;} flashEl.style.opacity = reducedMotion() ? 0.35 : 1; setTimeout(() => flashEl.style.opacity = 0, reducedMotion() ? 70 : 120); }
+let soundCaptionSeq=0;function soundCaption(key,params={},ms=2200){if(!SETTINGS.soundCaptions)return;if(!I18N){ensureI18n().then(()=>soundCaption(key,params,ms));return;}const el=$('sound-caption');if(!el)return;const seq=++soundCaptionSeq;el.textContent=i18n(SETTINGS.lang||'en',key,params);el.classList.add('on');after(ms,()=>{if(seq===soundCaptionSeq)el.classList.remove('on');});}
 let toastT = 0;
 function toast(html, ms = 2600) { const t = $('toast'); t.innerHTML = html; t.classList.add('on'); toastT = ms / 1000; }
 // User-supplied strings (names, chat) must never reach innerHTML (Phase 7).
@@ -3972,7 +3974,7 @@ function updateBoss(b, dt) {
         SFX.sling && SFX.sling(); SFX.roar && SFX.roar();
         flashAt(throwPos, 2.5, 0.3, 0xff6600);
         dmgText(throwPos.clone().setY(throwPos.y + 0.5), 'HURLED!', 'crit');
-        prompt('INCOMING — DODGE!');
+        prompt('INCOMING — DODGE!');soundCaption('caption.incomingAttack');
         b.stoneThrowCd = 4.5 + Math.random() * 2.0;
         LOG('boss_stone_throw');
       }
@@ -6685,7 +6687,7 @@ function betaDiagnostics(){
     `fps: ${G.fps || 0} · quality: ${QUALITY} · DPR: ${DPR.toFixed(2)} · draw calls: ${renderer.info.render.calls} · tris: ${renderer.info.render.triangles}`,
     `cpu update/render ms: ${(G.cpuU || 0).toFixed(1)}/${(G.cpuR || 0).toFixed(1)} · frame median/p95/long/worst: ${perfSummary(G.frameMs||[]).medianMs}/${perfSummary(G.frameMs||[]).p95Ms}/${perfSummary(G.frameMs||[]).longFrames}/${perfSummary(G.frameMs||[]).worstMs}ms · load ms: ${nav ? Math.round(nav.duration) : 'n/a'}`,
     `device: touch=${isTouch} cores=${navigator.hardwareConcurrency || '?'} memoryGB=${navigator.deviceMemory || '?'} screen=${innerWidth}x${innerHeight}`,
-    `settings: difficulty=${SETTINGS.difficulty} cameraSens=${SETTINGS.cameraSens} subtitleSize=${SETTINGS.subtitleSize} highContrast=${!!SETTINGS.highContrast} lang=${SETTINGS.lang || 'en'} reducedMotion=${!!SETTINGS.reducedMotion} shake=${!!SETTINGS.shake} touch=${SETTINGS.touchLayout || 'standard'} remap=${JSON.stringify(SETTINGS.remap)}`,
+    `settings: difficulty=${SETTINGS.difficulty} cameraSens=${SETTINGS.cameraSens} subtitleSize=${SETTINGS.subtitleSize} highContrast=${!!SETTINGS.highContrast} flashReduction=${!!SETTINGS.flashReduction} soundCaptions=${!!SETTINGS.soundCaptions} lang=${SETTINGS.lang || 'en'} reducedMotion=${!!SETTINGS.reducedMotion} shake=${!!SETTINGS.shake} touch=${SETTINGS.touchLayout || 'standard'} remap=${JSON.stringify(SETTINGS.remap)}`,
     `errors: ${ERROR_RING.length?ERROR_RING.slice(-5).map(e=>e.at+' '+e.kind+': '+e.msg).join(' || '):'none captured'}`,
     `recent log: ${(G.log || []).slice(-8).map(x => x.type).join(', ') || '-'}`,
     'feedback: ' + (($('beta-feedback') && $('beta-feedback').value.trim()) || '(none written)'),
@@ -6703,6 +6705,7 @@ function downloadBetaReport(){
   after(2000, () => URL.revokeObjectURL(a.href)); toast('✅ Beta report downloaded.', 3200);
 }
 function applyLanguage(){
+  if(!I18N)ensureI18n();
   const lang=SETTINGS.lang||'en';document.documentElement.lang=lang==='yo'?'yo':'en';
   const set=(id,key,prefix='')=>{const el=$(id);if(el)el.textContent=prefix+tr(lang,key)};
   set('btn-play','play');set('btn-endless','lastStand','⚔️ ');set('btn-daily','daily','☀ ');
@@ -6714,6 +6717,10 @@ function applyLanguage(){
   set('set-export-save','exportSave','📤 ');set('set-import-save','importSave','📥 ');set('set-done','done');
   const bb=$('btn-back');if(bb){bb.textContent='‹';bb.setAttribute('aria-label',tr(lang,'back'));}set('paused-title','pause');set('btn-resume','resume');set('btn-restart','restart');set('btn-menu','mainMenu');
   set('beta-copy','copyReport');set('beta-download','downloadReport');
+  const setI=(id,key)=>{const el=$(id);if(el)el.textContent=i18n(lang,key);};
+  setI('set-contrast-label','a11y.highContrast');setI('set-flash-label','a11y.flashReduction');setI('set-flash-note','a11y.flashReductionNote');setI('set-captions-label','a11y.captions');setI('set-captions-note','a11y.captionsNote');
+  const aria=(id,key)=>{const el=$(id);if(el)el.setAttribute('aria-label',i18n(lang,key));};
+  aria('b-dodge','action.dodge');aria('b-parry','action.parry');aria('b-exec','action.execute');aria('b-lock','action.lockOn');aria('btn-pause','action.pause');aria('btn-mute','action.sound');aria('c','hud.gameView');
   if(lang==='yo'){const bs=$('beta-summary');if(bs)bs.textContent=tr(lang,'feedback')+' & '+tr(lang,'diagnostics');const bc=$('beta-checklist');if(bc&&bc.querySelector('b'))bc.querySelector('b').textContent=tr(lang,'betaChecklist');}
   document.querySelectorAll('#set-lang button').forEach(b=>{b.classList.toggle('on',b.dataset.lang===lang);b.setAttribute('aria-pressed',String(b.dataset.lang===lang))});
   const note=$('set-lang-note');if(note)note.textContent=lang==='yo'?tr(lang,'reviewNote'):'Yoruba covers key menus/objectives; full translation awaits review.';
@@ -7287,6 +7294,8 @@ function renderSettings() {
   const cam=$('set-camera'); if(cam){cam.value=Math.round(SETTINGS.cameraSens*100);$('set-camera-value').textContent=Math.round(SETTINGS.cameraSens*100)+'%';}
   document.querySelectorAll('#set-subsize button').forEach(b=>{b.classList.toggle('on',b.dataset.subsize===SETTINGS.subtitleSize);b.setAttribute('aria-pressed',String(b.dataset.subsize===SETTINGS.subtitleSize));});
   const con=$('set-contrast'); if(con){con.textContent=SETTINGS.highContrast?'ON':'OFF';con.classList.toggle('on',SETTINGS.highContrast);con.setAttribute('aria-pressed',String(SETTINGS.highContrast));}
+  const fl=$('set-flash'); if(fl){fl.textContent=SETTINGS.flashReduction?'ON':'OFF';fl.classList.toggle('on',!!SETTINGS.flashReduction);fl.setAttribute('aria-pressed',String(!!SETTINGS.flashReduction));}
+  const cap=$('set-captions'); if(cap){cap.textContent=SETTINGS.soundCaptions?'ON':'OFF';cap.classList.toggle('on',!!SETTINGS.soundCaptions);cap.setAttribute('aria-pressed',String(!!SETTINGS.soundCaptions));}
   renderRemap(); applyAccessibilitySettings();
   // Show/hide export+import buttons (always visible in settings)
   const expBtn = $('set-export-save'); if (expBtn) expBtn.style.display = '';
@@ -7310,6 +7319,8 @@ document.querySelectorAll('#set-difficulty button').forEach(b=>b.onclick=()=>{SE
 if($('set-camera'))$('set-camera').oninput=e=>{SETTINGS.cameraSens=e.target.value/100;saveSettings();$('set-camera-value').textContent=e.target.value+'%';};
 document.querySelectorAll('#set-subsize button').forEach(b=>b.onclick=()=>{SETTINGS.subtitleSize=b.dataset.subsize;saveSettings();renderSettings();});
 if($('set-contrast'))$('set-contrast').onclick=()=>{SETTINGS.highContrast=!SETTINGS.highContrast;saveSettings();renderSettings();};
+if($('set-flash'))$('set-flash').onclick=()=>{SETTINGS.flashReduction=!SETTINGS.flashReduction;saveSettings();applyAccessibilitySettings();renderSettings();};
+if($('set-captions'))$('set-captions').onclick=()=>{SETTINGS.soundCaptions=!SETTINGS.soundCaptions;saveSettings();renderSettings();if(SETTINGS.soundCaptions)soundCaption('caption.incomingAttack',{},1800);};
 let remapListening=null;
 function renderRemap(){const grid=$('remap-grid');if(!grid)return;grid.innerHTML='';for(const action of Object.keys(DEFAULT_REMAP)){const b=document.createElement('button');b.type='button';b.dataset.remap=action;b.className=remapListening===action?'listening':'';b.textContent=(remapListening===action?'PRESS KEY · ':'')+action.toUpperCase()+' · '+SETTINGS.remap[action].replace('Key','').replace('Space','SPACE');b.onclick=()=>{remapListening=action;renderRemap();};grid.appendChild(b);}}
 addEventListener('keydown',e=>{if(!remapListening)return;e.preventDefault();e.stopImmediatePropagation();if(e.code==='Escape'){remapListening=null;renderRemap();return;}if(!/^(Key[A-Z]|Digit[0-9]|Space|ShiftLeft|ShiftRight|ArrowUp|ArrowDown|ArrowLeft|ArrowRight)$/.test(e.code)){toastText('That key cannot be used for remapping.',2200);return;}const action=remapListening;const other=Object.keys(SETTINGS.remap).find(a=>a!==action&&SETTINGS.remap[a]===e.code);if(other)SETTINGS.remap[other]=SETTINGS.remap[action];SETTINGS.remap[action]=e.code;remapListening=null;saveSettings();renderRemap();toastText(action.toUpperCase()+' is now '+e.code.replace('Key',''),1800);},true);

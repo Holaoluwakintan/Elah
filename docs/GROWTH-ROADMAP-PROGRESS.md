@@ -361,3 +361,26 @@ separate launch blocker if that preview ships publicly.
 - Regression at this stage: `npm test` green (232 honest project checks,
   40 Node tests, perf budgets pass); public web and mobile bundles both
   61 files / 7.93 MiB with realism/procedural prototypes excluded.
+
+
+## 19. Dev arena, replacement preview, moderation UI, packs, a11y, compression
+
+- Procedural actors integrated behind `?dev=1` + `ELAH_DEV_ARENA=1` in one
+  arena with high/medium/low LODs, actor-count/detail controls, benchmark
+  and screenshots. Nine actors: high 382 meshes/51,276 tris, medium
+  382/21,514, low 337/10,739. SwiftShader only, not device FPS.
+- Original procedural realism-replacement preview built from generated
+  actors/textures/terrain/instancing only; dev-only and bundle-excluded.
+  It is a stylised replacement candidate, not photoreal/COD fidelity.
+- Moderation dev UI added over the loopback token-gated admin API:
+  reports/actions/scores, resolve/dismiss, mute/block, hide/flag. Public
+  online remains hidden/disabled.
+- Beta invite/recruitment pack, feedback triage templates, Android
+  versionCode/package decision pack (no change without delight), and Play
+  listing final draft added.
+- Accessibility/localization expansion integrated: expanded EN/Yorùbá draft
+  i18n helper, Reduce Flashes and Sound Captions settings/live region,
+  localized accessibility/HUD aria labels. Yorùbá remains draft for review.
+- Asset compression audit/gate added; Node server now brotli/gzip
+  compresses text/GLB/HDR with encoding-aware ETag and raw Range responses,
+  saving about 868 KB on hero GLB gzip transfer (more with brotli).

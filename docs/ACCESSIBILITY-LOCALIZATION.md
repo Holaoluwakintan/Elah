@@ -1,0 +1,265 @@
+# ELAH — Accessibility & Localization Audit + Expansion
+
+> **Scope of this change (new files only).** Audited at `8d16885`.
+> Added: this doc, `js/core/i18n.js` (pure dictionary/helper, **not
+> imported by the game yet**), and `tests/i18n_accessibility.test.mjs`
+> (standalone; not wired into `package.json`). No existing game, index,
+> style, package, or test file was edited. Nothing here changes public
+> online or realism. Every Yorùbá string is a **DRAFT needing delight /
+> native-speaker review** — see `docs/YORUBA-REVIEW.md`. This doc does
+> **not** claim WCAG conformance; statuses below are code-evidence
+> judgements, and several need device/screen-reader testing to settle.
+
+## 1. What exists today (evidence)
+
+### Settings model (`js/core/save.js` `normalizeSettings`, `index.html` #settings)
+
+Graphics (auto/low/med/high), music + SFX volume, vibration, narrator
+(recorded only, none ships, default off), Reduced Motion, Camera Shake,
+Gyro Aim, Subtitles + Subtitle Size (normal/large/XL), Difficulty
+(Story/Warrior/Mighty), Camera Sensitivity (40–200%), High Contrast
+HUD, keyboard remapping (8 actions), Language EN/YO, Touch Controls
+(standard/large/southpaw), save export/import, beta diagnostics.
+Settings are normalised defensively, so corrupt values cannot crash boot.
+
+### Accessibility strengths already in place
+
+- **Reduced motion honoured from the OS**: first run seeds
+  `reducedMotion`/`shake` from `prefers-reduced-motion`
+  (`js/game.js` `_prefersReduced`); CSS kills animation/transition under
+  both the media query and `body.reduced-motion`. In-game it softens
+  shake (off), hit-stop, slow-mo, flash, bloom, idle/trail motion.
+- **Dialog focus management**: 12 screens are `role="dialog"
+  aria-modal="true"` with `aria-labelledby`; `show()` traps Tab, focuses
+  the primary action on open, restores focus on close; Escape closes
+  settings/feats/live-ops/pause. Tab is only hijacked for lock-on
+  during play, so menu keyboard navigation survives.
+- **Visible focus**: `button/a/input:focus-visible` gets a 3px gold
+  outline with offset.
+- **Touch targets**: combat buttons are 66–104px (large layout
+  58–116px); top buttons, segmented controls, toggles, remap buttons,
+  beta actions are ≥44px; coarse-pointer menu buttons ≥48px. Combat
+  buttons carry text labels + `aria-label`s, not icon-only.
+- **Live regions exist**: `#prompt`, `#toast`, `#next-goal`,
+  `#growth-summary`, `#beta-diagnostics` are `aria-live="polite"`;
+  update banner is `role="status"`. Canvas has `role="img"` + label.
+- **Subtitles**: toggle + 3 sizes, backed panel behind story text;
+  gameplay toasts/prompts deliberately stay visible when subs are off.
+- **High Contrast HUD** toggle: black/white/gold toast, prompt, HP and
+  boss badges.
+- **Southpaw + large touch layouts**, camera sensitivity, gyro aim,
+  vibration that can be turned off, difficulty that does not gate
+  unlocks, next-goal guidance on the menu.
+- **Viewport** does not disable pinch zoom (`user-scalable` absent).
+
+### Localization today
+
+- `js/core/growth2.js` `STRINGS`: **59 keys** en/yo, `t(lang,key)`
+  falls back yo → en → key. `SETTINGS.lang` is `en|yo`; selecting
+  Yorùbá sets `<html lang="yo">` and shows a draft-review note.
+- `applyLanguage()` localizes ~30 element ids: main menu buttons,
+  settings labels, pause, back aria-label, beta copy/download.
+- `localizePrompt()` word-swaps Stage/Wave/Boss/Survive/Protect/
+  "Defeat the enemy"/seconds inside English prompt strings.
+- `docs/YORUBA-REVIEW.md` already holds a 58-row review sheet.
+
+## 2. Gaps, by severity
+
+### P0 — safety / cannot complete
+
+1. **Flashes are reduced, never off, and there is no flash setting.**
+   With Reduced Motion on, hurt flash is still opacity 0.35, lightning
+   `uFlash` 0.15 + bloom 1.1, combo flash 0.02. There is no separate
+   Reduce Flashes toggle, no photosensitivity warning, and no audit
+   against WCAG 2.3.1 (three flashes / flash thresholds) for lightning,
+   furnace, boss tells, executions. *Fix:* independent flash toggle
+   (copy ready: `a11y.flashReduction*`), default it from Reduced
+   Motion, measure worst-case sequences, add a first-run warning.
+2. **The 3D game itself is not screen-reader playable.** Canvas is one
+   `role="img"`; HP/boss HP/wave/objective/combo have no
+   `progressbar`/labelled values, story/verse cards and sequence
+   banners are not live regions, and combat state (incoming tell, low
+   health, objective done) is never announced. Menus/settings are
+   navigable; gameplay is not. This is the honest ceiling to state in
+   store copy until an announcement layer exists (copy ready:
+   `announce.*`, `hud.health`, `hud.bossHealth`). *Fix:* polite
+   objective/wave announcements, assertive-but-throttled critical
+   ones (low health, boss phase), labelled HP bars, live story card.
+3. **Focus indicator gaps.** `:focus-visible` covers
+   button/a/input only — not `select`, `textarea`, `summary`,
+   `[tabindex]`. Gold outline on gold `.gold` buttons needs contrast
+   verification. Multiplayer and leaderboard modals are not
+   `role="dialog"`, are outside the focus trap, and their inputs have
+   unassociated `<label>`s (also: several settings `<label for>` point
+   at `<button>`s, which is invalid — use `aria-labelledby`).
+   *Fix:* widen selector, dialog semantics + trap for mp/lb, fix labels.
+
+### P1 — major barriers
+
+4. **Live-region quality.** Toasts/prompts are polite-only, replaced
+   rapidly in combat, and `toast()` writes `innerHTML` (verses with
+   markup) into the live region; no `aria-atomic`, no throttling/
+   queue, so a screen reader can miss or garble the one prompt that
+   matters. Toasts also vanish in ~2.6s with no way to re-read
+   (WCAG 2.2.1 timing / cognitive). *Fix:* plain-text announce queue,
+   minimum dwell, pause-screen objective recap.
+5. **Captions cover story text only.** No sound captions for boss
+   tells, incoming attacks, horns, low health — the audio cues a Deaf
+   player misses are exactly the combat-critical ones. Subtitle size
+   applies only to `#s-text`/cinema verse, not toast/prompt/HUD/menu.
+   Narrator has no recordings, so there is no audio alternative either.
+   *Fix:* Sound Captions toggle (copy ready: `a11y.captions*`,
+   `caption.*`), speaker labels, extend size scaling to prompt/toast.
+6. **Contrast is asserted, not measured.** Small gold/cream text
+   (10–12px settings/menu summary, 8–9px touch-button labels, muted
+   `.tfoot`/banner text) sits on translucent panels over a moving 3D
+   scene; High Contrast only restyles toast/prompt/badges + a
+   `contrast(1.18)` filter on HUD — menus, settings, cards, level
+   tiles unchanged. No `forced-colors` or `prefers-contrast` support.
+   Colour alone carries meaning in places (red tell ring, HP colour,
+   rarity). *Fix:* measure worst-case (brightest scene) ratios vs
+   4.5:1 text / 3:1 large+UI, solid backing panels, forced-colors
+   block, icon+text alongside colour tells.
+7. **Southpaw and Large cannot combine.** `touchLayout` is one enum
+   (`standard|large|left`), so a left-handed player who needs large
+   targets must choose. No one-hand mode, no button opacity/size
+   slider, no custom positions, no hold-vs-toggle for push, no
+   auto-attack/aim-assist setting (lock-on exists but is a button).
+   *Fix:* split into `touchSide` + `touchScale`, add one-hand layout
+   (all actions one thumb + auto camera), opacity slider.
+8. **Remapping is partial.** 8 actions remap (with swap-on-conflict),
+   but movement (WASD/arrows), camera (Q/E), and hardcoded
+   Enter/C/Shift/L/Tab/F9/Escape cannot change and can collide with a
+   remap; no gamepad remap, no touch remap, action names in the grid
+   are unlocalized English. *Fix:* remap movement/camera, warn on
+   hardcoded collisions, localize action names (`action.*` ready).
+9. **Text scaling / reflow unverified.** Fixed-px UI, landscape-locked
+   play, menu already needs overflow workarounds at short heights.
+   200% browser zoom, Android font-scale, and Yorùbá's longer strings
+   have not been tested together (WCAG 1.4.4/1.4.10/1.4.12).
+   *Fix:* test matrix in §5; allow settings/menu scroll at all sizes.
+
+### P2 — cognitive / comfort
+
+10. Many simultaneous systems (blessings, relics, covenants, season,
+    feats) with timed toasts as the only teaching; no repeatable
+    tutorial, no "what do I do now" recap in pause, native `confirm()`
+    for reset/import (unlocalized, unstyled), strict level locking
+    with no Story-mode skip. Difficulty + next-goal help; a pause
+    objective recap and first-fight replay would help more.
+11. Camera: auto/cinematic moves and FOV effects have no comfort
+    setting beyond shake/reduced-motion; gyro has no calibration or
+    sensitivity. Vibration intensity is on/off only.
+
+## 3. Localization gaps
+
+- **Coverage**: `applyLanguage()` touches ~30 ids. Still English in
+  Yorùbá mode: endless variant buttons + objectives/hazards, season/
+  Adullam buttons, growth summary, next-goal label/detail (from
+  `nextGoal()`), mastery titles, HUD + touch `aria-label`s, settings
+  notes (reduced-motion/subtitle/difficulty/save/beta), difficulty +
+  touch + subtitle-size option labels, remap grid, toasts, prompts
+  (beyond 7 word-swaps), story/verse text, win/lose screens, PWA
+  banners, `<title>`/meta, reset/import confirms.
+- **`localizePrompt()` word-swapping** breaks Yorùbá word order and
+  grammar, cannot handle names/numbers/plurals, and silently leaves
+  mixed-language prompts. Replace with templated keys
+  (`objective.*`, `prompt.*` in the new dictionary).
+- **Numbers/dates** use default-locale `toLocaleString()`; Daily Trial
+  date handling is not locale-formatted. `formatNumber()` in the new
+  helper covers numbers; dates still need a decision.
+- **Font**: Georgia/Times/system-ui stack — `ẹ ọ ṣ` + stacked tone
+  marks (e.g. `ÌṢẸ́GUN`) are unverified on Android/web; uppercase
+  button text compounds it. Test the glyph string in §5 before locking.
+- **Review-sheet vs shipped wording conflicts** (delight to settle;
+  new dictionary keeps shipped wording for continuity): settings
+  `ÈTÒ` vs `Àwọn Ètò`; objective `Èrò` vs `Ète`; subtitles
+  `Àkọlé ìsàlẹ̀` vs `Ọ̀rọ̀ ìtìlẹ́yìn`; narrator `Olùròyìn` vs
+  `Aláṣàlàyé`; touch `Ìdarí ìfọwọ́kàn` vs `Ìṣàkóso ìfọwọ́kàn`;
+  done `Ó DÁRA` vs `Ó parí`; main menu `OJÚ-ÌWÉ ÀKỌ́KỌ́` vs
+  `Àkójọpọ̀ Àkọ́kọ́`; win/lose tone (short title vs grace line);
+  loanwords `káàdì/kámẹ́rà/fídíò/Beta`.
+- No pseudo-localization, key-parity test, or string-length budget
+  existed; the new standalone test adds parity/placeholder guards.
+
+## 4. What was added (new files only)
+
+### `js/core/i18n.js` — pure helper, now integrated for accessibility surfaces
+
+- **205 keys** en + yo-draft (parity enforced), grouped:
+  menu 39, endless 37 (all 6 variants × name/objective/hazard),
+  objective 13, prompt 10, action 10, hud 6, pause 4, win 2, lose 3,
+  settings 52, a11y 14, caption 7, announce 8. (Settings count
+  includes beta/feedback + remap copy.)
+- `normalizeLocale()` — accepts `yo`, `yo-NG`, `YO_ng`, `Yorùbá`,
+  `en-US`…; unknown/corrupt → `en`, never throws.
+- `translate(locale, key, params)` — fallback yo → en → key (never a
+  blank button); `{name}` interpolation, missing params stay visible;
+  prototype keys (`__proto__` etc.) treated as unknown.
+- `createTranslator()`, `missingKeys()`, `coverage()` (presence only —
+  `draft:true` for yo even at 100%), `formatNumber()` (Intl, safe
+  fallback), `LOCALE_META` with `draft` flag load-bearing for UI copy.
+- Proposed-surface copy included so integration needs no new wording
+  decisions: Reduce Flashes, Sound Captions + caption lines,
+  screen-reader announcements, HUD health labels.
+
+### `tests/i18n_accessibility.test.mjs` — standalone
+
+12 tests: locale normalisation/fallback, en↔yo key parity, group +
+variant coverage, placeholder parity, interpolation edge cases,
+prototype-key safety, draft-flag honesty, diacritic retention,
+number formatting, frozen dictionaries.
+Run: `node --test tests/i18n_accessibility.test.mjs` → 12/12 pass.
+
+## 5. Integration steps (require editing existing files — not done here)
+
+1. `js/game.js`: import `createTranslator` from `core/i18n.js`;
+   replace `growth2` `STRINGS`/`t` usage; rewrite `applyLanguage()`
+   to walk `data-i18n` / `data-i18n-aria` attributes; localize
+   aria-labels, settings notes, option labels, growth summary,
+   next-goal (needs `nextGoal()` to return keys+params, in
+   `growth2.js`), endless variants (keys exist; `growth.js` data
+   stays English source-of-truth for ids/objectives).
+2. Replace `localizePrompt()` regex with templated `prompt.*` /
+   `objective.*` keys at call sites.
+3. `index.html`: add `data-i18n*` attributes; dialog semantics for
+   mp/lb modals; fix `label for` → `aria-labelledby`; HP/boss
+   `progressbar`s; announce live region.
+4. `style.css`: focus-visible for select/textarea/summary/tabindex;
+   forced-colors block; subtitle size for toast/prompt; solid panels
+   where contrast fails.
+5. `js/core/save.js`: split `touchLayout` → side+scale (migrate old
+   value), add `flashReduction`, `captions` settings.
+6. `package.json`: add the new test to the `test` script.
+7. Delight/native review of all Yorùbá (new + conflicts in §3), then
+   flip `LOCALE_META.yo.draft` and the in-game draft note.
+
+## 6. Manual test checklist (before claiming any of this works)
+
+- [ ] Keyboard-only: menu → settings → level select → pause → resume;
+      focus always visible, never lost behind a modal; Escape sane.
+- [ ] Screen readers: NVDA + VoiceOver + TalkBack on menu/settings;
+      objective/wave/low-health announcements once integrated.
+- [ ] 200% zoom + Android largest font: menu, settings, level select
+      usable in landscape; no clipped Yorùbá buttons.
+- [ ] Contrast: measure smallest gold text over brightest scene;
+      High Contrast on/off; Windows forced-colors.
+- [ ] Reduced Motion + Reduce Flashes (setting built; verify): lightning, furnace,
+      boss phase, execution, hurt — count flashes, check comfort.
+- [ ] Touch: southpaw, large, (proposed) southpaw+large and one-hand;
+      accidental-tap rate; safe areas on notched phones.
+- [ ] Captions/subtitles: XL size, story + prompt + toast readable at
+      arm's length; sound captions for boss tell with sound off.
+- [ ] Yorùbá glyphs: `ẹ ọ ṣ Ẹ Ọ Ṣ ì í ẹ́ ọ̀ ṣẹ́ ÌṢẸ́GUN` in every
+      font/weight/uppercase used, Android + web; native-speaker pass.
+- [ ] Remap every action incl. collisions with Enter/C/Shift/Tab;
+      gamepad-only menu + play.
+
+## 7. Decisions for delight
+
+1. Yorùbá terminology conflicts in §3 + full-diacritics-everywhere?
+2. Win/lose: short title only, or grace/encouragement line as subtitle?
+3. Reduce Flashes: separate toggle (recommended) or fold into
+   Reduced Motion? Default on for first run?
+4. One-hand mode worth building, or southpaw+large split enough?
+5. Store-copy honesty line on screen-reader gameplay until §2.2 lands.
