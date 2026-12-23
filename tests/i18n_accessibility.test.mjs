@@ -110,7 +110,7 @@ test('coverage reports presence, not review approval', () => {
   assert.equal(yo.translated, yo.total);
   assert.deepEqual(yo.missing, []);
   assert.equal(yo.draft, true, '100% key coverage must not imply reviewed Yoruba');
-  assert.ok(yo.total >= 140, `expanded dictionary, got ${yo.total} keys`);
+  assert.ok(yo.total >= 212, `expanded dictionary, got ${yo.total} keys`);
   assert.equal(coverage('nonsense').locale, 'en');
 });
 
@@ -137,4 +137,14 @@ test('dictionaries are frozen against accidental mutation', () => {
   assert.ok(Object.isFrozen(STRINGS.en));
   assert.ok(Object.isFrozen(STRINGS.yo));
   assert.ok(Object.isFrozen(SUPPORTED_LOCALES));
+});
+
+test('gameplay announcements + southpaw-large keys exist in both locales', () => {
+  for (const key of ['announce.paused','announce.resumed','announce.wave','announce.bossPhase',
+    'announce.bossIntro','announce.lowHealth','announce.victory','announce.defeat',
+    'announce.controllerConnected','announce.controllerDisconnected','announce.levelUnlocked',
+    'settings.touchSouthpawLarge','settings.refreshDiagnostics','settings.betaPrivacyNote']) {
+    assert.ok(STRINGS.en[key] && STRINGS.yo[key], key);
+  }
+  assert.match(translate('en','announce.bossIntro',{name:'Goliath'}),/Goliath/);
 });

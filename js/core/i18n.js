@@ -248,6 +248,13 @@ const en = {
   'announce.controllerConnected': 'Controller connected',
   'announce.controllerDisconnected': 'Controller disconnected — game paused',
   'announce.levelUnlocked': 'Level {level} unlocked',
+  'announce.bossIntro': '{name} approaches — watch the tell ring, dodge or parry',
+  'announce.lowHealth': 'Health low — find safety or heal',
+  'announce.victory': 'Victory. Level {level} complete',
+  'announce.defeat': 'You have fallen. Rise again when ready',
+  'settings.touchSouthpawLarge': 'SOUTHPAW + LARGE',
+  'settings.refreshDiagnostics': 'REFRESH DIAGNOSTICS',
+  'settings.betaPrivacyNote': 'Nothing is sent automatically. Copy or download a report and share it with the Blossom team yourself.',
 };
 
 // DRAFT Yorùbá — delight / native-speaker review required for every line.
@@ -463,6 +470,13 @@ const yo = {
   'announce.controllerConnected': 'Olùdarí ti sopọ̀',
   'announce.controllerDisconnected': 'Olùdarí ti yà — erè náà ti dúró díẹ̀',
   'announce.levelUnlocked': 'Ìpele {level} ti ṣí',
+  'announce.bossIntro': '{name} ń bọ̀ — wo àmì ìkìlọ̀, yẹ̀ sílẹ̀ tàbí dènà',
+  'announce.lowHealth': 'Ìlera ti dín kù — wá ààbò tàbí gba ìwòsàn',
+  'announce.victory': 'Ìṣẹ́gun. Ìpele {level} ti parí',
+  'announce.defeat': 'O ti ṣubú. Dìde padà nígbà tí o bá ṣetán',
+  'settings.touchSouthpawLarge': 'ÒSÌ + ŃLÁ',
+  'settings.refreshDiagnostics': 'TÚN ÀYẸ̀WÒ ṢE',
+  'settings.betaPrivacyNote': 'Kò sí ohun tí a fi ránṣẹ́ fúnra rẹ̀. Da ìròyìn kọ tàbí gbà á, kí o sì pín in pẹ̀lú ẹgbẹ́ Blossom fúnra rẹ.',
 };
 
 export const STRINGS = Object.freeze({ en: Object.freeze(en), yo: Object.freeze(yo) });

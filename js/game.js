@@ -2419,11 +2419,11 @@ function bossPhase(e,phase,name){
   if(!e||e._phaseShown>=phase)return;e._phaseShown=phase;e.speed=(e.speed||3)*(phase===2?1.07:1.12);e.dmg=(e.dmg||10)*(phase===2?1.08:1.14);bossPatternTrigger(e,phase);
   SFX.horn&&SFX.horn();shake(reducedMotion()?.1:.4);flashAt(e.pos.clone().setY(e.pos.y+2.3),3.6,.55,phase===2?0xffd98a:0xff7a40);
   toast(`<b>${(name||e.kind||'BOSS').toUpperCase()} · PHASE ${phase}</b><br><i>${phase===2?'He presses harder — watch the tell.':'Final fury — dodge, parry, finish him.'}</i>`,3200);
-  LOG('boss_phase',{kind:e.kind,phase});
+  LOG('boss_phase',{kind:e.kind,phase}); announceSr('announce.bossPhase',{name:name||e.kind||'Boss',phase},true);
 }
 function bossIntro(e,name){
   if(!e)return;SFX.horn&&SFX.horn();shake(reducedMotion()?0.12:0.45);
-  toast(`<b>⚔ ${name.toUpperCase()}</b><br><i>Watch the red tell ring — dodge or parry the committed strike.</i>`,3400);
+  announceSr('announce.bossIntro',{name},true); toast(`<b>⚔ ${name.toUpperCase()}</b><br><i>Watch the red tell ring — dodge or parry the committed strike.</i>`,3400);
   flashAt(e.pos.clone().setY(e.pos.y+2.2),3.2,0.5,0xffd98a);
   if(!reducedMotion()){const hp=e.headPos(new THREE.Vector3());G.cine={pos:new THREE.Vector3(e.pos.x+2.6,e.pos.y+2.1,e.pos.z+5.2),look:hp,snap:false};after(1500,()=>{if(G.phase==='play')G.cine=null;});}
 }
@@ -2608,10 +2608,11 @@ const take = _pressQ.take;
 function applyTouchLayout() {
   const t = $('touch');
   if (!t) return;
-  t.classList.toggle('touch-large', SETTINGS.touchLayout === 'large');
-  t.classList.toggle('touch-left', SETTINGS.touchLayout === 'left');
+  const tl = SETTINGS.touchLayout || 'standard';
+  t.classList.toggle('touch-large', tl === 'large' || tl === 'left-large');
+  t.classList.toggle('touch-left', tl === 'left' || tl === 'left-large');
   const stick = $('stick');
-  if (stick) { stick.style.right = 'auto'; stick.style.left = SETTINGS.touchLayout === 'left' ? 'calc(100% - 110px)' : '110px'; stick.style.top = 'calc(100% - 110px)'; }
+  if (stick) { stick.style.right = 'auto'; stick.style.left = (tl === 'left' || tl === 'left-large') ? 'calc(100% - 110px)' : '110px'; stick.style.top = 'calc(100% - 110px)'; }
 }
 
 // ── FPS Monitor HUD toggle (F9) ─────────────────────────────
@@ -2628,7 +2629,7 @@ document.addEventListener('keydown', (e) => {
 
 function setupInput() {
   const stick = $('stick'), knob = $('knob'), zone = $('stick-zone'); let sid = null, cx = 0, cy = 0; const R = 52;
-  const homeStick = () => { stick.style.right = 'auto'; stick.style.left = (SETTINGS.touchLayout === 'left') ? 'calc(100% - 110px)' : '110px'; stick.style.top = 'calc(100% - 110px)'; knob.style.transform = ''; stick.classList.remove('active'); };
+  const homeStick = () => { stick.style.right = 'auto'; stick.style.left = (SETTINGS.touchLayout === 'left' || SETTINGS.touchLayout === 'left-large') ? 'calc(100% - 110px)' : '110px'; stick.style.top = 'calc(100% - 110px)'; knob.style.transform = ''; stick.classList.remove('active'); };
   zone.addEventListener('pointerdown', (e) => { if (sid !== null) return; sid = e.pointerId; zone.setPointerCapture(sid); cx = e.clientX; cy = e.clientY; stick.style.left = cx + 'px'; stick.style.top = cy + 'px'; stick.classList.add('active'); audioInit(); e.preventDefault(); });
   zone.addEventListener('pointermove', (e) => { if (e.pointerId !== sid) return; let dx = e.clientX - cx, dy = e.clientY - cy; const d = Math.hypot(dx, dy); if (d > R) { dx *= R / d; dy *= R / d; } knob.style.transform = `translate(${dx}px,${dy}px)`; IN.x = dx / R; IN.y = dy / R; });
   const end = (e) => { if (e.pointerId !== sid) return; sid = null; IN.x = IN.y = 0; homeStick(); };
@@ -2690,14 +2691,14 @@ const GP = {
 window.addEventListener('gamepadconnected', (e) => {
   GP.connected = true;
   const name = (e.gamepad.id || 'CONTROLLER').replace(/\(.*\)/, '').trim().toUpperCase();
-  toast(`🎮 ${name.slice(0, 24)} READY`, 3500);
+  toast(`🎮 ${name.slice(0, 24)} READY`, 3500); announceSr('announce.controllerConnected');
   SFX.shofar && SFX.shofar();
 });
 window.addEventListener('gamepaddisconnected', () => {
   GP.connected = false; GP.lastButtons={}; IN.kx=0; IN.ky=0; IN.push=false;
   const wasPlaying=typeof G!=='undefined'&&(G.phase==='play'||G.phase==='adullam')&&!G.paused;
   if(wasPlaying)togglePause(true);
-  toast(wasPlaying?'🎮 CONTROLLER DISCONNECTED — PAUSED':'🎮 CONTROLLER DISCONNECTED', 3500);
+  toast(wasPlaying?'🎮 CONTROLLER DISCONNECTED — PAUSED':'🎮 CONTROLLER DISCONNECTED', 3500); announceSr('announce.controllerDisconnected',{},true);
 });
 
 function pollGamepad(dt = 1 / 60) {
@@ -2881,6 +2882,11 @@ function hitstop(t, dir = null) {
 }
 const flashEl = $('flash');
 function hurtFlash() { if(SETTINGS.flashReduction){flashEl.style.opacity=0;return;} flashEl.style.opacity = reducedMotion() ? 0.35 : 1; setTimeout(() => flashEl.style.opacity = 0, reducedMotion() ? 70 : 120); }
+let srAnnounceSeq=0;
+// Screen-reader gameplay announcements (polite status + assertive alert).
+// Independent of visual captions: SR users get pause/wave/boss/objective
+// events even when sound captions are off. Deduped + cleared so repeats speak.
+function announceSr(key,params={},assertive=false){const speak=()=>{const el=$(assertive?'sr-alert':'sr-announce');if(!el)return;const seq=++srAnnounceSeq;el.textContent='';requestAnimationFrame(()=>{if(seq===srAnnounceSeq)el.textContent=i18n(SETTINGS.lang||'en',key,params);});};if(!I18N){ensureI18n().then(speak);return;}speak();}
 let soundCaptionSeq=0;function soundCaption(key,params={},ms=2200){if(!SETTINGS.soundCaptions)return;if(!I18N){ensureI18n().then(()=>soundCaption(key,params,ms));return;}const el=$('sound-caption');if(!el)return;const seq=++soundCaptionSeq;el.textContent=i18n(SETTINGS.lang||'en',key,params);el.classList.add('on');after(ms,()=>{if(seq===soundCaptionSeq)el.classList.remove('on');});}
 let toastT = 0;
 function toast(html, ms = 2600) { const t = $('toast'); t.innerHTML = html; t.classList.add('on'); toastT = ms / 1000; }
@@ -2959,14 +2965,14 @@ function damagePlayer(dmg, from) {
   if (P.state === 'parry' && G.covenant === 'shield') dmg *= 0.7; // Shield of Faith: late block still turns 30% of the blow
   if (P.state === 'push' && G.fin) { G.fin.prog = Math.max(0, G.fin.prog - 0.03); P.poseT = 0; LOG('torn'); if (!G.fin.tornTold) { G.fin.tornTold = true; toast('They tear you from the pillars! <b>Fight them off</b>, then take hold again.', 3000); } }
   if (G.angel && G.angel.t < 3.2) return;
-  P.hp -= dmg; LOG('player_hit', { dmg, hp: Math.round(P.hp) }); SFX.hurt(); vibrate(dmg > 20 ? 90 : 45);
+  P.hp -= dmg; LOG('player_hit', { dmg, hp: Math.round(P.hp) }); if(P.hp>0&&P.hp<=STATS().maxHp*.25&&now()-(G._lowHpAnnounce||0)>20){G._lowHpAnnounce=now();announceSr('announce.lowHealth',{},true);soundCaption('caption.lowHealth');} SFX.hurt(); vibrate(dmg > 20 ? 90 : 45);
   if (gradePass && gradePass.uniforms.uChroma && !reducedMotion()) gradePass.uniforms.uChroma.value = Math.min(1, (dmg / 25)); hurtFlash(); shake(0.35); P.flash = 1;
   const dir = tmpV.copy(P.pos).sub(from).setY(0).normalize(); blood(P.headPos(new THREE.Vector3()).setY(P.pos.y + 1.2), dir, 10, 0.8);
   P.vel.addScaledVector(dir, 6);
   dmgText(P.headPos(new THREE.Vector3()), '-' + Math.round(dmg));
   const st = STATS();
   if (P.hp <= st.maxHp * 0.25 && !G.angelUsed && P.hp > -999) { if (P.hp < 1) P.hp = 1; startAngel(); return; }
-  if (P.hp <= 0) { G.deaths=(G.deaths||0)+1; P.hp = 0; P.state = 'dead'; P.st = 0; P.play('Death01', { loop: false, fade: 0.1 }); LOG('player_dead'); after(2200, () => { if (P.state === 'dead') { G.phase = 'lost'; if(G.isEndless)return; $('lverse').innerHTML = LEVEL === 1 && G.stage === 'escape' ? '“…and David fled, and escaped that night.”<span>1 Samuel 19:10 (KJV) · Rise and run again</span>' : LEVEL === 6 ? '“For by thee I have run through a troop; and by my God have I leaped over a wall.”<span>Psalm 18:29 (KJV)</span>' : LEVEL === 5 ? '“…is not the LORD gone out before thee?”<span>Judges 4:14 (KJV)</span>' : LEVEL === 4 ? '“Be strong and of a good courage, fear not, nor be afraid of them: for the LORD thy God, he it is that doth go with thee…”<span>Deuteronomy 31:6 (KJV)</span>' : LEVEL === 9 ? '“When thou passest through the waters, I will be with thee.”<span>Isaiah 43:2 (KJV)</span>' : LEVEL === 8 ? '“The LORD is my light and my salvation; whom shall I fear?”<span>Psalm 27:1 (KJV)</span>' : LEVEL === 7 ? '“Be strong and of a good courage; be not afraid…for the LORD thy God is with thee whithersoever thou goest.”<span>Joshua 1:9 (KJV)</span>' : LEVEL === 3 ? '“But thou, O LORD, art a shield for me; my glory, and the lifter up of mine head.”<span>Psalm 3:3 (KJV)</span>' : LEVEL === 2 ? '“Not by might, nor by power, but by my spirit, saith the LORD of hosts.”<span>Zechariah 4:6 (KJV)</span>' : '“The LORD that delivered me out of the paw of the lion, and out of the paw of the bear, he will deliver me out of the hand of this Philistine.”<span>1 Samuel 17:37 (KJV)</span>'; show('lose'); } }); return; }
+  if (P.hp <= 0) { G.deaths=(G.deaths||0)+1; P.hp = 0; P.state = 'dead'; P.st = 0; P.play('Death01', { loop: false, fade: 0.1 }); LOG('player_dead'); announceSr('announce.defeat',{},true); after(2200, () => { if (P.state === 'dead') { G.phase = 'lost'; if(G.isEndless)return; $('lverse').innerHTML = LEVEL === 1 && G.stage === 'escape' ? '“…and David fled, and escaped that night.”<span>1 Samuel 19:10 (KJV) · Rise and run again</span>' : LEVEL === 6 ? '“For by thee I have run through a troop; and by my God have I leaped over a wall.”<span>Psalm 18:29 (KJV)</span>' : LEVEL === 5 ? '“…is not the LORD gone out before thee?”<span>Judges 4:14 (KJV)</span>' : LEVEL === 4 ? '“Be strong and of a good courage, fear not, nor be afraid of them: for the LORD thy God, he it is that doth go with thee…”<span>Deuteronomy 31:6 (KJV)</span>' : LEVEL === 9 ? '“When thou passest through the waters, I will be with thee.”<span>Isaiah 43:2 (KJV)</span>' : LEVEL === 8 ? '“The LORD is my light and my salvation; whom shall I fear?”<span>Psalm 27:1 (KJV)</span>' : LEVEL === 7 ? '“Be strong and of a good courage; be not afraid…for the LORD thy God is with thee whithersoever thou goest.”<span>Joshua 1:9 (KJV)</span>' : LEVEL === 3 ? '“But thou, O LORD, art a shield for me; my glory, and the lifter up of mine head.”<span>Psalm 3:3 (KJV)</span>' : LEVEL === 2 ? '“Not by might, nor by power, but by my spirit, saith the LORD of hosts.”<span>Zechariah 4:6 (KJV)</span>' : '“The LORD that delivered me out of the paw of the lion, and out of the paw of the bear, he will deliver me out of the hand of this Philistine.”<span>1 Samuel 17:37 (KJV)</span>'; show('lose'); } }); return; }
   if (!P._rage && (P.state !== 'attack' || dmg > 20)) { P.state = 'hit'; P.st = 0; P.play('Hit_Chest', { loop: false, ts: 1.4, restart: true, fade: 0.08 }); }
 }
 function inputVec() {
@@ -4570,7 +4576,7 @@ function winGame() {
       bAdullam.textContent = '🏛️ ENTER CAVE OF ADULLAM';
     }
   }
-  after(600, () => { show('win'); $('hud').classList.add('hidden'); $('touch').classList.add('hidden'); $('toast').classList.remove('on'); toastT = 0; });
+  after(600, () => { show('win'); announceSr('announce.victory',{level:LEVEL}); if(NX)announceSr('announce.levelUnlocked',{level:NX}); $('hud').classList.add('hidden'); $('touch').classList.add('hidden'); $('toast').classList.remove('on'); toastT = 0; });
   if (BOT && Q.has('chain') && NX) after(3500, () => $('btn-next').click());
 
   // ── Submit score to Hall of Valor leaderboard ─────────────
@@ -6010,7 +6016,7 @@ const _timersHeld = () => G.paused || (!BOT && typeof document !== 'undefined' &
 const { sleep, until, after } = createFlowTimers({ getFlow: () => G.flowId || 0, isHeld: _timersHeld });
 function togglePause(force) {
   if (G.phase !== 'play' && G.phase !== 'adullam' && !G.paused) return;
-  G.paused = force ?? !G.paused; show('paused', G.paused); LOG('pause_toggle', { paused: G.paused, hidden: document.hidden });
+  G.paused = force ?? !G.paused; show('paused', G.paused); LOG('pause_toggle', { paused: G.paused, hidden: document.hidden }); announceSr(G.paused?'announce.paused':'announce.resumed');
 }
 
 // ------------------------------------------------------------------ camera
@@ -6635,7 +6641,7 @@ async function runEndlessLoop(){
     await blessingPanel();
     if(G.hordeWave%5===0){const extract=await extractionPanel();if(extract){G.extracted=true;break;}}
     if(G.hordeWave%3===0&&G.relics.length<RELIC_DEFS.length){await relicPanel();unlockFeat('relic_keeper');await upgradePanel(`ENTER WAVE ${G.hordeWave+1}`);}
-    G.hordeWave++;
+    G.hordeWave++; announceSr('announce.wave',{wave:G.hordeWave});
   }
   finishEndless(!!G.extracted);
 }
@@ -6720,6 +6726,18 @@ function applyLanguage(){
   const setI=(id,key)=>{const el=$(id);if(el)el.textContent=i18n(lang,key);};
   setI('set-contrast-label','a11y.highContrast');setI('set-flash-label','a11y.flashReduction');setI('set-flash-note','a11y.flashReductionNote');setI('set-captions-label','a11y.captions');setI('set-captions-note','a11y.captionsNote');
   const aria=(id,key)=>{const el=$(id);if(el)el.setAttribute('aria-label',i18n(lang,key));};
+  setI('btn-pause-adullam','menu.returnAdullam');setI('btn-psettings','pause.settings');setI('rotate-text','menu.rotate');
+  setI('beta-refresh','settings.refreshDiagnostics');setI('beta-privacy-note','settings.betaPrivacyNote');
+  setI('set-gyro-label','settings.gyroAim');setI('set-camera-label','settings.cameraSensitivity');
+  setI('set-difficulty-label','settings.difficulty');setI('set-difficulty-note','settings.difficultyNote');
+  setI('set-subsize-label','a11y.subtitleSize');setI('set-save-note','settings.saveNote');setI('set-apply','settings.restartToApply');
+  setI('btn-again','menu.playAgain');setI('btn-win-adullam','menu.returnAdullam');setI('btn-retry','lose.riseAgain');
+  const seg=(sel,map)=>document.querySelectorAll(sel).forEach(b=>{const k=map[b.dataset.tl||b.dataset.difficulty||b.dataset.q||b.dataset.subsize];if(k)b.textContent=i18n(lang,k);});
+  seg('#set-touch-layout button',{standard:'settings.touchDefault',large:'settings.touchLarge',left:'settings.touchSouthpaw','left-large':'settings.touchSouthpawLarge'});
+  seg('#set-difficulty button',{story:'settings.difficultyStory',warrior:'settings.difficultyWarrior',mighty:'settings.difficultyMighty'});
+  seg('#set-q button',{auto:'settings.graphicsAuto',low:'settings.graphicsLow',med:'settings.graphicsMedium',high:'settings.graphicsHigh'});
+  seg('#set-subsize button',{normal:'a11y.subtitleNormal',large:'a11y.subtitleLarge',xlarge:'a11y.subtitleXLarge'});
+  const skip=$('story-skip');if(skip)skip.textContent=i18n(lang,'prompt.tapToSkip');
   aria('b-dodge','action.dodge');aria('b-parry','action.parry');aria('b-exec','action.execute');aria('b-lock','action.lockOn');aria('btn-pause','action.pause');aria('btn-mute','action.sound');aria('c','hud.gameView');
   if(lang==='yo'){const bs=$('beta-summary');if(bs)bs.textContent=tr(lang,'feedback')+' & '+tr(lang,'diagnostics');const bc=$('beta-checklist');if(bc&&bc.querySelector('b'))bc.querySelector('b').textContent=tr(lang,'betaChecklist');}
   document.querySelectorAll('#set-lang button').forEach(b=>{b.classList.toggle('on',b.dataset.lang===lang);b.setAttribute('aria-pressed',String(b.dataset.lang===lang))});

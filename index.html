@@ -115,12 +115,12 @@
     <div class="srow"><label for="set-motion" id="set-motion-label">Reduced Motion</label><button class="tog" id="set-motion" aria-label="Reduced motion" aria-pressed="false"></button></div>
     <div class="snote">Reduced Motion softens hit-stop, slow motion, flashes and camera shake.</div>
     <div class="srow"><label for="set-shake" id="set-shake-label">Camera Shake</label><button class="tog" id="set-shake" aria-label="Camera shake" aria-pressed="false"></button></div>
-    <div class="srow"><label for="set-gyro">Gyro Aim</label><button class="tog" id="set-gyro" aria-label="Gyro aim" aria-pressed="false"></button></div>
+    <div class="srow"><label for="set-gyro" id="set-gyro-label">Gyro Aim</label><button class="tog" id="set-gyro" aria-label="Gyro aim" aria-pressed="false"></button></div>
     <div class="srow"><label for="set-subs" id="set-subs-label">Subtitles</label><button class="tog" id="set-subs" aria-label="Subtitles" aria-pressed="false"></button></div>
     <div class="snote">Subtitles cover story text and verses. Gameplay toasts and prompts always stay visible.</div>
     <div class="srow"><label id="set-difficulty-label">Difficulty</label><div class="seg" id="set-difficulty" role="group" aria-labelledby="set-difficulty-label"><button data-difficulty="story">STORY</button><button data-difficulty="warrior">WARRIOR</button><button data-difficulty="mighty">MIGHTY</button></div></div>
     <div class="snote" id="set-difficulty-note">Story softens damage taken; Mighty is for mastery runs. Progress and unlocks are the same.</div>
-    <div class="srow"><label for="set-camera">Camera Sensitivity</label><input type="range" id="set-camera" aria-label="Camera sensitivity" min="40" max="200" step="5"><b id="set-camera-value">100%</b></div>
+    <div class="srow"><label for="set-camera" id="set-camera-label">Camera Sensitivity</label><input type="range" id="set-camera" aria-label="Camera sensitivity" min="40" max="200" step="5"><b id="set-camera-value">100%</b></div>
     <div class="srow"><label id="set-subsize-label">Subtitle Size</label><div class="seg" id="set-subsize" role="group" aria-labelledby="set-subsize-label"><button data-subsize="normal">NORMAL</button><button data-subsize="large">LARGE</button><button data-subsize="xlarge">XL</button></div></div>
     <div class="srow"><label for="set-contrast" id="set-contrast-label">High Contrast HUD</label><button class="tog" id="set-contrast" aria-label="High contrast HUD" aria-pressed="false"></button></div>
     <div class="srow"><label for="set-flash" id="set-flash-label">Reduce Flashes</label><button class="tog" id="set-flash" aria-label="Reduce flashes" aria-pressed="false"></button></div>
@@ -130,7 +130,7 @@
     <details class="beta-box" id="remap-box"><summary>KEYBOARD CONTROLS · TAP TO REMAP</summary><div class="snote">Choose an action, then press a key. Escape cancels. Movement stays WASD/arrows; Q/E turn camera.</div><div class="remap-grid" id="remap-grid"></div><button id="remap-reset" type="button">RESET KEYS</button></details>
     <div class="snote build-version" data-build-version>ELAH WARRIOR v2.0.0-beta.1</div>
     <div class="srow"><label id="set-lang-label">Language / Èdè</label><div class="seg" id="set-lang" role="group" aria-labelledby="set-lang-label"><button data-lang="en">ENGLISH</button><button data-lang="yo">YORÙBÁ</button></div></div><div class="snote" id="set-lang-note"></div>
-    <div class="srow"><label id="set-touch-label">Touch Controls</label><div class="seg" id="set-touch-layout" role="group" aria-labelledby="set-touch-label"><button data-tl="standard">DEFAULT</button><button data-tl="large">LARGE</button><button data-tl="left">SOUTHPAW</button></div></div>
+    <div class="srow"><label id="set-touch-label">Touch Controls</label><div class="seg" id="set-touch-layout" role="group" aria-labelledby="set-touch-label"><button data-tl="standard">DEFAULT</button><button data-tl="large">LARGE</button><button data-tl="left">SOUTHPAW</button><button data-tl="left-large">SOUTHPAW + LARGE</button></div></div>
     <div class="srow save-backup-row">
       <label id="set-save-label">Save Backup</label>
       <div class="seg save-seg">
@@ -141,7 +141,7 @@
     <div class="snote" id="set-save-note">Export before changing device or clearing browser data. Import replaces progress on this device only.</div>
     <details class="beta-box" id="beta-box">
       <summary id="beta-summary">BETA FEEDBACK &amp; DIAGNOSTICS</summary>
-      <div class="snote">Nothing is sent automatically. Copy or download a report and share it with the Blossom team yourself.</div>
+      <div class="snote" id="beta-privacy-note">Nothing is sent automatically. Copy or download a report and share it with the Blossom team yourself.</div>
       <label class="beta-label" for="beta-feedback" id="beta-feedback-label">What happened? Steps to repeat, chapter, device:</label>
       <textarea id="beta-feedback" rows="3" maxlength="1200" placeholder="e.g. Level 5, after the river rose, the boss stopped moving…"></textarea>
       <div class="beta-actions">
@@ -281,12 +281,12 @@
 
 <div id="paused" class="screen" role="dialog" aria-modal="true" aria-labelledby="paused-title" tabindex="-1"><h2 id="paused-title">Paused</h2><button id="btn-resume" class="gold">RESUME</button><button id="btn-pause-adullam" class="ghost" style="margin-top:4px">RETURN TO ADULLAM</button><div class="mrow"><button id="btn-restart" class="ghost">RESTART GAME</button><button id="btn-psettings" class="ghost">SETTINGS</button><button id="btn-menu" class="ghost">MAIN MENU</button></div></div>
 
-<div id="rotate"><div class="phone"></div><div>Turn your phone sideways to play</div></div>
+<div id="rotate"><div class="phone"></div><div id="rotate-text">Turn your phone sideways to play</div></div>
 <div id="fade"></div>
-<div id="story"><div class="sbox"><div id="s-head"></div><div id="s-text"></div><div id="s-ref"></div></div><div class="sskip">TAP TO SKIP ▸</div></div>
+<div id="story"><div class="sbox"><div id="s-head"></div><div id="s-text"></div><div id="s-ref"></div></div><div class="sskip" id="story-skip">TAP TO SKIP ▸</div></div>
 <div id="seq"><div id="seq-n"></div><div id="seq-t"></div></div>
 <div id="vcard"></div>
-<div id="toast" aria-live="polite"></div>
+<div id="toast" aria-live="polite"></div><div id="sr-announce" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div><div id="sr-alert" class="sr-only" role="alert" aria-live="assertive" aria-atomic="true"></div>
 <div id="dmg-layer"></div>
 <noscript>This game needs JavaScript.</noscript>
 <script type="module" src="js/game.js"></script>

@@ -23,7 +23,7 @@ export function normalizeSettings(raw, defaults = {}) {
     auto: ['low', 'med', 'high'].includes(s.auto) ? s.auto : null,
     shake: bool(s.shake, !!defaults.shake), gyro: bool(s.gyro, false), subs: bool(s.subs, true),
     reducedMotion: bool(s.reducedMotion, !!defaults.reducedMotion),
-    touchLayout: ['standard', 'large', 'left'].includes(s.touchLayout) ? s.touchLayout : 'standard',
+    touchLayout: ['standard', 'large', 'left', 'left-large'].includes(s.touchLayout) ? s.touchLayout : 'standard',
     lang: ['en', 'yo'].includes(s.lang) ? s.lang : 'en', // Yoruba draft strings await delight review
     difficulty: ['story','warrior','mighty'].includes(s.difficulty)?s.difficulty:'warrior',
     cameraSens: (typeof s.cameraSens==='number'&&Number.isFinite(s.cameraSens))?Math.min(2,Math.max(.4,s.cameraSens)):1,
