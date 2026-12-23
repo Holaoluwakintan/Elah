@@ -53,9 +53,10 @@ function audit() {
   add('permissions-minimal', (manifest.match(/uses-permission/g) || []).length === 2 &&
     /android\.permission\.INTERNET/.test(manifest) && /android\.permission\.VIBRATE/.test(manifest),
     'Only INTERNET and VIBRATE Android permissions.');
-  add('mobile-bundle-exclusions', /assets\/realism-low\//.test(read('scripts/build_mobile.js')) &&
-    /assets\/procedural\//.test(read('scripts/build_mobile.js')),
-    'Mobile bundle excludes realism and procedural-prototype assets.');
+  add('mobile-bundle-exclusions', /assets\/realism-low\//.test(read('scripts/bundle_exclusions.js')) &&
+    /assets\/procedural\//.test(read('scripts/bundle_exclusions.js')) &&
+    /bundle_exclusions/.test(read('scripts/build_mobile.js')),
+    'Mobile bundle excludes realism and procedural-prototype assets (shared exclusions module).');
   add('dispatch-permission', false,
     'Stored GitHub token lacks Actions: Read and write, so Kit must not dispatch this workflow. Delight can add that permission or dispatch manually.', 'blocker');
   add('device-evidence', false,

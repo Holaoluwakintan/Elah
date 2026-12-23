@@ -15,16 +15,12 @@ const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'))
 const INCLUDE_REALISM_DEV = process.argv.includes('--include-realism-dev');
 const DEV_QA = process.argv.includes('--dev-qa'); // local QA builds only; public bundle strips QA gates
 const { stripBundleFile, assertNoQa, assertFileParses } = require('./strip_qa.js');
+// Exclusion rules are shared with build_mobile.js (one list, no drift):
+// realism/dev provenance gate + internal working files. See that module.
+const bundleExclusions = require('./bundle_exclusions.js');
+const excluded = rel => bundleExclusions.excluded(rel, { includeRealismDev: INCLUDE_REALISM_DEV });
 const ROOT_FILES = ['index.html', 'style.css', 'credits.html', ...(INCLUDE_REALISM_DEV ? ['realism.html', 'realism.css'] : []), 'sw.js', 'manifest.webmanifest', 'icon.svg', 'og.jpg'];
 const DIRS = ['js', 'audio', 'assets', 'vendor'];
-// Provenance gate: realism-only files have no complete per-file licence
-// record (docs/REALISM-ASSET-PROVENANCE.md), so the default public bundle
-// excludes the whole preview. --include-realism-dev is local-only.
-const REALISM_EXCLUDE_PREFIXES = ['js/realism.js', 'js/realism-gate.js', 'js/procedural-preview.js', 'js/core/procedural-actor.js', 'js/dev-arena.js', 'js/moderation-dev.js', 'dev-arena.html', 'character-compare.html', 'js/character-compare.js', 'realism-replacement.html', 'moderation-dev.html', 'moderation-dev.css', 'assets/procedural/', 'assets/cc0-prototypes/', 'assets/tex/', 'assets/mh/', 'assets/models/', 'assets/real/', 'assets/realism-low/', 'assets/realism-med/'];
-const excluded = rel => !INCLUDE_REALISM_DEV && REALISM_EXCLUDE_PREFIXES.some(p => rel === p || rel.startsWith(p));
-// Internal working files inside runtime dirs must never ship (Phase 10):
-// the narrator recording script is production notes, not game content.
-const EXCLUDE_FILES = new Set(['audio/narration/narrator_script.txt']);
 
 function sha256(file) { return crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex'); }
 function listFiles(dir, base = dir) {
@@ -71,7 +67,7 @@ for (const f of ROOT_FILES) {
 for (const d of DIRS) {
   const srcDir = path.join(ROOT, d);
   for (const rel of listFiles(srcDir)) {
-    if (EXCLUDE_FILES.has(`${d}/${rel}`) || excluded(`${d}/${rel}`)) continue;
+    if (excluded(`${d}/${rel}`)) continue;
     const dest = path.join(OUT, d, rel);
     fs.mkdirSync(path.dirname(dest), { recursive: true });
     fs.copyFileSync(path.join(srcDir, rel), dest); files++; bytes += fs.statSync(dest).size;
@@ -83,13 +79,13 @@ if (!DEV_QA) {
     const before = fs.statSync(dest).size;
     fs.writeFileSync(dest, stripBundleFile(rel, fs.readFileSync(dest, 'utf8')));
     assertFileParses(dest); // stripped bundle must still parse
+    assertNoQa(rel, fs.readFileSync(dest, 'utf8')); // and carry no QA gates
     bytes += fs.statSync(dest).size - before;
   }
 }
 // Defence in depth: nothing server-side may ever enter the web bundle.
 for (const rel of listFiles(OUT)) {
-  if (/^(server|scripts|android|docs|tests|\.github)\//.test(rel) || rel === 'server.js' || rel === 'package.json'
-      || EXCLUDE_FILES.has(rel) || excluded(rel) || (!INCLUDE_REALISM_DEV && (rel === 'realism.html' || rel === 'realism.css')) || /(^|\/)\./.test(rel) || /\.(env|key|pem|jks|keystore)$/.test(rel)) {
+  if (bundleExclusions.forbiddenInBundle(rel, { includeRealismDev: INCLUDE_REALISM_DEV })) {
     console.error(`✗ forbidden file in web bundle: ${rel}`); process.exit(1);
   }
 }

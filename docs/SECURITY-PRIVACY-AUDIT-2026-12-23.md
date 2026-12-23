@@ -65,3 +65,22 @@ unreachable in the audit environment — CVE status unverified.
 - Guardrails re-verified by test: multiplayer/leaderboard entry
   points still `hidden`, strict locking and realism dev-only
   untouched (no `js/game.js` changes in this batch).
+
+## Addendum 2026-12-24 (shared bundle exclusions + mobile scan parity)
+
+- The duplicated build_web/build_mobile denylists are now one module,
+  `scripts/bundle_exclusions.js` (realism/dev provenance gate, narrator
+  script, server/secret/hidden final-scan rules; `.p12`,
+  `google-services.json`, `local.properties`, `package-lock.json` added,
+  secret-extension check case-insensitive, backslash paths normalised).
+- Mobile (`www/`) now runs the same full-tree final scan as web —
+  previously only 8 named files were checked — and both builders assert
+  QA-strip absence at build time, not only in `build_web --check`.
+  `--include-realism-dev` remains web-local; even it cannot ship the
+  narrator script or secrets. Dockerfile/.dockerignore admit the new
+  module (tested, so the image build cannot silently break).
+- `credits.html` static parity: referrer meta + CSP `frame-src 'none'`.
+- Remaining from the list above: extension allowlist (still
+  directory-level + denylist), moderation admin rate-limit/audit log,
+  reset leaving settings/MP lists, three.js/Actions pinning — all
+  unchanged; public online still hidden/fail-closed, realism dev-only.

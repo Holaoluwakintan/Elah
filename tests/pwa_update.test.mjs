@@ -32,3 +32,34 @@ test('PWA shell: lazy net.js is not critical precache; update prompt wired',()=>
   const pwa=fs.readFileSync(new URL('../js/pwa.js',import.meta.url),'utf8');
   assert.match(pwa,/SKIP_WAITING/);assert.match(pwa,/controllerchange/);assert.match(pwa,/updatefound/);
 });
+
+test('PWA offline: post-processing dynamic imports + transitive deps are precached',()=>{
+  // Install-then-offline before a first online play must not silently lose
+  // Medium/High post: walk game.js dynamic vendor imports and their
+  // relative imports, and require every file in PRECACHE or OPTIONAL.
+  const root=new URL('../',import.meta.url);
+  const sw=fs.readFileSync(new URL('sw.js',root),'utf8');
+  const listed=new Set([...sw.matchAll(/'\.\/([^']+)'/g)].map(m=>m[1]));
+  const game=fs.readFileSync(new URL('js/game.js',root),'utf8');
+  const queue=[...game.matchAll(/import\('three\/addons\/([^']+)'\)/g)]
+    .map(m=>'vendor/addons/'+m[1]);
+  assert.ok(queue.length>=4,'post chain dynamic imports found');
+  const seen=new Set();
+  while(queue.length){
+    const rel=queue.pop();
+    if(seen.has(rel))continue;seen.add(rel);
+    assert.ok(listed.has(rel),`${rel} missing from SW precache lists`);
+    const src=fs.readFileSync(new URL(rel,root),'utf8');
+    for(const m of src.matchAll(/from '(\.[^']+)'/g)){
+      const dep=new URL(m[1],new URL(rel,root)).pathname.split('/').slice(-3).join('/');
+      // vendor/addons/<dir>/<file> — rebuild repo-relative path
+      queue.push('vendor/addons/'+dep.split('/').slice(-2).join('/'));
+    }
+  }
+  // Static boot addons stay critical; net.js/realism stay out entirely.
+  for(const rel of ['vendor/addons/loaders/GLTFLoader.js',
+    'vendor/addons/utils/SkeletonUtils.js',
+    'vendor/addons/utils/BufferGeometryUtils.js'])assert.ok(listed.has(rel),rel);
+  assert.ok(![...listed].some(p=>p.includes('net.js')||p.includes('realism')),
+    'online/realism must not be precached');
+});

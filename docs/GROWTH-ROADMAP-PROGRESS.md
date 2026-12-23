@@ -519,3 +519,21 @@ separate launch blocker if that preview ships publicly.
   deletes backup-before-import + quarantine save copies; anchor
   preventDefault. Settings/block lists preserved.
 - Still need Moses/Elijah, Samson, Philistine, Valley references.
+
+## 25. Per-character Blender pass; bundle/a11y/i18n/security batch
+
+- Characters: scripted sculpt displacements, curve-ribbon hair/beard/
+  bob/brows, collar trims, 2K skin/cloth PBR (Goliath pores/wrinkles/
+  scars). Blender refine script: sculpt-smooth + Cycles bake-check +
+  GLB round-trip export verified (53 bones, 8 actions, all four).
+  Three.js browser validation all characters x LODs, zero errors.
+  Honest grade ~4/10 vs references; procedural ceiling reached, hand
+  sculpt/commission next. Dev-only, bundle-excluded, not campaign.
+- Security/bundle: shared bundle_exclusions module, mobile full-tree
+  final scan + QA-strip assert, secret-file denylist widened.
+- PWA: post-processing chain precached (cache elah-v7), offline
+  Medium/High keeps bloom. A11y/i18n: 14 more localized aria-labels,
+  menu.endlessVariants (222 keys, Yorùbá draft), aria-atomic prompt/
+  toast, credits.html CSP/referrer/focus parity.
+- Still need Moses/Elijah, Samson, Philistine, Valley references;
+  Deborah mapping choice remains delight's.

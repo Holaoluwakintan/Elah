@@ -110,7 +110,7 @@ test('coverage reports presence, not review approval', () => {
   assert.equal(yo.translated, yo.total);
   assert.deepEqual(yo.missing, []);
   assert.equal(yo.draft, true, '100% key coverage must not imply reviewed Yoruba');
-  assert.ok(yo.total >= 212, `expanded dictionary, got ${yo.total} keys`);
+  assert.ok(yo.total >= 222, `expanded dictionary, got ${yo.total} keys`);
   assert.equal(coverage('nonsense').locale, 'en');
 });
 
@@ -159,7 +159,7 @@ test('applyLanguage wiring targets exist and referenced-key floor holds', async 
   for (const id of new Set(ids)) assert.ok(html.includes(`id="${id}"`), `missing #${id} in index.html`);
   const referenced = new Set([...game.matchAll(/'([a-z]+\.[a-zA-Z0-9_.]+)'/g)].map((m) => m[1])
     .filter((k) => STRINGS.en[k]));
-  assert.ok(referenced.size >= 76, `referenced i18n keys ${referenced.size} below floor 76`);
+  assert.ok(referenced.size >= 90, `referenced i18n keys ${referenced.size} below floor 90`);
 });
 
 test('static surface: dialogs labelled, decorative layers hidden, security meta parity', async () => {
@@ -261,4 +261,39 @@ test('lb/mp hidden dialogs are in focus-trap handling', async () => {
   assert.ok(!/\$\('mp-modal'\)\.classList\.add\('hidden'\)/.test(game), 'no raw mp-modal hide');
   assert.ok(!/lbModal\.classList/.test(game), 'no raw lb-modal toggling');
   assert.ok(!/\$\('lb-modal'\)\.classList\.remove\('hidden'\)/.test(game), 'no raw lb-modal show');
+});
+
+test('settings/angel/group aria-labels localized; live regions atomic; credits parity', async () => {
+  const fs = await import('node:fs');
+  const game = fs.readFileSync(new URL('../js/game.js', import.meta.url), 'utf8');
+  const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const credits = fs.readFileSync(new URL('../credits.html', import.meta.url), 'utf8');
+  // Every settings slider/toggle + angel icon + endless group routes its
+  // aria-label through i18n (English fallback stays in index.html).
+  const wiring = [
+    ['angel-ico', 'hud.angelReady'], ['endless-variants', 'menu.endlessVariants'],
+    ['set-music', 'settings.musicVolume'], ['set-sfx', 'settings.soundVolume'],
+    ['set-vib', 'settings.vibration'], ['set-narr', 'settings.narrator'],
+    ['set-motion', 'a11y.reducedMotion'], ['set-shake', 'settings.cameraShake'],
+    ['set-gyro', 'settings.gyroAim'], ['set-subs', 'a11y.subtitles'],
+    ['set-camera', 'settings.cameraSensitivity'], ['set-contrast', 'a11y.highContrast'],
+    ['set-flash', 'a11y.flashReduction'], ['set-captions', 'a11y.captions'],
+  ];
+  for (const [id, key] of wiring) {
+    assert.ok(game.includes(`['${id}','${key}']`), `${id} -> ${key} wired`);
+    assert.ok(html.includes(`id="${id}"`), `#${id} exists`);
+    assert.ok(STRINGS.en[key] && STRINGS.yo[key], `${key} en+yo-draft`);
+    assert.notEqual(STRINGS.yo[key], STRINGS.en[key], `${key} yo is a real draft`);
+  }
+  assert.equal(STRINGS.en['menu.endlessVariants'], 'Endless variants');
+  // Group label needs a role or screen readers ignore it.
+  assert.match(html, /id="endless-variants" role="group" aria-label="Endless variants"/);
+  // Prompt/toast are read whole, not as garbled fragments (audit §2.4).
+  assert.match(html, /id="prompt" aria-live="polite" aria-atomic="true"/);
+  assert.match(html, /id="toast" aria-live="polite" aria-atomic="true"/);
+  // Credits page: same static-host security parity as index.html + focus.
+  assert.match(credits, /<meta name="referrer" content="no-referrer">/);
+  assert.match(credits, /frame-src 'none'/);
+  assert.ok(!/<iframe/i.test(credits), 'frame-src none assumes no embeds');
+  assert.match(credits, /a:focus-visible\{outline:3px/);
 });

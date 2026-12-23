@@ -5,7 +5,7 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "test": "node scripts/audit_realism_assets.js --check && node scripts/audit_android_ci.js --check && node scripts/audit_asset_compression.js --check && node --experimental-vm-modules scripts/verify_boot.js && node scripts/check_perf_budget.js && node scripts/check_contrast.js && node --test tests/unit_core.mjs tests/server_security.test.mjs tests/multiplayer.test.mjs tests/pwa_update.test.mjs tests/moderation.test.mjs tests/i18n_accessibility.test.mjs tests/beta_triage.test.mjs tests/strip_qa.test.mjs && node --experimental-vm-modules tests/check_project.js && node tests/balance_sim.mjs >/dev/null",
+    "test": "node scripts/audit_realism_assets.js --check && node scripts/audit_android_ci.js --check && node scripts/audit_asset_compression.js --check && node --experimental-vm-modules scripts/verify_boot.js && node scripts/check_perf_budget.js && node scripts/check_contrast.js && node --test tests/unit_core.mjs tests/server_security.test.mjs tests/multiplayer.test.mjs tests/pwa_update.test.mjs tests/moderation.test.mjs tests/i18n_accessibility.test.mjs tests/beta_triage.test.mjs tests/strip_qa.test.mjs tests/bundle_exclusions.test.mjs && node --experimental-vm-modules tests/check_project.js && node tests/balance_sim.mjs >/dev/null",
     "build:mobile": "node scripts/build_mobile.js && npx cap sync android",
     "open:android": "npx cap open android",
     "test:project": "node --experimental-vm-modules tests/check_project.js",

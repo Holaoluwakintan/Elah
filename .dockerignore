@@ -10,6 +10,7 @@ www
 scripts/*
 !scripts/build_web.js
 !scripts/strip_qa.js
+!scripts/bundle_exclusions.js
 tests
 .elah-data
 scores.json

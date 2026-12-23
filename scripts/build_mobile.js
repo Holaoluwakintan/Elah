@@ -18,30 +18,13 @@ const crypto = require('crypto');
 
 const ROOT = path.join(__dirname, '..');
 const DEV_QA = process.argv.includes('--dev-qa'); // local QA builds only; public bundle strips QA gates
-const { stripBundleFile, assertFileParses } = require('./strip_qa.js');
+const { stripBundleFile, assertNoQa, assertFileParses } = require('./strip_qa.js');
+// Exclusion rules are shared with build_web.js (one list, no drift):
+// realism/dev provenance gate + internal working files. Mobile never
+// takes the web builder's --include-realism-dev opt-in.
+const bundleExclusions = require('./bundle_exclusions.js');
+const excluded = rel => bundleExclusions.excluded(rel);
 const WWW  = path.join(ROOT, 'www');
-
-// Paths (relative to repo root, posix-style) never copied to mobile.
-const EXCLUDE_PREFIXES = [
-  'realism.html',
-  'realism.css',
-  'js/realism.js',
-  'js/realism-gate.js',
-  'audio/narration/narrator_script.txt',
-  'assets/tex/',
-  'assets/mh/',
-  'assets/models/',
-  'assets/real/',
-  'assets/realism-low/',
-  'assets/realism-med/',
-  'assets/procedural/',
-  'assets/cc0-prototypes/',
-  'js/procedural-preview.js', 'js/core/procedural-actor.js', 'js/dev-arena.js', 'js/moderation-dev.js', 'dev-arena.html', 'character-compare.html', 'js/character-compare.js', 'realism-replacement.html', 'moderation-dev.html', 'moderation-dev.css',
-];
-function excluded(rel) {
-  const r = rel.split(path.sep).join('/');
-  return EXCLUDE_PREFIXES.some(p => r === p || r.startsWith(p));
-}
 
 let copiedFiles = 0, copiedBytes = 0, excludedFiles = 0, excludedBytes = 0;
 function copyDirRecursive(src, dest, relBase) {
@@ -115,15 +98,13 @@ if (!DEV_QA) {
     const before = fs.statSync(dest).size;
     fs.writeFileSync(dest, stripBundleFile(rel, fs.readFileSync(dest, 'utf8')));
     assertFileParses(dest); // stripped bundle must still parse
+    assertNoQa(rel, fs.readFileSync(dest, 'utf8')); // and carry no QA gates
     copiedBytes += fs.statSync(dest).size - before;
   }
 }
-// Required runtime files must be present; forbidden ones must not be.
+// Required runtime files must be present.
 for (const f of ['index.html', 'style.css', 'js/game.js', 'js/pwa.js', 'manifest.webmanifest', 'assets/hero2.glb']) {
   if (!fs.existsSync(path.join(WWW, f))) { console.error(`✗ required mobile file missing from www/: ${f}`); process.exit(1); }
-}
-for (const f of ['realism.html', 'realism.css', 'js/realism.js', 'js/realism-gate.js', 'audio/narration/narrator_script.txt', 'server.js', 'package.json']) {
-  if (fs.existsSync(path.join(WWW, f))) { console.error(`✗ forbidden file in mobile bundle: ${f}`); process.exit(1); }
 }
 // Deterministic hash manifest (sorted, no timestamps): the same commit
 // rebuilds byte-identically and www/ can be verified before cap sync.
@@ -136,6 +117,14 @@ const manifestFiles = [];
     else manifestFiles.push({ path: path.relative(base, p).split(path.sep).join('/'), bytes: fs.statSync(p).size, sha256: crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex') });
   }
 })(WWW, WWW);
+// Defence in depth (parity with build_web): scan the WHOLE finished tree,
+// not a named few — nothing server-side, secret-shaped, hidden, realism/
+// dev, or internal may ship however it got into www/.
+for (const { path: rel } of manifestFiles) {
+  if (bundleExclusions.forbiddenInBundle(rel)) {
+    console.error(`✗ forbidden file in mobile bundle: ${rel}`); process.exit(1);
+  }
+}
 fs.writeFileSync(path.join(WWW, 'build-manifest.json'), JSON.stringify({ name: pkg.name, version: pkg.version, totalBytes: copiedBytes, qaStripped: !DEV_QA, files: manifestFiles }, null, 2) + '\n');
 console.log(`✓ Mobile bundle: ${copiedFiles} files, ${(copiedBytes / 1048576).toFixed(2)} MiB, version ${pkg.version}`);
 console.log(`✓ Realism preview excluded (web-only): ${excludedFiles} files, ${(excludedBytes / 1048576).toFixed(2)} MiB kept out`);

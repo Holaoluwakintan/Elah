@@ -66,6 +66,7 @@ const en = {
   'menu.installNote': 'Install for a home-screen icon; downloaded levels keep working offline',
   'menu.install': 'INSTALL',
   'menu.dismiss': 'Dismiss',
+  'menu.endlessVariants': 'Endless variants',
   'menu.rotate': 'Turn your phone sideways to play',
   'menu.needsJavaScript': 'This game needs JavaScript.',
 
@@ -307,6 +308,7 @@ const yo = {
   'menu.installNote': 'Fi í sílẹ̀ fún àmì ojú-ìwé ilé; àwọn ìpele tí o ti gbà yóò máa ṣiṣẹ́ láìsí ìkànnì',
   'menu.install': 'FI Í SÍLẸ̀',
   'menu.dismiss': 'Pa á dé',
+  'menu.endlessVariants': 'Àwọn ọ̀nà ìjà tí kò ní òpin',
   'menu.rotate': 'Yí fóònù rẹ sí ẹ̀gbẹ́ láti ṣeré',
   'menu.needsJavaScript': 'Erè yìí nílò JavaScript.',
 

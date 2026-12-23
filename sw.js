@@ -11,7 +11,9 @@
 // vN prefix whenever the shipped bundle changes without a version bump —
 // v6 is the QA-stripped public bundle (server/Docker now serve dist-web,
 // not source), so installed PWAs must not keep the unstripped shell.
-const CACHE = 'elah-v6-2.0.0';
+// v7 adds the post-processing chain to the optional precache (below) and
+// the aria-atomic/credits-parity shell tweaks.
+const CACHE = 'elah-v7-2.0.0';
 const MAX_RUNTIME_ENTRIES = 140;
 // Critical shell: install fails (and the old worker keeps serving) if any
 // of these cannot be fetched, rather than activating a half-broken build.
@@ -44,12 +46,26 @@ const PRECACHE = [
 // Best-effort: the menu needs the hero model and icons, but a failed
 // optional fetch must not block the whole update. Runtime caching fills
 // any gap on first online play; level art/music cache as they are used.
+// The post-processing chain (dynamic-imported at boot on Medium/High,
+// ~27KB total) is here too: install-then-offline before a first online
+// play otherwise failed initComposer() and silently ran the whole
+// session with post/bloom off. Transitive imports included (Pass,
+// MaskPass, CopyShader, LuminosityHighPassShader) — a test walks the
+// import graph so this list cannot silently rot.
 const PRECACHE_OPTIONAL = [
   './assets/hero2.glb',
   './assets/icon-192.png',
   './assets/icon-512.png',
   './icon.svg',
-  './credits.html'
+  './credits.html',
+  './vendor/addons/postprocessing/EffectComposer.js',
+  './vendor/addons/postprocessing/RenderPass.js',
+  './vendor/addons/postprocessing/ShaderPass.js',
+  './vendor/addons/postprocessing/UnrealBloomPass.js',
+  './vendor/addons/postprocessing/Pass.js',
+  './vendor/addons/postprocessing/MaskPass.js',
+  './vendor/addons/shaders/CopyShader.js',
+  './vendor/addons/shaders/LuminosityHighPassShader.js'
 ];
 self.addEventListener('install', e => {
   e.waitUntil((async () => {

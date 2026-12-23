@@ -1,0 +1,74 @@
+// Shared public-bundle exclusion rules (scripts/bundle_exclusions.js):
+// one list for build_web + build_mobile, full-tree final scan in both.
+// Guardrails: realism dev-only, public online hidden, QA stripped —
+// nothing here may let a realism/dev/server/secret file ship.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
+const { excluded, forbiddenInBundle, REALISM_EXCLUDE_PREFIXES } =
+  require('../scripts/bundle_exclusions.js');
+const read = (p) => fs.readFileSync(new URL('../' + p, import.meta.url), 'utf8');
+
+test('realism/dev surfaces are excluded from public bundles', () => {
+  for (const rel of ['realism.html', 'realism.css', 'js/realism.js',
+    'js/realism-gate.js', 'js/dev-arena.js', 'dev-arena.html',
+    'character-compare.html', 'js/character-compare.js',
+    'moderation-dev.html', 'js/moderation-dev.js',
+    'assets/cc0-prototypes/david-base.glb', 'assets/real/human.glb',
+    'assets/realism-low/tex.png', 'assets/procedural/x.glb',
+    'audio/narration/narrator_script.txt']) {
+    assert.equal(excluded(rel), true, rel);
+    assert.equal(forbiddenInBundle(rel), true, rel);
+  }
+  // Runtime game files ship.
+  for (const rel of ['index.html', 'style.css', 'credits.html', 'sw.js',
+    'js/game.js', 'js/features.js', 'js/core/i18n.js', 'assets/hero2.glb',
+    'vendor/addons/postprocessing/EffectComposer.js', 'audio/music_x.ogg']) {
+    assert.equal(excluded(rel), false, rel);
+    assert.equal(forbiddenInBundle(rel), false, rel);
+  }
+});
+
+test('include-realism-dev opt-in is web-local and never ships internals', () => {
+  const dev = { includeRealismDev: true };
+  assert.equal(excluded('realism.html', dev), false);
+  assert.equal(forbiddenInBundle('js/realism.js', dev), false);
+  // Even the dev bundle keeps production notes + secrets out.
+  assert.equal(excluded('audio/narration/narrator_script.txt', dev), true);
+  assert.equal(forbiddenInBundle('audio/narration/narrator_script.txt', dev), true);
+  assert.equal(forbiddenInBundle('.env', dev), true);
+});
+
+test('final scan catches server/secret/hidden files however they got in', () => {
+  for (const rel of ['server.js', 'server/store.js', 'scripts/build_web.js',
+    'docs/STATUS.md', 'tests/unit_core.mjs', 'android/app/build.gradle',
+    'package.json', 'package-lock.json', '.env', 'js/.hidden.js',
+    'assets/signing.keystore', 'cert.PEM', 'key.p12',
+    'google-services.json', 'android/local.properties']) {
+    assert.equal(forbiddenInBundle(rel), true, rel);
+  }
+  assert.equal(forbiddenInBundle('build-manifest.json'), false, 'own manifest');
+  // Windows-style separators cannot smuggle an excluded path past the scan.
+  assert.equal(forbiddenInBundle('assets\\cc0-prototypes\\x.glb'), true);
+  assert.equal(excluded('js\\realism.js'), true);
+});
+
+test('both builders use the shared module and scan the whole tree', () => {
+  for (const f of ['scripts/build_web.js', 'scripts/build_mobile.js']) {
+    const src = read(f);
+    assert.match(src, /require\('\.\/bundle_exclusions\.js'\)/, f);
+    assert.match(src, /forbiddenInBundle\(rel/, `${f} full-tree final scan`);
+    assert.match(src, /assertNoQa\(rel/, `${f} asserts QA strip at build time`);
+    // No re-duplicated denylist may creep back into a builder.
+    assert.ok(!src.includes('cc0-prototypes'), `${f} must not duplicate the list`);
+    assert.ok(!src.includes('narrator_script'), `${f} must not duplicate the list`);
+  }
+  assert.ok(REALISM_EXCLUDE_PREFIXES.includes('assets/cc0-prototypes/'));
+  // Docker build context must admit the new shared module, or the image
+  // build breaks while local builds pass.
+  assert.match(read('Dockerfile'), /scripts\/bundle_exclusions\.js/);
+  assert.match(read('.dockerignore'), /!scripts\/bundle_exclusions\.js/);
+});

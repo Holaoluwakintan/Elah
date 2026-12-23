@@ -416,8 +416,11 @@ check('save upgrade tracks clamped to panel caps; stale execute press cannot fir
     && /new Audio\('audio\/music_l1\.mp3'\)/.test(realismJs)
     && !/decodeAudioData\(b\)\)\.then\(\(d\) => \(AU\.buf\[k\] = d\)\)/.test(realismJs.split('sfx_hit1')[0].split('AU.music')[1] || ''));
   check('mobile bundle excludes realism consistently and hides link natively',
-    /'realism\.html'/.test(mobile) && /'js\/realism\.js'/.test(mobile)
-    && /'assets\/realism-low\/'/.test(mobile) && /'assets\/real\/'/.test(mobile)
+    /bundle_exclusions/.test(mobile)
+    && /'realism\.html'/.test(read('scripts/bundle_exclusions.js'))
+    && /'js\/realism\.js'/.test(read('scripts/bundle_exclusions.js'))
+    && /'assets\/realism-low\/'/.test(read('scripts/bundle_exclusions.js'))
+    && /'assets\/real\/'/.test(read('scripts/bundle_exclusions.js'))
     && /isNativePlatform/.test(features)
     && /btn-realism/.test(gameJs) && /FEATURES\.realismPreview/.test(gameJs));
 }
@@ -448,7 +451,7 @@ check('save upgrade tracks clamped to panel caps; stale execute press cannot fir
   check('SW update contract: no install skipWaiting, prompt message, versioned cache, offline fallback',
     !/addEventListener\('install'[\s\S]*?skipWaiting\(\)[\s\S]*?\}\);/.test(sw.split("addEventListener('message'")[0])
     && /SKIP_WAITING/.test(sw) && /SKIP_WAITING/.test(pwa)
-    && sw.includes(`elah-v6-${pkg.version}`)
+    && sw.includes(`elah-v7-${pkg.version}`)
     && /mode === 'navigate'/.test(sw) && /caches\.match\('\.\/index\.html'\)/.test(sw)
     && /update-banner/.test(indexHtml) && /controllerchange/.test(pwa));
   check('install prompt reaches handler; dismissed/standalone/native honoured',
@@ -493,10 +496,11 @@ check('save upgrade tracks clamped to panel caps; stale execute press cannot fir
     && /realismIncluded/.test(read('scripts/build_web.js'))
     && /params\.get\('realism'\) === '1'/.test(read('js/features.js'))
     && /ELAH_REALISM_DEV/.test(read('server.js')));
-  check('internal narrator script excluded from web + mobile bundles',
-    /narrator_script\.txt/.test(read('scripts/build_web.js'))
-    && /narrator_script\.txt/.test(read('scripts/build_mobile.js'))
-    && /realism-gate\.js/.test(read('scripts/build_mobile.js')));
+  check('internal narrator script excluded from web + mobile bundles (shared exclusions)',
+    /narrator_script\.txt/.test(read('scripts/bundle_exclusions.js'))
+    && /bundle_exclusions/.test(read('scripts/build_web.js'))
+    && /bundle_exclusions/.test(read('scripts/build_mobile.js'))
+    && /realism-gate\.js/.test(read('scripts/bundle_exclusions.js')));
   check('online buttons hidden in HTML until feature gate opens (no flash/advertise)',
     /id="btn-mp" class="gold mp-btn hidden"/.test(indexHtml)
     && /id="btn-leaderboard" class="gold hidden"/.test(indexHtml)
@@ -531,14 +535,16 @@ check('original procedural actor pipeline + GLB prototypes gated dev-only',
   exists('js/core/procedural-actor.js') && exists('scripts/generate_procedural_assets.js')
   && exists('assets/procedural/hero-prototype.glb') && exists('assets/procedural/enemy-prototype.glb')
   && exists('docs/PROCEDURAL-ACTOR-PIPELINE.md')
-  && /assets\/procedural\//.test(read('scripts/build_web.js'))
-  && /assets\/procedural\//.test(read('scripts/build_mobile.js')));
+  && /assets\/procedural\//.test(read('scripts/bundle_exclusions.js'))
+  && /bundle_exclusions/.test(read('scripts/build_web.js'))
+  && /bundle_exclusions/.test(read('scripts/build_mobile.js')));
 check('CC0 David/Goliath/Deborah/Esther base prototypes gated dev-only',
   exists('assets/cc0-prototypes/david-base.glb') && exists('assets/cc0-prototypes/goliath-base.glb')
   && exists('assets/cc0-prototypes/deborah-base.glb') && exists('assets/cc0-prototypes/esther-base.glb')
   && exists('assets/cc0-prototypes/manifest.json') && exists('scripts/generate_character_prototypes.py')
-  && /assets\/cc0-prototypes\//.test(read('scripts/build_web.js'))
-  && /assets\/cc0-prototypes\//.test(read('scripts/build_mobile.js'))
+  && /assets\/cc0-prototypes\//.test(read('scripts/bundle_exclusions.js'))
+  && /bundle_exclusions/.test(read('scripts/build_web.js'))
+  && /bundle_exclusions/.test(read('scripts/build_mobile.js'))
   && /character-dev-only/.test(read('scripts/audit_asset_compression.js')));
 check('moderation local/dev tools, filters, mute/block, leaderboard review',
   exists('server/moderation.js') && exists('scripts/moderation_admin.js') && exists('docs/MODERATION-ADMIN.md')
@@ -548,12 +554,13 @@ check('moderation local/dev tools, filters, mute/block, leaderboard review',
 check('procedural arena LOD + original realism replacement dev-only',
   exists('dev-arena.html') && exists('realism-replacement.html') && exists('js/dev-arena.js')
   && /buildProceduralActorLOD/.test(read('js/core/procedural-actor.js'))
-  && /ELAH_DEV_ARENA/.test(read('server.js')) && /dev-arena\.js/.test(read('scripts/build_web.js'))
-  && /dev-arena\.js/.test(read('scripts/build_mobile.js')) && /canvasTexture/.test(read('js/dev-arena.js')));
+  && /ELAH_DEV_ARENA/.test(read('server.js')) && /dev-arena\.js/.test(read('scripts/bundle_exclusions.js'))
+  && /bundle_exclusions/.test(read('scripts/build_mobile.js')) && /canvasTexture/.test(read('js/dev-arena.js')));
 check('moderation dev UI loopback gated and bundle-excluded',
   exists('moderation-dev.html') && exists('js/moderation-dev.js')
-  && /moderationDevPath/.test(read('server.js')) && /moderation-dev\.js/.test(read('scripts/build_web.js'))
-  && /moderation-dev\.js/.test(read('scripts/build_mobile.js')));
+  && /moderationDevPath/.test(read('server.js')) && /moderation-dev\.js/.test(read('scripts/bundle_exclusions.js'))
+  && /bundle_exclusions/.test(read('scripts/build_web.js'))
+  && /bundle_exclusions/.test(read('scripts/build_mobile.js')));
 check('accessibility flash captions i18n integrated',
   exists('js/core/i18n.js') && /flashReduction/.test(gameJs) && /soundCaptions/.test(gameJs)
   && /sound-caption/.test(indexHtml) && /set-flash/.test(indexHtml) && /set-captions/.test(indexHtml));

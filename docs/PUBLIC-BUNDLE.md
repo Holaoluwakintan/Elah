@@ -21,9 +21,14 @@ local browser tests (`--dev-qa` builds retain them; local only).
 
 ## Service worker
 
-Cache name `elah-v6-2.0.0` (`sw.js`): bump the `vN` prefix whenever the
+Cache name `elah-v7-2.0.0` (`sw.js`): bump the `vN` prefix whenever the
 shipped bundle changes without a `package.json` version bump. v6 marks
-the QA-stripped bundle becoming the only served artifact. Install
+the QA-stripped bundle becoming the only served artifact; v7 adds the
+post-processing chain to the optional precache (install-then-offline
+Medium/High) plus aria/credits shell tweaks. Bundle exclusions live in
+one shared module, `scripts/bundle_exclusions.js`, used by both the web
+and mobile builders, each of which full-tree scans its finished bundle
+and asserts QA-strip absence at build time. Install
 precaches with `cache: 'reload'` so a stale HTTP-cached (pre-strip)
 `game.js` cannot be precached under the new cache name; the existing
 update contract is unchanged (no install-time `skipWaiting`; the player

@@ -21,7 +21,7 @@ Summary: **13 pass, 4 warnings, 1 blocker**.
 | `signing-absent` | warning | No signing config/keystore in repo. CI can only produce debug APK + unsigned AAB until delight provides signing through a secure route. |
 | `android-hardening` | pass | Backup/cleartext/mixed-content/WebView debugging are off. |
 | `permissions-minimal` | pass | Only INTERNET and VIBRATE Android permissions. |
-| `mobile-bundle-exclusions` | pass | Mobile bundle excludes realism and procedural-prototype assets. |
+| `mobile-bundle-exclusions` | pass | Mobile bundle excludes realism and procedural-prototype assets (shared exclusions module). |
 | `dispatch-permission` | blocker | Stored GitHub token lacks Actions: Read and write, so Kit must not dispatch this workflow. Delight can add that permission or dispatch manually. |
 | `device-evidence` | warning | No target-device install/FPS/update evidence yet; CI success alone would not prove phone performance. |
 

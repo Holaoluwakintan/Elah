@@ -286,3 +286,27 @@ Run: `node --test tests/i18n_accessibility.test.mjs` → 12/12 pass.
 - Limits: dialog semantics without focus-trap changes (game.js
   owns focus), no screen-reader device pass yet — §6 checklist
   still applies before claiming SR support.
+
+## 9. Batch 2026-12-24 (aria labels, live regions, offline post, bundle scan)
+
+- `js/game.js` `applyLanguage()`: settings slider/toggle aria-labels
+  (music/sound volume, vibration, narrator, reduced motion, camera
+  shake, gyro, subtitles, camera sensitivity, high contrast, flash,
+  captions), the angel-rescue icon, and the endless-variants group now
+  localize through existing keys + new `menu.endlessVariants`
+  (en + Yorùbá **draft**, 222 keys, 91 referenced, ratchet floor 90).
+  English fallbacks stay in `index.html`.
+- `index.html`: `#prompt`/`#toast` are `aria-atomic="true"` (read whole,
+  §2.4); `#endless-variants` gained `role="group"` so its label is not
+  ignored. `credits.html`: referrer meta + CSP `frame-src 'none'`
+  parity with `index.html`, visible link focus.
+- Beta/offline: the post-processing chain (dynamic imports + transitive
+  deps, ~27KB) joined the SW optional precache, so install-then-offline
+  Medium/High no longer silently loses post/bloom for the session;
+  cache bumped to `elah-v7-2.0.0`; an import-graph test guards the list.
+- Security: bundle exclusions de-duplicated into
+  `scripts/bundle_exclusions.js`; mobile now runs the same full-tree
+  final scan + QA-strip assertion as web (see security audit addendum).
+- Still open: §2 P1/P2 remainder (remap collisions, one-hand mode,
+  contrast measurement on device, SR device pass §6), Yorùbá native
+  review (§7), prompt templating replacing `localizePrompt()` swaps.

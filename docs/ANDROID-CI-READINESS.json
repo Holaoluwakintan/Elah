@@ -86,7 +86,7 @@
     {
       "id": "mobile-bundle-exclusions",
       "status": "pass",
-      "detail": "Mobile bundle excludes realism and procedural-prototype assets."
+      "detail": "Mobile bundle excludes realism and procedural-prototype assets (shared exclusions module)."
     },
     {
       "id": "dispatch-permission",
