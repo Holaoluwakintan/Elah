@@ -92,9 +92,9 @@ check('game.js $() IDs exist in index.html or are created dynamically', missingI
 const levelsJs = read('js/data/levels.js');
 const orderBlock = levelsJs.split('];')[0];
 const order = [...orderBlock.matchAll(/\{ key: '([^']+)', run: (\d+)/g)].map(m => ({ key: m[1], run: +m[2] }));
-check('LEVEL_ORDER has 24 levels', order.length === 24, `found ${order.length}`);
+check('LEVEL_ORDER has 36 levels', order.length === 36, `found ${order.length}`);
 check('LEVEL_ORDER keys unique', new Set(order.map(l => l.key)).size === order.length);
-check('LEVEL_ORDER runs are 1..24 once each', JSON.stringify(order.map(l => l.run).sort((a, b) => a - b)) === JSON.stringify(Array.from({length:24},(_,i)=>i+1)));
+check('LEVEL_ORDER runs are 1..36 once each', JSON.stringify(order.map(l => l.run).sort((a, b) => a - b)) === JSON.stringify(Array.from({length:36},(_,i)=>i+1)));
 
 // 6. Dynamic asset paths for every run: music and level art must exist.
 const musicMap = {};
@@ -328,8 +328,8 @@ check('accessibility basics: zoom allowed, canvas labelled, live regions, focus,
   && /body\.subs-off #toast/.test(read('style.css'))
   && /classList\.toggle\('subs-off', !SETTINGS\.subs\)/.test(gameJs)
   && /aria-pressed/.test(indexHtml) && /setAttribute\('aria-pressed'/.test(gameJs));
-check('page metadata describes the real 24-level campaign',
-  /24-level 3D Bible combat saga/.test(indexHtml) && !/combat demo/.test(indexHtml));
+check('page metadata describes the real 36-level campaign',
+  /36-level 3D Bible combat saga/.test(indexHtml) && !/combat demo/.test(indexHtml));
 check('controls onboarding names parry/execute/lock-on',
   /F parry as the blow lands · X execute when vulnerable · Tab lock-on/.test(gameJs));
 
@@ -435,8 +435,8 @@ check('save upgrade tracks clamped to panel caps; stale execute press cannot fir
   const crypto2 = require('crypto');
   const importMapText = indexHtml.match(/<script type="importmap">([\s\S]*?)<\/script>/)[1];
   const importMapHash = crypto2.createHash('sha256').update(importMapText).digest('base64');
-  check('manifest truthful: 24 levels, id/lang, theme matches index, maskable icons exist',
-    /24-level/.test(manifest.description) && manifest.id === './index.html' && manifest.lang === 'en'
+  check('manifest truthful: 36 levels, id/lang, theme matches index, maskable icons exist',
+    /36-level/.test(manifest.description) && manifest.id === './index.html' && manifest.lang === 'en'
     && indexHtml.includes(`name="theme-color" content="${manifest.theme_color}"`)
     && manifest.icons.some(i => i.purpose === 'maskable' && i.sizes === '512x512' && exists(i.src))
     && manifest.icons.some(i => i.purpose === 'any' && i.sizes === '192x192' && exists(i.src))
@@ -475,7 +475,7 @@ check('save upgrade tracks clamped to panel caps; stale execute press cannot fir
     && !/contents: write/.test(read('.github/workflows/build-apk.yml'))
     && !/npm ci \|\|/.test(read('.github/workflows/build-apk.yml'))
     && exists('CHANGELOG.md'));
-  check('credits page truthful about 24 levels', /twenty-four levels/.test(read('credits.html')) && !/six levels/.test(read('credits.html')));
+  check('credits page truthful about 36 levels', /thirty-six levels/.test(read('credits.html')) && !/(?<!thirty-)six levels/.test(read('credits.html')));
 }
 
 // Phase 10: launch-gate honesty (docs/bundle/UI claims match reality).
@@ -536,4 +536,4 @@ check('growth retention: Last Stand/daily/blessing/extraction/share wired',
   && /extractionPanel/.test(gameJs) && /makeRecordCard/.test(gameJs) && /navigator\.share/.test(gameJs)
   && /dailySeed/.test(gameJs) && /masteryStars/.test(gameJs) && /encodeChallenge/.test(gameJs));
 
-check('Book II chapters playable dispatch', /flowBook2/.test(gameJs) && /BOOK2_CHAPTERS/.test(gameJs) && /book2Overlay/.test(gameJs));
+check('Book II/III chapters playable dispatch', /flowGrowthChapter/.test(gameJs) && /BOOK3_CHAPTERS/.test(gameJs) && /growthOverlay/.test(gameJs) && /nonCombat/.test(gameJs));

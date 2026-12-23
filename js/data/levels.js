@@ -44,7 +44,19 @@ export const LEVEL_ORDER = [
   { key: 'adullam_defence', run: 21, arc: 'BOOK II · THE FOUR HUNDRED', arcShort: 'BOOK II · ADULLAM', name: 'Adullam Defence', place: 'Cave mouth · Four hundred gather', sub: 'EVERY ONE IN DISTRESS GATHERED UNTO HIM' },
   { key: 'keilah', run: 22, arc: 'BOOK II · RESCUE', arcShort: 'BOOK II · KEILAH', name: 'Keilah', place: 'Rescue and Saul pursuit', sub: 'ARISE, GO DOWN TO KEILAH' },
   { key: 'ziklag', run: 23, arc: 'BOOK II · RECOVERY', arcShort: 'BOOK II · ZIKLAG', name: 'Ziklag', place: 'Burning camp · Recovery pursuit', sub: 'PURSUE: THOU SHALT SURELY OVERTAKE THEM' },
-  { key: 'jehoshaphat', run: 24, arc: 'BOOK II · VALLEY OF PRAISE', arcShort: 'BOOK II · PRAISE', name: 'Jehoshaphat', place: 'Valley of praise · Singers before army', sub: 'THE BATTLE IS NOT YOURS, BUT GOD’S' },
+  { key: 'jehoshaphat', run: 24, arc: 'BOOK II · VALLEY OF PRAISE', arcShort: 'BOOK II · PRAISE', name: 'Jehoshaphat', place: 'Valley of praise · Singers before army', sub: 'THE BATTLE IS NOT YOURS, BUT GOD’S' },  // Book III — Exile, restoration, apostles and symbolic Revelation trials
+  { key: 'elisha_dothan', run: 25, arc: 'BOOK III · UNSEEN ARMY', arcShort: 'BOOK III · DOTHAN', name: 'Elisha at Dothan', place: 'Dothan · Horses and chariots of fire', sub: 'THEY THAT BE WITH US ARE MORE' },
+  { key: 'esther_palace', run: 26, arc: 'BOOK III · FOR SUCH A TIME', arcShort: 'BOOK III · ESTHER', name: 'Esther', place: 'Persian palace · The decree', sub: 'FOR SUCH A TIME AS THIS' },
+  { key: 'nehemiah_wall', run: 27, arc: 'BOOK III · ARISE AND BUILD', arcShort: 'BOOK III · NEHEMIAH', name: 'Nehemiah', place: 'Jerusalem wall · Build and watch', sub: 'WE HIS SERVANTS WILL ARISE AND BUILD' },
+  { key: 'daniel_furnace', run: 28, arc: 'BOOK III · BUT IF NOT', arcShort: 'BOOK III · FURNACE', name: 'The Fiery Furnace', place: 'Babylon · Three faithful friends', sub: 'OUR GOD IS ABLE TO DELIVER US' },
+  { key: 'ezekiel_bones', run: 29, arc: 'BOOK III · DRY BONES', arcShort: 'BOOK III · EZEKIEL', name: 'Ezekiel', place: 'Valley of dry bones · Symbolic', sub: 'O YE DRY BONES, HEAR THE WORD' },
+  { key: 'jonah_nineveh', run: 30, arc: 'BOOK III · NINEVEH', arcShort: 'BOOK III · JONAH', name: 'Jonah to Nineveh', place: 'Storm sea · Nineveh streets', sub: 'ARISE, GO TO NINEVEH' },
+  { key: 'peter_prison', run: 31, arc: 'BOOK III · CHAINS FALL OFF', arcShort: 'BOOK III · PETER', name: 'Peter in Prison', place: 'Jerusalem prison · Iron gate', sub: 'HIS CHAINS FELL OFF' },
+  { key: 'paul_shipwreck', run: 32, arc: 'BOOK III · BE OF GOOD CHEER', arcShort: 'BOOK III · SHIPWRECK', name: 'Paul Shipwrecked', place: 'Storm sea · Malta shore', sub: 'I BELIEVE GOD' },
+  { key: 'paul_ephesus', run: 33, arc: 'BOOK III · MANY ADVERSARIES', arcShort: 'BOOK III · EPHESUS', name: 'Paul at Ephesus', place: 'Ephesus theatre · The riot', sub: 'A GREAT DOOR IS OPENED' },
+  { key: 'stephen_witness', run: 34, arc: 'BOOK III · WITNESS', arcShort: 'BOOK III · STEPHEN', name: 'Stephen', place: 'Jerusalem · Non-combat endurance', sub: 'LORD, LAY NOT THIS SIN TO THEIR CHARGE' },
+  { key: 'seven_churches', run: 35, arc: 'BOOK III · LAMPSTANDS', arcShort: 'BOOK III · CHURCHES', name: 'Seven Churches', place: 'Seven lampstands · Symbolic trial', sub: 'HE THAT HATH AN EAR, LET HIM HEAR' },
+  { key: 'new_jerusalem', run: 36, arc: 'BOOK III · CITY OF LIGHT', arcShort: 'BOOK III · NEW JERUSALEM', name: 'New Jerusalem', place: 'Gates of light · Symbolic finale', sub: 'GOD SHALL WIPE AWAY ALL TEARS' },
 ];
 
 export const STORY_L1 = {

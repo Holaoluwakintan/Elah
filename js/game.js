@@ -16,7 +16,7 @@ import { isTypingTarget, createPressQueue } from './core/input.js';
 import { createFlowTimers } from './core/timers.js';
 import { QP, PITH, PITD, ARENA_BY, MUSIC_CFG } from './data/config.js';
 import { UPG1, WAVES6, upgradeTableForRun, wavesForRun } from './data/tables.js';
-import { blessingChoices, dailySeed, dateKey, endlessWavePlan, runScore, masteryStars, encodeChallenge, decodeChallenge, weeklyBoss, seasonFor, sortGroupScores, analyticsEvent, BOOK2_CHAPTERS } from './core/growth.js';
+import { blessingChoices, dailySeed, dateKey, endlessWavePlan, runScore, masteryStars, encodeChallenge, decodeChallenge, weeklyBoss, seasonFor, sortGroupScores, analyticsEvent, BOOK2_CHAPTERS, BOOK3_CHAPTERS, GROWTH_CHAPTERS, growthChapter } from './core/growth.js';
 
 // ------------------------------------------------------------------ setup
 const Q = new URLSearchParams(location.search);
@@ -1474,6 +1474,14 @@ const LOOKS = {
   caleb: { hairStyle: 'Long', beardS: 1.7, age: 1, skin: 0xa87048, tunic: 0x4a5a3a, trim: 0xd8b050, hair: 0x8a8478, beardC: 0x9a9488, cloak: 0x3a2a1a, metal: 0xb08a4a, skirt: 0.46, sleeve: 0.3, armor: true, greaves: true, gear: 'joshua' },
   jonathan: { hairStyle: 'SimpleParted', beardS: 1.0, skin: 0xb07850, tunic: 0x2a4a7a, trim: 0xe0c070, hair: 0x181008, cloak: 0x6a1a2a, metal: 0xc09a4a, skirt: 0.46, sleeve: 0.3, armor: true, greaves: true, gear: 'barak' },
   jehoshaphat: { hairStyle: 'Long', beardS: 1.4, skin: 0xa8744c, tunic: 0x3a2a6a, trim: 0xe8c860, hair: 0x1a120c, cloak: 0x5a1a3a, metal: 0xc8a050, skirt: 0.4, sleeve: 0.5, armor: true, greaves: true, gear: 'saul' },
+  elisha: { hairStyle: 'Long', beardS: 1.35, skin: 0xa8744c, tunic: 0x3a4a6a, trim: 0xd8b050, hair: 0x241a12, beardC: 0x2a2018, cloak: 0x24365a, shoe: 0x4a321c, skirt: 0.08, sleeve: 0.8, gear: 'melch' },
+  esther: { hairStyle: 'Long', skin: 0xb9825e, tunic: 0x7a1e4a, trim: 0xf0c860, hair: 0x140c08, veil: 0xf0d8a8, shoe: 0x5a3a1e, skirt: 0.03, sleeve: 0.85, gear: 'woman' },
+  nehemiah: { hairStyle: 'SimpleParted', beardS: 1.2, skin: 0xa26a44, tunic: 0x4a5a3a, trim: 0xd8b050, hair: 0x181008, beardC: 0x1c120a, cloak: 0x5a3a22, metal: 0xb08a4a, skirt: 0.46, sleeve: 0.35, armor: true, greaves: true, gear: 'barak' },
+  ezekiel: { hairStyle: 'Long', beardS: 1.6, skin: 0x9c6646, tunic: 0xd8cbb0, trim: 0x6a4a2a, hair: 0x2a2018, beardC: 0x3a2c20, cloak: 0x7a6a4a, shoe: 0x4a321c, skirt: 0.06, sleeve: 0.8, gear: 'melch' },
+  peter: { hairStyle: 'SimpleParted', beardS: 1.45, skin: 0xb07a52, tunic: 0x5a4a2a, trim: 0xc8a050, hair: 0x3a2c20, beardC: 0x4a3828, cloak: 0x3a4a5a, shoe: 0x4a321c, skirt: 0.4, sleeve: 0.45, gear: 'servant' },
+  paul: { hairStyle: 'Buzzed', beardS: 1.15, age: 1, skin: 0xa8704a, tunic: 0x6a5a3a, trim: 0xd8c090, hair: 0x6a6258, beardC: 0x7a7268, cloak: 0x4a3a5a, shoe: 0x4a321c, skirt: 0.36, sleeve: 0.55, gear: 'servant' },
+  stephen: { hairStyle: 'SimpleParted', beardS: 0.9, skin: 0xb9825e, tunic: 0xe8dcc0, trim: 0xd8b050, hair: 0x1c120a, beardC: 0x241810, shoe: 0x5a3a1e, skirt: 0.2, sleeve: 0.65, gear: 'servant' },
+  john: { hairStyle: 'Long', beardS: 1.8, age: 1, skin: 0xa8744c, tunic: 0xe8e0cc, trim: 0xc8a050, hair: 0xd8d0c0, beardC: 0xe0d8c8, cloak: 0x8a7a5a, shoe: 0x4a321c, skirt: 0.05, sleeve: 0.85, gear: 'melch' },
   j_king: { hairStyle: 'Buzzed', beardS: 1.5, skin: 0x8e5836, tunic: 0x4a1820, trim: 0xe8c060, hair: 0x0c0806, cloak: 0x3a1018, metal: 0xd09c48, skirt: 0.4, sleeve: 0.35, armor: true, greaves: true, gear: 'ched' },
 };
 
@@ -2276,7 +2284,7 @@ function musicTick() {
 const TRACK = { el: null, g: null, cur: '', failed: {} };
 function trackTick() {
   if (Q.has('nosong')) return false;
-  const MUSIC_BY_RUN = { 1:'l1', 2:'l2', 3:'l3', 4:'l4', 5:'l5', 6:'l6', 7:'l1', 8:'l2', 9:'l4', 10:'l3', 11:'l6', 12:'l5', 13:'l3', 14:'l5', 15:'l3', 16:'l1', 17:'l2', 18:'l6', 19:'l4', 20:'l2', 21:'l1', 22:'l6', 23:'l2', 24:'l5' }; const c = AU.ctx, want = (G.phase === 'title' || G.phase === 'loading') ? 'menu' : (MUSIC_BY_RUN[LEVEL] || 'l1');
+  const MUSIC_BY_RUN = { 1:'l1', 2:'l2', 3:'l3', 4:'l4', 5:'l5', 6:'l6', 7:'l1', 8:'l2', 9:'l4', 10:'l3', 11:'l6', 12:'l5', 13:'l3', 14:'l5', 15:'l3', 16:'l1', 17:'l2', 18:'l6', 19:'l4', 20:'l2', 21:'l1', 22:'l6', 23:'l2', 24:'l5', 25:'l4', 26:'l6', 27:'l1', 28:'l3', 29:'l5', 30:'l2', 31:'l4', 32:'l5', 33:'l2', 34:'l6', 35:'l3', 36:'l6' }; const c = AU.ctx, want = (G.phase === 'title' || G.phase === 'loading') ? 'menu' : (MUSIC_BY_RUN[LEVEL] || 'l1');
   if (TRACK.failed[want]) { if (TRACK.g) TRACK.g.gain.setTargetAtTime(0, c.currentTime, 0.3); MUSIC.bus.gain.setTargetAtTime(AU.on ? 0.58 : 0, c.currentTime, 0.4); return false; }
   if (TRACK.cur !== want) {
     if (TRACK.el) { const oel = TRACK.el, og = TRACK.g; oel.dataset.dead = '1'; og.gain.setTargetAtTime(0, c.currentTime, 0.45); setTimeout(() => { try { oel.pause(); oel.removeAttribute('src'); oel.load(); } catch (e) { } }, 2500); }
@@ -2830,7 +2838,7 @@ function pickTarget(maxD = 30, cone = 1.4) {
   for (const e of targets()) { const dx = e.pos.x - P.pos.x, dz = e.pos.z - P.pos.z, d = Math.hypot(dx, dz); if (d > maxD) continue; const a = Math.abs(angDiff(fwd, Math.atan2(dx, dz))); const s = d * (1 + a * 1.5) + (a > cone ? 40 : 0); if (s < bs) { bs = s; best = e; } }
   return best;
 }
-function startAttack() {
+function startAttack() { if(G.nonCombat){toastText('Stephen witnesses without striking back — dodge, parry, endure.',1800);return;}
   const tg = pickTarget(4.5, 1.6); if (tg) P.yaw = Math.atan2(tg.pos.x - P.pos.x, tg.pos.z - P.pos.z);
   P.combo = (P.state === 'attack' ? (P.combo + 1) % 3 : 0);
   P.state = 'attack'; P.st = 0; P.hitDone = false;
@@ -2854,7 +2862,7 @@ function staffHit() {
   if (NET && NET.isMultiplayer) handleMultiplayerMelee(strong);
   if (hits) { hitstop(strong ? 0.09 : 0.055); shake(strong ? 0.25 : 0.14); gainSpirit(6 * hits); }
 }
-function startSling() {
+function startSling() { if(G.nonCombat)return false;
   if (P.slingCd > 0) return false;
   const tg = (G.boss && G.boss.alive && bossWindow(G.boss)) ? G.boss : pickTarget(32, 1.9); if (tg) P.yaw = Math.atan2(tg.pos.x - P.pos.x, tg.pos.z - P.pos.z);
   P.slingTarget = tg; P.state = 'sling'; P.st = 0; P.released = false;
@@ -4403,7 +4411,7 @@ function winGame() {
   const t = Math.round(now() - G.t0), ups = UPG.reduce((s, u) => s + G.up[u.k], 0);
   if(!SAVE.growth) SAVE=normalizeSave(SAVE); const stars=masteryStars({done:true,seconds:t,kills:G.kills,deaths:G.deaths||0}); SAVE.growth.mastery[LEVEL]=Math.max(SAVE.growth.mastery[LEVEL]||0,stars); trackGrowth('chapter_clear',{level:LEVEL,seconds:t,kills:G.kills,stars}); writeSave();
   $('wstats').innerHTML = `<span>Time <b>${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}</b></span><span>${LEVEL >= 3 ? 'Enemies' : 'Philistines'} <b>${G.kills}</b></span>${LEVEL === 3 ? `<span>Captives freed <b>${(G.captives || []).filter(c => c.freed).length}</b></span>` : ''}${LEVEL === 1 && ESC ? `<span>Caught <b>${ESC.caught}×</b></span>` : ''}<span>Upgrades <b>${ups}</b></span><span>Mastery <b>${'★'.repeat(stars)}${'☆'.repeat(3-stars)}</b></span>`;
-  const B2=BOOK2_CHAPTERS.find(c=>c.run===LEVEL); const W_ = WIN_TXT[LEVEL] || (B2?{h2:B2.name+' — the LORD gave victory',verse:B2.verse+'<span>'+B2.ref+'</span>',bridge:B2.objective}:WIN_TXT[12]); W_.tag = `LEVEL ${NUM(LEVEL)} COMPLETE`; W_.next = (W_.bridge ? `<div class="wbridge">${W_.bridge}</div>` : '') + (NX ? `NEXT: <b>${ORD(NX).name.toUpperCase()}</b> · Level ${NUM(NX)} is unlocked` : 'MORE OF THE STORY IS COMING'); W_.btn = NX ? `PLAY LEVEL ${NUM(NX)}` : 'LEVEL SELECT'; $('wtag').textContent = W_.tag; $('wh2').textContent = W_.h2; $('wverse').innerHTML = W_.verse; $('wnext').innerHTML = W_.next; $('btn-next').textContent = W_.btn;
+  const B2=growthChapter(LEVEL); const W_ = WIN_TXT[LEVEL] || (B2?{h2:B2.name+' — the LORD gave victory',verse:B2.verse+'<span>'+B2.ref+'</span>',bridge:B2.objective}:WIN_TXT[12]); W_.tag = `LEVEL ${NUM(LEVEL)} COMPLETE`; W_.next = (W_.bridge ? `<div class="wbridge">${W_.bridge}</div>` : '') + (NX ? `NEXT: <b>${ORD(NX).name.toUpperCase()}</b> · Level ${NUM(NX)} is unlocked` : 'MORE OF THE STORY IS COMING'); W_.btn = NX ? `PLAY LEVEL ${NUM(NX)}` : 'LEVEL SELECT'; $('wtag').textContent = W_.tag; $('wh2').textContent = W_.h2; $('wverse').innerHTML = W_.verse; $('wnext').innerHTML = W_.next; $('btn-next').textContent = W_.btn;
   if (LEVEL === 1 && WILD) {
     const cv = WILD.cave; P.state = 'cine'; G.cine = { pos: new THREE.Vector3(cv.x + 2.5, cv.y + 2.2, cv.z + 9), look: new THREE.Vector3(cv.x, cv.y + 1.6, cv.z) };
     const bAdullam = $('btn-win-adullam');
@@ -4471,7 +4479,7 @@ function resetRun(full) {
   for (const s of spoils) { s.live = false; s.m.visible = false; } for (const a of arrows) { a.life = 0; a.m.visible = false; } prompt('');
   if (G.jawItem) { scene.remove(G.jawItem.m); scene.remove(G.jawItem.gl); G.jawItem = null; }
   if (full) { G.coins = SAVE.coins; G.armour = SAVE.armour; G.up = Object.assign(UP0(), SAVE.up); updateHeroArmorVisuals(); G.kills = 0; G.covenant = null; G.relics = []; G._joshuaCoins = false; G._jawKills = 0; G._chariotT = 0; G._brookStoneReady = false; updateRelicHUD && updateRelicHUD(); }
-  G.angelUsed = false; $('angel-ico').classList.remove('used'); if (G.angel) { G.angel = null; if (ANGEL) ANGEL.obj.visible = false; FX.pillar.visible = false; } G.fin = null; G.stage = null; G.wave = 0; G.spirit = 0; if (typeof LOCKED_TARGET !== 'undefined') LOCKED_TARGET = null;
+  G.nonCombat=false;G.angelUsed = false; $('angel-ico').classList.remove('used'); if (G.angel) { G.angel = null; if (ANGEL) ANGEL.obj.visible = false; FX.pillar.visible = false; } G.fin = null; G.stage = null; G.wave = 0; G.spirit = 0; if (typeof LOCKED_TARGET !== 'undefined') LOCKED_TARGET = null;
   if (LEVEL === 2 && WORLD !== 'lehi' && full) buildWorld('lehi');
   if (LEVEL === 3 && WORLD !== 'dan') buildWorld('dan');
   if (LEVEL === 4 && WORLD !== 'moab') buildWorld('moab'); if (LEVEL === 4) benaiahWeapon(false);
@@ -4483,7 +4491,7 @@ function resetRun(full) {
   if (LEVEL === 8 && WORLD !== 'moreh') buildWorld('moreh');
   if (LEVEL === 7 && WORLD !== 'jericho') buildWorld('jericho');
   if (LEVEL === 6 && WORLD !== 'beth') buildWorld('beth'); if (LEVEL === 6) { if (P.look !== 'davidking') swapHero('davidking'); G.horde = false; L6.hold = 0; L6.spawning = false; L6.run = null; L6.drawn = 0; L6.field = 100; L6.lastLbl = ''; L6.david = null; goalUI(false); if (BETH) { BETH.barleyRing.visible = BETH.lentilRing.visible = false; BETH.beam.material.opacity = 0; BETH.lentil.scale.y = 1; } }
-  if(LEVEL>=13){const ch=BOOK2_CHAPTERS.find(c=>c.run===LEVEL);if(ch&&WORLD!==ch.world)buildWorld(ch.world);} 
+  if(LEVEL>=13){const ch=growthChapter(LEVEL);if(ch&&WORLD!==ch.world)buildWorld(ch.world);} 
   clearCaptives(); G.divided = false; if (MELCH) MELCH.obj.visible = false;
   escClear(); cineClear(); G.seq = 0; if (document.body.classList.contains('escape')) setEscapeUI(false); if (LEVEL === 1 && P.weapon) P.weapon.visible = true;
   P.obj.visible = true; P.cineAnim = null; P.keepPose = false; P.poseT = 0; P.bound = false;
@@ -4618,7 +4626,7 @@ async function runEscape(retry) {
   for (const s of spoils) { s.live = false; s.m.visible = false; } prompt('');
   buildWorld('wild'); MOSES.obj.visible = false;
   P.obj.visible = true; P.state = 'idle'; P.cineAnim = null; P.hp = STATS().maxHp; if (P.weapon) P.weapon.visible = false; if (P.stoneInHand) P.stoneInHand.visible = false;
-  P.pos.set(WILD_PX(12), 0, 12); ground(P); P.yaw = Math.PI; P.play('Idle_Loop', { restart: true }); CAM.yaw = 0; G.cine = null; G.angelUsed = false; $('angel-ico').classList.remove('used');
+  P.pos.set(WILD_PX(12), 0, 12); ground(P); P.yaw = Math.PI; P.play('Idle_Loop', { restart: true }); CAM.yaw = 0; G.cine = null; G.nonCombat=false;G.angelUsed = false; $('angel-ico').classList.remove('used');
   const C = STORY_L1.escape;
   ESC = { hunters: [], gi: 0, stamina: C.stamina, hiding: false, hidden: false, tired: false, sprinting: false, t: 0, won: false, caught: 0, near: 99, pr: '' };
   escGroups();
@@ -6749,27 +6757,37 @@ async function cinemaIntro() {
 }
 
 let BOOK2_OVERLAY=null;
-function book2Overlay(ch){
+function growthOverlay(ch){
   if(BOOK2_OVERLAY&&BOOK2_OVERLAY.parent)BOOK2_OVERLAY.parent.remove(BOOK2_OVERLAY);
-  const g=new THREE.Group();g.name='book2-'+ch.key;const mat=new THREE.MeshLambertMaterial({color:ch.tint,flatShading:true});
-  const geo=ch.prop==='wave'?new THREE.ConeGeometry(1.4,3.2,5):ch.prop==='brick'||ch.prop==='ruin'?new THREE.BoxGeometry(2.2,1.2,1.4):ch.prop==='fire'?new THREE.ConeGeometry(1,2.6,6):new THREE.DodecahedronGeometry(1.1,0);
+  const g=new THREE.Group();g.name='growth-'+ch.key;const mat=new THREE.MeshLambertMaterial({color:ch.tint,flatShading:true});
+  const geo=ch.prop==='wave'?new THREE.ConeGeometry(1.4,3.2,5):['brick','ruin','wall','palace','chain'].includes(ch.prop)?new THREE.BoxGeometry(2.2,1.2,1.4):['fire','lamp','light'].includes(ch.prop)?new THREE.ConeGeometry(1,2.6,6):['crystal','bone'].includes(ch.prop)?new THREE.OctahedronGeometry(1.15,0):new THREE.DodecahedronGeometry(1.1,0);
   const im=new THREE.InstancedMesh(geo,mat,LOWQ?22:44);const m4=new THREE.Matrix4(),q=new THREE.Quaternion(),e=new THREE.Euler();
   for(let i=0;i<im.count;i++){const side=i%2?1:-1,x=side*(13+(i%7)*2.2),z=14-Math.floor(i/2)*2.4,s=.7+((i*37)%10)/14;e.set(0,i*1.7,ch.prop==='banner'?.12:0);q.setFromEuler(e);m4.compose(new THREE.Vector3(x,hgt(x,z)+s*.55,z),q,new THREE.Vector3(s,s*(ch.prop==='banner'?2.4:1),s));im.setMatrixAt(i,m4)}
   im.instanceMatrix.needsUpdate=true;g.add(im);
   const light=new THREE.PointLight(ch.tint,LOWQ?8:18,34,1.8);light.position.set(0,hgt(0,-12)+5,-12);g.add(light);W.add(g);BOOK2_OVERLAY=g;
 }
-async function flowBook2(retry=false){
-  const ch=BOOK2_CHAPTERS.find(c=>c.run===LEVEL);if(!ch)return;const flow=G.flowId||0;G.t0=now();G.phase='play';G.stage='book2';book2Overlay(ch);
-  if(!retry){await card({who:`BOOK II · LEVEL ${NUM(LEVEL)} · ${ch.name.toUpperCase()}`,text:`<b>${ch.place}</b><br>${ch.objective}`,verse:ch.verse,ref:ch.ref,tips:'<b>Sword/staff</b> up close · <b>bow/sling</b> at range · <b>dodge/parry</b> · allies fight beside you.',btn:'BEGIN'});if((G.flowId||0)!==flow)return;await covenantPanel();if((G.flowId||0)!==flow)return;}
-  const stages=[['phil','phil','archer','phil'],['shield','archer','phil','captain','phil'],['captain','shield','archer']];
-  for(let si=0;si<stages.length;si++){
-    if((G.flowId||0)!==flow||G.phase==='lost')return;G.wave=si+1;prompt(`${ch.name}: ${si===2?'Face '+ch.bossName:ch.objective} · Stage ${si+1}/3`);toast(`<b>${ch.name.toUpperCase()} · STAGE ${si+1}</b><br>${si===2?ch.bossName:ch.objective}`,2600);
-    stages[si].forEach((kind,i)=>{const e=spawnEnemy(kind,((i%4)-1.5)*6,-13-Math.floor(i/4)*6,i*.35);if(si===2&&i===0){e.maxHp=e.hp*=3.2;e.dmg*=1.35;e.speed*=1.08;e.radius=.55;e.obj.scale.multiplyScalar(1.18);dmgText(e.pos.clone().setY(e.pos.y+2.6),ch.bossName.toUpperCase(),'crit');}});
-    while((G.flowId||0)===flow&&G.phase!=='lost'&&G.enemies.some(e=>e.alive))await sleep(350);
-    if(G.phase==='lost')return;prompt('');await sleep(500);
+async function flowGrowthChapter(retry=false){
+  const ch=growthChapter(LEVEL);if(!ch)return;const flow=G.flowId||0;G.t0=now();G.phase='play';G.stage='growth';G.nonCombat=!!ch.nonCombat;growthOverlay(ch);
+  if(!retry){await card({who:`${LEVEL>=25?'BOOK III':'BOOK II'} · LEVEL ${NUM(LEVEL)} · ${ch.name.toUpperCase()}`,text:`<b>${ch.place}</b><br>${ch.objective}${ch.hazard?`<br><i>Hazard: ${ch.hazard}</i>`:''}`,verse:ch.verse,ref:ch.ref,tips:ch.nonCombat?'<b>Dodge/parry</b> and endure. <b>Do not strike back.</b> Allies witness beside you.':'<b>Sword/staff</b> up close · <b>bow/sling</b> at range · <b>dodge/parry</b> · allies fight beside you.',btn:'BEGIN'});if((G.flowId||0)!==flow)return;await covenantPanel();if((G.flowId||0)!==flow)return;}
+  if(ch.nonCombat){
+    const total=ch.endurance||50;let elapsed=0,nextWave=0;
+    while((G.flowId||0)===flow&&G.phase!=='lost'&&elapsed<total){
+      if(elapsed>=nextWave){const kinds=elapsed<18?['phil','archer']:elapsed<36?['shield','phil','archer']:['captain','shield','archer'];kinds.forEach((kind,i)=>spawnEnemy(kind,((i%4)-1.5)*6,-13-i*3,i*.35));nextWave+=17;toast(`<b>STEPHEN · WITNESS ${Math.ceil(total-elapsed)}s</b><br>Dodge, parry, pray — do not strike back.`,2400);}
+      prompt(`Stephen: endure ${Math.max(0,Math.ceil(total-elapsed))}s · do not strike back`);await sleep(500);elapsed+=.5;
+    }
+    if(G.phase==='lost'||(G.flowId||0)!==flow)return;G.enemies.forEach(e=>e.alive=false);prompt('');
+  }else{
+    const stages=ch.stages||[['phil','phil','archer','phil'],['shield','archer','phil','captain','phil'],['captain','shield','archer']];
+    for(let si=0;si<stages.length;si++){
+      if((G.flowId||0)!==flow||G.phase==='lost')return;G.wave=si+1;prompt(`${ch.name}: ${si===2?'Face '+ch.bossName:ch.objective} · Stage ${si+1}/3`);toast(`<b>${ch.name.toUpperCase()} · STAGE ${si+1}</b><br>${si===2?ch.bossName:(ch.hazard||ch.objective)}`,2600);
+      stages[si].forEach((kind,i)=>{const e=spawnEnemy(kind,((i%4)-1.5)*6,-13-Math.floor(i/4)*6,i*.35);if(si===2&&i===0){e.maxHp=e.hp*=3.2;e.dmg*=1.35;e.speed*=1.08;e.radius=.55;e.obj.scale.multiplyScalar(1.18);dmgText(e.pos.clone().setY(e.pos.y+2.6),ch.bossName.toUpperCase(),'crit');}});
+      while((G.flowId||0)===flow&&G.phase!=='lost'&&G.enemies.some(e=>e.alive))await sleep(350);
+      if(G.phase==='lost')return;prompt('');await sleep(500);
+    }
   }
   await card({who:ch.name.toUpperCase()+' · VICTORY',text:ch.objective,verse:ch.verse,ref:ch.ref,btn:'CONTINUE'});if((G.flowId||0)===flow)winGame();
 }
+const flowBook2=flowGrowthChapter;const book2Overlay=growthOverlay;
 
 function startLevel() {
   bumpFlow();
@@ -6777,7 +6795,7 @@ function startLevel() {
   show('title', false); show('win', false); $('hud').classList.remove('hidden'); if (isTouch || BOT) $('touch').classList.remove('hidden');
   SAVE.level = LEVEL; writeSave(); G.cine = null;
   resetRun(true); MOSES.play('Idle_Loop'); MOSES.obj.visible = true; LOG('level_start', { level: LEVEL });
-  if (LEVEL === 2 && BOT && Q.get('dev') === 'temple') { resetRun(false); finale(true); } else if (LEVEL === 3 && BOT && Q.get('dev') === 'king') { G.t0 = now(); kingFight(); } else if (LEVEL === 3 && BOT && Q.get('dev') === 'end') { G.t0 = now(); endingL3(); } else if (LEVEL === 3) flow3(); else if (LEVEL === 4 && BOT && Q.get('dev') === 'pit') { G.t0 = now(); pitFight(); } else if (LEVEL === 4 && BOT && Q.get('dev') === 'egypt') { G.t0 = now(); egyptFight(); } else if (LEVEL === 4) flow4(); else if (LEVEL === 5 && BOT && Q.get('dev') === 'chariots') { G.t0 = now(); chariotSeq(); } else if (LEVEL === 5 && BOT && Q.get('dev') === 'river') { G.t0 = now(); riverSeq(); } else if (LEVEL === 5 && BOT && Q.get('dev') === 'pursue') { G.t0 = now(); pursueSisera(); } else if (LEVEL === 5) flow5(); else if (LEVEL === 6 && BOT && Q.get('dev') === 'barley') { G.t0 = now(); barleySeq(); } else if (LEVEL === 6 && BOT && Q.get('dev') === 'lentil') { G.t0 = now(); lentilSeq(); } else if (LEVEL === 6 && BOT && Q.get('dev') === 'well') { G.t0 = now(); wellSeq(); } else if (LEVEL === 6) flow6(); else if (LEVEL>=13) flowBook2(); else if (LEVEL === 7) flow7(); else if (LEVEL === 11) flow11(); else if (LEVEL === 12) flow12(); else if (LEVEL === 10) flow10(); else if (LEVEL === 9) flow9(); else if (LEVEL === 8) flow8(); else if (LEVEL === 2) flow2(); else if (BOT && Q.get('dev') === 'escape') { G.t0 = now(); runEscape(false); } else if (BOT && Q.get('dev') === 'jub') { G.t0 = now(); afterGoliath(); } else { cinemaIntro().then(() => flow()); }
+  if (LEVEL === 2 && BOT && Q.get('dev') === 'temple') { resetRun(false); finale(true); } else if (LEVEL === 3 && BOT && Q.get('dev') === 'king') { G.t0 = now(); kingFight(); } else if (LEVEL === 3 && BOT && Q.get('dev') === 'end') { G.t0 = now(); endingL3(); } else if (LEVEL === 3) flow3(); else if (LEVEL === 4 && BOT && Q.get('dev') === 'pit') { G.t0 = now(); pitFight(); } else if (LEVEL === 4 && BOT && Q.get('dev') === 'egypt') { G.t0 = now(); egyptFight(); } else if (LEVEL === 4) flow4(); else if (LEVEL === 5 && BOT && Q.get('dev') === 'chariots') { G.t0 = now(); chariotSeq(); } else if (LEVEL === 5 && BOT && Q.get('dev') === 'river') { G.t0 = now(); riverSeq(); } else if (LEVEL === 5 && BOT && Q.get('dev') === 'pursue') { G.t0 = now(); pursueSisera(); } else if (LEVEL === 5) flow5(); else if (LEVEL === 6 && BOT && Q.get('dev') === 'barley') { G.t0 = now(); barleySeq(); } else if (LEVEL === 6 && BOT && Q.get('dev') === 'lentil') { G.t0 = now(); lentilSeq(); } else if (LEVEL === 6 && BOT && Q.get('dev') === 'well') { G.t0 = now(); wellSeq(); } else if (LEVEL === 6) flow6(); else if (LEVEL>=13) flowGrowthChapter(); else if (LEVEL === 7) flow7(); else if (LEVEL === 11) flow11(); else if (LEVEL === 12) flow12(); else if (LEVEL === 10) flow10(); else if (LEVEL === 9) flow9(); else if (LEVEL === 8) flow8(); else if (LEVEL === 2) flow2(); else if (BOT && Q.get('dev') === 'escape') { G.t0 = now(); runEscape(false); } else if (BOT && Q.get('dev') === 'jub') { G.t0 = now(); afterGoliath(); } else { cinemaIntro().then(() => flow()); }
 }
 $('btn-start').onclick = async () => {
   audioInit();
@@ -6786,7 +6804,7 @@ $('btn-start').onclick = async () => {
 };
 $('btn-again').onclick = () => { buildWorld(WORLD_OF(LEVEL)); startLevel(); };
 $('btn-next').onclick = () => { const nx = NEXT_RUN(LEVEL); if (nx) { switchLevel(nx); startLevel(); } else goTitle(); };
-$('btn-retry').onclick = () => { bumpFlow(); const esc = LEVEL === 1 && G.stage === 'escape'; show('lose', false); resetRun(false); if (esc) { runEscape(true); return; } G.phase = 'play'; if (LEVEL <= 6 && (G.resumeWave ?? 0) < curWaves().length) runWaves(G.resumeWave ?? 0); else if (LEVEL === 4) { if (G.resumeWave >= 4) egyptFight(); else pitFight(); } else if (LEVEL === 5) { if (G.resumeWave >= 4) pursueSisera(); else if (G.resumeWave >= 3) riverSeq(); else chariotSeq(); } else if (LEVEL === 6) { if (G.resumeWave >= 4) wellSeq(); else if (G.resumeWave >= 3) lentilSeq(); else barleySeq(); } else if (LEVEL>=13) { flowBook2(true); return; } else if (LEVEL === 11) { flow11(); return; } else if (LEVEL === 12) { flow12(); return; } else if (LEVEL === 10) { flow10(); return; } else if (LEVEL === 9) { flow9(); return; } else if (LEVEL === 8) { flow8(); return; } else if (LEVEL === 7) { flow7(); return; } else if (LEVEL === 2) finale(true); else if (LEVEL === 3) { if (G.resumeWave >= 4) chaseToHobah(); else kingFight(); } else { G.bossRetrying = true; bossFight(true); } };
+$('btn-retry').onclick = () => { bumpFlow(); const esc = LEVEL === 1 && G.stage === 'escape'; show('lose', false); resetRun(false); if (esc) { runEscape(true); return; } G.phase = 'play'; if (LEVEL <= 6 && (G.resumeWave ?? 0) < curWaves().length) runWaves(G.resumeWave ?? 0); else if (LEVEL === 4) { if (G.resumeWave >= 4) egyptFight(); else pitFight(); } else if (LEVEL === 5) { if (G.resumeWave >= 4) pursueSisera(); else if (G.resumeWave >= 3) riverSeq(); else chariotSeq(); } else if (LEVEL === 6) { if (G.resumeWave >= 4) wellSeq(); else if (G.resumeWave >= 3) lentilSeq(); else barleySeq(); } else if (LEVEL>=13) { flowGrowthChapter(true); return; } else if (LEVEL === 11) { flow11(); return; } else if (LEVEL === 12) { flow12(); return; } else if (LEVEL === 10) { flow10(); return; } else if (LEVEL === 9) { flow9(); return; } else if (LEVEL === 8) { flow8(); return; } else if (LEVEL === 7) { flow7(); return; } else if (LEVEL === 2) finale(true); else if (LEVEL === 3) { if (G.resumeWave >= 4) chaseToHobah(); else kingFight(); } else { G.bossRetrying = true; bossFight(true); } };
 $('btn-pause').onclick = () => togglePause();
 $('btn-resume').onclick = () => togglePause(false);
 $('btn-restart').onclick = () => { location.reload(); };
@@ -6832,7 +6850,7 @@ const ICONS = {
 function setLevelUI() {
   UPG = upgradeTableForRun(LEVEL); stoneLook();
   $('who-name').textContent = LEVEL === 11 ? 'HEZEKIAH' : LEVEL === 12 ? 'JONAH' : LEVEL === 10 ? 'ELIJAH' : LEVEL === 9 ? 'DANIEL' : LEVEL === 8 ? 'GIDEON' : LEVEL === 7 ? 'JOSHUA' : LEVEL === 6 ? 'DAVID' : LEVEL === 5 ? 'BARAK' : LEVEL === 4 ? 'BENAIAH' : LEVEL === 3 ? 'ABRAM' : LEVEL === 2 ? 'SAMSON' : 'DAVID';
-  const B2UI=BOOK2_CHAPTERS.find(c=>c.run===LEVEL); if(B2UI){$('who-name').textContent=B2UI.name.toUpperCase();$('bname').textContent=B2UI.bossName.toUpperCase();} const ARMS = LEVEL === 3 || LEVEL >= 5; $('b-attack').innerHTML = ARMS ? ICONS.sword : LEVEL === 2 ? ICONS.jaw : ICONS.staff; $('b-sling').innerHTML = ARMS ? ICONS.bow : LEVEL === 2 ? ICONS.spirit : ICONS.sling; hud.cd = $('sling-cd');
+  const B2UI=growthChapter(LEVEL); if(B2UI){$('who-name').textContent=B2UI.name.toUpperCase();$('bname').textContent=B2UI.bossName.toUpperCase();} const ARMS = LEVEL === 3 || LEVEL >= 5; $('b-attack').innerHTML = ARMS ? ICONS.sword : LEVEL === 2 ? ICONS.jaw : ICONS.staff; $('b-sling').innerHTML = ARMS ? ICONS.bow : LEVEL === 2 ? ICONS.spirit : ICONS.sling; hud.cd = $('sling-cd');
   $('b-attack').setAttribute('aria-label', ARMS ? 'Sword attack' : LEVEL === 2 ? 'Jawbone attack' : 'Staff attack'); $('b-sling').setAttribute('aria-label', ARMS ? 'Bow' : LEVEL === 2 ? 'Spirit power' : 'Sling');
   $('sp-wrap').classList.remove('hidden'); $('bname').textContent = LEVEL === 11 ? 'RABSHAKEH & ASSYRIAN HOST' : LEVEL === 12 ? 'CARNIVOROUS FISH SWARM' : LEVEL === 10 ? 'PROPHETS OF BAAL' : LEVEL === 9 ? 'THE LIONS' : LEVEL === 8 ? 'ZEBAH & ZALMUNNA' : LEVEL === 7 ? 'KING OF JERICHO' : LEVEL === 6 ? 'THE HOST' : LEVEL === 5 ? 'SISERA' : LEVEL === 4 ? 'THE LION' : LEVEL === 3 ? 'CHEDORLAOMER' : 'GOLIATH OF GATH'; $('boss-wrap').classList.remove('house');
   if (P && P.look === 'jael') {
@@ -6875,7 +6893,7 @@ function renderTitle() {
 function makeHero() {
   if (P) P.remove();
   clearAllies(); clearCaptives(); if (DEB) DEB.obj.visible = false;
-  const B2H=BOOK2_CHAPTERS.find(c=>c.run===LEVEL); P = B2H ? new Actor(B2H.hero,1.02,B2H.hero) : LEVEL === 11 ? new Actor('hezekiah', 1.05, 'hezekiah')
+  const B2H=growthChapter(LEVEL); P = B2H ? new Actor(B2H.hero,1.02,B2H.hero) : LEVEL === 11 ? new Actor('hezekiah', 1.05, 'hezekiah')
     : LEVEL === 12 ? new Actor('jonah', 0.98, 'jonah')
     : LEVEL === 10 ? new Actor('elijah', 1.0, 'elijah')
     : LEVEL === 9 ? new Actor('daniel', 1.0, 'daniel')

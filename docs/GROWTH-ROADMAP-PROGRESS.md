@@ -81,3 +81,19 @@ separate launch blocker if that preview ships publicly.
    full human balance playthrough remains required.
 5. Final integration — local tests/bundles/docs done; branch push/CI
    verification recorded in the coordinator report.
+
+## 6. Book III — built (growth continuation)
+
+- Chapters 25–36 playable under strict locking after chapter 24, then
+  one-by-one: Elisha/Dothan, Esther, Nehemiah, fiery furnace, Ezekiel
+  (symbolic), Jonah/Nineveh, Peter prison, Paul shipwreck, Paul/Ephesus,
+  Stephen, seven churches (symbolic), New Jerusalem (symbolic).
+- Each has story/verse/objective/hazard, covenant choice, three stages or
+  Stephen's 50-second non-combat endurance (attack/sling disabled; dodge,
+  parry, witness), named finale, win/lose/retry and mastery recording.
+- Distinct hero looks, tint light and instanced prop overlays
+  (palace/wall/fire/bone/wave/chain/lamp/crystal) over existing worlds;
+  music/art reuse remains an honest limit, not bespoke biome kits.
+- Browser evidence: `~/workspace/games/elah-qa/2026-12-23/growth2-book3/`
+  — 36 cards, chapters 25/36 locked on fresh save, play reached in 25, 36
+  and Stephen with nonCombat=true, zero console/exception/failed requests.

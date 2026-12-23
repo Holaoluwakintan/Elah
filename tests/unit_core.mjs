@@ -48,13 +48,13 @@ test('normalizeSettings validates and clamps', () => {
 
 test('strict locking: previous level done only, SAVE.open grants nothing', () => {
   const nav = createLevelNav(LEVEL_ORDER);
-  assert.equal(nav.PLAYABLE.length, 24);
+  assert.equal(nav.PLAYABLE.length, 36);
   assert.equal(nav.NUM(1), 1); assert.equal(nav.ORD(1).key, LEVEL_ORDER[0].key);
   assert.equal(nav.isOpen({}, nav.PLAYABLE[0].run), true);
   assert.equal(nav.isOpen({}, nav.PLAYABLE[1].run), false);
   assert.equal(nav.isOpen({ [nav.PLAYABLE[0].run]: true }, nav.PLAYABLE[1].run), true);
   assert.equal(nav.isOpen({ open: true }, nav.PLAYABLE[5].run), false);
-  assert.equal(nav.NEXT_RUN(nav.PLAYABLE[23].run), 0);
+  assert.equal(nav.NEXT_RUN(nav.PLAYABLE[35].run), 0);
   assert.equal(nav.PREV(nav.PLAYABLE[0].run), null);
   assert.equal(nav.qaLevel('7').run, nav.PLAYABLE[6].run);
   assert.equal(nav.qaLevel('nope'), undefined);
@@ -143,7 +143,7 @@ test('upgrade/wave tables: run mapping preserved, runs 7-12 have no waves', () =
   for (let run = 1; run <= 6; run++) assert.ok(wavesForRun(run).length >= 2);
 });
 
-import { blessingChoices, dailySeed, endlessWavePlan, runScore, masteryStars, encodeChallenge, decodeChallenge, weeklyBoss, seasonFor, sortGroupScores, analyticsEvent, BOOK2_CHAPTERS } from '../js/core/growth.js';
+import { blessingChoices, dailySeed, endlessWavePlan, runScore, masteryStars, encodeChallenge, decodeChallenge, weeklyBoss, seasonFor, sortGroupScores, analyticsEvent, BOOK2_CHAPTERS, BOOK3_CHAPTERS, GROWTH_CHAPTERS } from '../js/core/growth.js';
 test('growth: deterministic daily/endless/blessings and scoring', () => {
   assert.equal(dailySeed(new Date('2026-12-23T12:00:00Z')), 'elah-daily-2026-12-23');
   assert.deepEqual(endlessWavePlan('seed',5), endlessWavePlan('seed',5));
@@ -158,5 +158,5 @@ test('growth: challenge/social/season/analytics/book2 data', () => {
   assert.ok(weeklyBoss(new Date('2026-12-23')).name); assert.equal(seasonFor(new Date('2026-12-23')).id,1);
   assert.deepEqual(sortGroupScores([{name:'b',score:2},{name:'a',score:9}]).map(r=>r.name),['a','b']);
   assert.equal(analyticsEvent('share_record',{score:3,evil:{}}).data.score,3);
-  assert.equal(BOOK2_CHAPTERS.length,12); assert.deepEqual(BOOK2_CHAPTERS.map(c=>c.run),[13,14,15,16,17,18,19,20,21,22,23,24]);
+  assert.equal(BOOK2_CHAPTERS.length,12); assert.deepEqual(BOOK2_CHAPTERS.map(c=>c.run),[13,14,15,16,17,18,19,20,21,22,23,24]); assert.equal(BOOK3_CHAPTERS.length,12); assert.deepEqual(BOOK3_CHAPTERS.map(c=>c.run),[25,26,27,28,29,30,31,32,33,34,35,36]); assert.equal(GROWTH_CHAPTERS.length,24); assert.equal(BOOK3_CHAPTERS.find(c=>c.run===34).nonCombat,true); const nav=createLevelNav(LEVEL_ORDER); assert.equal(nav.isOpen({24:true},25),true); assert.equal(nav.isOpen({},25),false); assert.equal(nav.isOpen({35:true},36),true);
 });
