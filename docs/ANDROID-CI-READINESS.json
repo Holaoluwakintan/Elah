@@ -1,0 +1,102 @@
+{
+  "schema": 1,
+  "generatedBy": "scripts/audit_android_ci.js",
+  "dispatchAttempted": false,
+  "summary": {
+    "pass": 13,
+    "warning": 4,
+    "blocker": 1
+  },
+  "checks": [
+    {
+      "id": "workflow-file",
+      "status": "pass",
+      "detail": "Build Android APK workflow exists."
+    },
+    {
+      "id": "workflow-trigger",
+      "status": "pass",
+      "detail": "Manual dispatch + push to main only; roadmap-branch pushes do not trigger APK builds."
+    },
+    {
+      "id": "workflow-permissions",
+      "status": "pass",
+      "detail": "Least-privilege contents: read; no write permission in workflow."
+    },
+    {
+      "id": "java-node-android",
+      "status": "pass",
+      "detail": "Java 21, Android SDK and Node setup steps present."
+    },
+    {
+      "id": "install-test-bundle",
+      "status": "pass",
+      "detail": "Clean install, full test gate and mobile bundle precede Gradle."
+    },
+    {
+      "id": "gradle-build",
+      "status": "pass",
+      "detail": "Debug APK + unsigned release AAB build command present."
+    },
+    {
+      "id": "artifacts",
+      "status": "pass",
+      "detail": "APK/AAB artifact paths are explicit and missing files fail the job."
+    },
+    {
+      "id": "ci-bundle-gate",
+      "status": "pass",
+      "detail": "Main CI verifies reproducible public bundle and realism exclusion."
+    },
+    {
+      "id": "sdk-levels",
+      "status": "pass",
+      "detail": "minSdk 24, compile/target SDK 36."
+    },
+    {
+      "id": "version-sync",
+      "status": "pass",
+      "detail": "Android versionName matches package.json 2.0.0."
+    },
+    {
+      "id": "version-code",
+      "status": "warning",
+      "detail": "versionCode is still 1; bump before every Play upload. This is expected before first submission, not a CI blocker."
+    },
+    {
+      "id": "package-id",
+      "status": "warning",
+      "detail": "Package id is consistent, but delight must confirm it before first Play publication because it becomes permanent."
+    },
+    {
+      "id": "signing-absent",
+      "status": "warning",
+      "detail": "No signing config/keystore in repo. CI can only produce debug APK + unsigned AAB until delight provides signing through a secure route."
+    },
+    {
+      "id": "android-hardening",
+      "status": "pass",
+      "detail": "Backup/cleartext/mixed-content/WebView debugging are off."
+    },
+    {
+      "id": "permissions-minimal",
+      "status": "pass",
+      "detail": "Only INTERNET and VIBRATE Android permissions."
+    },
+    {
+      "id": "mobile-bundle-exclusions",
+      "status": "pass",
+      "detail": "Mobile bundle excludes realism and procedural-prototype assets."
+    },
+    {
+      "id": "dispatch-permission",
+      "status": "blocker",
+      "detail": "Stored GitHub token lacks Actions: Read and write, so Kit must not dispatch this workflow. Delight can add that permission or dispatch manually."
+    },
+    {
+      "id": "device-evidence",
+      "status": "warning",
+      "detail": "No target-device install/FPS/update evidence yet; CI success alone would not prove phone performance."
+    }
+  ]
+}

@@ -521,6 +521,12 @@ check('bespoke biome kits 1-36 lazy procedural + terrain/crowd/hazards', /BIOMES
 check('unique SVG card art 1-36 + motif layer', /chapterCardArt/.test(gameJs) && /motifTick/.test(gameJs) && /motifFor/.test(read('js/core/growth2.js')));
 check('character tells boss intro signature props', /e\.tell/.test(gameJs) && /bossIntro/.test(gameJs) && /hero signature props/.test(gameJs));
 check('retention next goal yoruba clip', /next-goal/.test(indexHtml) && /applyLanguage/.test(gameJs) && /recordClip/.test(gameJs) && /captureStream/.test(gameJs));
+check('android CI readiness audit + history reconciliation dry-run docs',
+  exists('scripts/audit_android_ci.js') && exists('docs/ANDROID-CI-READINESS.md')
+  && /dispatchAttempted/.test(read('scripts/audit_android_ci.js'))
+  && exists('scripts/history_reconciliation_dry_run.js') && exists('docs/HISTORY-RECONCILIATION-DRY-RUN.md')
+  && /writesPerformed: false/.test(read('scripts/history_reconciliation_dry_run.js'))
+  && /Verify Android artifacts/.test(read('.github/workflows/build-apk.yml')));
 check('original procedural actor pipeline + GLB prototypes gated dev-only',
   exists('js/core/procedural-actor.js') && exists('scripts/generate_procedural_assets.js')
   && exists('assets/procedural/hero-prototype.glb') && exists('assets/procedural/enemy-prototype.glb')

@@ -8,6 +8,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: build-android-apk-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   build-apk:
     name: 📱 Build Android APK
@@ -51,6 +55,13 @@ jobs:
         run: |
           cd android
           ./gradlew assembleDebug bundleRelease --stacktrace
+
+      - name: ✅ Verify Android artifacts exist and are non-empty
+        run: |
+          test -s android/app/build/outputs/apk/debug/app-debug.apk
+          test -s android/app/build/outputs/bundle/release/app-release.aab
+          ls -lh android/app/build/outputs/apk/debug/app-debug.apk android/app/build/outputs/bundle/release/app-release.aab
+          echo "Debug APK + unsigned release AAB only; no signing or submission in CI."
 
       - name: 📤 Upload Compiled APK Artifact
         uses: actions/upload-artifact@v4

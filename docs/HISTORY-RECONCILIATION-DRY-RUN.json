@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "dryRun": true,
+  "writesPerformed": false,
+  "baseRef": "6d98b347b43d8a7ef17a6fdae930236ae51d2084",
+  "headRef": "HEAD",
+  "base": null,
+  "head": "accd585348232543c00fe2e65c5bf6fe4b72000c",
+  "mergeBase": null,
+  "unrelatedHistories": null,
+  "counts": null,
+  "treeComparison": null,
+  "recommendation": "Do not merge yet. Delight must choose a reconciliation strategy after reviewing this report.",
+  "options": [
+    {
+      "id": "tree-replacement-commit",
+      "name": "New commit on main whose tree exactly matches roadmap head",
+      "effect": "Preserves main ancestry and makes content identical to roadmap; roadmap commits remain reachable from roadmap branch but are not ancestors of main.",
+      "risk": "Main history will not contain per-phase roadmap commits; requires explicit delight approval and a backup tag/branch."
+    },
+    {
+      "id": "merge-unrelated",
+      "name": "Merge roadmap into main with --allow-unrelated-histories",
+      "effect": "Preserves both ancestries in one merge commit.",
+      "risk": "Likely many add/add conflicts; final tree must be verified byte-for-byte against roadmap head if roadmap content is intended to win."
+    },
+    {
+      "id": "rename-roadmap-to-main",
+      "name": "Replace main ref with roadmap head",
+      "effect": "Roadmap history becomes main exactly.",
+      "risk": "Destructive to main ancestry unless old main is preserved under a backup branch/tag; never do without explicit delight instruction."
+    }
+  ],
+  "unavailable": "One or both refs/objects are not present locally. Fetching is intentionally not performed by this dry-run script."
+}
