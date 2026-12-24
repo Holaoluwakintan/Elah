@@ -164,7 +164,7 @@ check('menu music exists', exists('audio/music_menu.mp3'));
   check('security headers are set', /Content-Security-Policy/.test(server) && /X-Content-Type-Options/.test(server) && /frame-ancestors 'none'/.test(server));
 check('CSP frame-src parity across meta/server/vercel', [read('index.html'), read('credits.html'), server, read('vercel.json')].every(t => /frame-src 'none'/.test(t)));
   check('guest session cookie is HttpOnly SameSite', /HttpOnly/.test(server) && /SameSite=Lax/.test(server));
-  check('run tokens are single-use via consumed nonces', /consumeNonce/.test(server) && /Run token already used/.test(server));
+  check('run tokens are single-use via atomic submitScore', /submitScore/.test(server) && /Run token already used/.test(server));
   check('websocket has no generic relay', !/broadcastRoom\(room, msg/.test(server) && /Unknown message type/.test(server));
   check('client requests a run token at level start', /requestRunToken\(\);/.test(gameJs) && /\/api\/runs/.test(gameJs));
   check('user content renders via textContent (chat/leaderboard/roster)',
@@ -644,6 +644,18 @@ check('P0 beta report fields/category/save prominence/reset export-first/erase-a
   /beta-category/.test(indexHtml) && /beta-severity/.test(indexHtml) && /report id:/.test(gameJs)
   && /fps min\/median/.test(gameJs) && /settings\.eraseAll/.test(gameJs) && /eraseAllElahData/.test(gameJs)
   && /relicOnWaveStart\(\); \/\/ finale/.test(gameJs) && indexHtml.indexOf('set-export-save') < indexHtml.indexOf('set-q-label'));
+check('audit batch: endless exit + overlay teardown + daily key + fight-again variant',
+  /function exitEndless/.test(gameJs) && /exitEndless\(\); clearBiomeOverlay\(\);/.test(gameJs)
+  && /function clearBiomeOverlay/.test(gameJs) && /BOOK2_OVERLAY\.parent===W/.test(gameJs)
+  && /G\.dailyKey/.test(gameJs) && /G\.endlessVariant\|\|null/.test(gameJs));
+check('audit batch: cross-tab adoption + settings label click + retry token',
+  /addEventListener\('storage'/.test(gameJs) && /querySelectorAll\('\.srow label'\)/.test(gameJs)
+  && !/<label for="set-(vib|motion|subs|contrast)"/.test(indexHtml)
+  && /btn-retry'\)\.onclick = \(\) => \{ bumpFlow\(\); requestRunToken\(\);/.test(gameJs));
+check('audit batch: Actor hp default (endless variant hero not immortal)',
+  /this\.hp = this\.maxHp = 100/.test(gameJs));
+check('audit batch: bundle builders refuse symlinks',
+  /assertNoSymlink/.test(read('scripts/build_web.js')) && /isSymbolicLink/.test(read('scripts/build_mobile.js')));
 if (warnings.length) { console.log(`\nWarnings (${warnings.length}):`); warnings.forEach(w => console.log(`  ⚠ ${w}`)); }
 if (errors.length) {
   console.log(`\nFailures (${errors.length}):`);

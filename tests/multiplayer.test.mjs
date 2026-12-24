@@ -335,6 +335,12 @@ test('coop-endless: invite-only, server waves, blessing sync, revive, score', as
   const bob = room.players.get(idB);
   bob.alive = false; bob.hp = 0; bob.pos = [1, 0, 0]; bob.posAt = nowRef.t;
   alice.pos = [0, 0, 0]; alice.posAt = nowRef.t;
+  // Dead players cannot crawl: state movement is refused while down, so
+  // revive happens at the death position, not wherever the corpse went.
+  nowRef.t += 2000;
+  b.send({ type: 'state', seq: b.nextSeq(), pos: [0, 0, 0], yaw: 0, anim: 'Jog_Fwd_Loop' });
+  await new Promise(r => setTimeout(r, 150));
+  assert.deepEqual(bob.pos, [1, 0, 0], 'corpse-crawl refused');
   a.send({ type: 'revive_player', seq: a.nextSeq(), targetId: idB });
   const revived = await b.waitFor(m => m.type === 'player_revived' && m.playerId === idB);
   assert.equal(revived.byId, idA);

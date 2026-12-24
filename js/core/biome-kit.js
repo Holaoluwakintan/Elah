@@ -244,7 +244,7 @@ export function disposeBiomeKit(g) {
     const list = Array.isArray(o.material) ? o.material : o.material ? [o.material] : [];
     for (const m of list) if (!mats.has(m)) { mats.add(m); m.dispose?.(); }
   });
-  if (g.userData) { g.userData.water = []; g.userData.flames = []; g.userData.spin = []; g.userData.bob = []; g.userData.pts = null; g.userData.ring = null; g.userData.lightning = null; g.userData.crowd = null; }
+  if (g.userData) { g.userData.hazardZones = []; g.userData.update = null; g.userData.water = []; g.userData.flames = []; g.userData.spin = []; g.userData.bob = []; g.userData.pts = null; g.userData.ring = null; g.userData.lightning = null; g.userData.crowd = null; }
 }
 
 // flashReduced != reduced (motion): Sinai lightning is a bright flash,

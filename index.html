@@ -125,29 +125,29 @@
     <div class="snote" id="set-qnote"></div>
     <div class="srow"><label for="set-music" id="set-music-label">Music</label><input type="range" id="set-music" aria-label="Music volume" min="0" max="100" step="5"></div>
     <div class="srow"><label for="set-sfx" id="set-sfx-label">Sound</label><input type="range" id="set-sfx" aria-label="Sound volume" min="0" max="100" step="5"></div>
-    <div class="srow"><label for="set-vib" id="set-vib-label">Vibration</label><button class="tog" id="set-vib" aria-labelledby="set-vib-label" aria-pressed="false"></button></div>
-    <div class="srow"><label for="set-narr" id="set-narr-label">Narrator</label><button class="tog" id="set-narr" aria-labelledby="set-narr-label" aria-pressed="false" disabled>N/A</button></div>
+    <div class="srow"><label id="set-vib-label">Vibration</label><button class="tog" id="set-vib" aria-labelledby="set-vib-label" aria-pressed="false"></button></div>
+    <div class="srow"><label id="set-narr-label">Narrator</label><button class="tog" id="set-narr" aria-labelledby="set-narr-label" aria-pressed="false" disabled>N/A</button></div>
     <div class="snote" id="set-nnote">Narrator is unavailable for now: no recordings ship yet, and no synthetic voices are used. It will return when real recordings are added.</div>
     <h4 id="a11y-title">Accessibility</h4>
-    <div class="srow"><label for="set-motion" id="set-motion-label">Reduced Motion</label><button class="tog" id="set-motion" aria-labelledby="set-motion-label" aria-pressed="false"></button></div>
+    <div class="srow"><label id="set-motion-label">Reduced Motion</label><button class="tog" id="set-motion" aria-labelledby="set-motion-label" aria-pressed="false"></button></div>
     <div class="snote" id="set-motion-note">Reduced Motion softens hit-stop, slow motion, flashes and camera shake.</div>
-    <div class="srow"><label for="set-shake" id="set-shake-label">Camera Shake</label><button class="tog" id="set-shake" aria-labelledby="set-shake-label" aria-pressed="false"></button></div>
-    <div class="srow"><label for="set-gyro" id="set-gyro-label">Gyro Aim</label><button class="tog" id="set-gyro" aria-labelledby="set-gyro-label" aria-pressed="false"></button></div>
+    <div class="srow"><label id="set-shake-label">Camera Shake</label><button class="tog" id="set-shake" aria-labelledby="set-shake-label" aria-pressed="false"></button></div>
+    <div class="srow"><label id="set-gyro-label">Gyro Aim</label><button class="tog" id="set-gyro" aria-labelledby="set-gyro-label" aria-pressed="false"></button></div>
     <div class="srow"><label for="set-gyrosens" id="set-gyrosens-label">Gyro Sensitivity</label><input type="range" id="set-gyrosens" aria-label="Gyro sensitivity" min="40" max="200" step="5"><b id="set-gyrosens-value">100%</b></div>
-    <div class="srow"><label for="set-gyro-cal" id="set-gyro-cal-label">Gyro Aim</label><button class="tog" id="set-gyro-cal">CALIBRATE GYRO</button></div>
-    <div class="srow"><label for="set-subs" id="set-subs-label">Subtitles</label><button class="tog" id="set-subs" aria-labelledby="set-subs-label" aria-pressed="false"></button></div>
+    <div class="srow"><label id="set-gyro-cal-label">Gyro Aim</label><button class="tog" id="set-gyro-cal" aria-labelledby="set-gyro-cal-label">CALIBRATE GYRO</button></div>
+    <div class="srow"><label id="set-subs-label">Subtitles</label><button class="tog" id="set-subs" aria-labelledby="set-subs-label" aria-pressed="false"></button></div>
     <div class="snote" id="set-subs-note">Subtitles cover story text and verses. Gameplay toasts and prompts always stay visible.</div>
     <div class="srow"><label id="set-difficulty-label">Difficulty</label><div class="seg" id="set-difficulty" role="group" aria-labelledby="set-difficulty-label"><button data-difficulty="story">STORY</button><button data-difficulty="warrior">WARRIOR</button><button data-difficulty="mighty">MIGHTY</button></div></div>
     <div class="snote" id="set-difficulty-note">Story softens damage taken; Mighty is for mastery runs. Progress and unlocks are the same.</div>
     <div class="srow"><label for="set-camera" id="set-camera-label">Camera Sensitivity</label><input type="range" id="set-camera" aria-label="Camera sensitivity" min="40" max="200" step="5"><b id="set-camera-value">100%</b></div>
-    <div class="srow"><label for="set-inverty" id="set-inverty-label">Invert Camera Y (gamepad)</label><button class="tog" id="set-inverty" aria-labelledby="set-inverty-label" aria-pressed="false"></button></div>
-    <div class="srow"><label for="set-leftstick" id="set-leftstick-label">Left-Stick Camera</label><button class="tog" id="set-leftstick" aria-labelledby="set-leftstick-label" aria-pressed="false"></button></div>
+    <div class="srow"><label id="set-inverty-label">Invert Camera Y (gamepad)</label><button class="tog" id="set-inverty" aria-labelledby="set-inverty-label" aria-pressed="false"></button></div>
+    <div class="srow"><label id="set-leftstick-label">Left-Stick Camera</label><button class="tog" id="set-leftstick" aria-labelledby="set-leftstick-label" aria-pressed="false"></button></div>
     <div class="srow"><label id="set-subsize-label">Subtitle Size</label><div class="seg" id="set-subsize" role="group" aria-labelledby="set-subsize-label"><button data-subsize="normal">NORMAL</button><button data-subsize="large">LARGE</button><button data-subsize="xlarge">XL</button></div></div>
     <div class="srow"><label for="set-hudscale" id="set-hudscale-label">HUD Size</label><input type="range" id="set-hudscale" aria-label="HUD size" min="80" max="150" step="5"><b id="set-hudscale-value">100%</b></div>
-    <div class="srow"><label for="set-contrast" id="set-contrast-label">High Contrast HUD</label><button class="tog" id="set-contrast" aria-labelledby="set-contrast-label" aria-pressed="false"></button></div>
-    <div class="srow"><label for="set-flash" id="set-flash-label">Reduce Flashes</label><button class="tog" id="set-flash" aria-labelledby="set-flash-label" aria-pressed="false"></button></div>
+    <div class="srow"><label id="set-contrast-label">High Contrast HUD</label><button class="tog" id="set-contrast" aria-labelledby="set-contrast-label" aria-pressed="false"></button></div>
+    <div class="srow"><label id="set-flash-label">Reduce Flashes</label><button class="tog" id="set-flash" aria-labelledby="set-flash-label" aria-pressed="false"></button></div>
     <div class="snote" id="set-flash-note">Softens bright flashes. Turn this on if flashing light troubles you.</div>
-    <div class="srow"><label for="set-captions" id="set-captions-label">Sound Captions</label><button class="tog" id="set-captions" aria-labelledby="set-captions-label" aria-pressed="false"></button></div>
+    <div class="srow"><label id="set-captions-label">Sound Captions</label><button class="tog" id="set-captions" aria-labelledby="set-captions-label" aria-pressed="false"></button></div>
     <div class="snote" id="set-captions-note">Shows important sounds as text, like a boss tell or an incoming attack.</div>
     <details class="beta-box" id="remap-box"><summary id="remap-summary">KEYBOARD CONTROLS · TAP TO REMAP</summary><div class="snote" id="remap-note">Choose an action, then press a key. Escape cancels. Movement and camera can be remapped too; arrow keys still move unless you assign them to another action. C, L, Enter and Escape stay fixed.</div><div class="remap-grid" id="remap-grid"></div><button id="remap-reset" type="button">RESET KEYS</button></details>
     <details class="beta-box" id="pad-remap-box"><summary id="pad-remap-summary">GAMEPAD CONTROLS · TAP TO REMAP</summary><div class="snote" id="pad-remap-note">Connect a controller, choose an action, then press a button (tap the action again or Escape to cancel). D-pad and menus (A confirm, B back, Start pause) stay fixed. RT, L3, R3 and Select keep their extra actions unless you assign them.</div><div class="remap-grid" id="pad-remap-grid"></div><button id="pad-remap-reset" type="button">RESET GAMEPAD</button></details>

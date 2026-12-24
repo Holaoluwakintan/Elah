@@ -1,6 +1,6 @@
 # ELAH status
 
-Last updated: 2026-12-24 (see `docs/GROWTH-ROADMAP-PROGRESS.md` §34 and `docs/BETA-READINESS.md`: 36 chapters, P0-1…P0-5 closed in code, P0-6 freeze/version/link awaiting delight — `docs/P0-6-FREEZE-DECISION-PACK.md`; human/device beta still required)
+Last updated: 2026-12-24 (see `docs/GROWTH-ROADMAP-PROGRESS.md` §39 and `docs/BETA-READINESS.md`: 36 chapters, P0-1…P0-5 closed in code, P0-6 freeze/version/link awaiting delight — `docs/P0-6-FREEZE-DECISION-PACK.md`; human/device beta still required)
 
 ## Growth build update (2026-12-23)
 
@@ -17,7 +17,7 @@ music systems, human/device balance still required).
 ## Current phase
 
 Phase 0 complete. Phase 1 honest gates in place, including a real
-browser harness and a local CI workflow (run on GitHub for roadmap/phase-0-10; growth commits pending branch push verification). Phase 2 win gate: **all 12 levels won end-to-end in
+browser harness and a local CI workflow (run on GitHub for roadmap/phase-0-10; growth commits pushed to roadmap/phase-0-10 with CI green each round; remote main unchanged). Phase 2 win gate: **all 12 levels won end-to-end in
 real Chromium/WebGL with zero console errors/exceptions/failed
 requests** (fresh-save QA bot evidence, not human evidence). Strict
 level locking implemented and browser-proven. Phase 2 remainder that

@@ -23,6 +23,7 @@ const excluded = rel => bundleExclusions.excluded(rel, { includeRealismDev: INCL
 const ROOT_FILES = ['index.html', 'style.css', 'credits.html', ...(INCLUDE_REALISM_DEV ? ['realism.html', 'realism.css'] : []), 'sw.js', 'manifest.webmanifest', 'icon.svg', 'og.jpg'];
 const DIRS = ['js', 'audio', 'assets', 'vendor'];
 
+function assertNoSymlink(p, rel) { if (fs.lstatSync(p).isSymbolicLink()) { console.error(`✗ symlink in web bundle source (refusing to follow): ${rel}`); process.exit(1); } }
 function sha256(file) { return crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex'); }
 function listFiles(dir, base = dir) {
   const out = [];
@@ -63,12 +64,15 @@ let files = 0, bytes = 0;
 for (const f of ROOT_FILES) {
   const src = path.join(ROOT, f);
   if (!fs.existsSync(src)) { console.error(`✗ required web file missing: ${f}`); process.exit(1); }
+  assertNoSymlink(src, f);
   fs.copyFileSync(src, path.join(OUT, f)); files++; bytes += fs.statSync(src).size;
 }
 for (const d of DIRS) {
   const srcDir = path.join(ROOT, d);
+  assertNoSymlink(srcDir, d);
   for (const rel of listFiles(srcDir)) {
     if (excluded(`${d}/${rel}`)) continue;
+    assertNoSymlink(path.join(srcDir, rel), `${d}/${rel}`);
     const dest = path.join(OUT, d, rel);
     fs.mkdirSync(path.dirname(dest), { recursive: true });
     fs.copyFileSync(path.join(srcDir, rel), dest); files++; bytes += fs.statSync(dest).size;

@@ -112,6 +112,11 @@ let SAVE = loadSave();
 let _persistState='unknown',_persistAsked=false;
 function requestPersistentStorage(){if(_persistAsked)return;_persistAsked=true;try{const st=navigator.storage;if(!st||!st.persist){_persistState='unsupported';return}st.persisted?.().then(p=>{if(p){_persistState='persisted';return}return st.persist().then(ok=>{_persistState=ok?'persisted':'denied'})}).catch(()=>{_persistState='denied'})}catch(e){_persistState='unsupported'}}
 function writeSave() { try { SAVE._v = 2; localStorage.setItem(SAVE_KEY, JSON.stringify(SAVE)); requestPersistentStorage(); return true; } catch (e) { storageFailed('save-storage',e); return false; } }
+// Cross-tab: adopt other tabs' save/settings so stale tabs never clobber/resurrect.
+addEventListener('storage',e=>{try{
+  if(e.key===SAVE_KEY){SAVE=e.newValue?normalizeSave(JSON.parse(e.newValue)):normalizeSave({});if(typeof G!=='undefined'&&G.phase==='title'&&typeof renderTitle==='function')renderTitle();if(typeof renderGrowthSummary==='function')renderGrowthSummary();}
+  else if(e.key===SET_KEY){Object.assign(SETTINGS,normalizeSettings(e.newValue?JSON.parse(e.newValue):{}));applyAccessibilitySettings();if(typeof applyLanguage==='function')applyLanguage();if(typeof renderSettings==='function'&&document.querySelector('#settings.show'))renderSettings();}
+}catch(_){}});
 
 // ── Save export/import utilities ──────────────────────────────
 function exportSave() {
@@ -1134,6 +1139,7 @@ function setEnv(name) {
 }
 function buildWorld(name) {
   if (WORLD === name) return;
+  clearBiomeOverlay();
   scene.remove(W); const sharedTex = new Set([DETAIL, FIRETEX, SCALE_TEX, _BM && _BM.map].filter(Boolean));
   W.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) { (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => { for (const k of ['map','normalMap','roughnessMap','metalnessMap','emissiveMap','alphaMap','aoMap','bumpMap']) if (m[k] && m[k].isTexture && !sharedTex.has(m[k])) m[k].dispose(); m.dispose(); }); } });
   W = new THREE.Group(); scene.add(W); COL.length = 0; FIRES.length = 0; ADULLAM = null; SNOW = null; KISHON = null; TEMPLE = null; DAN = null; WILD = null; JERICHO = null; MOREH = null; DEN = null; CARMEL = null; BELLY = null; HEZEKIAH = null; LEHI_HORDE = null; WORLD = name; musicMode(name);
@@ -1146,10 +1152,10 @@ function buildWorld(name) {
 function collide(p, r) { let hit = false; for (const c of COL) { const dx = p.x - c.x, dz = p.z - c.z, R = r + c.r, d2 = dx * dx + dz * dz; if (d2 < R * R) { const d = Math.sqrt(d2) || 0.001; p.x = c.x + dx / d * R; p.z = c.z + dz / d * R; hit = true; } } return hit; }
 function updateWorld(dt) {
   const t = now();
-  if(heroFill){const on=P&&P.obj.visible&&G.phase==='play';heroFill.intensity=on?(LOWQ?1.1:2.2):0;if(on){const fx=camera.position.x-P.pos.x,fz=camera.position.z-P.pos.z,fl=Math.hypot(fx,fz)||1;heroFill.position.set(P.pos.x+fx/fl*2.3-Math.cos(P.yaw)*.55,P.pos.y+2.05,P.pos.z+fz/fl*2.3+Math.sin(P.yaw)*.55);} if(typeof BOOK2_OVERLAY!=='undefined'&&BOOK2_OVERLAY&&BOOK2_OVERLAY.userData.update)BOOK2_OVERLAY.userData.update(BOOK2_OVERLAY,now(),dt,reducedMotion());}
+  if(heroFill){const on=P&&P.obj.visible&&G.phase==='play';heroFill.intensity=on?(LOWQ?1.1:2.2):0;if(on){const fx=camera.position.x-P.pos.x,fz=camera.position.z-P.pos.z,fl=Math.hypot(fx,fz)||1;heroFill.position.set(P.pos.x+fx/fl*2.3-Math.cos(P.yaw)*.55,P.pos.y+2.05,P.pos.z+fz/fl*2.3+Math.sin(P.yaw)*.55);} if(typeof BOOK2_OVERLAY!=='undefined'&&BOOK2_OVERLAY&&BOOK2_OVERLAY.parent===W&&BOOK2_OVERLAY.userData.update)BOOK2_OVERLAY.userData.update(BOOK2_OVERLAY,now(),dt,reducedMotion());}
   updateFires(t);
   { G.terrainSlow = 1;
-    const hz = (typeof BOOK2_OVERLAY !== 'undefined' && BOOK2_OVERLAY && BOOK2_OVERLAY.userData.hazardZones) || [];
+    const hz = (typeof BOOK2_OVERLAY !== 'undefined' && BOOK2_OVERLAY && BOOK2_OVERLAY.parent===W && BOOK2_OVERLAY.userData.hazardZones) || [];
     let inHeat=false;
     if (G.phase === 'play' && P && P.state !== 'dead') for (const z of hz) {
       const inside=z.hw!==undefined ? (Math.abs(P.pos.x-z.x)<=z.hw&&Math.abs(P.pos.z-z.z)<=z.hl) : Math.hypot(P.pos.x-z.x,P.pos.z-z.z)<z.r;
@@ -1948,7 +1954,7 @@ function mergeGear(a) {
 
 class Actor {
   constructor(kind, scale = 1, look) {
-    this.kind = kind; this.look = look || kind;
+    this.kind = kind; this.look = look || kind; this.hp = this.maxHp = 100; // never hp-less (NaN = immortal)
     const root = SkeletonUtils.clone(BASE);
     root.updateMatrixWorld(true);
     const L0base = LOOKS[this.look], hairs = {};
@@ -4838,7 +4844,7 @@ async function ensureGuestSession() {
 function requestRunToken() {
   G.matchToken = '';
   if (!FEATURES.leaderboard) { G.matchTokenPromise = null; return; }
-  const level = LEVEL;
+  const level = LEVEL, flow = G.flowId || 0;
   G.matchTokenPromise = (async () => {
     await ensureGuestSession();
     const r = await fetch('/api/runs', {
@@ -4848,7 +4854,7 @@ function requestRunToken() {
     });
     if (!r.ok) throw new Error('run token unavailable');
     const d = await r.json();
-    if (LEVEL === level && typeof d.token === 'string') G.matchToken = d.token;
+    if (LEVEL === level && (G.flowId || 0) === flow && typeof d.token === 'string') G.matchToken = d.token;
     return G.matchToken;
   })().catch(() => '');
 }
@@ -4878,7 +4884,7 @@ function resetRun(full) {
   clearDead(); if (G.boss) { G.boss.remove(); if (G.boss.marker) scene.remove(G.boss.marker); G.boss = null; } for (const b of (G.extraBosses || [])) { b.remove(); if (b.marker) scene.remove(b.marker); } G.extraBosses = []; $('boss-wrap').classList.add('hidden'); FX.ring.visible = FX.ringFill.visible = false;
   for (const s of spoils) { s.live = false; s.m.visible = false; } for (const a of arrows) { a.life = 0; a.m.visible = false; } prompt('');
   if (G.jawItem) { scene.remove(G.jawItem.m); scene.remove(G.jawItem.gl); G.jawItem = null; }
-  if (full) { G.coins = SAVE.coins; G.armour = SAVE.armour; G.up = Object.assign(UP0(), SAVE.up); updateHeroArmorVisuals(); G.kills = 0; G.covenant = null; G.relics = []; G._joshuaCoins = false; G._jawKills = 0; G._chariotT = 0; G._brookStoneReady = false; updateRelicHUD && updateRelicHUD(); }
+  if (full) { exitEndless(); G.coins = SAVE.coins; G.armour = SAVE.armour; G.up = Object.assign(UP0(), SAVE.up); updateHeroArmorVisuals(); G.kills = 0; G.covenant = null; G.relics = []; G._joshuaCoins = false; G._jawKills = 0; G._chariotT = 0; G._brookStoneReady = false; updateRelicHUD && updateRelicHUD(); }
   G.nonCombat=false;G.objective=null;G.growthBossRef=null;if(typeof clearObjectiveRing==='function')clearObjectiveRing();G.angelUsed = false; $('angel-ico').classList.remove('used'); if (G.angel) { G.angel = null; if (ANGEL) ANGEL.obj.visible = false; FX.pillar.visible = false; } G.fin = null; G.stage = null; G.wave = 0; G.spirit = 0; if (typeof LOCKED_TARGET !== 'undefined') LOCKED_TARGET = null;
   if (LEVEL === 2 && WORLD !== 'lehi' && full) buildWorld('lehi');
   if (LEVEL === 3 && WORLD !== 'dan') buildWorld('dan');
@@ -6252,7 +6258,7 @@ async function collapse() {
 function goTitle() {
   bumpFlow();
   show('win', false); show('lose', false); show('paused', false); G.paused = false; $('hud').classList.add('hidden'); $('touch').classList.add('hidden');
-  G.cine = null; document.body.classList.remove('cine'); G.phase = 'title'; resetRun(true); buildWorld(WORLD_OF(LEVEL)); MOSES.obj.visible = true; P.obj.visible = true; renderTitle(); show('title');
+  G.cine = null; document.body.classList.remove('cine'); G.phase = 'title'; clearBiomeOverlay(); resetRun(true); buildWorld(WORLD_OF(LEVEL)); MOSES.obj.visible = true; P.obj.visible = true; renderTitle(); show('title');
 }
 // Pause-aware, flow-scoped story timers. sleep/until/after do not advance while
 // paused (or while the tab is hidden, except for the QA bot), and a flow bump
@@ -6885,7 +6891,7 @@ async function startEndlessHorde(mode='laststand',seed=null,challenge=null,varia
   G.isEndless=true;G.endlessMode=mode;G.weeklyBossKind=mode==='weekly'?weeklyBoss().kind:null;G.endlessSeed=seed||(mode==='daily'?dailySeed():mode==='weekly'?weeklyBoss().seed:`laststand-${Date.now()}`);
   G.hordeWave=1;G.kills=0;G.parries=0;G.deaths=0;G.relics=[];G.covenant=null;G.blessings=[];G.blessingMods={dmg:1,spirit:1,cd:1,parry:0,maxHp:0};G.extracted=false;G.endlessT0=now();G.endlessActive=0;G.t0=now();G.phase='play';
   if(!SAVE.growth)SAVE=normalizeSave(SAVE);SAVE.growth.runs++;SESSION.endless++;trackGrowth('endless_start',{mode,seed:G.endlessSeed});
-  buildWorld(variant.world);makeHero();if(P.look!==variant.hero){P.remove();P=new Actor(variant.hero,1.02,variant.hero);P.pos.set(0,0,10);ground(P);P.yaw=Math.PI;P.play('Idle_Loop');}setLevelUI();$('who-name').textContent=mode==='daily'?`DAILY · ${variant.short}`:mode==='weekly'?'WEEKLY BOSS':variant.short;updateHeroArmorVisuals();spawnAllies(variant.allies);toast(`<b>${variantName(variant).toUpperCase()}</b><br>${tx('endless.variant.'+variant.id+'.objective',variant.objective)}<br><i>${tx('endless.variant.'+variant.id+'.hazard',variant.hazard)}</i>`,4200);announceSr('announce.objective',{objective:tx('endless.variant.'+variant.id+'.objective',variant.objective)});
+  G.dailyKey=mode==='daily'?((String(G.endlessSeed).match(/\d{4}-\d{2}-\d{2}/)||[])[0]||dateKey()):null;clearBiomeOverlay();buildWorld(variant.world);makeHero();if(P.look!==variant.hero){P.remove();P=new Actor(variant.hero,1.02,variant.hero);P.pos.set(0,0,10);ground(P);P.yaw=Math.PI;P.play('Idle_Loop');}setLevelUI();$('who-name').textContent=mode==='daily'?`DAILY · ${variant.short}`:mode==='weekly'?'WEEKLY BOSS':variant.short;updateHeroArmorVisuals();spawnAllies(variant.allies);toast(`<b>${variantName(variant).toUpperCase()}</b><br>${tx('endless.variant.'+variant.id+'.objective',variant.objective)}<br><i>${tx('endless.variant.'+variant.id+'.hazard',variant.hazard)}</i>`,4200);announceSr('announce.objective',{objective:tx('endless.variant.'+variant.id+'.objective',variant.objective)});
   $('hud').classList.remove('hidden');if(isTouch||BOT)$('touch').classList.remove('hidden');
   if(G.challengeTarget)toastText(`Friend challenge: beat ${G.challengeTarget.score.toLocaleString()} by ${G.challengeTarget.name}`,4200);
   await covenantPanel();unlockFeat('covenant_vow');runEndlessLoop();
@@ -6913,12 +6919,13 @@ function recordEndlessBest(extracted){
   if(!SAVE.growth)SAVE=normalizeSave(SAVE);const score=endlessScore(extracted),secs=endlessSeconds();
   SAVE.highKills=Math.max(SAVE.highKills||0,G.kills);SAVE.highWave=Math.max(SAVE.highWave||0,G.hordeWave||1);
   SAVE.growth.bestScore=Math.max(SAVE.growth.bestScore||0,score);SAVE.growth.bestSeconds=Math.max(SAVE.growth.bestSeconds||0,secs);SAVE.growth.bestParries=Math.max(SAVE.growth.bestParries||0,G.parries||0);
-  if(G.endlessMode==='daily'){const k=dateKey();SAVE.growth.dailyBest[k]=Math.max(SAVE.growth.dailyBest[k]||0,score);}
+  if(G.endlessMode==='daily'){const k=G.dailyKey||dateKey();SAVE.growth.dailyBest[k]=Math.max(SAVE.growth.dailyBest[k]||0,score);}
   SAVE.growth.variantBest[G.endlessVariant||'laststand']=Math.max(SAVE.growth.variantBest[G.endlessVariant||'laststand']||0,score);SAVE.growth.mastery.laststand=Math.max(SAVE.growth.mastery.laststand||0,G.hordeWave>=10?3:G.hordeWave>=5?2:1);
   writeSave();return score;
 }
 function currentChallenge(){return encodeChallenge({mode:G.endlessMode,variant:G.endlessVariant,seed:G.endlessSeed,score:endlessScore(!!G.extracted),wave:G.hordeWave,kills:G.kills,seconds:endlessSeconds(),name:(localStorage.getItem('elah-player-name')||'A Mighty Man')})}
 function challengeLink(){const u=new URL(location.href);u.search='';u.searchParams.set('challenge',currentChallenge());return u.toString()}
+function exitEndless(){G.isEndless=false;G.challengeTarget=null;G.dailyKey=null;}
 function finishEndless(extracted){
   if(!G.isEndless&&G._endlessFinished)return;G.isEndless=false;G._endlessFinished=true;setTimeout(()=>G._endlessFinished=false,1000);
   const prevBest=SAVE.growth?SAVE.growth.bestScore||0:0;const score=recordEndlessBest(extracted);if(extracted){SAVE.growth.extractions++;writeSave();}
@@ -7099,7 +7106,7 @@ if($('btn-liveops'))$('btn-liveops').onclick=openLiveOpsModal;
 if($('lo-close'))$('lo-close').onclick=()=>{show('liveops-modal',false);};
 if($('btn-feats'))$('btn-feats').onclick=openFeatsModal;
 if($('feats-close'))$('feats-close').onclick=()=>show('feats-modal',false);
-if($('ho-btn-again'))$('ho-btn-again').onclick=()=>startEndlessHorde(G.endlessMode||'laststand',G.endlessMode==='daily'||G.challengeTarget?G.endlessSeed:null,G.challengeTarget||null);
+if($('ho-btn-again'))$('ho-btn-again').onclick=()=>startEndlessHorde(G.endlessMode||'laststand',G.endlessMode==='daily'||G.endlessMode==='weekly'||G.challengeTarget?G.endlessSeed:null,G.challengeTarget||null,G.endlessVariant||null);
 if($('ho-btn-share'))$('ho-btn-share').onclick=()=>shareRecordCard().catch(()=>toastText(tx('endless.shareCancelled','Sharing was cancelled or unavailable.'),3000));
 if($('ho-btn-clip'))$('ho-btn-clip').onclick=()=>recordClip();
 if($('ho-btn-copy'))$('ho-btn-copy').onclick=copyChallenge;
@@ -7341,10 +7348,12 @@ async function cinemaIntro() {
 }
 
 let BOOK2_OVERLAY=null;
+// Overlay teardown: hazards/colliders/visuals never leak across switches.
+function clearBiomeOverlay(){const g=typeof BOOK2_OVERLAY!=='undefined'?BOOK2_OVERLAY:null;if(!g)return;BOOK2_OVERLAY=null;if(g.parent)g.parent.remove(g);const u=g.userData||{};u.hazardZones=[];u.update=null;const host=u.colliderHost,own=u.ownColliders;if(Array.isArray(host)&&Array.isArray(own)&&own.length){const drop=new Set(own);for(let i=host.length-1;i>=0;i--)if(drop.has(host[i]))host.splice(i,1);own.length=0;}const seen=new Set();g.traverse(o=>{if(o.geometry&&!seen.has(o.geometry)){seen.add(o.geometry);o.geometry.dispose?.();}for(const m of(Array.isArray(o.material)?o.material:o.material?[o.material]:[]))if(!seen.has(m)){seen.add(m);m.dispose?.();}});}
 async function growthOverlay(ch){
   const lvl=LEVEL,world=WORLD,flow=G.flowId||0;
-  if(BOOK2_OVERLAY&&BOOK2_OVERLAY.parent)BOOK2_OVERLAY.parent.remove(BOOK2_OVERLAY);
-  const {buildBiomeKit,updateBiomeKit,disposeBiomeKit}=await import('./core/biome-kit.js');if(LEVEL!==lvl||WORLD!==world||(G.flowId||0)!==flow)return;if(BOOK2_OVERLAY)disposeBiomeKit(BOOK2_OVERLAY);const kit=buildBiomeKit(THREE,ch,{lowq:LOWQ,hgt,colliders:COL});if(kit)kit.userData.update=updateBiomeKit;
+  clearBiomeOverlay();
+  const {buildBiomeKit,updateBiomeKit}=await import('./core/biome-kit.js');if(LEVEL!==lvl||WORLD!==world||(G.flowId||0)!==flow)return;const kit=buildBiomeKit(THREE,ch,{lowq:LOWQ,hgt,colliders:COL});if(kit)kit.userData.update=updateBiomeKit;
   if(!kit)return;
   const b=biomeFor(ch.run);
   // bespoke sky/fog/lighting per chapter family (original procedural palette)
@@ -7361,9 +7370,9 @@ async function growthOverlay(ch){
 async function book1Dressing(){
   if(LEVEL>12)return; const lvl=LEVEL, world=WORLD, flow=G.flowId||0;
   try{
-    const {buildBiomeKit,updateBiomeKit,disposeBiomeKit}=await import('./core/biome-kit.js');
+    clearBiomeOverlay();
+    const {buildBiomeKit,updateBiomeKit}=await import('./core/biome-kit.js');
     if(LEVEL!==lvl||WORLD!==world||(G.flowId||0)!==flow)return;
-    if(BOOK2_OVERLAY){if(BOOK2_OVERLAY.parent)BOOK2_OVERLAY.parent.remove(BOOK2_OVERLAY);disposeBiomeKit(BOOK2_OVERLAY);}
     const kit=buildBiomeKit(THREE,{run:lvl},{lowq:LOWQ,hgt,colliders:null,dressingOnly:true});
     if(!kit)return; kit.userData.update=updateBiomeKit; W.add(kit); BOOK2_OVERLAY=kit;
     LOG('book1_dressing',{run:lvl,terrain:kit.userData.terrain,meshes:kit.userData.stats.meshes,tris:kit.userData.stats.tris});
@@ -7476,7 +7485,7 @@ $('btn-start').onclick = async () => {
 };
 $('btn-again').onclick = () => { buildWorld(WORLD_OF(LEVEL)); startLevel(); };
 $('btn-next').onclick = () => { const nx = NEXT_RUN(LEVEL); if (nx) { switchLevel(nx); startLevel(); } else goTitle(); };
-$('btn-retry').onclick = () => { bumpFlow(); SESSION.tried.add(LEVEL); SESSION.attempts++; const esc = LEVEL === 1 && G.stage === 'escape'; show('lose', false); resetRun(false); if (esc) { runEscape(true); return; } G.phase = 'play'; if (LEVEL <= 6 && (G.resumeWave ?? 0) < curWaves().length) runWaves(G.resumeWave ?? 0); else if (LEVEL === 4) { if (G.resumeWave >= 4) egyptFight(); else pitFight(); } else if (LEVEL === 5) { if (G.resumeWave >= 4) pursueSisera(); else if (G.resumeWave >= 3) riverSeq(); else chariotSeq(); } else if (LEVEL === 6) { if (G.resumeWave >= 4) wellSeq(); else if (G.resumeWave >= 3) lentilSeq(); else barleySeq(); } else if (LEVEL>=13) { flowGrowthChapter(true); return; } else if (LEVEL === 11) { flow11(); return; } else if (LEVEL === 12) { flow12(); return; } else if (LEVEL === 10) { flow10(); return; } else if (LEVEL === 9) { flow9(); return; } else if (LEVEL === 8) { flow8(); return; } else if (LEVEL === 7) { flow7(); return; } else if (LEVEL === 2) finale(true); else if (LEVEL === 3) { if (G.resumeWave >= 4) chaseToHobah(); else kingFight(); } else { G.bossRetrying = true; bossFight(true); } };
+$('btn-retry').onclick = () => { bumpFlow(); requestRunToken(); SESSION.tried.add(LEVEL); SESSION.attempts++; const esc = LEVEL === 1 && G.stage === 'escape'; show('lose', false); resetRun(false); if (esc) { runEscape(true); return; } G.phase = 'play'; if (LEVEL <= 6 && (G.resumeWave ?? 0) < curWaves().length) runWaves(G.resumeWave ?? 0); else if (LEVEL === 4) { if (G.resumeWave >= 4) egyptFight(); else pitFight(); } else if (LEVEL === 5) { if (G.resumeWave >= 4) pursueSisera(); else if (G.resumeWave >= 3) riverSeq(); else chariotSeq(); } else if (LEVEL === 6) { if (G.resumeWave >= 4) wellSeq(); else if (G.resumeWave >= 3) lentilSeq(); else barleySeq(); } else if (LEVEL>=13) { flowGrowthChapter(true); return; } else if (LEVEL === 11) { flow11(); return; } else if (LEVEL === 12) { flow12(); return; } else if (LEVEL === 10) { flow10(); return; } else if (LEVEL === 9) { flow9(); return; } else if (LEVEL === 8) { flow8(); return; } else if (LEVEL === 7) { flow7(); return; } else if (LEVEL === 2) finale(true); else if (LEVEL === 3) { if (G.resumeWave >= 4) chaseToHobah(); else kingFight(); } else { G.bossRetrying = true; bossFight(true); } };
 $('btn-pause').onclick = () => togglePause();
 $('btn-resume').onclick = () => togglePause(false);
 $('btn-restart').onclick = () => { location.reload(); };
@@ -7620,7 +7629,7 @@ function switchLevel(l) {
   if (!BOT && !isOpen(l)) return;   // strict locking; ?bot is QA-only (refused switch must not cancel story timers)
   if (l === LEVEL && WORLD === WORLD_OF(l)) return;
   bumpFlow();
-  LEVEL = l; SAVE.level = l; writeSave(); clearLatches(); buildWorld(WORLD_OF(l)); makeHero(); setLevelUI(); renderTitle(); LOG('switch_level', { l });
+  LEVEL = l; SAVE.level = l; writeSave(); clearLatches(); clearBiomeOverlay(); buildWorld(WORLD_OF(l)); makeHero(); setLevelUI(); renderTitle(); LOG('switch_level', { l });
 }
 // level cards are built from LEVEL_ORDER (see the top of this file)
 (function buildLevelCards() {
@@ -7726,6 +7735,7 @@ $('set-apply').onclick = () => { location.reload(); };
 $('set-music').oninput = (e) => { SETTINGS.music = e.target.value / 100; saveSettings(); if (AU.musicOut) AU.musicOut.gain.value = SETTINGS.music; };
 $('set-sfx').oninput = (e) => { SETTINGS.sfx = e.target.value / 100; saveSettings(); if (AU.master) AU.master.gain.value = 0.6 * SETTINGS.sfx; };
 $('set-sfx').onchange = () => SFX.hit();
+document.querySelectorAll('.srow label').forEach(l=>l.onclick=()=>{const row=l.parentElement,t=row.querySelector('button.tog:not(:disabled)');if(t){t.click();t.focus();return;}const seg=row.querySelector('.seg button.on,.seg button');if(seg)seg.focus();});
 $('set-vib').onclick = () => { SETTINGS.vib = !SETTINGS.vib; saveSettings(); renderSettings(); vibrate(40); };
 const bMotion = $('set-motion'); if (bMotion) bMotion.onclick = () => { SETTINGS.reducedMotion = !SETTINGS.reducedMotion; saveSettings(); applyReducedMotion(); renderSettings(); };
 const bShake = $('set-shake'); if (bShake) bShake.onclick = () => { SETTINGS.shake = !SETTINGS.shake; saveSettings(); renderSettings(); };
@@ -11070,7 +11080,7 @@ function updateAdullam(dt) {
 
 // Function to enter the Cave of Adullam Hub directly
 async function enterAdullam(fromWin = false) {
-  bumpFlow();
+  bumpFlow(); exitEndless(); clearBiomeOverlay();
   audioInit();
   show('menu', false);
   show('title', false);

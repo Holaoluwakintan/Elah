@@ -875,3 +875,68 @@ separate launch blocker if that preview ships publicly.
   "hold the ring or rout the host"; SW shell navigation is cache-first
   so a deploy cannot mix new HTML with old assets or defeat the
   update prompt. Regression tests for movement, rank and SW nav.
+
+## 39. Audit batch: endless exit, overlay teardown, cross-tab, SW, server
+
+Two read-only audits (gameplay/beta/environment/security +
+a11y/i18n/controls) against `2e152b3`; every item below was reproduced
+from source first. No character work, no P0-6 decision.
+
+- **Endless abandon soft-lock (P1):** Pause → RETURN TO ADULLAM left
+  `G.isEndless` set, so the next campaign death suppressed the
+  lose/retry screen forever. Central `exitEndless()` now runs on
+  Adullam entry and every full `resetRun` (title/campaign start).
+  Growth browser test now abandons via visible pause UI and asserts
+  the flag/overlay are cleared; it also dismisses the first-run flash
+  warning that had been blocking it since §35.
+- **Biome overlay leak (P1):** hazards/colliders/visuals survived
+  world and mode switches (invisible furnace heat in endless, chapter
+  dressing inside same-world Last Stand). Single
+  `clearBiomeOverlay()` (remove + dispose + null + hazard/collider
+  teardown) runs on world build, endless start, title, Adullam, level
+  switch and overlay rebuild; `updateWorld` additionally gates on
+  `BOOK2_OVERLAY.parent === W`. `disposeBiomeKit` clears hazard zones.
+- **SW precache poisoning (P1):** asset stale-while-revalidate put
+  next-deploy responses into the old worker's versioned cache, mixing
+  new assets with the old shell after a deploy (the §38 navigation
+  fix, for assets). Precached paths are never runtime-put now;
+  runtime media still SWRs. VM test proves both halves.
+- **Cross-tab clobber/resurrection (P1):** a stale tab's next
+  `writeSave` overwrote another tab's progress/import, or resurrected
+  erased data. A `storage` listener adopts the other tab's
+  save/settings (erase included, normalised) and re-renders
+  title/summary/settings. Mid-run quality still applies on reload.
+- **Endless hero immortal (P1, found by the growth browser test):**
+  variant hero replacement (`new Actor(variant.hero)`) never set
+  `hp`, so damage produced NaN and the player could not die in most
+  endless variants (Daily Lions' Den reproduced it). `Actor` now
+  defaults `hp = maxHp = 100`; enemies/allies overwrite as before.
+- **Fight Again variant (P2):** replaying Adullam/Lions'/Dagon/
+  Jericho/Valley/Weekly silently became plain Last Stand. The variant
+  (and weekly seed) now carries through; browser-asserted for Daily.
+- **Daily date (P2):** scores were filed under the finish date, so a
+  run crossing UTC midnight marked the next day's Daily done. The
+  start date is captured from the seed (`G.dailyKey`) and recorded.
+- **Settings labels (a11y):** twelve `<label for>` pointed at
+  `<button>`s — invalid, and clicking the label never toggled
+  anything despite the pointer cursor. `for=` removed (aria-labelledby
+  already names each toggle; gyro-calibrate gained one), label clicks
+  now activate the row's toggle or focus its segmented control.
+- **Server (online still hidden):** corrupt moderation now fails the
+  whole score API closed (503), not just WS/admin; dead co-op players
+  can no longer crawl via `state` or pick blessings (revive happens
+  at the death position); score submission is one atomic store
+  mutation (`submitScore`: nonce + row, single persist, replay
+  refused) so a persist failure cannot burn a run token; retry
+  re-arms a run token and token resolution is flow-stamped so a stale
+  fetch cannot overwrite the current attempt's token.
+- **Bundle symlink guard:** both builders refuse symlinks in bundle
+  sources instead of following them out of the repo past the
+  forbidden-file scan (excluded dev paths are skipped, never followed).
+- **CI:** synthetic multi-touch gate (`test:touch`) added beside
+  public-bundle/short-height.
+- Perf ceilings minimally raised with recorded justification
+  (+~1.7KB raw shell after label reclaim; no new assets/requests).
+- Known remaining audit items, not in this batch: client block/mute
+  lists key on ephemeral player IDs (online-only; needs a stable
+  server-exposed identifier decision before public online).

@@ -462,7 +462,10 @@ test('settings/angel/group aria-labels localized; live regions atomic; credits p
     ['set-captions', 'a11y.captions'],
   ];
   for (const [id, key] of toggles) {
-    assert.ok(html.includes(`<label for="${id}" id="${id}-label">`), `label for ${id}`);
+    // No for= : it is invalid pointing at a <button> and never activated
+    // it; aria-labelledby names the toggle, label click is wired in JS.
+    assert.ok(html.includes(`<label id="${id}-label">`), `label for ${id}`);
+    assert.ok(!html.includes(`<label for="${id}"`), `${id} label has no invalid for=`);
     assert.ok(html.includes(`<button class="tog" id="${id}" aria-labelledby="${id}-label" aria-pressed=`), `${id} labelledby`);
     assert.ok(!new RegExp(`id="${id}" aria-label=`).test(html), `${id} has no duplicate aria-label`);
     assert.ok(!game.includes(`['${id}','${key}']`), `${id} aria-label wiring removed`);
@@ -582,7 +585,7 @@ test('P1-5 leftovers: MP mode radios, leaderboard tabs, level-card state', async
   // CSS: selected state + focus keyed to ARIA, toggle labels clickable.
   assert.ok(css.includes('.mp-mode-card[aria-checked="true"]{'), 'checked card styled');
   assert.ok(css.includes('.lb-tab[aria-selected="true"]'), 'selected tab in forced-colors');
-  assert.ok(css.includes('.srow label[for]{cursor:pointer}'), 'toggle labels look clickable');
+  assert.ok(css.includes('.srow label{cursor:pointer}'), 'toggle labels look clickable');
 });
 
 test('level-card state words localized EN/Yoruba-draft; strict locking intact', async () => {

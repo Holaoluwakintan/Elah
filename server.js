@@ -375,7 +375,7 @@ function createElahServer(options = {}) {
     }
     if (!config.online) return sendError(req, res, 503, 'Online features are disabled');
     if (!config.secretOk) return sendError(req, res, 503, 'Online features are not configured');
-    if (!store.healthy) return sendError(req, res, 503, 'Online storage unavailable');
+    if (!store.healthy || !moderation.healthy) return sendError(req, res, 503, 'Online storage unavailable');
     if (rateLimited(req, res, `api:${ip}`, config.apiRateLimit ?? 180, 60_000)) return;
 
     const route = `${req.method} ${url.pathname}`;
@@ -440,16 +440,14 @@ function createElahServer(options = {}) {
         const implausible = scorePlausibility(input, run, now());
         if (implausible) return sendError(req, res, 403, 'Score verification failed');
         const nonceHash = crypto.createHash('sha256').update(run.nonce).digest('hex');
-        if (!store.consumeNonce(nonceHash, run.exp, now())) {
-          return sendError(req, res, 409, 'Run token already used');
-        }
         const entry = {
           id: crypto.randomBytes(12).toString('base64url'),
           name: input.name, hero: input.hero, level: input.level,
           kills: input.kills, time: input.time, verified: true,
           date: new Date(now()).toISOString().slice(0, 10),
         };
-        const rank = store.addScore(entry);
+        const rank = store.submitScore(entry, nonceHash, run.exp, now());
+        if (rank === false) return sendError(req, res, 409, 'Run token already used');
         return sendJson(req, res, 201, { rank });
       }
       if (url.pathname.startsWith('/api/')) {
@@ -1091,7 +1089,7 @@ function createElahServer(options = {}) {
         return sendWS(client, { type: 'report_received' });
       }
       case 'state': {
-        if (room.state !== 'playing' || !hasOnlyKeys(msg, ['type', 'seq', 'pos', 'yaw', 'anim']) || limited('state', 400, 10_000)) return;
+        if (room.state !== 'playing' || !player.alive || !hasOnlyKeys(msg, ['type', 'seq', 'pos', 'yaw', 'anim']) || limited('state', 400, 10_000)) return;
         const pos = vec3(msg.pos, 150);
         const yaw = numIn(msg.yaw, -Math.PI * 4, Math.PI * 4);
         if (!pos || yaw === null || !MP.ANIM_ALLOWLIST.has(msg.anim)) return wsError(client, 'Invalid state');
@@ -1191,7 +1189,7 @@ function createElahServer(options = {}) {
         return damagePlayerServer(room, target, verdict.dmg * MP.PVP_DAMAGE_SCALE, player.id, msg.atkType);
       }
       case 'choose_blessing': {
-        if (room.mode !== 'coop-endless' || room.state !== 'playing' || room.waveState !== 'blessing' ||
+        if (room.mode !== 'coop-endless' || room.state !== 'playing' || room.waveState !== 'blessing' || !player.alive ||
             !hasOnlyKeys(msg, ['type', 'seq', 'blessingId']) || limited('blessing', 20, 60_000)) return wsError(client, 'Invalid blessing choice');
         const choice = (room.blessingChoices || []).find(b => b.id === msg.blessingId);
         if (!choice) return wsError(client, 'Blessing not offered');

@@ -115,15 +115,16 @@ self.addEventListener('fetch', e => {
     })());
     return;
   }
-  // Stale-while-revalidate for static assets: instant repeat loads, and
-  // the cache refreshes in the background for the next visit.
+  // SWR for runtime assets only; precached shell paths are never
+  // re-put (old worker must not overwrite its versioned precache).
+  const pinned = [...PRECACHE, ...PRECACHE_OPTIONAL].some(path => url.pathname.endsWith(path.replace('./', '/')));
   e.respondWith(
     // Match only this worker's cache: a waiting update's precache (or
     // another app's cache on a shared origin) must never mix assets
     // into the running build.
     caches.open(CACHE).then(c => c.match(e.request)).then(cached => {
       const net = fetch(e.request).then(res => {
-        if (res.status === 200 && !e.request.headers.has('range')) {
+        if (!pinned && res.status === 200 && !e.request.headers.has('range')) {
           const copy = res.clone();
           caches.open(CACHE).then(async c => { await c.put(e.request, copy); await trimRuntimeCache(c); }).catch(() => {});
         }

@@ -405,3 +405,9 @@ Run: `node --test tests/i18n_accessibility.test.mjs` → 12/12 pass.
   visible boss/HP badge, combat-button and endless wave-tag labels
   localized EN/Yorùbá DRAFT; wave/story titles and names remain
   English. Real-device thumb-reach/SR passes still outstanding.
+- Update (2026-12-24, §39): settings `<label for>` no longer points at
+  toggle `<button>`s (invalid and never activated them); labels name
+  toggles via `aria-labelledby` and label clicks activate the toggle /
+  focus the segmented control. Device contrast measurement,
+  screen-reader device pass and Yorùbá native review remain
+  outstanding. Yorùbá stays DRAFT; no WCAG claim.

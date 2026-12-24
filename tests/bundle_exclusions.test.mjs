@@ -74,3 +74,11 @@ test('both builders use the shared module and scan the whole tree', () => {
   assert.match(read('Dockerfile'), /scripts\/bundle_exclusions\.js/);
   assert.match(read('.dockerignore'), /!scripts\/bundle_exclusions\.js/);
 });
+
+test('bundle builders refuse to follow symlinks out of the repo', () => {
+  for (const rel of ['scripts/build_web.js', 'scripts/build_mobile.js']) {
+    const src = read(rel);
+    assert.match(src, /isSymbolicLink/, rel);
+    assert.match(src, /symlink in (web|mobile) bundle source/, rel);
+  }
+});

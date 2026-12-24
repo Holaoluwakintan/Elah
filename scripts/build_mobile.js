@@ -36,6 +36,10 @@ function copyDirRecursive(src, dest, relBase) {
     const srcPath = path.join(src, entry.name);
     const destPath = path.join(dest, entry.name);
     const rel = relBase ? `${relBase}/${entry.name}` : entry.name;
+    if (entry.isSymbolicLink()) {
+      if (excluded(rel) || excluded(rel + '/')) continue; // never followed, never shipped
+      console.error(`✗ symlink in mobile bundle source (refusing to follow): ${rel}`); process.exit(1);
+    }
     if (excluded(rel) || excluded(rel + '/')) {
       // Count what was kept out so the saving is visible in build logs.
       const count = (p) => {
@@ -76,6 +80,7 @@ const ROOT_FILES = [
 for (const f of ROOT_FILES) {
   const p = path.join(ROOT, f);
   if (fs.existsSync(p) && !excluded(f)) {
+    if (fs.lstatSync(p).isSymbolicLink()) { console.error(`✗ symlink in mobile bundle source (refusing to follow): ${f}`); process.exit(1); }
     fs.copyFileSync(p, path.join(WWW, f));
     copiedFiles++; copiedBytes += fs.statSync(p).size;
     console.log(`✓ Copied ${f}`);
@@ -88,6 +93,7 @@ for (const d of DIRS) {
   const srcDir = path.join(ROOT, d);
   const destDir = path.join(WWW, d);
   if (fs.existsSync(srcDir)) {
+    if (fs.lstatSync(srcDir).isSymbolicLink()) { console.error(`✗ symlink in mobile bundle source (refusing to follow): ${d}`); process.exit(1); }
     copyDirRecursive(srcDir, destDir, d);
     console.log(`✓ Copied directory: ${d}/`);
   }

@@ -494,3 +494,31 @@ test('store: per-chapter retention, duplicate-id idempotence, persist-failure ro
   assert.equal(store.data.usedNonces['nonce-1'], undefined);
   assert.ok(!fs.readdirSync(dir).some(f => f.includes('.tmp-')), 'failed persist leaks no temp file');
 });
+
+test('store: submitScore is atomic (nonce + row, one persist, replay refused)', t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'elah-store-atomic-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const store = new LeaderboardStore(dir);
+  const entry = { id: 'atomic-1', name: 'A', hero: 'david', level: 1, kills: 5, time: 60, verified: true, date: '2026-12-24' };
+  assert.equal(store.submitScore(entry, 'nonce-a', Date.now() + 60000, Date.now()), 1);
+  assert.equal(store.submitScore({ ...entry, id: 'atomic-2' }, 'nonce-a', Date.now() + 60000, Date.now()), false, 'replay refused');
+  assert.equal(store.listScores({}).length, 1);
+  // Persist failure: neither the row nor the nonce may survive in memory.
+  fs.rmSync(path.join(dir, 'leaderboard.json'));
+  fs.mkdirSync(path.join(dir, 'leaderboard.json'));
+  assert.throws(() => store.submitScore({ ...entry, id: 'atomic-3' }, 'nonce-b', Date.now() + 60000, Date.now()));
+  assert.equal(store.data.usedNonces['nonce-b'], undefined, 'token not burned by failed submit');
+  assert.ok(!store.listScores({}).some(s => s.id === 'atomic-3'));
+});
+
+test('corrupt moderation store fails the score API closed (503)', async t => {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'elah-mod-corrupt-'));
+  t.after(() => fs.rmSync(dataDir, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(dataDir, 'moderation.json'), '{corrupt');
+  fs.writeFileSync(path.join(dataDir, 'moderation.json.bak'), '{also-corrupt');
+  const ctx = await startApp(t, { dataDir });
+  assert.equal(ctx.app.moderation.healthy, false);
+  assert.equal((await api(ctx, 'POST', '/api/session', { body: {} })).res.status, 503);
+  assert.equal((await api(ctx, 'POST', '/api/runs', { body: { level: 1 } })).res.status, 503);
+  assert.equal((await api(ctx, 'GET', '/api/leaderboard')).res.status, 503);
+});

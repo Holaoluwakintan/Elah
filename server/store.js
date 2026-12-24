@@ -156,6 +156,26 @@ class LeaderboardStore {
     });
   }
 
+  // Atomic score submission: nonce consumption + score row in ONE
+  // persist, so a failure/crash between them cannot burn the run token
+  // with no score recorded. Returns false on replay, else the rank.
+  submitScore(entry, nonceHash, expiresAtMs, nowMs) {
+    if (this.loadError) throw this.loadError;
+    if (this.data.usedNonces[nonceHash]) return false;
+    return this._mutate(() => {
+      this._pruneNonces(nowMs);
+      this.data.usedNonces[nonceHash] = expiresAtMs;
+      if (!this.data.scores.some(s => s.id === entry.id)) {
+        this.data.scores = retainScores([...this.data.scores, entry]);
+      }
+      const row = this.data.scores.find(s => s.id === entry.id);
+      if (!row || row.hidden) return null;
+      const board = this.data.scores.filter(s => s.level === row.level && !s.hidden).sort(compareScores);
+      const i = board.findIndex(s => s.id === entry.id);
+      return i === -1 ? null : i + 1;
+    });
+  }
+
   addScore(entry) {
     if (this.loadError) throw this.loadError;
     // Idempotent on id: a retried submission must not duplicate the row.

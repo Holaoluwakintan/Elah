@@ -1091,7 +1091,7 @@ button.gold:focus-visible,a.ghost:focus-visible{outline-color:#fff;box-shadow:0 
    keep the visual + forced-colors treatment keyed to the ARIA state too. */
 .mp-mode-card[aria-checked="true"]{background:linear-gradient(145deg,rgba(70,42,16,.65),rgba(40,24,10,.65));border-color:#ffd36a;box-shadow:0 8px 24px rgba(220,150,40,.2)}
 .mp-mode-card:focus-visible,.lb-tab:focus-visible,#lb-list:focus-visible{outline:3px solid #ffd36a;outline-offset:2px}
-.srow label[for]{cursor:pointer}
+.srow label{cursor:pointer}
 @media (forced-colors:active){
   .mp-mode-card[aria-checked="true"],.lb-tab[aria-selected="true"]{background:Highlight;color:HighlightText}
 }

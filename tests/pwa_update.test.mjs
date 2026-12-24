@@ -115,3 +115,19 @@ test('PWA offline: navigation fallback is shell-only; asset match is own-cache o
   let p;handlers.fetch({request:{method:'GET',mode:'cors',url:'https://elah.test/js/game.js',headers:new Map()},respondWith:x=>p=x});
   assert.equal(await p,null);
 });
+
+test('PWA assets: precached paths are never runtime-put; runtime assets are',async()=>{
+  const handlers={};const puts=[];
+  const cache={addAll:async()=>{},add:async()=>{},keys:async()=>[],put:async req=>{puts.push(req.url);},match:async()=>null};
+  const self={addEventListener:(n,f)=>handlers[n]=f,skipWaiting:async()=>{},clients:{claim:async()=>{}},location:{origin:'https://elah.test'}};
+  const caches={open:async()=>cache,keys:async()=>[],delete:async()=>true,match:async()=>null};
+  const netRes=()=>({status:200,body:'new-deploy',clone(){return this;}});
+  vm.runInNewContext(fs.readFileSync(new URL('../sw.js',import.meta.url),'utf8'),
+    {self,caches,URL,Response,Request:class{constructor(url,opts){this.url=url;this.cache=opts&&opts.cache}},fetch:async()=>netRes()});
+  const get=async url=>{let p;handlers.fetch({request:{method:'GET',mode:'cors',url,headers:new Map()},respondWith:x=>p=x});await p;await new Promise(r=>setTimeout(r,10));};
+  await get('https://elah.test/js/game.js'); // precached shell
+  await get('https://elah.test/style.css'); // precached shell
+  assert.deepEqual(puts,[],'old worker must not overwrite versioned precache with next-deploy assets');
+  await get('https://elah.test/audio/music_valley.ogg'); // runtime asset
+  assert.deepEqual(puts,['https://elah.test/audio/music_valley.ogg'],'runtime media still stale-while-revalidates');
+});
