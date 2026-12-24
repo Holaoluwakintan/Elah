@@ -288,9 +288,10 @@ function recoverySummaryText(entry) {
   const s = entry.summary;
   const label = entry.slot === 0 ? tx('settings.preservedBackup', 'Backup before import/restore')
     : tx('settings.preservedQuarantine', 'Preserved copy ' + entry.slot, { slot: entry.slot });
+  const displayLevel = (typeof NUM==='function' && NUM(s.level)) || s.level;
   const detail = s.kind === 'future' ? tx('settings.preservedFuture', 'from a newer game version — export only, cannot restore here')
     : s.kind === 'unreadable' ? tx('settings.preservedUnreadable', 'unreadable — export or delete only')
-    : tx('settings.preservedSummary', `${s.doneCount}/36 chapters · level ${s.level} · ${s.coins} coins`, { done: s.doneCount, level: s.level, coins: s.coins })
+    : tx('settings.preservedSummary', `${s.doneCount}/36 chapters · level ${displayLevel} · ${s.coins} coins`, { done: s.doneCount, level: displayLevel, coins: s.coins })
       + (s.kind === 'salvageable' ? ' · ' + tx('settings.preservedSalvageable', 'older format — can be restored') : '');
   const date = entry.at ? new Date(entry.at).toLocaleDateString() : tx('settings.preservedDateUnknown', 'date unknown');
   return `${label} — ${detail} · ${date}`;
@@ -2191,6 +2192,30 @@ function mergeGear(a) {
   });
 }
 
+// Actor teardown: removing from the scene does not free GPU buffers.
+// Dispose only per-actor geometry/material/skeleton resources; shared
+// BASE, MAT, smat/hair caches, headgear, blob and tell resources stay.
+let _sharedActorGeo=null,_sharedActorMat=null;
+function disposeOwned(root){
+  if(!root)return;
+  if(!_sharedActorGeo){_sharedActorGeo=new Set();_sharedActorMat=new Set();
+    if(typeof BASE!=='undefined'&&BASE)BASE.traverse(o=>{if(o.geometry)_sharedActorGeo.add(o.geometry);for(const m of[].concat(o.material||[]))_sharedActorMat.add(m);});}
+  for(const m of Object.values(typeof MAT!=='undefined'?MAT:{}))_sharedActorMat.add(m);
+  for(const m of Object.values(typeof MCACHE!=='undefined'?MCACHE:{}))_sharedActorMat.add(m);
+  for(const m of Object.values(typeof HMC!=='undefined'?HMC:{}))_sharedActorMat.add(m);
+  for(const g of Object.values(typeof HGC!=='undefined'?HGC:{}))_sharedActorGeo.add(g);
+  if(typeof _BG!=='undefined'&&_BG)_sharedActorGeo.add(_BG);
+  if(typeof _BM!=='undefined'&&_BM)_sharedActorMat.add(_BM);
+  if(typeof TELL_GEO!=='undefined')for(const g of TELL_GEO)if(g)_sharedActorGeo.add(g);
+  if(typeof LIONMAT!=='undefined')for(const m of Object.values(LIONMAT))_sharedActorMat.add(m);
+  const seenG=new Set(),seenM=new Set(),seenS=new Set();
+  root.traverse(o=>{
+    if(o.geometry&&!o.isSprite&&!_sharedActorGeo.has(o.geometry)&&!seenG.has(o.geometry)){seenG.add(o.geometry);o.geometry.dispose();}
+    for(const m of[].concat(o.material||[]))if(m&&!_sharedActorMat.has(m)&&!seenM.has(m)){seenM.add(m);m.dispose();}
+    if(o.isSkinnedMesh&&o.skeleton&&!seenS.has(o.skeleton)){seenS.add(o.skeleton);o.skeleton.dispose();}
+  });
+  if(root.parent)root.parent.remove(root);else scene.remove(root);
+}
 class Actor {
   constructor(kind, scale = 1, look) {
     this.kind = kind; this.look = look || kind; this.hp = this.maxHp = 100; // never hp-less (NaN = immortal)
@@ -2426,7 +2451,7 @@ class Actor {
   }
   headPos(out) { return this.head.getWorldPosition(out).add(tmpV2.set(0, 0.12 * this.scale, 0)); }
   handPos(out) { return this.handR.getWorldPosition(out); }
-  remove() { scene.remove(this.obj); }
+  remove() { if(this._disposed)return; this._disposed=true; if(this.mixer){this.mixer.stopAllAction();this.mixer.uncacheRoot(this.root);} disposeOwned(this.obj); disposeOwned(this.bar); disposeOwned(this.marker); this.bar=null; this.marker=null; }
 }
 
 // ------------------------------------------------------------------ effects
@@ -3595,7 +3620,7 @@ function pickTarget(maxD = 30, cone = 1.4, requireLos = false) {
   for (const e of targets()) { const dx = e.pos.x - P.pos.x, dz = e.pos.z - P.pos.z, d = Math.hypot(dx, dz); if (d > maxD || !visible(e)) continue; const a = Math.abs(angDiff(fwd, Math.atan2(dx, dz))); const s = d * (1 + a * 1.5) + (a > cone ? 40 : 0); if (s < bs) { bs = s; best = e; } }
   return best;
 }
-function startAttack() { if(G.nonCombat){const daniel=G.isEndless&&G.endlessVariant==='lions';toastText(daniel?tx('toast.nonCombatDaniel','Daniel trusts God without striking back — dodge, parry, endure.'):tx('toast.nonCombatStephen','Stephen witnesses without striking back — dodge, parry, endure.'),1800);return;}
+function startAttack() { if(G.nonCombat){const daniel=LEVEL===9||(G.isEndless&&G.endlessVariant==='lions');toastText(daniel?tx('toast.nonCombatDaniel','Daniel trusts God without striking back — dodge, parry, endure.'):tx('toast.nonCombatStephen','Stephen witnesses without striking back — dodge, parry, endure.'),1800);return;}
   const tg = pickTarget(4.5, 1.6); if (tg) P.yaw = Math.atan2(tg.pos.x - P.pos.x, tg.pos.z - P.pos.z);
   P.combo = (P.state === 'attack' ? (P.combo + 1) % 3 : 0);
   P.state = 'attack'; P.st = 0; P.hitDone = false;
@@ -3837,6 +3862,7 @@ function tryJaelMilk() {
 }
 
 function trySpirit() {
+  if (LEVEL===9 && G.nonCombat) { if (G.spirit < spiritCost()) { toastText(tx('toast.prayerGathering','Prayer is gathering — endure a little longer.'),1600); return false; } spendSpirit(); spiritDanielPrayer(); return true; }
   if (G.nonCombat) { if (G.spirit < spiritCost()) { toastText(tx('toast.prayerGathering','Prayer is gathering — endure a little longer.'),1600); return false; } spendSpirit(); P.hp=Math.min(STATS().maxHp,P.hp+18); if(G.objective)G.objective.composure=Math.min(100,(G.objective.composure||60)+35); for(const a of arrows)if(a.life>0&&a.m.position.distanceTo(P.pos)<9){a.life=0;a.m.visible=false;} flashAt(P.pos.clone().setY(P.pos.y+1.2),3.2,.5,0xffe9a8); effortVoice('rally',.35); toastText(tx('toast.prayerRestored','Prayer: composure restored, arrows turned aside.'),2200); LOG('noncombat_prayer',{level:LEVEL}); return true; }
   if (P && P.look === 'jael') return tryJaelMilk();
   if (G.spirit < spiritCost()) { if (now() - (G.spNag || 0) > 1.5) { G.spNag = now(); dmgText(P.headPos(new THREE.Vector3()), tx('hud.spiritPercent','SPIRIT ' + Math.floor(G.spirit) + '%',{percent:Math.floor(G.spirit)}), ''); } return false; }
@@ -4283,7 +4309,7 @@ function spawnCaptives() {
   });
   LOG('captives', { n: G.captives.length });
 }
-function clearCaptives() { for (const c of G.captives || []) { c.a.remove(); scene.remove(c.ring, c.fill, c.mk); c.ring.geometry.dispose(); c.fill.geometry.dispose(); } G.captives = []; }
+function clearCaptives() { for (const c of G.captives || []) { c.a.remove(); disposeOwned(c.ring); disposeOwned(c.fill); disposeOwned(c.mk); } G.captives = []; }
 function captivesLeft() { return (G.captives || []).filter(c => !c.freed).length; }
 function updateCaptives(dt) {
   const C = G.captives; if (!C || !C.length) return; let near = null;
@@ -5023,20 +5049,21 @@ function upgradePanel(nextLabel) {
   const flow = G.flowId || 0;
   return new Promise((res) => {
     const box = $('upcards');
+    const choices = G.nonCombat ? UPG.filter(u => !['staff','sling','sword','bow','jaw','men'].includes(u.k)) : UPG;
     const render = () => {
       $('u-coins').textContent = G.coins; $('u-armour').textContent = G.armour; box.innerHTML = '';
-      for (const u of UPG) {
+      for (const u of choices) {
         const c = document.createElement('button'); c.className = 'upc' + (canBuy(u) ? '' : ' cant');
         const cost = u.cost.coin ? `<span class="coin"></span>${u.cost.coin}` : `<span class="armour"></span>${u.cost.armour}`;
         c.innerHTML = `<div class="ic">${u.ic}</div><div class="nm">${u.nm}</div><div class="ds">${tx(u.dsKey,u.ds)}</div><div class="lv">${tx('upgrade.level',`Level ${G.up[u.k]} / ${u.max || 3}`,{level:G.up[u.k],max:u.max || 3})}</div><div class="cost">${G.up[u.k] >= (u.max || 3) ? tx('upgrade.max','MAX') : cost}</div>`;
-        c.onclick = () => { if ((G.flowId || 0) !== flow) return; if (buy(u)) { const idx = UPG.indexOf(u); render(); const card = box.children[idx]; card.classList.add('bought'); card.focus({ preventScroll: true }); } };
+        c.onclick = () => { if ((G.flowId || 0) !== flow) return; if (buy(u)) { const idx = choices.indexOf(u); render(); const card = box.children[idx]; card.classList.add('bought'); card.focus({ preventScroll: true }); } };
         box.appendChild(c);
       }
     };
     render(); $('up-go').textContent = typeof nextLabel==='object'&&nextLabel?tx(nextLabel.key,nextLabel.fallback,nextLabel.params):nextLabel; show('upgrade'); const prevPhase = G.phase; G.phase = 'upgrade';
     const go = () => { if ((G.flowId || 0) !== flow) return; show('upgrade', false); $('up-go').onclick = null; if (G.phase === 'upgrade') G.phase = prevPhase === 'upgrade' ? 'play' : prevPhase; saveProgress(); res(); };
     $('up-go').onclick = go;
-    if (BOT) { let n = 0; const tick = () => { const u = UPG.find(canBuy); if (u && n++ < 6) { buy(u); render(); after(250, tick); } else after(500, go); }; after(400, tick); }
+    if (BOT) { let n = 0; const tick = () => { const u = choices.find(canBuy); if (u && n++ < 6) { buy(u); render(); after(250, tick); } else after(500, go); }; after(400, tick); }
   });
 }
 // Level 6, sequence 1: the eight hundred (each soldier is weaker: STORY_L6.horde.hp)
@@ -5208,7 +5235,7 @@ function winGame() {
       bAdullam.textContent = '🏛️ ' + tx('menu.enterAdullam','ENTER CAVE OF ADULLAM');
     }
   }
-  after(600, () => { show('win'); announceSr('announce.victory',{level:LEVEL}); if(NX)announceSr('announce.levelUnlocked',{level:NX}); $('hud').classList.add('hidden'); $('touch').classList.add('hidden'); clearToasts(); });
+  after(600, () => { show('win'); announceSr('announce.victory',{level:NUM(LEVEL)}); if(NX)announceSr('announce.levelUnlocked',{level:NUM(NX)}); $('hud').classList.add('hidden'); $('touch').classList.add('hidden'); clearToasts(); });
   if (BOT && Q.has('chain') && NX) after(3500, () => $('btn-next').click());
 
   // ── Submit score to Hall of Valor leaderboard ─────────────
@@ -5766,7 +5793,7 @@ class Lion {
     if (this.flash > 0) this.flash = Math.max(0, this.flash - dt * 5);
     const fl = this.flash; LIONMAT.fur.emissive.setRGB(fl * 0.6, fl * 0.15, fl * 0.1); LIONMAT.mane.emissive.setRGB(fl * 0.4, fl * 0.1, fl * 0.05);
   }
-  remove() { scene.remove(this.obj); }
+  remove() { if(this._disposed)return; this._disposed=true; disposeOwned(this.obj); }
 }
 
 // ------------------------------------------------------------------ Benaiah's worlds: the winter highlands of Moab, and the pit in time of snow (2 Sam 23:20)
@@ -6251,10 +6278,10 @@ class Chariot {
     for (const wh of this.wheels) wh.rotation.x += this.spd * dt / 0.54;
     this.obj.rotation.y = this.yaw; if (this.driver.obj.visible) this.driver.update(dt);
   }
-  remove() { scene.remove(this.obj); }
+  remove() { if(this._disposed)return; this._disposed=true; disposeOwned(this.obj); }
 }
 const CH = { list: [], lanes: [] };
-function clearChariots() { for (const c of CH.list) { c.remove(); if (c.lane) scene.remove(c.lane); } CH.list.length = 0; CH.active = false; CH.mud = false; }
+function clearChariots() { for (const c of CH.list) { c.remove(); if (c.lane) disposeOwned(c.lane); } CH.list.length = 0; CH.active = false; CH.mud = false; }
 function laneMesh() { const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xff3020, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending })); m.renderOrder = 5; scene.add(m); return m; }
 function launchChariot(c, mud) {
   // a straight run across the field, warned by a red lane on the ground first
@@ -7341,7 +7368,7 @@ function exitEndless(){
   if(typeof stones!=='undefined')for(const s of stones){s.life=0;s.hostile=false;s.m.visible=false;s.netSeq=s.netProjectileId=s.netOwnerId=null;}
 }
 function finishEndless(extracted){
-  if(!G.isEndless||G._endlessFlow===(G.flowId||0))return;G._endlessFlow=G.flowId||0;G.isEndless=false;expireJoshuaBonus();
+  if(!G.isEndless||G._endlessFlow===(G.flowId||0))return;G._endlessFlow=G.flowId||0;G.isEndless=false;G.phase=extracted?'won':'lost';expireJoshuaBonus();
   const prevBest=SAVE.growth?SAVE.growth.bestScore||0:0;const score=recordEndlessBest(extracted);if(extracted){SAVE.growth.extractions++;writeSave();}
   const name=SAVE.growth.playerName||SAVE.growth.groupName||'You';const prev=(SAVE.growth.groupScores||[]).find(r=>r.name===name);SAVE.growth.groupScores=sortGroupScores([...(SAVE.growth.groupScores||[]).filter(r=>r.name!==name),(prev&&prev.score>=score?prev:{name,score,wave:G.hordeWave})]);writeSave();
   trackGrowth(extracted?'endless_extract':'endless_death',{mode:G.endlessMode,wave:G.hordeWave,kills:G.kills,score,seconds:endlessSeconds(),parries:G.parries||0});
@@ -7858,7 +7885,7 @@ function clearObjectiveRing(){
 }
 async function flowGrowthChapter(retry=false){
   const ch=growthChapter(LEVEL);if(!ch)return;const flow=G.flowId||0,spec=objectiveSpec(ch.objectiveType),pattern=bossPatternFor(ch);
-  G.t0=now();G.phase='play';G.stage='growth';G.nonCombat=!!ch.nonCombat;
+  G.t0=now();G.phase='play';G.stage='growth';G.nonCombat=!!ch.nonCombat; syncCombatLabels();
   G.objective={type:ch.objectiveType,progress:0,composure:60,momentum:0,momentumT:0,rally:0,elapsed:0,pattern:pattern.id};
   await growthOverlay(ch);if((G.flowId||0)!==flow)return;
   if(!retry){await card({who:tx('growth.cardWho',`${LEVEL>=25?'BOOK III':'BOOK II'} · LEVEL ${NUM(LEVEL)} · ${ch.name.toUpperCase()}`,{book:LEVEL>=25?'III':'II',level:NUM(LEVEL),name:ch.name.toUpperCase()}),text:`<b>${ch.place}</b><br>${growthObjective(ch)}${ch.hazard?`<br><i>${tx('growth.hazardLine','Hazard: '+ch.hazard,{hazard:growthHazard(ch)})}</i>`:''}<br><i>${tx('growth.championPattern','Champion pattern: '+pattern.name+' — '+pattern.tell,{pattern:patternName(pattern),tell:patternTell(pattern)})}</i>`,verse:ch.verse,ref:ch.ref,tips:ch.nonCombat?tx('growth.tipsNonCombat','<b>Dodge/parry</b> and endure inside the prayer ring. <b>Do not strike back.</b>'):tx('growth.tipsCombat','<b>Sword/staff</b> up close · <b>bow/sling</b> at range · <b>dodge/parry</b> · allies fight beside you.'),btn:tx('growth.beginBtn','BEGIN')});if((G.flowId||0)!==flow)return;await covenantPanel();if((G.flowId||0)!==flow)return;}
@@ -8028,7 +8055,12 @@ function syncCombatLabels() {
   const arms = LEVEL === 3 || LEVEL >= 5;
   const set = (id, key, fb) => { const s = $(id) && $(id).querySelector('span'); if (s) s.textContent = tx(key, fb); };
   const ariaTx = (id, key, fb) => { const el = $(id); if (el) el.setAttribute('aria-label', tx(key, fb)); };
-  if (esc) {
+  const nonCombat = typeof G !== 'undefined' && !!G.nonCombat;
+  if (nonCombat) {
+    set('b-attack', 'objective.endurance', 'WITNESS'); ariaTx('b-attack', 'objective.endurance', 'Stand and witness');
+    set('b-sling', 'hud.spirit', 'PRAYER'); ariaTx('b-sling', 'action.spirit', 'Spirit power');
+    set('b-dodge', 'hud.btnDodge', 'DODGE'); ariaTx('b-dodge', 'action.dodge', 'Dodge');
+  } else if (esc) {
     set('b-attack', 'hud.sprint', 'SPRINT'); ariaTx('b-attack', 'hud.sprint', 'SPRINT');
     set('b-sling', 'hud.hide', 'HIDE'); ariaTx('b-sling', 'hud.hide', 'HIDE');
     set('b-dodge', 'hud.roll', 'ROLL'); ariaTx('b-dodge', 'hud.roll', 'ROLL');
@@ -8043,7 +8075,7 @@ function syncCombatLabels() {
     ariaTx('b-dodge', 'action.dodge', 'Dodge');
   }
   set('b-parry', 'hud.btnParry', 'PARRY');
-  set('b-exec', 'hud.btnExecute', 'EXECUTE');
+  set('b-exec', nonCombat ? 'objective.endurance' : 'hud.btnExecute', nonCombat ? 'WITNESS' : 'EXECUTE'); if (nonCombat) ariaTx('b-exec', 'objective.endurance', 'Stand and witness');
   set('b-lock', 'hud.btnLock', 'LOCK');
   if (SETTINGS.pushMode === 'toggle') set('b-push', 'hud.push', 'PUSH');
   else set('b-push', 'hud.btnPush', 'HOLD · PUSH');
@@ -8899,6 +8931,7 @@ async function flow9() {
 }
 
 async function danielSurvivalSeq() {
+  G.nonCombat=true; syncCombatLabels();
   G.resumeWave = 1; G.stage = 'survival'; G.phase = 'play';
   seqBanner(1); $('wave').textContent = seqTag() + 'CAST INTO THE DEN'; await sleep(400);
   MOSES.obj.visible = false;

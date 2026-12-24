@@ -838,3 +838,16 @@ test('§52 lock loss and admin block eject connected players', async t => {
   assert.equal(c.closed, true, 'lock loss closes existing WS clients on next message');
   assert.ok(!a.messages.some(m => m.type === 'chat' && m.text === 'still here?'));
 });
+
+test('§53 blocked silent ready player cannot be started into a match', async t => {
+  const { ctx, a, b, code, idB } = await pair(t);
+  ctx.app.moderation.addAction({ action: 'block', targetName: 'Bob', at: ctx.nowRef.t });
+  // Bob sends nothing; Alice starts. Bob must be ejected first, and the
+  // remaining solo host must not enter playing with Bob still present.
+  a.send({ type: 'start_game' });
+  await sleep(300);
+  const room = ctx.app.rooms.get(code);
+  assert.ok(!room || !room.players.has(idB), 'blocked silent player removed');
+  assert.equal(b.closed, true, 'blocked silent player socket closed');
+  assert.ok(!room || room.state !== 'playing' || room.players.size === 1, 'no match with blocked player');
+});

@@ -195,6 +195,20 @@ test('disabled online and missing secret fail closed; health and static still wo
   assert.match(del.setCookie, /elah_session=;.*Max-Age=0/);
   assert.equal((await api(off, 'DELETE', '/api/session', { origin: 'https://evil.example' })).res.status, 403);
   assert.equal((await api(off, 'DELETE', '/api/session', { headers: { 'X-ELAH-Client': '' } })).res.status, 403);
+  // §53 custom domain, no public origin configured: same-origin erase
+  // clears the cookie (Secure on https); cross-origin still refused.
+  const rawDelete = origin => new Promise((resolve, reject) => {
+    const req = http.request({ host: '127.0.0.1', port: off.port, path: '/api/session', method: 'DELETE',
+      headers: { Host: 'elah.example', Origin: origin, 'X-ELAH-Client': '1' } }, res => {
+      res.resume(); res.on('end', () => resolve({ status: res.statusCode, setCookie: res.headers['set-cookie']?.join(';') || '' }));
+    });
+    req.on('error', reject); req.end();
+  });
+  const custom = await rawDelete('https://elah.example');
+  assert.equal(custom.status, 200);
+  assert.match(custom.setCookie, /elah_session=;.*Max-Age=0/);
+  assert.match(custom.setCookie, /Secure/);
+  assert.equal((await rawDelete('https://evil.example')).status, 403);
   await assert.rejects(wsConnect(off, {}), e => e.status === 503);
   const health = await api(off, 'GET', '/healthz');
   assert.deepEqual(health.json, { ok: true, online: false });

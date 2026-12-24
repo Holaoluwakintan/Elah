@@ -35,6 +35,11 @@ export function endlessWavePlan(seed,wave,bossKind=null,forcedModifier=null,vari
   // untargetable and walking through stone. Remap only those variants
   // to deterministic inside slots (den radius < 14; temple clear of the
   // middle pillars at x ±1.15, z -2.5 and of the player at z 5).
+  // Open-field Elah variants: cap jog-in depth so late waves do not
+  // leave a long idle tail (last row was z≈-62, ~20s to arrive).
+  if(!variantId||variantId==='laststand'||variantId==='valley'){
+    for(const e of list)e[2]=Math.max(e[2],-40);
+  }
   if(variantId==='lions'||variantId==='dagon'){
     for(let i=0;i<list.length;i++){
       list[i][1]=variantId==='lions'?((i%5)-2)*4.5:[-6,-3,3,6][i%4];

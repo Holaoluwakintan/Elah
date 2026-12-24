@@ -959,3 +959,38 @@ test('§52 enclosed endless spawns, Stephen alone, urgent prompts, visible focus
   assert.equal((html.match(/<option value="" data-beta-i18n="beta\.choose">Choose…<\/option>/g) || []).length, 3);
   assert.match(css, /@media \(max-width:520px\)\{\.srow\{flex-wrap:wrap\}/);
 });
+
+test('§53 Daniel non-combat, display levels, labels, teardown, endless', () => {
+  const game = fs.readFileSync(new URL('../js/game.js', import.meta.url), 'utf8');
+  assert.match(game, /async function danielSurvivalSeq\(\) \{\s*G\.nonCombat=true; syncCombatLabels\(\);/);
+  assert.match(game, /LEVEL===9 && G\.nonCombat[\s\S]*?spiritDanielPrayer\(\); return true;/);
+  assert.match(game, /const daniel=LEVEL===9\|\|\(G\.isEndless&&G\.endlessVariant==='lions'\)/);
+  assert.match(game, /announceSr\('announce\.victory',\{level:NUM\(LEVEL\)\}\)/);
+  assert.match(game, /announceSr\('announce\.levelUnlocked',\{level:NUM\(NX\)\}\)/);
+  assert.match(game, /const displayLevel = \(typeof NUM==='function' && NUM\(s\.level\)\) \|\| s\.level;/);
+  assert.match(game, /level: displayLevel/);
+  assert.match(game, /const nonCombat = typeof G !== 'undefined' && !!G\.nonCombat;/);
+  assert.match(game, /set\('b-sling', 'hud\.spirit', 'PRAYER'\)/);
+  assert.match(game, /const choices = G\.nonCombat \? UPG\.filter\(u => !\['staff','sling','sword','bow','jaw','men'\]\.includes\(u\.k\)\) : UPG;/);
+  assert.match(game, /function disposeOwned\(root\)/);
+  assert.match(game, /o\.skeleton\.dispose\(\)/);
+  assert.match(game, /this\.mixer\.uncacheRoot\(this\.root\)/);
+  assert.match(game, /disposeOwned\(this\.bar\); disposeOwned\(this\.marker\)/);
+  assert.match(game, /!o\.isSprite/);
+  assert.match(game, /G\.phase=extracted\?'won':'lost';expireJoshuaBonus\(\);/);
+  for (const variant of [null, 'laststand', 'valley']) {
+    for (let wave = 1; wave <= 30; wave++) {
+      for (const [, , z] of endlessWavePlan('seed', wave, null, null, variant).list) {
+        assert.ok(z >= -40, `${variant} wave ${wave} spawn z ${z} bounded`);
+      }
+    }
+  }
+  const server = fs.readFileSync(new URL('../server.js', import.meta.url), 'utf8');
+  assert.match(server, /function ejectBlockedPlayers/);
+  assert.match(server, /body\.action === 'block' && out\.status < 300\) ejectBlockedPlayers\(\)/);
+  assert.match(server, /ejectBlockedPlayers\(room\);/);
+  assert.match(server, /function eraseOriginAllowed/);
+  assert.match(server, /st\.size !== entry\.bytes/);
+  const buildWeb = fs.readFileSync(new URL('../scripts/build_web.js', import.meta.url), 'utf8');
+  assert.ok(buildWeb.indexOf('st.size !== f.bytes') < buildWeb.indexOf('sha256(p) !== f.sha256'), 'size checked before hash');
+});

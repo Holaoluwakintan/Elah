@@ -6,6 +6,21 @@ every store upload and never decreases. The service-worker cache name
 embeds the version so PWA updates cannot be trapped on a stale build.
 
 ## 2.0.0 — unreleased (roadmap Phases 0–10 + growth build, 2026-12-23)
+- Audit batch §53 (2026-12-24): Daniel chapter is now truly
+  non-combat (attack/execute/posture gated, bespoke Daniel prayer kept,
+  refusal copy names Daniel); screen-reader victory/unlock and preserved
+  save summaries use display level numbers, not internal run ids;
+  non-combat HUD labels read witness/prayer instead of weapons and the
+  upgrade panel no longer sells weapon picks in non-combat modes;
+  actor/lion/chariot teardown disposes per-actor GPU geometry,
+  materials, skeletons, bars and markers while keeping shared
+  resources; endless extraction stops the simulation behind results;
+  open-field endless spawn depth is capped so late waves have no long
+  idle tail. Dev-online server: admin-blocked silent players are swept
+  from rooms and rechecked before start, erase-all clears the guest
+  cookie on a custom domain without a configured public origin, and
+  public-bundle verification rejects oversized actual files from lstat
+  before reading them. Online remains hidden/disabled.
 - Audit batch §52 (2026-12-24): beta category/severity/frequency start
   unchosen, structured choices set triage severity floors and dedupe
   identity, and triage output keeps report ID, player fields, game wave

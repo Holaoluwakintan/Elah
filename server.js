@@ -224,7 +224,14 @@ function createElahServer(options = {}) {
           const st = fs.lstatSync(full);
           if (st.isSymbolicLink()) throw new Error('symlink in public bundle');
           if (st.isDirectory()) walk(full, rel);
-          else if (st.isFile()) { if (rel !== 'build-manifest.json') actual.push(rel); }
+          else if (st.isFile()) {
+            if (rel === 'build-manifest.json') continue;
+            // Reject oversized/extra actual files from lstat alone,
+            // before any read: a tampered bundle must not OOM startup.
+            const entry = expected.get(rel);
+            if (!entry || st.size !== entry.bytes || actual.length >= expected.size) throw new Error('public bundle size/count mismatch');
+            actual.push(rel);
+          }
           else throw new Error('special file in public bundle');
         }
       };
@@ -298,6 +305,19 @@ function createElahServer(options = {}) {
       if (!['localhost','127.0.0.1','::1'].includes(hostname)) return false;
       if (u.host.toLowerCase() !== host) return false;
       return (u.protocol === 'https:') === isHttps(req);
+    } catch { return false; }
+  }
+  // Erase-all cookie clear only: accept Origin host exactly matching
+  // Host even on a custom domain with no configured public origin.
+  // Custom header + rate limit still apply; general API/WS unchanged.
+  function eraseOriginAllowed(req) {
+    if (originAllowed(req)) return true;
+    try {
+      const origin = canonicalOrigin(req.headers.origin || '');
+      if (!origin) return false;
+      const u = new URL(origin);
+      const host = String(req.headers.host || '').toLowerCase();
+      return !!host && u.host.toLowerCase() === host;
     } catch { return false; }
   }
   function securityHeaders(req) {
@@ -488,6 +508,7 @@ function createElahServer(options = {}) {
           minutes, note, at: now(), actor: 'local-admin',
           idempotencyKey: body.idempotencyKey || '',
         });
+        if (body.action === 'block' && out.status < 300) ejectBlockedPlayers();
         return sendJson(req, res, out.status, out.replayed ? { ...out.body, idempotentReplay: true } : out.body);
       } catch (e) {
         if (e && e.status) return sendError(req, res, e.status, e.message);
@@ -508,9 +529,10 @@ function createElahServer(options = {}) {
     // it enables no other online route and creates nothing.
     if (req.method === 'DELETE' && url.pathname === '/api/session') {
       if (rateLimited(req, res, `api:${ip}`, config.apiRateLimit ?? 180, 60_000)) return;
-      if (!originAllowed(req)) return sendError(req, res, 403, 'Origin not allowed');
+      if (!eraseOriginAllowed(req)) return sendError(req, res, 403, 'Origin not allowed');
       if (req.headers['x-elah-client'] !== '1') return sendError(req, res, 403, 'Missing client header');
-      res.setHeader('Set-Cookie', `${SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${(isHttps(req) || (config.publicOrigin && config.publicOrigin.startsWith('https:'))) ? '; Secure' : ''}`);
+      const eraseSecure = isHttps(req) || String(req.headers.origin || '').startsWith('https:') || (config.publicOrigin && config.publicOrigin.startsWith('https:'));
+      res.setHeader('Set-Cookie', `${SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${eraseSecure ? '; Secure' : ''}`);
       return sendJson(req, res, 200, { ok: true });
     }
     // The HTTP API shares the WebSocket onlineReady gate exactly:
@@ -990,6 +1012,21 @@ function createElahServer(options = {}) {
       return;
     }
     scheduleWave(room, room.waveIndex + 1, config.nextWaveDelayMs ?? 1200);
+  }
+  // A blocked player who sends nothing must not keep a room slot:
+  // sweep after admin block commits, and recheck before start_game.
+  function ejectBlockedPlayers(roomOnly = null) {
+    let ejected = 0;
+    for (const room of roomOnly ? [roomOnly] : [...rooms.values()]) {
+      for (const player of [...room.players.values()]) {
+        if (!moderation.isBlocked({ name: player.name, sessionId: player.sessionId }, now())) continue;
+        const client = player.client;
+        removePlayer(room, player, 'blocked');
+        if (client) { client.roomCode = null; closeWS(client, 1008); }
+        ejected++;
+      }
+    }
+    return ejected;
   }
   function removePlayer(room, player, reason = 'left') {
     if (player.disconnectTimer) { clearTimeout(player.disconnectTimer); player.disconnectTimer = null; }
@@ -1491,6 +1528,8 @@ function createElahServer(options = {}) {
       }
       case 'start_game': {
         if (!hasOnlyKeys(msg, ['type']) || room.hostId !== client.playerId || room.state !== 'lobby') return wsError(client, 'Cannot start match');
+        ejectBlockedPlayers(room);
+        if (rooms.get(room.code) !== room || room.hostId !== client.playerId || !room.players.has(client.playerId)) return wsError(client, 'Cannot start match');
         if (room.mode === 'pvp' && room.players.size < 2) return wsError(client, 'PvP needs two players');
         if ([...room.players.values()].some(p => !p.connected)) return wsError(client, 'A player is disconnected');
         if ([...room.players.values()].some(p => !p.ready)) return wsError(client, 'Every warrior must be ready');

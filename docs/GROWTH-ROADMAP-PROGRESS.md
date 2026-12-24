@@ -1463,3 +1463,29 @@ code, not a public-online launch.
   refs, P0-6, Android/signing/store, Yorùbá native review, human/
   device/SR/balance, history, online launch. Online hidden/disabled;
   nothing merged, deployed, signed, submitted, spent or contacted.
+
+### §53 — audit batch: Daniel, display levels, teardown, endless, server (2026-12-24)
+- Daniel chapter sets non-combat: attack, execute and posture damage
+  are gated, sling gives prayer feedback, Spirit keeps the bespoke
+  Daniel prayer, and refusal copy names Daniel. Screen-reader
+  victory/unlock announcements and preserved-save summaries now use
+  display level numbers. Non-combat HUD reads witness/prayer, and the
+  upgrade panel filters weapon picks in non-combat modes.
+- Actor, lion and chariot teardown disposes owned GPU geometry,
+  materials, skeletons, health bars and markers (shared BASE/MAT/cache/
+  blob/tell resources kept; sprite geometry never disposed), so long
+  endless sessions no longer grow GPU resources per spawn.
+- Endless extraction sets phase won/lost so simulation, input and
+  spoils stop behind results/menu. Open-field Elah endless spawn depth
+  is capped at z=-40, bounding late-wave arrival instead of a ~20s tail
+  (future Daily/Weekly spawn positions change for those variants).
+- Security (online still hidden/disabled): admin block sweeps silent
+  connected players from rooms and start_game rechecks every player;
+  erase-all cookie clear accepts exact same-origin Host on a custom
+  domain with no configured public origin (Secure on https, cross-origin
+  still refused); bundle verification and builder --check reject
+  oversized actual files by size before reading/hashing.
+- Still delight/human: hosting/multi-instance, character commission/
+  refs, P0-6, Android/signing/store, Yorùbá native review, human/
+  device/SR/balance, history, online launch. Online hidden/disabled;
+  nothing merged, deployed, signed, submitted, spent or contacted.

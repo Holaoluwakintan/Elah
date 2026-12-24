@@ -76,7 +76,8 @@ if (process.argv.includes('--check')) {
     let st = null; try { st = fs.lstatSync(p); } catch { /* missing below */ }
     if (!st || st.isSymbolicLink() || !st.isFile()) { console.error(`✗ not a regular file (symlink/special/missing): ${f.path}`); bad++; continue; }
     if (bundleExclusions.forbiddenInBundle(f.path)) { console.error(`✗ forbidden file in bundle: ${f.path}`); bad++; }
-    if (sha256(p) !== f.sha256 || st.size !== f.bytes) { console.error(`✗ hash/size mismatch: ${f.path}`); bad++; }
+    if (st.size !== f.bytes) { console.error(`✗ size mismatch: ${f.path}`); bad++; continue; } // size before hash: never read oversized file
+    if (sha256(p) !== f.sha256) { console.error(`✗ hash mismatch: ${f.path}`); bad++; }
   }
   if (manifest.totalBytes !== total) { console.error('✗ manifest totalBytes mismatch'); bad++; }
   if (manifest.qaStripped) {
