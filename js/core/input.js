@@ -30,3 +30,14 @@ export function createPressQueue(nowFn, actions = ['attack', 'sling', 'dodge', '
     take(k, win = 0.32) { const t = nowFn(); if (Object.hasOwn(q, k) && t >= q[k] && t - q[k] < win) { q[k] = -9; return true; } return false; },
   };
 }
+
+// Gyro yaw: choose the tilt axis for the current screen orientation,
+// ignore hand tremor inside a deadzone, and cap the turn rate. Returns
+// radians/second; caller multiplies by dt and sensitivity settings.
+export function gyroYawRate({ beta = 0, gamma = 0, baseBeta = 0, baseGamma = 0, angle = 0 } = {}) {
+  const a = ((Math.round(angle / 90) % 4) + 4) % 4;
+  const raw = a === 1 ? -(beta - baseBeta) : a === 3 ? (beta - baseBeta) : a === 2 ? -(gamma - baseGamma) : (gamma - baseGamma);
+  if (!Number.isFinite(raw)) return 0;
+  const excess = Math.max(0, Math.min(20, Math.abs(raw) - 2.5));
+  return Math.sign(raw) * excess * 0.12;
+}

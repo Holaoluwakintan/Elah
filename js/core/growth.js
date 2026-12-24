@@ -126,7 +126,7 @@ export function objectiveTick(state,input={},dt=.35){
    s.composure=Math.max(0,Math.min(100,s.composure+dt*(input.inZone?spec.composureGain:-spec.composureDrain)));
    s.timerRate=input.inZone?spec.timerBoost:(s.composure>0?.82:.62);
  }else if(s.type==='assault'){
-   if(input.kill){s.momentum=(s.momentum||0)+1;s.momentumT=spec.momentumWindow;s.momentumReady=s.momentum>=spec.momentumKills;if(s.momentumReady)s.momentum=0;}
+   if(input.kill){s.momentum=(s.momentum||0)+1;s.momentumT=spec.momentumWindow;const cycles=Math.floor(s.momentum/spec.momentumKills);if(cycles){s.momentumCycles=(s.momentumCycles||0)+cycles;s.momentum-=cycles*spec.momentumKills;}s.momentumReady=(s.momentumCycles||0)>0;}
    else{s.momentumT=Math.max(0,(s.momentumT||0)-dt);if(s.momentumT===0)s.momentum=0;}
  }else if(s.type==='ambush'){
    s.elapsed=(s.elapsed||0)+dt;s.revealed=s.elapsed>=spec.revealSeconds;

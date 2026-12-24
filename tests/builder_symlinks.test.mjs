@@ -319,3 +319,27 @@ test('builders refuse a source tree missing required shell files', () => {
     } finally { cleanup(fx); }
   }
 });
+
+
+test('§57 case-colliding bundle paths refused; mobile --check is read-only', () => {
+  const fx = makeFixture();
+  try {
+    fs.writeFileSync(path.join(fx.root, 'js/GAME.js'), 'window.__elah = {};');
+    for (const script of ['build_web.js', 'build_mobile.js']) {
+      const r = runBuilder(script, fx);
+      assert.notEqual(r.status, 0, script);
+      assert.match(r.stderr + r.stdout, /case\/unicode-colliding bundle paths/);
+    }
+    fs.rmSync(path.join(fx.root, 'js/GAME.js'));
+    assert.equal(runBuilder('build_mobile.js', fx).status, 0);
+    assert.equal(runBuilder('build_mobile.js', fx, ['--check']).status, 0);
+    const gamePath = path.join(fx.out, 'js/game.js');
+    fs.appendFileSync(gamePath, '\n// tamper');
+    const check = runBuilder('build_mobile.js', fx, ['--check']);
+    assert.notEqual(check.status, 0);
+    assert.match(fs.readFileSync(gamePath, 'utf8'), /tamper/, '--check must not rebuild over tamper');
+    const unknown = runBuilder('build_mobile.js', fx, ['--bogus']);
+    assert.notEqual(unknown.status, 0);
+    assert.match(unknown.stderr + unknown.stdout, /unknown argument/);
+  } finally { cleanup(fx); }
+});

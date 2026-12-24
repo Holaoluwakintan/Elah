@@ -20,7 +20,7 @@ import { SET_KEY, SAVE_KEY, SAVE_KEY_V1, UP0, normalizeSettings, normalizeSave, 
 import { createLevelNav, WORLD_OF } from './core/level-nav.js';
 import { hash, vnoise, fbm, angDiff, turnTo, clampArenaPoint, earliestCoverT } from './core/math.js';
 import { stripTags, narrId } from './core/text.js';
-import { isTypingTarget, createPressQueue, nextSprintLatch, sprintLatchAfterTick } from './core/input.js';
+import { isTypingTarget, createPressQueue, nextSprintLatch, sprintLatchAfterTick, gyroYawRate } from './core/input.js';
 import { createFlowTimers, createSerialQueue } from './core/timers.js';
 import { QP, PITH, PITD, ARENA_BY, MUSIC_CFG } from './data/config.js';
 import { UPG1, WAVES6, upgradeTableForRun, wavesForRun } from './data/tables.js';
@@ -2880,7 +2880,7 @@ function motifTick(c){
 }
 function bossPatternTrigger(e,phase){
   const pattern=e.bossPattern;if(!pattern)return;const action=phase===2?pattern.phase2:pattern.phase3;
-  const spawn=(kind,x,z,delay=0)=>{const zz=WORLD==='jericho'?Math.max(z,-24):z;const a=spawnEnemy(kind,Math.max(ARENA.x0+1,Math.min(ARENA.x1-1,x)),zz,delay);a.objectiveAdd=true;return a;};
+  const spawn=(kind,x,z,delay=0)=>{const zz=Math.max(ARENA.z0+1,Math.min(ARENA.z1-1,WORLD==='jericho'?Math.max(z,-24):z));const a=spawnEnemy(kind,Math.max(ARENA.x0+1,Math.min(ARENA.x1-1,x)),zz,delay);a.objectiveAdd=true;if(G.isEndless){let scale=1+((G.hordeWave||1)-1)*.08;if(G.waveModifier==='Armoured host')scale*=1.25;a.hp=a.maxHp=Math.round(a.maxHp*scale);a.dmg=Math.round((a.dmg||14)*(1+((G.hordeWave||1)-1)*.04));if(G.waveModifier==='Swift host')a.speed*=1.18;if(G.waveModifier==='Dust storm')a.speed*=.9;}return a;};
   if(action==='adds'){for(let i=0;i<(e.growthBoss?.adds||2);i++)spawn(i%2?'archer':'phil',e.pos.x+(i?5:-5),e.pos.z-4,i*.35);}
   else if(action==='shields'){spawn('shield',e.pos.x-3.2,e.pos.z-2);spawn('shield',e.pos.x+3.2,e.pos.z-2,.25);}
   else if(action==='archers'){spawn('archer',e.pos.x-10,e.pos.z-7);spawn('archer',e.pos.x+10,e.pos.z-7,.3);if(phase===3)spawn('archer',e.pos.x,e.pos.z-12,.55);}
@@ -3083,7 +3083,7 @@ const holdAttackValid = () => !!SETTINGS.holdAttack && G.phase === 'play' && !G.
 function tickHoldAttack() { const physical = attackHeld(); if (!SETTINGS.holdAttack || !physical) { _holdAttackWas = false; _holdAttackArmed = false; return; } if (!_holdAttackWas) { _holdAttackWas = true; _holdAttackArmed = holdAttackValid(); return; } if (!holdAttackValid()) _holdAttackArmed = false; }
 const takeAttack = (windowSec) => take('attack', windowSec) || (_holdAttackArmed && attackHeld() && holdAttackValid());
 // Declared early: diagnostics/QA read it before the gyro section runs.
-let GYRO = { active: false, listening: false, permission: 'unknown', pending: false, beta: 0, gamma: 0, baseGamma: null, retryArmed: false };
+let GYRO = { active: false, listening: false, permission: 'unknown', pending: false, beta: 0, gamma: 0, baseBeta: null, baseGamma: null, smoothRate: 0, retryArmed: false };
 // Last input kind drives menu focus (P1-6): keyboard/gamepad players get
 // PLAY focused when the menu shows; touch/mouse players get no focus ring.
 let _lastInputKind = '';
@@ -3700,7 +3700,7 @@ function damagePlayer(dmg, from) {
   dmgText(P.headPos(new THREE.Vector3()), '-' + Math.round(dmg));
   const st = STATS();
   if (P.hp <= st.maxHp * 0.25 && !G.angelUsed && P.hp > -999) { if (P.hp < 1) P.hp = 1; startAngel(); return; }
-  if (P.hp <= 0) { G.deaths=(G.deaths||0)+1; SESSION.deaths++; P.hp = 0; P.state = 'dead'; P.st = 0; P.play('Death01', { loop: false, fade: 0.1 }); LOG('player_dead'); announceSr('announce.defeat',{},true); after(2200, () => { if (P.state === 'dead') { G.phase = 'lost'; if(G.isEndless)return; $('lverse').innerHTML = LEVEL === 1 && G.stage === 'escape' ? '“…and David fled, and escaped that night.”<span>1 Samuel 19:10 (KJV) · Rise and run again</span>' : LEVEL === 6 ? '“For by thee I have run through a troop; and by my God have I leaped over a wall.”<span>Psalm 18:29 (KJV)</span>' : LEVEL === 5 ? '“…is not the LORD gone out before thee?”<span>Judges 4:14 (KJV)</span>' : LEVEL === 4 ? '“Be strong and of a good courage, fear not, nor be afraid of them: for the LORD thy God, he it is that doth go with thee…”<span>Deuteronomy 31:6 (KJV)</span>' : LEVEL === 9 ? '“When thou passest through the waters, I will be with thee.”<span>Isaiah 43:2 (KJV)</span>' : LEVEL === 8 ? '“The LORD is my light and my salvation; whom shall I fear?”<span>Psalm 27:1 (KJV)</span>' : LEVEL === 7 ? '“Be strong and of a good courage; be not afraid…for the LORD thy God is with thee whithersoever thou goest.”<span>Joshua 1:9 (KJV)</span>' : LEVEL === 3 ? '“But thou, O LORD, art a shield for me; my glory, and the lifter up of mine head.”<span>Psalm 3:3 (KJV)</span>' : LEVEL === 2 ? '“Not by might, nor by power, but by my spirit, saith the LORD of hosts.”<span>Zechariah 4:6 (KJV)</span>' : '“The LORD that delivered me out of the paw of the lion, and out of the paw of the bear, he will deliver me out of the hand of this Philistine.”<span>1 Samuel 17:37 (KJV)</span>'; show('lose'); } }); return; }
+  if (P.hp <= 0) { G.deaths=(G.deaths||0)+1; SESSION.deaths++; P.hp = 0; P.state = 'dead'; P.st = 0; P.play('Death01', { loop: false, fade: 0.1 }); LOG('player_dead'); announceSr('announce.defeat',{},true); const deathSeq=G.deathSeq=(G.deathSeq||0)+1; after(2200, () => { if (P.state === 'dead' && G.deathSeq===deathSeq && G.phase!=='won' && G.phase!=='lost') { G.phase = 'lost'; if(G.isEndless)return; $('lverse').innerHTML = LEVEL === 1 && G.stage === 'escape' ? '“…and David fled, and escaped that night.”<span>1 Samuel 19:10 (KJV) · Rise and run again</span>' : LEVEL === 6 ? '“For by thee I have run through a troop; and by my God have I leaped over a wall.”<span>Psalm 18:29 (KJV)</span>' : LEVEL === 5 ? '“…is not the LORD gone out before thee?”<span>Judges 4:14 (KJV)</span>' : LEVEL === 4 ? '“Be strong and of a good courage, fear not, nor be afraid of them: for the LORD thy God, he it is that doth go with thee…”<span>Deuteronomy 31:6 (KJV)</span>' : LEVEL === 9 ? '“When thou passest through the waters, I will be with thee.”<span>Isaiah 43:2 (KJV)</span>' : LEVEL === 8 ? '“The LORD is my light and my salvation; whom shall I fear?”<span>Psalm 27:1 (KJV)</span>' : LEVEL === 7 ? '“Be strong and of a good courage; be not afraid…for the LORD thy God is with thee whithersoever thou goest.”<span>Joshua 1:9 (KJV)</span>' : LEVEL === 3 ? '“But thou, O LORD, art a shield for me; my glory, and the lifter up of mine head.”<span>Psalm 3:3 (KJV)</span>' : LEVEL === 2 ? '“Not by might, nor by power, but by my spirit, saith the LORD of hosts.”<span>Zechariah 4:6 (KJV)</span>' : '“The LORD that delivered me out of the paw of the lion, and out of the paw of the bear, he will deliver me out of the hand of this Philistine.”<span>1 Samuel 17:37 (KJV)</span>'; show('lose'); } }); return; }
   if (!P._rage && (P.state !== 'attack' || dmg > 20)) { P.state = 'hit'; P.st = 0; P.play('Hit_Chest', { loop: false, ts: 1.4, restart: true, fade: 0.08 }); }
 }
 function inputVec() {
@@ -3976,6 +3976,9 @@ function spiritBlast() {
   if (LEVEL === 11) spiritHezekiahAngel();
   else if (LEVEL === 12) spiritJonahPrayer();
   else if (LEVEL === 10) spiritElijahFire();
+  else if (G.isEndless && P.look === 'samson') samsonSpiritBlast();
+  else if (G.isEndless && P.look === 'joshua') spiritJoshuaShofar();
+  else if (G.isEndless && P.look === 'daniel') spiritDanielPrayer();
   else if (LEVEL === 1) spiritDavidRicochet();
   else if (LEVEL === 2) samsonSpiritBlast();
   else if (LEVEL === 3) spiritAbramRally();
@@ -4253,7 +4256,7 @@ function updateEnemy(e, dt) {
   if (e.poise < e.maxPoise) { e.poise = Math.min(e.maxPoise, e.poise + dt * 18); }
   e.st += dt; e.atkCd -= dt; e.vel.multiplyScalar(Math.pow(0.003, dt));
   let T = P;
-  if ((LEVEL === 3 || LEVEL >= 5) && ALLIES.length && e.alive) {
+  if (ALLIES.length && e.alive) {
     e.foeT = (e.foeT || 0) - dt;
     if (e.foeT <= 0 || !e.foe || e.foe.down) { e.foeT = 1.1 + Math.random() * 0.6; let best = P, bd = P.pos.distanceTo(e.pos) * (P.state === 'dead' ? 99 : 1); for (const a of ALLIES) { if (a.down || a.benched) continue; const d = a.pos.distanceTo(e.pos) * (G.objective?.type==='protect' ? 1/objectiveSpec('protect').allyBias : 1.7); if (d < bd) { bd = d; best = a; } } e.foe = best; }
     T = e.foe || P;
@@ -5146,7 +5149,7 @@ function updateHeroArmorVisuals() {
   }
 }
 
-function buy(u) { if (!canBuy(u)) return false; G.coins -= u.cost.coin || 0; G._joshuaBonus = Math.max(0, (G._joshuaBonus || 0) - (u.cost.coin || 0)); G.armour -= u.cost.armour || 0; G.up[u.k]++; if (u.k === 'bronze') { P.hp = STATS().maxHp; updateHeroArmorVisuals(); } if (u.k === 'men') for (const a of ALLIES) { const r = a.hp / a.maxHp; a.maxHp = STATS().allyHp; a.hp = a.maxHp * Math.max(r, 0.6); } SFX.buy(); LOG('upgrade', { k: u.k, lvl: G.up[u.k] }); return true; }
+function buy(u) { if (!P || P.state==='dead' || !canBuy(u)) return false; G.coins -= u.cost.coin || 0; G._joshuaBonus = Math.max(0, (G._joshuaBonus || 0) - (u.cost.coin || 0)); G.armour -= u.cost.armour || 0; G.up[u.k]++; if (u.k === 'bronze') { P.hp = STATS().maxHp; updateHeroArmorVisuals(); } if (u.k === 'men') for (const a of ALLIES) { const r = a.hp / a.maxHp; a.maxHp = STATS().allyHp; a.hp = a.maxHp * Math.max(r, 0.6); } SFX.buy(); LOG('upgrade', { k: u.k, lvl: G.up[u.k] }); return true; }
 function upgradePanel(nextLabel) {
   const flow = G.flowId || 0;
   return new Promise((res) => {
@@ -5317,6 +5320,7 @@ const WIN_TXT = {
   },
 };
 function winGame() {
+  if (P && P.state==='dead') return;
   if (G._winFlow === (G.flowId || 0)) return; G._winFlow = G.flowId || 0;
   haptic && haptic('win');
   G.phase = 'won'; $('boss-wrap').classList.add('hidden'); SFX.win(); if(P&&P.alive)P.play('Dance_Loop',{ts:0.85}); for(const a of ALLIES)if(!a.down)a.play('Dance_Loop',{ts:0.8}); LOG('win', { level: LEVEL }); SESSION.won.add(LEVEL);
@@ -7453,10 +7457,10 @@ async function runEndlessLoop(){
     G.waveSpawned=plan.list.length;
     plan.list.forEach(([k0,x,z],j)=>{const k=variant.bias&&j%3===1&&!plan.boss?variant.bias:k0;const e=spawnEnemy(k,x,z,j*.45);if(e){let scale=1+(G.hordeWave-1)*.08;if(plan.modifier==='Armoured host')scale*=1.25;e.hp=e.maxHp=Math.round(e.maxHp*scale);e.dmg=Math.round((e.dmg||14)*(1+(G.hordeWave-1)*.04)*(plan.modifier==='Champion’s pride'?((plan.boss&&j===0)||(plan.elite&&j===0)?1.35:1.1):1));if(plan.modifier==='Swift host')e.speed*=1.18;if(plan.modifier==='Dust storm')e.speed*=.9;if(plan.boss&&j===0){const profile=BOSS_PROFILES[k]||BOSS_PROFILES.captain;e.growthBoss=profile;e.bossPattern=bossPatternFor({run:13+G.hordeWave,objectiveType:'assault'});e.bossName=G.endlessMode==='weekly'&&G.weeklyBossName?G.weeklyBossName:tx('endless.championOfWave','Champion of Wave '+G.hordeWave,{wave:G.hordeWave});G.growthBossRef=e;e.hp=e.maxHp=Math.round(Math.max(e.maxHp,420)*profile.hp/3.2);e.dmg*=profile.dmg;e.speed*=profile.speed;e.obj.scale.multiplyScalar(profile.scale);bossIntro(e,e.bossName);}}});
     if(variant.timedWave){let waited=0;while(waited<variant.timedWave&&G.phase!=='lost'&&G.isEndless){prompt(tx('prompt.lionsEndure',`Lions’ Den: endure ${Math.ceil(variant.timedWave-waited)}s · no weapons`,{seconds:Math.ceil(variant.timedWave-waited)}));await sleep(500);waited+=.5;}G.enemies.forEach(e=>{e.alive=false;e.state='dead';e.st=0;releaseAttackToken(e);});prompt('');}else await until(()=>waveCleared()||G.phase==='lost');if(G.phase==='lost'||!G.isEndless)break; if(P.hp>STATS().maxHp*.5)G.variantBonus=(G.variantBonus||0)+250;
-    await sleep(650);clearDead();recordEndlessBest(false);
+    await sleep(650);if(P.state==='dead'||G.phase==='lost')break;clearDead();recordEndlessBest(false);
     if(G.kills>=100)unlockFeat('horde_100');
     G.coins+=10+G.hordeWave*2;G.armour+=2;
-    await blessingPanel();
+    await blessingPanel();if(P.state==='dead'||G.phase==='lost')break;
     if(G.hordeWave%5===0){const extract=await extractionPanel();if(extract){G.extracted=true;break;}}
     if(G.hordeWave%3===0&&G.relics.length<RELIC_DEFS.length){await relicPanel();unlockFeat('relic_keeper');await upgradePanel({key:'upgrade.enterWave',fallback:`ENTER WAVE ${G.hordeWave+1}`,params:{wave:G.hordeWave+1}});}
     G.hordeWave++;
@@ -8180,7 +8184,7 @@ async function flowGrowthChapter(retry=false){
           const kills=G.kills-lastKills;lastKills=G.kills;
           for(let i=0;i<kills;i++)G.objective=objectiveTick(G.objective,{kill:true},0);
           G.objective=objectiveTick(G.objective,{},.35);
-          if(G.objective.momentumReady){G.objective.momentumReady=false;gainSpirit(spec.momentumSpirit);toastText(tx('toast.momentum','Momentum — the host recoils.'),2200);LOG('objective_momentum',{level:LEVEL,stage:si+1});}
+          if(G.objective.momentumReady){G.objective.momentumCycles=Math.max(0,(G.objective.momentumCycles||1)-1);G.objective.momentumReady=G.objective.momentumCycles>0;gainSpirit(spec.momentumSpirit);toastText(tx('toast.momentum','Momentum — the host recoils.'),2200);LOG('objective_momentum',{level:LEVEL,stage:si+1});}
           {const stage=tx('objective.stage','Stage '+(si+1)+'/3',{stage:(si+1)+'/3'});prompt(tx('prompt.breakHostMomentum',`${ch.name}: break the host · momentum ${G.objective.momentum||0}/${spec.momentumKills} · ${stage}`,{name:ch.name,momentum:G.objective.momentum||0,target:spec.momentumKills,stage}));}
         }
       }
@@ -8280,10 +8284,16 @@ addEventListener('pageshow', lifecycleShow); // bfcache restore resumes audio cl
 if (window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()) {
   history.pushState({ elah: 'back-sentinel' }, '');
   addEventListener('popstate', () => {
-    if (G.phase === 'play' || G.paused) {
-      history.pushState({ elah: 'back-sentinel' }, '');
-      if (!G.paused) togglePause(true);
+    const top = typeof topDialogEl === 'function' ? topDialogEl() : null;
+    const inGame = ['play','adullam','cine','upgrade','won','lost'].includes(G.phase) || G.paused || top;
+    if (!inGame) return; // title/menu: Back exits normally
+    history.pushState({ elah: 'back-sentinel' }, '');
+    if (top) {
+      const close = { settings: (typeof settingsSetup !== 'undefined' && settingsSetup) ? null : 'set-done', 'feats-modal': 'feats-close', 'liveops-modal': 'lo-close', paused: 'btn-resume', 'lb-modal': 'lb-close', 'mp-modal': 'mp-btn-close', 'confirm-dialog': 'confirm-cancel' }[top.id];
+      if (close && $(close)) { $(close).click(); return; }
+      if (top.id !== 'paused') return; // choice panels: swallow Back, never stack pause
     }
+    if (!G.paused && (G.phase === 'play' || G.phase === 'adullam')) togglePause(true);
   });
 }
 // ---- level select (title screen)
@@ -11211,20 +11221,20 @@ function haptic(type) {
 // pending flag stops overlapping requests.
 function onDeviceOrientation(e) {
   if (!GYRO.active || !SETTINGS.gyro) return;
-  if (typeof e.gamma !== 'number' || !Number.isFinite(e.gamma)) return; // sensorless events carry nulls
-  if (GYRO.baseGamma === null) GYRO.baseGamma = e.gamma;
-  GYRO.beta = (typeof e.beta === 'number' && Number.isFinite(e.beta)) ? e.beta : 0;
+  if (typeof e.gamma !== 'number' || !Number.isFinite(e.gamma) || typeof e.beta !== 'number' || !Number.isFinite(e.beta)) return; // sensorless events carry nulls
+  if (GYRO.baseGamma === null) { GYRO.baseGamma = e.gamma; GYRO.baseBeta = e.beta; }
+  GYRO.beta = e.beta;
   GYRO.gamma = e.gamma;
 }
 function gyroAvailable() { return !!(isTouch && window.DeviceOrientationEvent); }
 function startGyroListening() {
   if (GYRO.listening) { GYRO.active = true; return; }
   window.addEventListener('deviceorientation', onDeviceOrientation, true);
-  GYRO.listening = true; GYRO.active = true; GYRO.baseGamma = null; // recalibrate from current hold
+  GYRO.listening = true; GYRO.active = true; GYRO.baseGamma = null; GYRO.baseBeta = null; GYRO.smoothRate = 0; // recalibrate from current hold
 }
 function stopGyro() {
   if (GYRO.listening) window.removeEventListener('deviceorientation', onDeviceOrientation, true);
-  GYRO.listening = false; GYRO.active = false; GYRO.baseGamma = null;
+  GYRO.listening = false; GYRO.active = false; GYRO.baseGamma = null; GYRO.baseBeta = null; GYRO.smoothRate = 0;
   if (GYRO.retryArmed) { document.removeEventListener('pointerdown', gyroRetryOnGesture, true); GYRO.retryArmed = false; }
 }
 // iOS only grants motion permission from a user gesture. If gyro was saved
@@ -11261,15 +11271,17 @@ async function initGyro() {
 }
 function calibrateGyro() {
   if (!gyroAvailable() || !SETTINGS.gyro) return;
-  GYRO.baseGamma = (GYRO.listening && GYRO.baseGamma !== null) ? GYRO.gamma : null; // next event re-baselines if no reading yet
+  if (GYRO.listening && GYRO.baseGamma !== null) { GYRO.baseGamma = GYRO.gamma; GYRO.baseBeta = GYRO.beta; } else { GYRO.baseGamma = null; GYRO.baseBeta = null; } GYRO.smoothRate = 0; // next event re-baselines if no reading yet
   toastText(I18N ? i18n(SETTINGS.lang || 'en', 'settings.gyroCalibrated') : 'Gyro calibrated to how you are holding the device now.', 2400);
 }
 
 function applyGyroAim(dt) {
   if (!SETTINGS.gyro || !GYRO.active || !P || G.phase !== 'play') return;
-  if (GYRO.baseGamma === null) return;
-  const tilt = (GYRO.gamma - GYRO.baseGamma) * 0.014 * SETTINGS.cameraSens * (SETTINGS.gyroSens ?? 1); // sensitivity
-  CAM.yaw += tilt * dt * 60;
+  if (GYRO.baseGamma === null || GYRO.baseBeta === null) return;
+  const angle = (window.screen && screen.orientation && screen.orientation.angle) || 0;
+  const rate = gyroYawRate({ beta: GYRO.beta, gamma: GYRO.gamma, baseBeta: GYRO.baseBeta, baseGamma: GYRO.baseGamma, angle }) * SETTINGS.cameraSens * (SETTINGS.gyroSens ?? 1);
+  GYRO.smoothRate += (rate - GYRO.smoothRate) * Math.min(1, dt * 10);
+  CAM.yaw += GYRO.smoothRate * dt;
 }
 
 initGyro();

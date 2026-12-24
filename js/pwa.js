@@ -27,9 +27,10 @@
       if (banner.dataset.elahBannerToken !== token) return; // dismissed/installed/superseded
       var hud = document.getElementById('hud');
       var paused = document.getElementById('paused');
-      var safe = !hud || hud.classList.contains('hidden') || (paused && paused.classList.contains('show'));
-      if (safe) { banner.classList.remove('hidden'); return; }
-      setTimeout(poll, 2000);
+      var blocked = document.querySelector('.screen.show:not(#paused):not(#menu):not(#title), #cinema-overlay, #mp-modal:not(.hidden), #lb-modal:not(.hidden)') || window.matchMedia('(orientation: portrait) and (pointer: coarse)').matches;
+      var safe = !blocked && (!hud || hud.classList.contains('hidden') || (paused && paused.classList.contains('show')));
+      if (safe) banner.classList.remove('hidden'); else banner.classList.add('hidden');
+      setTimeout(poll, 1000);
     })();
   }
   var installBanner = document.getElementById('pwa-banner');

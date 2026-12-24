@@ -17,7 +17,7 @@ export function buildBiomeKit(THREE, ch, opts = {}) {
   const inst = (geo, material, list, collide = 0) => {
     const im = new THREE.InstancedMesh(geo, material, list.length);
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
-    list.forEach((p, i) => { e.set(p.rx || 0, p.ry || 0, p.rz || 0); q.setFromEuler(e); m4.compose(new THREE.Vector3(p.x, hgt(p.x, p.z) + (p.y || 0), p.z), q, new THREE.Vector3(p.sx || p.s || 1, p.sy || p.s || 1, p.sz || p.s || 1)); im.setMatrixAt(i, m4); if (collide && colliders && Math.abs(p.x) > 9) pushCollider({ x: p.x, z: p.z, r: collide }); });
+    list.forEach((p, i) => { e.set(p.rx || 0, p.ry || 0, p.rz || 0); q.setFromEuler(e); m4.compose(new THREE.Vector3(p.x, hgt(p.x, p.z) + (p.y || 0), p.z), q, new THREE.Vector3(p.sx || p.s || 1, p.sy || p.s || 1, p.sz || p.s || 1)); im.setMatrixAt(i, m4); if (collide && colliders) pushCollider({ x: p.x, z: p.z, r: collide }); });
     im.instanceMatrix.needsUpdate = true; im.castShadow = !low; im.receiveShadow = true; g.add(im); return im;
   };
   const ring = (n, rad, zc, jitter = 3) => Array.from({ length: n }, (_, i) => { const a = (i / n) * Math.PI * 1.7 - Math.PI * 0.85; return { x: Math.sin(a) * rad + (r() - 0.5) * jitter, z: zc - Math.cos(a) * rad * 0.55 + (r() - 0.5) * jitter, ry: r() * 6.28, s: 0.8 + r() * 0.7 }; });
@@ -55,9 +55,9 @@ export function buildBiomeKit(THREE, ch, opts = {}) {
       : M.water;
     for (const side of [-1, 1]) {
       const w = flat(new THREE.PlaneGeometry(terrain === 'gold' ? 4.2 : 6.4, 46).rotateX(-Math.PI / 2), chanMat, side * 15.5, -7, 0.07);
-      if (terrain !== 'gold') animated.water.push(w);
+      if (terrain !== 'gold' && terrain !== 'lamp') animated.water.push(w);
       // Dressing-only (Book I) kits are visual only: no gameplay hazards.
-      if (!dressingOnly) animated.hazardZones.push({ x: side * 15.5, z: -7, hw: (terrain === 'gold' ? 4.2 : 6.4) / 2, hl: 23, type: terrain === 'furnace' ? 'heat' : terrain === 'gold' ? 'glory' : 'water' });
+      if (!dressingOnly) animated.hazardZones.push({ x: side * 15.5, z: -7, hw: (terrain === 'gold' ? 4.2 : 6.4) / 2, hl: 23, type: terrain === 'furnace' ? 'heat' : terrain === 'gold' || terrain === 'lamp' ? 'glory' : 'water' });
     }
     if (terrain === 'sea') inst(new THREE.ConeGeometry(1.0, 2.4, 6), mat(0xdff2fa, { alpha: 0.7 }), sides(cnt(20), 13, 12, 2.6).map(p => ({ ...p, y: 0.7 })));
   }
@@ -240,6 +240,7 @@ export function disposeBiomeKit(g) {
   }
   const geos = new Set(), mats = new Set();
   g.traverse(o => {
+    if (o.isInstancedMesh) o.dispose?.();
     if (o.geometry && !geos.has(o.geometry)) { geos.add(o.geometry); o.geometry.dispose?.(); }
     const list = Array.isArray(o.material) ? o.material : o.material ? [o.material] : [];
     for (const m of list) if (!mats.has(m)) { mats.add(m); m.dispose?.(); }

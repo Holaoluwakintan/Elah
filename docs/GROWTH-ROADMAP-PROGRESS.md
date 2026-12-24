@@ -1572,3 +1572,37 @@ code, not a public-online launch.
   refs, P0-6, Android/signing/store, Yorùbá native review, human/
   device/SR/balance, history, online launch. Online hidden/disabled;
   nothing merged, deployed, signed, submitted, spent or contacted.
+
+
+### §57 — audit batch: death/panels, gyro/back/PWA, bundle/server guards (2026-12-25)
+- Gameplay/environment: death carries a sequence token; blessing,
+  upgrade, extraction and victory paths refuse a dead player, and the
+  delayed defeat cannot overwrite a finished win. Boss phase adds clamp
+  to both arena axes and inherit endless scaling/modifiers. Assault
+  momentum accumulates completed cycles instead of a fourth kill erasing
+  readiness. Endless allies are valid enemy targets and Spirit follows
+  the variant hero (Samson/Joshua/Daniel prayer) instead of always David.
+  Biome centre wall/prison props collide, lamp channels are glory not
+  water, and biome-kit disposal frees instanced buffers.
+- Accessibility/beta/input/PWA: gyro aim selects beta/gamma by screen
+  orientation with 2.5° deadzone, smoothing and capped rate (was about
+  48°/s per degree of tilt; real-device axis/sign still needs human
+  confirmation). Objective prompt and growth summary have dark backing
+  pills and bright-scene contrast pairs. Install/update banners hide
+  over dialogs, cinema and portrait rotate cover and keep polling.
+  Android/Capacitor Back closes the top dialog or pauses from play,
+  Adullam, cinema, upgrade, win and lose instead of exiting the app.
+- Security/builders (online hidden/disabled): disconnected players stay
+  targetable during reconnect grace and cannot win PvP when the connected
+  player leaves; blessing does not advance with nobody standing;
+  temporary unmute/unblock expire; abuse buckets aggregate IPv6 /64
+  prefixes and limiter capacity evicts oldest buckets instead of denying
+  every new client. Bundle planning rejects case/Unicode-colliding paths
+  (an unstripped `js/GAME.js` could previously ship), builders and server
+  scan all shipped JS for QA markers and require a stamped SW cache
+  hash, manifest ordering is deterministic, unknown builder arguments
+  fail, and mobile `--check` verifies read-only instead of rebuilding.
+- Still delight/human: hosting/multi-instance, character commission/
+  refs, P0-6, Android/signing/store, Yorùbá native review, human/
+  device/SR/balance, history, online launch. Online hidden/disabled;
+  nothing merged, deployed, signed, submitted, spent or contacted.

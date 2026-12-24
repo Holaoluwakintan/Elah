@@ -12,6 +12,7 @@ const { resolveBuildPaths } = require('./build_paths.js');
 const { ROOT, OUT } = resolveBuildPaths(path.join(__dirname, '..'), 'dist-web');
 const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
 
+for (const a of process.argv.slice(2)) if (!['--check','--dev-qa','--include-realism-dev'].includes(a)) { console.error(`✗ unknown argument: ${a}`); process.exit(1); }
 const INCLUDE_REALISM_DEV = process.argv.includes('--include-realism-dev');
 const DEV_QA = process.argv.includes('--dev-qa'); // local QA builds only; public bundle strips QA gates
 const { stripBundleFile, assertNoQa, assertFileParses } = require('./strip_qa.js');
@@ -27,7 +28,7 @@ function assertNoSymlink(p, rel) { const st = fs.lstatSync(p); if (st.isSymbolic
 function sha256(file) { return crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex'); }
 function listFiles(dir, base = dir) {
   const out = [];
-  for (const e of fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+  for (const e of fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0)) {
     const p = path.join(dir, e.name);
     if (e.isDirectory()) out.push(...listFiles(p, base));
     else out.push(path.relative(base, p).split(path.sep).join('/'));
@@ -85,8 +86,9 @@ if (process.argv.includes('--check')) {
     if (sha256(p) !== f.sha256) { console.error(`✗ hash mismatch: ${f.path}`); bad++; }
   }
   if (manifest.totalBytes !== total) { console.error('✗ manifest totalBytes mismatch'); bad++; }
+  try { const sw = fs.readFileSync(path.join(OUT, 'sw.js'), 'utf8'); if (sw.includes('__ELAH_CACHE_HASH__')) { console.error('✗ sw.js cache hash was not stamped'); bad++; } } catch { bad++; }
   if (manifest.qaStripped) {
-    for (const rel of ['js/game.js', 'js/features.js']) {
+    for (const rel of expected.filter(f => f.endsWith('.js'))) {
       try { assertNoQa(rel, fs.readFileSync(path.join(OUT, rel), 'utf8')); }
       catch (e) { console.error(`✗ ${e.message}`); bad++; }
     }
@@ -125,6 +127,7 @@ try {
   { const before = fs.statSync(path.join(TMP, 'sw.js')).size; stampSwCache(TMP); bytes += fs.statSync(path.join(TMP, 'sw.js')).size - before; }
   // Defence in depth: nothing server-side may ever enter the web bundle.
   for (const rel of listFiles(TMP)) {
+    if (!DEV_QA && rel.endsWith('.js')) assertNoQa(rel, fs.readFileSync(path.join(TMP, rel), 'utf8'));
     if (bundleExclusions.forbiddenInBundle(rel, { includeRealismDev: INCLUDE_REALISM_DEV })) {
       throw new Error(`forbidden file in web bundle: ${rel}`);
     }

@@ -303,7 +303,7 @@ check('direct setTimeout only for cosmetic/audio/UI wiring (allowlist budget)',
   (gameJs.match(/setTimeout/g) || []).length <= 23,
   `found ${(gameJs.match(/setTimeout/g) || []).length}`);
 check('death/win/boss transitions use after(), not direct setTimeout',
-  /after\(2200, \(\) => \{ if \(P\.state === 'dead'\)/.test(gameJs)
+  /after\(2200, \(\) => \{ if \(P\.state === 'dead' && G\.deathSeq===deathSeq/.test(gameJs)
   && /after\(600, \(\) => \{ show\('win'\)/.test(gameJs)
   && /after\(4400, async \(\) => \{ if \(G\.phase === 'lost'\) return; await upgradePanel/.test(gameJs));
 check('Daniel den is radially clamped inside the circular wall',

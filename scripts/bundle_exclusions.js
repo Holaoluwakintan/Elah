@@ -120,7 +120,7 @@ function planBundleSource({ root, rootFiles, dirs, isExcluded }) {
     files.push(f);
   }
   const walk = (dirAbs, relBase) => {
-    for (const e of fs.readdirSync(dirAbs, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+    for (const e of fs.readdirSync(dirAbs, { withFileTypes: true }).sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0)) {
       const rel = `${relBase}/${e.name}`;
       const src = path.join(dirAbs, e.name);
       if (e.isSymbolicLink()) {
@@ -139,6 +139,12 @@ function planBundleSource({ root, rootFiles, dirs, isExcluded }) {
     if (st.isSymbolicLink()) throw new Error(`symlink in bundle source (refusing to follow): ${d}`);
     if (!st.isDirectory()) throw new Error(`special file in bundle source: ${d}`);
     walk(srcDir, d);
+  }
+  const seen = new Map();
+  for (const rel of files) {
+    const key = norm(rel.normalize('NFC'));
+    if (seen.has(key)) throw new Error(`case/unicode-colliding bundle paths: ${seen.get(key)} and ${rel}`);
+    seen.set(key, rel);
   }
   return { files, excludedFiles, excludedBytes };
 }

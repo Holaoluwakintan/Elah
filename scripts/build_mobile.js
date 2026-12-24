@@ -18,6 +18,7 @@ const crypto = require('crypto');
 
 const { resolveBuildPaths } = require('./build_paths.js');
 const { ROOT, OUT: WWW } = resolveBuildPaths(path.join(__dirname, '..'), 'www');
+for (const a of process.argv.slice(2)) if (!['--check','--dev-qa'].includes(a)) { console.error(`✗ unknown argument: ${a}`); process.exit(1); }
 const DEV_QA = process.argv.includes('--dev-qa'); // local QA builds only; public bundle strips QA gates
 const { stripBundleFile, assertNoQa, assertFileParses } = require('./strip_qa.js');
 // Exclusion rules are shared with build_web.js (one list, no drift):
@@ -37,6 +38,54 @@ const ROOT_FILES = [
   'og.jpg'
 ];
 const DIRS = ['js', 'audio', 'assets', 'vendor'];
+
+
+if (process.argv.includes('--check')) {
+  const manifestPath = path.join(WWW, 'build-manifest.json');
+  let bad = 0;
+  let manifest;
+  try {
+    const st = fs.lstatSync(manifestPath);
+    if (st.isSymbolicLink() || !st.isFile()) throw new Error('manifest is not a regular file');
+    manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+  } catch (e) { console.error(`✗ www/build-manifest.json unusable: ${e.message}`); process.exit(1); }
+  if (manifest.qaStripped !== true) { console.error('✗ www is not QA-stripped (dev-qa build?)'); bad++; }
+  const expected = (manifest.files || []).map(f => f.path);
+  const seen = new Set(), seenNorm = new Set();
+  for (const rel of expected) {
+    const key = typeof rel === 'string' ? rel.normalize('NFC').toLowerCase() : '';
+    if (typeof rel !== 'string' || !rel || rel.startsWith('/') || rel.includes('\\') || rel.split('/').includes('..') || seen.has(rel) || seenNorm.has(key)) { console.error(`✗ unsafe/duplicate manifest path: ${rel}`); bad++; }
+    seen.add(rel); seenNorm.add(key);
+  }
+  for (const rel of bundleExclusions.REQUIRED_SHELL_FILES) if (!seen.has(rel)) { console.error(`✗ required shell file missing: ${rel}`); bad++; }
+  const actual = [], dirs = [];
+  (function walk(dir, base = '') {
+    for (const e of fs.readdirSync(dir, { withFileTypes: true }).sort((a,b)=>a.name<b.name?-1:a.name>b.name?1:0)) {
+      const rel = base ? `${base}/${e.name}` : e.name, full = path.join(dir, e.name), st = fs.lstatSync(full);
+      if (st.isSymbolicLink() || (!st.isDirectory() && !st.isFile())) { console.error(`✗ symlink/special in www: ${rel}`); bad++; continue; }
+      if (st.isDirectory()) { dirs.push(rel); walk(full, rel); }
+      else if (rel !== 'build-manifest.json') actual.push(rel);
+    }
+  })(WWW);
+  const expectedDirs = [...new Set(expected.flatMap(rel => rel.split('/').slice(0,-1).map((_,i)=>rel.split('/').slice(0,i+1).join('/'))))].sort();
+  if (JSON.stringify(actual.sort()) !== JSON.stringify([...expected].sort())) { console.error('✗ www file list differs from manifest'); bad++; }
+  if (JSON.stringify(dirs.sort()) !== JSON.stringify(expectedDirs)) { console.error('✗ www directory list differs from manifest'); bad++; }
+  let total = 0;
+  for (const f of manifest.files || []) {
+    total += f.bytes || 0;
+    const p = path.join(WWW, f.path); let st = null; try { st = fs.lstatSync(p); } catch {}
+    if (!st || st.isSymbolicLink() || !st.isFile()) { console.error(`✗ not a regular file: ${f.path}`); bad++; continue; }
+    if (bundleExclusions.forbiddenInBundle(f.path)) { console.error(`✗ forbidden file: ${f.path}`); bad++; }
+    if (st.size !== f.bytes) { console.error(`✗ size mismatch: ${f.path}`); bad++; continue; }
+    if (crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex') !== f.sha256) { console.error(`✗ hash mismatch: ${f.path}`); bad++; }
+    if (f.path.endsWith('.js')) { try { assertNoQa(f.path, fs.readFileSync(p, 'utf8')); } catch (e) { console.error(`✗ ${e.message}`); bad++; } }
+  }
+  try { if (fs.readFileSync(path.join(WWW, 'sw.js'), 'utf8').includes('__ELAH_CACHE_HASH__')) { console.error('✗ sw.js cache hash was not stamped'); bad++; } } catch { bad++; }
+  if (manifest.totalBytes !== total) { console.error('✗ manifest totalBytes mismatch'); bad++; }
+  if (bad) process.exit(1);
+  console.log(`✓ www verified: ${manifest.files.length} files, ${(manifest.totalBytes / 1048576).toFixed(2)} MiB, version ${manifest.version}`);
+  process.exit(0);
+}
 
 console.log('--- BUNDLING ELAH WARRIOR FOR MOBILE (www/) ---');
 let plan;
@@ -78,7 +127,7 @@ try {
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
   const manifestFiles = [];
   (function walk(dir, base) {
-    for (const e of fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+    for (const e of fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0)) {
       const p = path.join(dir, e.name);
       if (e.isDirectory()) walk(p, base);
       else manifestFiles.push({ path: path.relative(base, p).split(path.sep).join('/'), bytes: fs.statSync(p).size, sha256: crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex') });
@@ -88,8 +137,10 @@ try {
   // not a named few — nothing server-side, secret-shaped, hidden, realism/
   // dev, or internal may ship however it got into www/.
   for (const { path: rel } of manifestFiles) {
+    if (!DEV_QA && rel.endsWith('.js')) assertNoQa(rel, fs.readFileSync(path.join(TMP, rel), 'utf8'));
     if (bundleExclusions.forbiddenInBundle(rel)) throw new Error(`forbidden file in mobile bundle: ${rel}`);
   }
+  if (fs.readFileSync(path.join(TMP, 'sw.js'), 'utf8').includes('__ELAH_CACHE_HASH__')) throw new Error('sw.js cache hash was not stamped');
   fs.writeFileSync(path.join(TMP, 'build-manifest.json'), JSON.stringify({ name: pkg.name, version: pkg.version, totalBytes: copiedBytes, qaStripped: !DEV_QA, files: manifestFiles }, null, 2) + '\n');
   bundleExclusions.commitTmpOut(TMP, WWW); // previous bundle survives any failure above
   var builtPkg = pkg;

@@ -431,7 +431,7 @@ function publicEnemy(e) {
  */
 function tickEnemies(room, nowMs, dtMs) {
   const events = [];
-  const targets = [...room.players.values()].filter(p => p.alive && p.connected && p.pos);
+  const targets = [...room.players.values()].filter(p => p.alive && p.pos); // disconnect grace is not invulnerability
   const actors = [];
   if (room.enemies) for (const e of room.enemies) if (e.alive) actors.push(e);
   if (room.boss && room.boss.alive) actors.push(room.boss);

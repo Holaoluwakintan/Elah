@@ -508,7 +508,7 @@ class ModerationStore {
       const matches = (h && a.targetSessionHash === h) || (nameKey && a.targetNameKey === nameKey);
       if (!matches) continue;
       if (a.action === kind && (!a.expiresAt || a.expiresAt > at)) active = true;
-      if (a.action === `un${kind}`) active = false;
+      if (a.action === `un${kind}` && (!a.expiresAt || a.expiresAt > at)) active = false;
     }
     return active;
   }

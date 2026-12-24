@@ -86,7 +86,7 @@ class RateLimiter {
     let b = this.buckets.get(key);
     if (!b || t >= b.resetAt) {
       if (!b && this.buckets.size >= this.maxKeys) this.prune(t);
-      if (!b && this.buckets.size >= this.maxKeys) return { ok: false, retryAfterSec: 60, remaining: 0 };
+      if (!b && this.buckets.size >= this.maxKeys) { const evict=Math.max(1,Math.floor(this.maxKeys/100)); let n=0; for (const k of this.buckets.keys()) { this.buckets.delete(k); if (++n>=evict) break; } }
       b = { count: 0, resetAt: t + windowMs };
       this.buckets.set(key, b);
     }

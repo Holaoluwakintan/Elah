@@ -30,7 +30,7 @@ function stampSwCache(outDir) {
     if (!fs.existsSync(path.join(outDir, rel))) throw new Error(`sw.js precache file missing from bundle: ${rel}`);
   }
   const walk = (dir, base = '') => {
-    for (const e of fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+    for (const e of fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0)) {
       const rel = base ? `${base}/${e.name}` : e.name;
       if (e.isDirectory()) walk(path.join(dir, e.name), rel);
       else if (e.isFile() && rel !== 'sw.js' && rel !== 'build-manifest.json') {

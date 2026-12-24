@@ -7,7 +7,7 @@ import { createLevelNav, WORLD_OF } from '../js/core/level-nav.js';
 import { LEVEL_ORDER } from '../js/data/levels.js';
 import { hash, vnoise, fbm, angDiff, turnTo, clamp, clampArenaPoint, segmentCylinderHitT, earliestCoverT } from '../js/core/math.js';
 import { stripTags, fnv, narrId } from '../js/core/text.js';
-import { isTypingTarget, createPressQueue, nextSprintLatch, sprintLatchAfterTick } from '../js/core/input.js';
+import { isTypingTarget, createPressQueue, nextSprintLatch, sprintLatchAfterTick, gyroYawRate } from '../js/core/input.js';
 import { createFlowTimers } from '../js/core/timers.js';
 import { QP, ARENA_BY, PITH, MUSIC_CFG } from '../js/data/config.js';
 import { UPG1, UPG7, WAVES, upgradeTableForRun, wavesForRun } from '../js/data/tables.js';
@@ -1039,4 +1039,44 @@ test('§56 world reset, boss phases, flee bound, save/backup, remap/PWA guards',
   assert.match(server, /Directory\+extension allowlist parity/);
   assert.match(server, /room-create/);
   assert.match(server, /finishedRoomTtlMs/);
+});
+
+
+test('§57 death/panel, boss adds, momentum, gyro, biome, back/PWA guards', () => {
+  const game = fs.readFileSync(new URL('../js/game.js', import.meta.url), 'utf8');
+  const pwa = fs.readFileSync(new URL('../js/pwa.js', import.meta.url), 'utf8');
+  const server = fs.readFileSync(new URL('../server.js', import.meta.url), 'utf8');
+  assert.match(game, /G\.deathSeq===deathSeq && G\.phase!=='won'/);
+  assert.match(game, /await sleep\(650\);if\(P\.state==='dead'/);
+  assert.match(game, /function winGame\(\) \{\s*if \(P && P\.state==='dead'\) return;/);
+  assert.match(game, /Math\.max\(ARENA\.z0\+1,Math\.min\(ARENA\.z1-1/);
+  assert.match(game, /if\(G\.isEndless\)\{let scale=1\+\(\(G\.hordeWave\|\|1\)-1\)\*\.08/);
+  assert.match(game, /if \(ALLIES\.length && e\.alive\)/);
+  assert.match(game, /G\.isEndless && P\.look === 'samson'/);
+  assert.match(game, /\['play','adullam','cine','upgrade','won','lost'\]\.includes\(G\.phase\)/);
+  assert.match(pwa, /screen\.show:not\(#paused\):not\(#menu\):not\(#title\)/);
+  assert.match(server, /function abuseIpKey/);
+  assert.match(server, /if \(!standing\.length \|\| waiting\.length/);
+  let assault = { type: 'assault', momentum: 0 };
+  for (let i = 0; i < 4; i++) assault = objectiveTick(assault, { kill: true }, 0);
+  assert.equal(assault.momentumReady, true); assert.equal(assault.momentum, 1); assert.equal(assault.momentumCycles, 1);
+  for (let i = 0; i < 2; i++) assault = objectiveTick(assault, { kill: true }, 0);
+  assert.equal(assault.momentumCycles, 2);
+  assert.equal(gyroYawRate({ gamma: 2, baseGamma: 0, angle: 0 }), 0);
+  assert.ok(Math.abs(gyroYawRate({ gamma: 12.5, baseGamma: 0, angle: 0 }) - 1.2) < 1e-9);
+  assert.ok(gyroYawRate({ beta: -12.5, baseBeta: 0, angle: 90 }) > 0);
+  assert.ok(gyroYawRate({ beta: 12.5, baseBeta: 0, angle: 270 }) > 0);
+  assert.ok(Math.abs(gyroYawRate({ gamma: 90, baseGamma: 0, angle: 0 })) <= 2.4);
+  const THREE = fakeTHREE();
+  for (const run of [27, 31]) {
+    const colliders = [];
+    buildBiomeKit(THREE, { run }, { colliders });
+    assert.ok(colliders.some(c => Math.abs(c.x) <= 9 && c.z <= -24), `run ${run} centre collider`);
+  }
+  const churches = buildBiomeKit(THREE, { run: 35 }, { colliders: [] });
+  assert.ok(churches.userData.hazardZones.every(z => z.type === 'glory'));
+  let instancedDisposed = 0;
+  churches.traverse(o => { if (o.isInstancedMesh) o.dispose = () => instancedDisposed++; });
+  disposeBiomeKit(churches);
+  assert.ok(instancedDisposed > 0);
 });

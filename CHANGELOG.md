@@ -6,6 +6,26 @@ every store upload and never decreases. The service-worker cache name
 embeds the version so PWA updates cannot be trapped on a stale build.
 
 ## 2.0.0 — unreleased (roadmap Phases 0–10 + growth build, 2026-12-23)
+- Audit batch §57 (2026-12-25): death after a clear can no longer be
+  held by blessing/upgrade/victory panels, healed while still dead, or
+  overwrite a finished win with defeat. Boss phase adds spawn inside
+  enclosed arenas and inherit endless wave/modifier scaling; assault
+  momentum preserves completed cycles; endless allies draw enemy
+  attention and Spirit follows the variant hero. Nehemiah wall and
+  Peter prison-bar centres collide, Seven Churches lamp channels grant
+  glory instead of slowing like water, and biome instanced buffers are
+  disposed. Gyro aim uses the landscape-correct axis with deadzone,
+  smoothing and a capped rate instead of spinning at 48°/s per degree.
+  Objective/summary text gains a dark backing pill for bright scenes;
+  PWA banners stay off dialogs/cinema/rotate cover; Android Back closes
+  dialogs or pauses instead of exiting from live phases. Dev-online
+  server: disconnect grace is no longer invulnerability and cannot win
+  PvP by forfeit, blessing cannot advance with nobody standing,
+  temporary unmute/unblock expire, abuse limits aggregate IPv6 /64s,
+  and limiter capacity evicts instead of locking out new clients.
+  Builders/server reject case/Unicode-colliding bundle paths, scan every
+  shipped JS file for QA gates, verify the stamped SW cache hash, and
+  mobile `--check` is read-only. Online remains hidden/disabled.
 - Audit batch §56 (2026-12-24): replay/retry/title/endless force-rebuild
   stateful worlds (Jericho wall, Carmel storm/trench, heaps/lights no
   longer leak); growth/endless boss phases gate on boss identity, not an

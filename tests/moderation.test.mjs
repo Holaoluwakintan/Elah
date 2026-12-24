@@ -556,3 +556,17 @@ test('§56 non-Latin sanction identity, split-chunk profanity, trim resurrection
   const many = Array.from({ length: 50000 }, (_, i) => ({ status: i % 2 ? 'open' : 'resolved' }));
   assert.equal(trimReports(many, 1000).length, 1000);
 });
+
+
+test('§57 temporary unblock expiry and limiter cap eviction', t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'elah-mod57-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const store = new ModerationStore(dir);
+  store.addAction({ action: 'block', targetName: 'Alice', minutes: 0, at: 1000 });
+  store.addAction({ action: 'unblock', targetName: 'Alice', minutes: 1, at: 2000 });
+  assert.equal(store.isBlocked({ name: 'Alice' }, 3000), false);
+  assert.equal(store.isBlocked({ name: 'Alice' }, 2000 + 61000), true);
+  const limiter = new RateLimiter({ now: () => 1000, maxKeys: 10 });
+  for (let i = 0; i < 10; i++) limiter.hit('k' + i, 1, 60000);
+  assert.equal(limiter.hit('new-legit', 1, 60000).ok, true);
+});
