@@ -842,3 +842,36 @@ separate launch blocker if that preview ships publicly.
   (`bumpFlow` after the strict-locking guard).
 - Perf ceilings minimally raised with recorded justification
   (sprint helpers/wiring + lazy dictionary); no new assets/requests.
+
+## 38. One-hand mode + visible HUD/combat label i18n
+
+- One-hand touch layouts (`one-right` / `one-left` in Settings › Touch
+  Controls): stick and every combat button (attack/sling/dodge/parry/
+  lock/execute/push) cluster in one thumb arc on the chosen side;
+  tapping empty screen attacks (touch, no drag) so the thumb never has
+  to cross the screen. Persisted/validated like other layouts;
+  synthetic browser test asserts every control centre sits on the chosen
+  side of midline for both hands. Real-device thumb-reach pass still
+  needed; camera drag still needs a second finger or lock-on.
+- Visible labels localized EN/Yorùbá DRAFT (+28 keys, all
+  referenced, ratchet enforced): HP badge (normal/wounded/critical/
+  fallen), boss badge (vulnerable/phase 1 armoured/phase 2 enraged),
+  combat button spans (weapon names track level/Jael loadout; escape
+  keeps SPRINT/HIDE/ROLL), endless wave tags (DAILY/WEEKLY BOSS/
+  CHAMPION/ELITE), goal cave default, one-hand settings labels/note.
+  Wave/story titles, boss/hero names and scripture stay English.
+  Language switch resets the HUD cache so badges re-render immediately.
+- Perf ceilings minimally raised with recorded justification
+  (one-hand CSS/wiring + lazy dictionary); no new assets/requests.
+- Audit fixes (read-only audit, each reproduced first): endless score
+  time is active play only (pause/panels/hidden no longer inflate
+  daily/group scores); a `?challenge=` link applies once and is
+  stripped from the URL instead of hijacking later menu starts; server
+  movement budget caps at slack + 0.5s credit (idle cannot bank a
+  full-arena teleport; MP tests now walk in honest steps); corrupt
+  moderation store fails online closed; leaderboard rank is per
+  chapter; save import checks the write and never claims success or
+  reloads into the old save on failure; hold objective honestly reads
+  "hold the ring or rout the host"; SW shell navigation is cache-first
+  so a deploy cannot mix new HTML with old assets or defeat the
+  update prompt. Regression tests for movement, rank and SW nav.

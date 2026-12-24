@@ -75,7 +75,7 @@ export const BOSS_PROFILES={captain:{hp:3.2,dmg:1.35,speed:1.08,scale:1.18,adds:
 // positioning, timing or recovery in the runtime flow.
 export const OBJECTIVE_SPECS={
  protect:{label:'Protect your companions',zoneRadius:7.5,allyBias:2.8,rallySeconds:4,rallyRadius:3.2,standingReward:25},
- hold:{label:'Hold the marked ground',zoneRadius:6.5,holdSeconds:32,contestedRate:.45,outsideDecay:.35},
+ hold:{label:'Hold the marked ground or rout the host',zoneRadius:6.5,holdSeconds:32,contestedRate:.45,outsideDecay:.35},
  ambush:{label:'Survive the ambush',revealSeconds:7,flankSpeed:1.18,firstStrikeSpirit:12},
  assault:{label:'Break the host',momentumWindow:9,momentumKills:3,momentumSpirit:18},
  endurance:{label:'Stand and witness',zoneRadius:5.5,composureGain:16,composureDrain:7,timerBoost:1.3},

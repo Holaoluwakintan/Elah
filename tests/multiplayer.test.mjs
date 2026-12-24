@@ -47,9 +47,12 @@ test('unit: movement budget stops teleports and slack farming', () => {
     if (v.ok) { accepted++; pos = next; p.pos = pos; p.posAt = t; }
   }
   assert.ok(accepted <= 3, `slack farming accepted ${accepted} steps`);
-  // Honest sprint after time passes is accepted.
-  const v = MP.validateMove(p, [0, 0, pos[2] - 10], t + 1000);
+  // Honest lag burst within the half-second credit cap is accepted.
+  const v = MP.validateMove(p, [0, 0, pos[2] - 9], t + 1000);
   assert.equal(v.ok, true);
+  // Idle time cannot bank a full-arena teleport.
+  const idle = { pos: [0, 0, 10], posAt: 1000, moveBudget: MP.MOVE_SLACK };
+  assert.equal(MP.validateMove(idle, [30, 0, 10], 3200).ok, false);
 });
 
 test('unit: attack resolution enforces range, facing and cooldown', () => {
@@ -129,16 +132,13 @@ test('coop: honest scope, server waves, forged damage/teleport/duplicate rejecte
   await sleep(80);
   assert.ok(!b.messages.some(m => m.type === 'enemy_damaged'));
 
-  // Walk north honestly (server clock advanced = time passing).
-  nowRef.t += 2000;
-  state(a, [-3, 0, -9]); // 19u in 2s < 14u/s budget refill cap path
-  await sleep(30);
+  // Walk north honestly in steps (a real client streams state; one
+  // 19u jump after idle is exactly the teleport the budget now caps).
+  for (let z = 4; z >= -9; z -= 6.5) { nowRef.t += 700; state(a, [-3, 0, Math.max(z, -9)]); await sleep(20); }
   // Enemy may have advanced; read authoritative pos from enemy_state.
   const snap = await a.waitFor(m => m.type === 'enemy_state');
   const live = snap.enemies.find(e => e.id === enemy.id);
-  nowRef.t += 1000;
-  state(a, [live.x, 0, live.z + 2]);
-  await sleep(30);
+  for (let i = 0; i < 3; i++) { nowRef.t += 500; state(a, [live.x, 0, -9 + (live.z + 2 + 9) * (i + 1) / 3]); await sleep(20); }
 
   const hitSeq = a.nextSeq();
   a.send({ type: 'hit_enemy', seq: hitSeq, enemyId: enemy.id, atkType: 'melee' });
@@ -246,10 +246,8 @@ test('pvp: server damage, cooldown, duplicate and victory', async t => {
   await sleep(80);
   assert.ok(!b.messages.some(m => m.type === 'player_damaged'));
 
-  // Walk into range (clock advanced), facing north.
-  nowRef.t += 2000;
-  state(a, [0, 0, -7.5], Math.PI);
-  await sleep(30);
+  // Walk into range in steps, facing north.
+  for (const z of [4, -2, -7.5]) { nowRef.t += 700; state(a, [0, 0, z], Math.PI); await sleep(20); }
   const seq = a.nextSeq();
   a.send({ type: 'hit_player', seq, targetId: idB, atkType: 'melee' });
   const hit = await b.waitFor(m => m.type === 'player_damaged' && m.playerId === idB);

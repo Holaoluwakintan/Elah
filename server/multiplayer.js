@@ -94,7 +94,7 @@ function validateMove(player, pos, nowMs) {
   // accepted or not) so rejected moves cannot farm refill repeatedly.
   const budgetDt = Math.min(2, Math.max(0, (nowMs - (player.budgetAt ?? player.posAt)) / 1000));
   player.budgetAt = nowMs;
-  player.moveBudget = Math.min(30, player.moveBudget + MAX_SPEED * budgetDt); // cap allows lag bursts, refill rate still bounds speed
+  player.moveBudget = Math.min(MOVE_SLACK + MAX_SPEED * 0.5, player.moveBudget + MAX_SPEED * budgetDt); // cap = slack + 0.5s credit: lag bursts pass, idle time cannot bank a full-arena teleport
   if (horizontal > player.moveBudget + 0.25) return { ok: false, reason: 'speed', pos: player.pos };
   if (Math.abs(dy) > MAX_VERTICAL_SPEED * dt + 1) return { ok: false, reason: 'vertical', pos: player.pos };
   player.moveBudget -= horizontal; // may go negative; tolerance is not free distance

@@ -100,7 +100,7 @@ function createElahServer(options = {}) {
   const wsClients = new Set();
   let nextPlayerSeq = 1;
 
-  const onlineReady = () => config.online && config.secretOk && store.healthy;
+  const onlineReady = () => config.online && config.secretOk && store.healthy && moderation.healthy; // corrupt moderation must fail closed, not unblock everyone
 
   // --- static root: stripped public bundle by default, source dev-only ---
   // Precedence: explicit ELAH_STATIC_DIR > ELAH_DEV_SOURCE=1 (repo source)

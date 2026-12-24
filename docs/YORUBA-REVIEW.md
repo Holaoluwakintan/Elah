@@ -190,6 +190,39 @@ the fixed circular touch buttons.
 | `hud.stamina` | STAMINA | AGBÁRA ÌSÁ | ☐ Approve ☐ Correct: |
 | `settings.holdToggleNote` (revised) | Hold keeps push/sprint on while pressed. Toggle push: press once to start, again to stop. Toggle sprint (escape only): tap Attack while moving to start; tap again, stop, hide or tire to end it. | Dì mú ń pa ìtì/sísá mọ́ nígbà tí o bá tẹ̀ ẹ́. Ìtì tẹ̀-láti-yí-padà: tẹ̀ lẹ́ẹ̀kan láti bẹ̀rẹ̀, tún tẹ̀ láti dá dúró. Sísá tẹ̀-láti-yí-padà (ní sísá kúrò nìkan): tẹ̀ Ìkọlù nígbà tí o bá ń rìn láti bẹ̀rẹ̀; tún tẹ̀, dúró, farapamọ́ tàbí rẹ̀ láti parí rẹ̀. | ☐ Approve ☐ Correct: |
 
+## One-hand + visible HUD/combat labels (2026-12-24, DRAFT)
+
+| Key | English | Yorùbá draft | Review |
+|---|---|---|---|
+| `settings.touchOneRight` | ONE-HAND R | ỌWỌ́ KAN Ọ̀TÚN | ☐ Approve ☐ Correct: |
+| `settings.touchOneLeft` | ONE-HAND L | ỌWỌ́ KAN ÒSÌ | ☐ Approve ☐ Correct: |
+| `settings.oneHandNote` | One-hand clusters stick + buttons under one thumb; tap empty screen to attack. | Ọwọ́ kan kó ọ̀pá ìdarí àti àwọn bọ́tìnì jọ lábẹ́ àtàǹpàkò kan; tẹ ojú ìbòjú òfo láti kọlù. | ☐ Approve ☐ Correct: |
+| `hud.hp` | ♥ {hp} HP | ♥ ÌLERA {hp} | ☐ Approve ☐ Correct: |
+| `hud.hpCritical` | 🚨 {hp} HP (CRITICAL) | 🚨 ÌLERA {hp} (EWU ŃLÁ) | ☐ Approve ☐ Correct: |
+| `hud.hpWounded` | ⚠️ {hp} HP (WOUNDED) | ⚠️ ÌLERA {hp} (Ó FARAPA) | ☐ Approve ☐ Correct: |
+| `hud.fallen` | 💀 FALLEN | 💀 Ó ṢUBÚ | ☐ Approve ☐ Correct: |
+| `boss.vulnerableSling` | ✨ VULNERABLE · SLING TO FOREHEAD! | ✨ Ó ṢÍ SÍLẸ̀ · KÀN ÁN SÍ IWÁJÚ ORÍ! | ☐ Approve ☐ Correct: |
+| `boss.vulnerable` | ✨ VULNERABLE · STRIKE NOW! | ✨ Ó ṢÍ SÍLẸ̀ · LÙ Ú NÍSINSINYÍ! | ☐ Approve ☐ Correct: |
+| `boss.phaseEnraged` | ⚡ PHASE 2 · ENRAGED [{hp}/{max}] | ⚡ ÌPELE 2 · Ó BÍNÚ [{hp}/{max}] | ☐ Approve ☐ Correct: |
+| `boss.phaseArmoured` | 👑 PHASE 1 · ARMOURED [{hp}/{max}] | 👑 ÌPELE 1 · Ó WỌ ÌHÁMỌ́RA [{hp}/{max}] | ☐ Approve ☐ Correct: |
+| `hud.btnStaff` | STAFF | Ọ̀PÁ | ☐ Approve ☐ Correct: |
+| `hud.btnSword` | SWORD | IDÀ | ☐ Approve ☐ Correct: |
+| `hud.btnJawbone` | JAWBONE | EGBÉ Ẹ̀RẸ̀KẸ́ | ☐ Approve ☐ Correct: |
+| `hud.btnTentpeg` | TENT PEG | ÈÈKÀN ÀGỌ́ | ☐ Approve ☐ Correct: |
+| `hud.btnSling` | SLING | KÀNNÀKÀNNÀ | ☐ Approve ☐ Correct: |
+| `hud.btnBow` | BOW | ỌRUN | ☐ Approve ☐ Correct: |
+| `hud.btnMilk` | MILK | WÀRÀ | ☐ Approve ☐ Correct: |
+| `hud.btnDodge` | DODGE | YẸ̀ | ☐ Approve ☐ Correct: |
+| `hud.btnParry` | PARRY | DÈNÀ | ☐ Approve ☐ Correct: |
+| `hud.btnExecute` | EXECUTE | PARÍ ÌJÀ | ☐ Approve ☐ Correct: |
+| `hud.btnLock` | LOCK | TẸJÚ MỌ́ | ☐ Approve ☐ Correct: |
+| `hud.btnPush` | HOLD · PUSH | DÌ MÚ · TÌ | ☐ Approve ☐ Correct: |
+| `endless.dailyTag` | DAILY | OJÚMỌ́ | ☐ Approve ☐ Correct: |
+| `endless.weeklyBossTag` | WEEKLY BOSS | Ọ̀GÁ Ọ̀SẸ̀ | ☐ Approve ☐ Correct: |
+| `endless.championTag` | CHAMPION | AṢẸ́GUN | ☐ Approve ☐ Correct: |
+| `endless.eliteTag` | ELITE | ÀWỌN TÓ LÁGBÁRA | ☐ Approve ☐ Correct: |
+| `goal.cave` | CAVE OF ADULLAM | IHÒ ADULLAM | ☐ Approve ☐ Correct: |
+
 ## Open questions for delight
 
 1. Should UI Yorùbá use full diacritics everywhere, even on small buttons,

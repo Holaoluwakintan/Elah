@@ -51,6 +51,8 @@ test('normalizeSettings validates and clamps', () => {
   const s = normalizeSettings({ q: 'ultra', music: 5, sfx: -1, vib: 'yes', auto: 'low', touchLayout: 'weird' }, { shake: true, reducedMotion: false });
   assert.equal(s.q, 'auto'); assert.equal(s.music, 1); assert.equal(s.sfx, 0);
   assert.equal(s.vib, true); assert.equal(s.auto, 'low'); assert.equal(s.touchLayout, 'standard');
+  assert.equal(normalizeSettings({touchLayout:'one-right'},{}).touchLayout,'one-right');
+  assert.equal(normalizeSettings({touchLayout:'one-left'},{}).touchLayout,'one-left');
   assert.equal(normalizeSettings(null, { shake: false, reducedMotion: true }).reducedMotion, true);
   assert.equal(normalizeSettings([], {}).q, 'auto');
   const custom=normalizeSettings({difficulty:'mighty',cameraSens:9,subtitleSize:'xlarge',highContrast:true,remap:{attack:'KeyU',sling:'KeyU',parry:'bad'}},{});

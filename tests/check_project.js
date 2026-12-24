@@ -363,6 +363,14 @@ check('touch layouts mirror/size PUSH and EXECUTE (southpaw + large)',
   && /#touch\.touch-large #b-push/.test(read('style.css'))
   && /#touch\.touch-large #b-exec/.test(read('style.css'))
   && /stick\.style\.right = 'auto'/.test(gameJs));
+check('one-hand touch layouts cluster stick+buttons one side, tap attacks',
+  /data-tl="one-right"/.test(read('index.html')) && /data-tl="one-left"/.test(read('index.html'))
+  && /#touch\.touch-one #b-attack/.test(read('style.css'))
+  && /#touch\.touch-one\.touch-left #b-push/.test(read('style.css'))
+  && /touch-one/.test(gameJs) && /one-right' \|\| SETTINGS\.touchLayout === 'one-left'\) press\('attack'\)/.test(gameJs));
+check('visible HUD/combat labels localize via i18n keys',
+  /hud\.hpCritical/.test(gameJs) && /boss\.phaseArmoured/.test(gameJs)
+  && /syncCombatLabels/.test(gameJs) && /endless\.championTag/.test(gameJs));
 check('gamepad menu navigation works in dialogs and while paused',
   /Menu\/dialog navigation/.test(gameJs) && /moveFocus\(dx, dy\)/.test(gameJs)
   && /if \(G\.paused\) \{ pollGamepad\(rdt\); return; \}/.test(gameJs)

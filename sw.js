@@ -99,23 +99,20 @@ self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
   if (url.origin !== self.location.origin || url.pathname.includes('/api/')) return; // never cache API/online responses
   if (e.request.mode === 'navigate') {
-    // Network-first for pages so a fresh deploy is seen immediately when
-    // online; the precached shell is the offline fallback.
-    e.respondWith(
-      fetch(e.request).then(res => {
-        if (res.status === 200 && (url.pathname.endsWith('/index.html') || url.pathname.endsWith('/'))) {
-          const copy = res.clone();
-          caches.open(CACHE).then(c => c.put('./index.html', copy)).catch(() => {});
-        }
-        return res;
-      }).catch(async () => {
-        // Offline fallback is the shell only for shell navigations; a
-        // credits.html visit must not silently land in the game.
-        const cache = await caches.open(CACHE);
-        const shell = url.pathname.endsWith('/index.html') || url.pathname.endsWith('/');
-        return (await cache.match(shell ? './index.html' : e.request)) || Response.error();
-      })
-    );
+    // Shell navigation is cache-first: the update contract (no swap
+    // until the player accepts the prompt) forbids network-first HTML,
+    // which mixed a new index.html with this worker's old assets and
+    // overwrote the content-hashed precache. Network only on cache
+    // miss (first visit / non-shell page like credits.html), and the
+    // network response is never written into the versioned cache.
+    const shell = url.pathname.endsWith('/index.html') || url.pathname.endsWith('/');
+    e.respondWith((async () => {
+      const cache = await caches.open(CACHE);
+      const hit = await cache.match(shell ? './index.html' : e.request);
+      if (hit) return hit;
+      try { return await fetch(e.request); }
+      catch (err) { return (await cache.match('./index.html')) && shell ? cache.match('./index.html') : Response.error(); }
+    })());
     return;
   }
   // Stale-while-revalidate for static assets: instant repeat loads, and

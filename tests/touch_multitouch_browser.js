@@ -156,6 +156,18 @@ const SCENARIO = `(async () => {
   out.summaryText = document.getElementById('beta-session-summary').textContent;
   out.session = window.__elah.session();
   out.diagnosticsHasSession = window.__elah.diagnostics().includes('session: session ');
+  // One-hand layouts: stick + every combat button on one side of midline.
+  const centres = () => { const c = (id) => { const r = document.getElementById(id).getBoundingClientRect(); return Math.round(r.x + r.width / 2); };
+    return ['stick','b-attack','b-sling','b-dodge','b-parry','b-lock','b-push'].map(c); };
+  document.getElementById('touch').classList.remove('hidden');
+  document.getElementById('b-push').classList.add('on');
+  document.querySelector('#set-touch-layout button[data-tl="one-right"]').click();
+  out.oneRight = centres(); out.oneRightSetting = window.__elah.settings().touchLayout;
+  document.querySelector('#set-touch-layout button[data-tl="one-left"]').click();
+  out.oneLeft = centres(); out.oneLeftSetting = window.__elah.settings().touchLayout;
+  out.mid = Math.round(innerWidth / 2);
+  document.querySelector('#set-touch-layout button[data-tl="standard"]').click();
+  document.getElementById('b-push').classList.remove('on');
   return out;
 })()`;
 
@@ -206,6 +218,8 @@ async function main() {
       movementRemapWorks: r.remappedForward === 'KeyU' && r.kyRemappedForward === -1 && r.kyArrowAlias === -1,
       remapResetRestores: r.forwardAfterReset === 'KeyW' && r.cameraRightAfterReset === 'KeyE',
       gyroHonestNA: r.gyroBtn === 'N/A' && r.gyroState && r.gyroState.listening === false,
+      oneHandRightCluster: r.oneRightSetting === 'one-right' && r.oneRight.every(x => x > r.mid),
+      oneHandLeftCluster: r.oneLeftSetting === 'one-left' && r.oneLeft.every(x => x < r.mid),
       noExceptions: errors.length === 0,
     };
     const failed = Object.entries(checks).filter(([, v]) => !v).map(([k]) => k);

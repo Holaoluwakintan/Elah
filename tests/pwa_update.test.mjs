@@ -9,11 +9,11 @@ const { stampSwCache } = createRequire(import.meta.url)('../scripts/sw_cache.js'
 
 function loadSw(){
   const handlers={};let skipped=false,claimed=false;const deleted=[];
-  const cache={addAll:async()=>{},add:async()=>{},keys:async()=>[],put:async()=>{},match:async()=>null};
+  const cache={addAll:async()=>{},add:async()=>{},keys:async()=>[],put:async()=>{throw new Error('nav must not write versioned cache')},match:async req=>String(req&&req.url||req).includes('index.html')?{status:200,body:'cached-shell'}:null};
   const self={addEventListener:(n,f)=>handlers[n]=f,skipWaiting:async()=>{skipped=true},clients:{claim:async()=>{claimed=true}},location:{origin:'https://elah.test'}};
   const currentCache=fs.readFileSync(new URL('../sw.js',import.meta.url),'utf8').match(/const CACHE = '([^']+)'/)[1];
   const caches={open:async()=>cache,keys:async()=>[currentCache,'elah-old-cache','other-app-cache'],delete:async k=>{deleted.push(k);return true},match:async()=>null};
-  vm.runInNewContext(fs.readFileSync(new URL('../sw.js',import.meta.url),'utf8'),{self,caches,URL,Request:class{constructor(url,opts){this.url=url;this.cache=opts&&opts.cache}},fetch:async()=>({status:200})});
+  vm.runInNewContext(fs.readFileSync(new URL('../sw.js',import.meta.url),'utf8'),{self,caches,URL,Request:class{constructor(url,opts){this.url=url;this.cache=opts&&opts.cache}},fetch:async()=>({status:200,body:'network'}),Response:{error:()=>({status:0})}});
   return {handlers,state:()=>({skipped,claimed,deleted})};
 }
 const event=()=>{let p;return {waitUntil:x=>p=x,done:()=>p};};
@@ -27,6 +27,14 @@ test('PWA update: install waits, SKIP_WAITING activates, old caches cleared',asy
   e=event();handlers.activate(e);await e.done();
   assert.deepEqual(state().deleted,['elah-old-cache'],'only own elah-* caches are deleted on a shared origin');
   assert.equal(state().claimed,true);
+});
+
+test('PWA navigation: shell is cache-first (update contract, no version mixing)',async()=>{
+  const {handlers}=loadSw();
+  let responded;
+  handlers.fetch({request:{method:'GET',mode:'navigate',url:'https://elah.test/index.html'},respondWith:p=>responded=p});
+  const res=await responded;
+  assert.equal(res.body,'cached-shell','new deploy HTML must wait for the update prompt');
 });
 
 test('PWA shell: lazy net.js is not critical precache; update prompt wired',()=>{

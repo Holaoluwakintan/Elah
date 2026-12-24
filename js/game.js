@@ -139,7 +139,7 @@ async function importSaveText(text) { await ensureI18n();
     if (!(await confirmDialog({titleKey:'settings.importSave',titleFallback:'IMPORT',textKey:'settings.importConfirm',textFallback:'Importing replaces your current progress on this device. Continue?',okKey:'settings.importSave',okFallback:'IMPORT'}))) { toastText(tx('settings.importCancelled','Import cancelled — progress unchanged'), 3000); return false; }
     try { localStorage.setItem(SAVE_KEY + '-backup-before-import', JSON.stringify(SAVE)); } catch (e) {}
     SAVE = (data._v >= 2) ? normalizeSave(data) : migrateSaveV1toV2(data, LEVEL_ORDER.map(l => l.run));
-    writeSave();
+    if (!writeSave()) { toastText('❌ '+tx('storage.failed','This browser could not save progress. Export your save from Settings before closing.'), 5000); return false; } // imported SAVE stays in memory; never claim success/reload into the old save
     toastText('✅ '+tx('settings.saveImported','Save imported! Reloading…'), 2000);
     setTimeout(() => location.reload(), 2200);
     return true;
@@ -2732,12 +2732,14 @@ function applyTouchLayout() {
   if (!t) return;
   const tl = SETTINGS.touchLayout || 'standard';
   t.classList.toggle('touch-large', tl === 'large' || tl === 'left-large');
-  t.classList.toggle('touch-left', tl === 'left' || tl === 'left-large');
+  t.classList.toggle('touch-left', tl === 'left' || tl === 'left-large' || tl === 'one-left');
+  // One-hand: stick + every combat button cluster under one thumb (CSS arc).
+  t.classList.toggle('touch-one', tl === 'one-right' || tl === 'one-left');
   // Opacity applies to the touch controls only (buttons + stick via CSS var),
   // never the HUD; clamped again here so a hand-edited setting cannot hide them.
   t.style.setProperty('--touch-opacity', String(Math.min(1, Math.max(.3, SETTINGS.touchOpacity ?? 1))));
   const stick = $('stick');
-  if (stick) { stick.style.right = 'auto'; stick.style.left = (tl === 'left' || tl === 'left-large') ? 'calc(100% - 110px)' : '110px'; stick.style.top = 'calc(100% - 110px)'; }
+  if (stick) { stick.style.right = 'auto'; stick.style.left = (tl === 'left' || tl === 'left-large' || tl === 'one-right') ? 'calc(100% - 110px)' : '110px'; stick.style.top = 'calc(100% - 110px)'; }
 }
 
 // ── FPS Monitor HUD toggle (F9) ─────────────────────────────
@@ -2755,7 +2757,7 @@ document.addEventListener('keydown', (e) => {
 function setupInput() {
   const stick = $('stick'), knob = $('knob'), zone = $('stick-zone'); let sid = null, cx = 0, cy = 0; const R = 52;
   const cap = (el, id) => { try { el.setPointerCapture(id); } catch (e) { /* synthetic/inactive pointer */ } };
-  const homeStick = () => { stick.style.right = 'auto'; stick.style.left = (SETTINGS.touchLayout === 'left' || SETTINGS.touchLayout === 'left-large') ? 'calc(100% - 110px)' : '110px'; stick.style.top = 'calc(100% - 110px)'; knob.style.transform = ''; stick.classList.remove('active'); };
+  const homeStick = () => { stick.style.right = 'auto'; stick.style.left = (SETTINGS.touchLayout === 'left' || SETTINGS.touchLayout === 'left-large' || SETTINGS.touchLayout === 'one-right') ? 'calc(100% - 110px)' : '110px'; stick.style.top = 'calc(100% - 110px)'; knob.style.transform = ''; stick.classList.remove('active'); };
   zone.addEventListener('pointerdown', (e) => { if (sid !== null) return; sid = e.pointerId; cap(zone, sid); cx = e.clientX; cy = e.clientY; stick.style.left = cx + 'px'; stick.style.top = cy + 'px'; stick.classList.add('active'); audioInit(); e.preventDefault(); });
   zone.addEventListener('pointermove', (e) => { if (e.pointerId !== sid) return; let dx = e.clientX - cx, dy = e.clientY - cy; const d = Math.hypot(dx, dy); if (d > R) { dx *= R / d; dy *= R / d; } knob.style.transform = `translate(${dx}px,${dy}px)`; IN.x = dx / R; IN.y = dy / R; });
   const endStick = (e) => { if (e.pointerId !== sid) return; sid = null; IN.x = IN.y = 0; homeStick(); };
@@ -2782,7 +2784,7 @@ function setupInput() {
   let did = null, lx = 0, sx = 0, dragging = false, downBtn = 0;
   canvas.addEventListener('pointerdown', (e) => { if (did !== null || (e.pointerType === 'mouse' && e.button === 1)) return; did = e.pointerId; lx = sx = e.clientX; dragging = false; downBtn = e.button; cap(canvas, did); audioInit(); });
   canvas.addEventListener('pointermove', (e) => { if (e.pointerId !== did) return; const dx = e.clientX - lx; lx = e.clientX; if (!dragging && Math.abs(e.clientX - sx) <= 6) return; CAM.yaw -= (dragging ? dx : e.clientX - sx) * 0.006 * SETTINGS.cameraSens; dragging = true; CAM.lastDrag = now(); });
-  const endDrag = (click) => (e) => { if (e.pointerId !== did) return; did = null; if (click && e.pointerType === 'mouse' && !dragging && G.phase === 'play') press(downBtn === 2 ? 'sling' : 'attack'); };
+  const endDrag = (click) => (e) => { if (e.pointerId !== did) return; did = null; if (!click || dragging || G.phase !== 'play') return; if (e.pointerType === 'mouse') press(downBtn === 2 ? 'sling' : 'attack'); else if (SETTINGS.touchLayout === 'one-right' || SETTINGS.touchLayout === 'one-left') press('attack'); };
   canvas.addEventListener('pointerup', endDrag(true));
   canvas.addEventListener('pointercancel', endDrag(false));
   canvas.addEventListener('lostpointercapture', endDrag(false));
@@ -5969,7 +5971,7 @@ function fieldLost() {
   for (const e of G.enemies) if (e.alive) { e.state = 'chase'; }
   after(2200, () => { G.phase = 'lost'; $('lverse').innerHTML = '“But he stood in the midst of the ground, and defended it, and slew the Philistines…”<span>2 Samuel 23:12 (KJV)</span>'; show('lose'); });
 }
-function goalUI(on, label) { const g = $('goal'); g.querySelector('span').textContent = on ? label : 'CAVE OF ADULLAM'; g.classList.toggle('hidden', !on); }
+function goalUI(on, label) { const g = $('goal'); g.querySelector('span').textContent = on ? label : tx('goal.cave','CAVE OF ADULLAM'); g.classList.toggle('hidden', !on); }
 async function wellSeq() {
   // Sequence 4: David longs for the water of the well of Bethlehem; the three break through the host and bring it (2 Sam 23:15–17)
   const S = STORY_L6.well; G.resumeWave = 4; G.stage = 'well'; G.phase = 'cine'; G.horde = false; clearDead(); document.body.classList.add('cine'); prompt('');
@@ -6544,16 +6546,16 @@ function updateHud() {
   if (hpBadge && P) {
     const curHp = Math.round(P.hp);
     if (curHp <= 0) {
-      hpBadge.textContent = '💀 FALLEN';
+      hpBadge.textContent = tx('hud.fallen','💀 FALLEN');
       hpBadge.className = 'hp-badge crit';
     } else if (hpP <= 28) {
-      hpBadge.textContent = `🚨 ${curHp} HP (CRITICAL)`;
+      hpBadge.textContent = tx('hud.hpCritical',`🚨 ${curHp} HP (CRITICAL)`,{hp:curHp});
       hpBadge.className = 'hp-badge crit';
     } else if (hpP <= 55) {
-      hpBadge.textContent = `⚠️ ${curHp} HP (WOUNDED)`;
+      hpBadge.textContent = tx('hud.hpWounded',`⚠️ ${curHp} HP (WOUNDED)`,{hp:curHp});
       hpBadge.className = 'hp-badge warn';
     } else {
-      hpBadge.textContent = `♥ ${curHp} HP`;
+      hpBadge.textContent = tx('hud.hp',`♥ ${curHp} HP`,{hp:curHp});
       hpBadge.className = 'hp-badge';
     }
   }
@@ -6562,13 +6564,13 @@ function updateHud() {
     const b = G.boss;
     const bHp = Math.round(b.hp);
     if (b.stumbleT > 0 || b.state === 'stumble') {
-      bossBadge.textContent = LEVEL === 1 ? '✨ VULNERABLE · SLING TO FOREHEAD!' : '✨ VULNERABLE · STRIKE NOW!';
+      bossBadge.textContent = LEVEL === 1 ? tx('boss.vulnerableSling','✨ VULNERABLE · SLING TO FOREHEAD!') : tx('boss.vulnerable','✨ VULNERABLE · STRIKE NOW!');
       bossBadge.className = 'boss-badge vuln';
     } else if (b.phase2 || (b.hp / b.maxHp) <= 0.35) {
-      bossBadge.textContent = `⚡ PHASE 2 · ENRAGED [${bHp}/${b.maxHp}]`;
+      bossBadge.textContent = tx('boss.phaseEnraged',`⚡ PHASE 2 · ENRAGED [${bHp}/${b.maxHp}]`,{hp:bHp,max:b.maxHp});
       bossBadge.className = 'boss-badge enraged';
     } else {
-      bossBadge.textContent = `👑 PHASE 1 · ARMOURED [${bHp}/${b.maxHp}]`;
+      bossBadge.textContent = tx('boss.phaseArmoured',`👑 PHASE 1 · ARMOURED [${bHp}/${b.maxHp}]`,{hp:bHp,max:b.maxHp});
       bossBadge.className = 'boss-badge';
     }
   }
@@ -6701,7 +6703,8 @@ function frame() {
     AQE.renderHud();
   }
   if (document.hidden) return;
-  if (G.paused) { pollGamepad(rdt); return; } // controller must still reach pause/menu UI
+  if (G.paused) { pollGamepad(rdt); return; }
+  if (G.isEndless && G.phase === 'play' && !document.querySelector('#blessing-screen.show,#covenant-screen.show,#relic-screen.show,#upgrade.show')) G.endlessActive = (G.endlessActive || 0) + rdt; // controller must still reach pause/menu UI
   if (G.hitstop > 0) { G.hitstop -= rdt; rdt *= reducedMotion() ? 0.55 : 0.05; }
   if (G.slowT > 0) { G.slowT -= rdt; if (G.slowT <= 0) G.slow = 1; }
   const dt = rdt * QA_SPEED * (reducedMotion() ? Math.max(G.slow, 0.78) : G.slow);
@@ -6832,7 +6835,9 @@ function getHordeRank(kills) {
 }
 
 function trackGrowth(type,data={}){if(!SAVE.growth)SAVE=normalizeSave(SAVE);SAVE.growth.analytics=[...(SAVE.growth.analytics||[]),analyticsEvent(type,data)].slice(-100);writeSave();}
-function endlessSeconds(){return Math.max(0,Math.round(now()-(G.endlessT0||now())))}
+// Score time is active play only: pause/panels/hidden tab must not
+// inflate endless/daily/group scores (wall-clock paid idle time).
+function endlessSeconds(){return Math.max(0,Math.round(G.endlessActive||0))}
 function endlessScore(extracted=false){const v=endlessVariant(G.endlessVariant||'laststand');return Math.round(runScore({kills:G.kills,wave:G.hordeWave||1,seconds:endlessSeconds(),parries:G.parries||0,extracted})*v.scoreMult+(G.variantBonus||0))}
 function applyBlessing(b){
   G.blessings=[...(G.blessings||[]),b.id]; const bm=G.blessingMods||(G.blessingMods={dmg:1,spirit:1,cd:1,parry:0,maxHp:0});
@@ -6873,12 +6878,12 @@ const variantName=v=>curLang()==='yo'&&I18N?i18n('yo','endless.variant.'+v.id+'.
 async function startEndlessHorde(mode='laststand',seed=null,challenge=null,variantId=null){
   if(typeof mode!=='string')mode='laststand';
   bumpFlow();audioInit();show('menu',false);show('title',false);show('paused',false);show('win',false);show('horde-over-screen',false);show('lose',false);
-  if(!challenge&&!seed)challenge=decodeChallenge(Q.get('challenge')||'');
+  if(!challenge&&!seed&&!startEndlessHorde._urlChallengeUsed){startEndlessHorde._urlChallengeUsed=true;challenge=decodeChallenge(Q.get('challenge')||'');try{const u=new URL(location.href);u.searchParams.delete('challenge');history.replaceState(null,'',u)}catch(e){}} // a friend link applies once; later menu starts are the player's own
   if(challenge&&!['laststand','daily','weekly',...ENDLESS_VARIANTS.map(v=>v.id)].includes(challenge.mode))challenge=null;
   if(challenge){mode=challenge.mode;seed=challenge.seed;variantId=challenge.variant||variantId;G.challengeTarget=challenge;}else G.challengeTarget=null; if(ENDLESS_VARIANTS.some(v=>v.id===mode)){variantId=mode;mode='laststand';} const variant=mode==='daily'&&!variantId?dailyVariant():endlessVariant(variantId||'laststand'); G.endlessVariant=variant.id; G.nonCombat=!!variant.nonCombat; G.variantBonus=0;
   LEVEL=1;UPG=UPG1;G.coins=SAVE.coins;G.armour=SAVE.armour;G.up=Object.assign(UP0(),SAVE.up);G._joshuaCoins=false;G._jawKills=0;G._chariotT=0;G._brookStoneReady=false;
   G.isEndless=true;G.endlessMode=mode;G.weeklyBossKind=mode==='weekly'?weeklyBoss().kind:null;G.endlessSeed=seed||(mode==='daily'?dailySeed():mode==='weekly'?weeklyBoss().seed:`laststand-${Date.now()}`);
-  G.hordeWave=1;G.kills=0;G.parries=0;G.deaths=0;G.relics=[];G.covenant=null;G.blessings=[];G.blessingMods={dmg:1,spirit:1,cd:1,parry:0,maxHp:0};G.extracted=false;G.endlessT0=now();G.t0=now();G.phase='play';
+  G.hordeWave=1;G.kills=0;G.parries=0;G.deaths=0;G.relics=[];G.covenant=null;G.blessings=[];G.blessingMods={dmg:1,spirit:1,cd:1,parry:0,maxHp:0};G.extracted=false;G.endlessT0=now();G.endlessActive=0;G.t0=now();G.phase='play';
   if(!SAVE.growth)SAVE=normalizeSave(SAVE);SAVE.growth.runs++;SESSION.endless++;trackGrowth('endless_start',{mode,seed:G.endlessSeed});
   buildWorld(variant.world);makeHero();if(P.look!==variant.hero){P.remove();P=new Actor(variant.hero,1.02,variant.hero);P.pos.set(0,0,10);ground(P);P.yaw=Math.PI;P.play('Idle_Loop');}setLevelUI();$('who-name').textContent=mode==='daily'?`DAILY · ${variant.short}`:mode==='weekly'?'WEEKLY BOSS':variant.short;updateHeroArmorVisuals();spawnAllies(variant.allies);toast(`<b>${variantName(variant).toUpperCase()}</b><br>${tx('endless.variant.'+variant.id+'.objective',variant.objective)}<br><i>${tx('endless.variant.'+variant.id+'.hazard',variant.hazard)}</i>`,4200);announceSr('announce.objective',{objective:tx('endless.variant.'+variant.id+'.objective',variant.objective)});
   $('hud').classList.remove('hidden');if(isTouch||BOT)$('touch').classList.remove('hidden');
@@ -6889,7 +6894,7 @@ async function runEndlessLoop(){
   while(G.isEndless&&G.phase!=='lost'){
     const plan=endlessWavePlan(G.endlessSeed,G.hordeWave,G.weeklyBossKind);G.wave=G.hordeWave;G.phase='play';cvOnWaveStart();
     const rank=getHordeRank(G.kills);
-    const variant=endlessVariant(G.endlessVariant);$('wave').textContent=`${G.endlessMode==='daily'?'DAILY · '+variant.short:G.endlessMode==='weekly'?'WEEKLY BOSS':variant.short} · ${tx('endless.wave','Wave '+G.hordeWave,{wave:G.hordeWave}).toUpperCase()}${plan.boss?' · CHAMPION':plan.elite?' · ELITE':''} · ${plan.modifier.toUpperCase()} · ${tx('endless.score','Score').toUpperCase()} ${endlessScore().toLocaleString()}`;announceSr('announce.wave',{wave:G.hordeWave});soundCaption('caption.horn');if(plan.boss)announceSrText(tx('endless.championWave','A champion comes — hold your ground!'),true); if(variant.id==='dagon'){shake(.35);toastText('The pillars tremble — keep moving!',1800);} if(variant.id==='jericho')toastText('Dust falls from the broken wall.',1600);
+    const variant=endlessVariant(G.endlessVariant);$('wave').textContent=`${G.endlessMode==='daily'?tx('endless.dailyTag','DAILY')+' · '+variant.short:G.endlessMode==='weekly'?tx('endless.weeklyBossTag','WEEKLY BOSS'):variant.short} · ${tx('endless.wave','Wave '+G.hordeWave,{wave:G.hordeWave}).toUpperCase()}${plan.boss?' · '+tx('endless.championTag','CHAMPION'):plan.elite?' · '+tx('endless.eliteTag','ELITE'):''} · ${plan.modifier.toUpperCase()} · ${tx('endless.score','Score').toUpperCase()} ${endlessScore().toLocaleString()}`;announceSr('announce.wave',{wave:G.hordeWave});soundCaption('caption.horn');if(plan.boss)announceSrText(tx('endless.championWave','A champion comes — hold your ground!'),true); if(variant.id==='dagon'){shake(.35);toastText('The pillars tremble — keep moving!',1800);} if(variant.id==='jericho')toastText('Dust falls from the broken wall.',1600);
     toast(`<b>${plan.name}</b><br>${plan.modifier} · Rank: <i>${rank.title}</i>`,2800);SFX.horn();
     G.waveSpawned=plan.list.length;
     plan.list.forEach(([k0,x,z],j)=>{const k=variant.bias&&j%3===1&&!plan.boss?variant.bias:k0;const e=spawnEnemy(k,x,z,j*.45);if(e){let scale=1+(G.hordeWave-1)*.08;if(plan.modifier==='Armoured host')scale*=1.25;e.hp=e.maxHp=Math.round(e.maxHp*scale);e.dmg=Math.round((e.dmg||14)*(1+(G.hordeWave-1)*.04)*(plan.modifier==='Champion’s pride'?1.2:1));if(plan.modifier==='Swift host')e.speed*=1.18;if(plan.boss&&j===0){const profile=BOSS_PROFILES[k]||BOSS_PROFILES.captain;e.growthBoss=profile;e.bossPattern=bossPatternFor({run:13+G.hordeWave,objectiveType:'assault'});e.bossName='Champion of Wave '+G.hordeWave;G.growthBossRef=e;e.hp=e.maxHp=Math.round(Math.max(e.maxHp,420)*profile.hp/3.2);e.dmg*=profile.dmg;e.speed*=profile.speed;e.obj.scale.multiplyScalar(profile.scale);bossIntro(e,e.bossName);}}});
@@ -7042,7 +7047,7 @@ function applyLanguage(){
   setI('btn-leaderboard','leaderboard.button','🏆 ');setI('lb-title','leaderboard.title','🏆 ');aria('lb-close','a11y.closeLeaderboard');
   document.querySelectorAll('.lb-tab').forEach(tab=>{tab.textContent=(tab.dataset.tab==='speed'?'⚡ ':'⚔️ ')+i18n(lang,tab.dataset.tab==='speed'?'leaderboard.tabSpeed':'leaderboard.tabKills');});
   const seg=(sel,map)=>document.querySelectorAll(sel).forEach(b=>{const k=map[b.dataset.tl||b.dataset.difficulty||b.dataset.q||b.dataset.subsize||b.dataset.pushMode||b.dataset.sprintMode];if(k)b.textContent=i18n(lang,k);});
-  seg('#set-touch-layout button',{standard:'settings.touchDefault',large:'settings.touchLarge',left:'settings.touchSouthpaw','left-large':'settings.touchSouthpawLarge'});seg('#set-push-mode button,#set-sprint-mode button',{hold:'settings.hold',toggle:'settings.toggle'});
+  seg('#set-touch-layout button',{standard:'settings.touchDefault',large:'settings.touchLarge',left:'settings.touchSouthpaw','left-large':'settings.touchSouthpawLarge','one-right':'settings.touchOneRight','one-left':'settings.touchOneLeft'});setI('set-onehand-note','settings.oneHandNote');seg('#set-push-mode button,#set-sprint-mode button',{hold:'settings.hold',toggle:'settings.toggle'});
   seg('#set-difficulty button',{story:'settings.difficultyStory',warrior:'settings.difficultyWarrior',mighty:'settings.difficultyMighty'});
   seg('#set-q button',{auto:'settings.graphicsAuto',low:'settings.graphicsLow',med:'settings.graphicsMedium',high:'settings.graphicsHigh'});
   seg('#set-subsize button',{normal:'a11y.subtitleNormal',large:'a11y.subtitleLarge',xlarge:'a11y.subtitleXLarge'});
@@ -7051,6 +7056,7 @@ function applyLanguage(){
   const escUI=typeof G!=='undefined'&&G.stage==='escape';
   for(const[id,k]of[['b-attack',escUI?'hud.sprint':'action.staff'],['b-sling',escUI?'hud.hide':'action.sling'],['b-push','action.pushPillars'],['hub-prompt','action.interact'],['b-dodge',escUI?'hud.roll':'action.dodge'],['b-parry','action.parry'],['b-exec','action.execute'],['b-lock','action.lockOn'],['btn-pause','action.pause'],['btn-mute','action.sound'],['c','hud.gameView'],['angel-ico','hud.angelReady'],['endless-variants','menu.endlessVariants'],['set-music','settings.musicVolume'],['set-sfx','settings.soundVolume'],['set-camera','settings.cameraSensitivity'],['set-hudscale','settings.hudScale'],['set-touch-opacity','settings.touchOpacity'],['set-gyrosens','settings.gyroSensitivity']])aria(id,k);
   if(escUI){setI('spirit-label','hud.stamina');}
+  syncCombatLabels(); lastHud='';
   {const bs=$('beta-summary');if(bs)bs.textContent=lang==='yo'?i18n(lang,'settings.feedback')+' & '+i18n(lang,'settings.diagnostics'):'BETA FEEDBACK & DIAGNOSTICS';const bc=$('beta-checklist');if(bc&&bc.querySelector('b'))bc.querySelector('b').textContent=lang==='yo'?i18n(lang,'settings.betaChecklist'):'Beta checklist';}
   }
   document.querySelectorAll('#set-lang button').forEach(b=>{b.classList.toggle('on',b.dataset.lang===lang);b.setAttribute('aria-pressed',String(b.dataset.lang===lang))});
@@ -7418,7 +7424,7 @@ async function flowGrowthChapter(retry=false){
           const inZone=Math.hypot(P.pos.x-zone.x,P.pos.z-zone.z)<=zone.r;
           const contested=alive.some(e=>Math.hypot(e.pos.x-zone.x,e.pos.z-zone.z)<=zone.r);
           G.objective=objectiveTick(G.objective,{inZone,contested},.35);
-          prompt(`${ch.name}: hold the ring ${Math.min(100,Math.round(G.objective.progress/spec.holdSeconds*100))}% · ${!inZone?'return to the ring':contested?'contested — clear them out':'ground held'} · ${tx('objective.stage','Stage 2/3',{stage:'2/3'})}`);
+          prompt(`${ch.name}: hold the ring ${Math.min(100,Math.round(G.objective.progress/spec.holdSeconds*100))}% or rout the host · ${!inZone?'return to the ring':contested?'contested — clear them out':'ground held'} · ${tx('objective.stage','Stage 2/3',{stage:'2/3'})}`);
           if(G.objective.complete){G.enemies.forEach(e=>e.alive=false);toastText('The host breaks — you held your ground.',2600);soundCaption('caption.objectiveComplete');announceSr('announce.objectiveComplete');break;}
         }else if(si===1&&ch.objectiveType==='protect'){
           const down=ALLIES.find(a=>a.down);
@@ -7513,6 +7519,25 @@ const ICONS = {
   sling: '<svg viewBox="0 0 64 64"><circle cx="32" cy="30" r="11" fill="#d9d2c4"/><path d="M10 46 Q32 64 54 46" stroke="#c49a5a" stroke-width="4" fill="none"/><path d="M10 46 L18 20 M54 46 L46 20" stroke="#c49a5a" stroke-width="3"/></svg><span>SLING</span><i id="sling-cd"></i>',
   spirit: '<svg viewBox="0 0 64 64"><path d="M32 6 C40 20 50 26 46 42 C44 52 36 58 32 58 C24 58 16 50 18 40 C20 30 28 28 26 16 C32 22 34 28 32 34 C38 30 38 18 32 6Z" fill="#ffcf6a"/><path d="M32 30 C36 38 40 42 38 48 C36 54 28 54 27 48 C26 42 31 40 32 30Z" fill="#fff4cf"/></svg><span>SPIRIT</span><i id="sling-cd"></i>',
 };
+// Visible combat-button labels follow the language (Yorùbá DRAFT); weapon
+// names track the level/Jael loadout, escape keeps SPRINT/HIDE/ROLL.
+function syncCombatLabels() {
+  const esc = typeof G !== 'undefined' && G.stage === 'escape';
+  const jael = typeof P !== 'undefined' && P && P.look === 'jael';
+  const arms = LEVEL === 3 || LEVEL >= 5;
+  const set = (id, key, fb) => { const s = $(id) && $(id).querySelector('span'); if (s) s.textContent = tx(key, fb); };
+  if (!esc) {
+    set('b-attack', jael ? 'hud.btnTentpeg' : arms ? 'hud.btnSword' : LEVEL === 2 ? 'hud.btnJawbone' : 'hud.btnStaff',
+        jael ? 'TENT PEG' : arms ? 'SWORD' : LEVEL === 2 ? 'JAWBONE' : 'STAFF');
+    set('b-sling', jael ? 'hud.btnMilk' : arms ? 'hud.btnBow' : LEVEL === 2 ? 'hud.spirit' : 'hud.btnSling',
+        jael ? 'MILK' : arms ? 'BOW' : LEVEL === 2 ? 'SPIRIT' : 'SLING');
+    set('b-dodge', 'hud.btnDodge', 'DODGE');
+  }
+  set('b-parry', 'hud.btnParry', 'PARRY');
+  set('b-exec', 'hud.btnExecute', 'EXECUTE');
+  set('b-lock', 'hud.btnLock', 'LOCK');
+  set('b-push', 'hud.btnPush', 'HOLD · PUSH');
+}
 function setLevelUI() {
   UPG = upgradeTableForRun(LEVEL); stoneLook();
   $('who-name').textContent = LEVEL === 11 ? 'HEZEKIAH' : LEVEL === 12 ? 'JONAH' : LEVEL === 10 ? 'ELIJAH' : LEVEL === 9 ? 'DANIEL' : LEVEL === 8 ? 'GIDEON' : LEVEL === 7 ? 'JOSHUA' : LEVEL === 6 ? 'DAVID' : LEVEL === 5 ? 'BARAK' : LEVEL === 4 ? 'BENAIAH' : LEVEL === 3 ? 'ABRAM' : LEVEL === 2 ? 'SAMSON' : 'DAVID';
@@ -7526,7 +7551,7 @@ function setLevelUI() {
     $('b-attack').setAttribute('aria-label', 'Tent peg strike');
     $('b-sling').setAttribute('aria-label', 'Milk of sleep');
   }
-  document.body.dataset.level = LEVEL; lastHud = '';
+  document.body.dataset.level = LEVEL; lastHud = ''; syncCombatLabels();
 }
 // Keep a level card's classes and its accessible name in sync: the done
 // check, lock dimming and selection ring are visual-only, so the button's

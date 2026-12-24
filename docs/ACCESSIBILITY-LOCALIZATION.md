@@ -392,10 +392,16 @@ Run: `node --test tests/i18n_accessibility.test.mjs` → 12/12 pass.
   pattern, level-card completed/locked/selected names and settings
   toggle `aria-labelledby`/`aria-pressed` are all present in code
   (verified 2026-12-24; MP keyboard handler lives in the hidden
-  online code and was not exercised). Still open: boss/HP badge
-  text, wave/goal names and combat button visible labels remain
-  English in Yorùbá mode; settings `<label for>` still points at
+  online code and was not exercised). Still open at that audit:
+  boss/HP badge text, wave/goal names and combat button visible
+  labels remained English in Yorùbá mode (closed in §38 below,
+  titles/names excepted); settings `<label for>` still points at
   toggle `<button>`s (invalid HTML, though `aria-labelledby`
-  carries the association); one-hand mode, device contrast
-  measurement, screen-reader device pass (§6) and Yorùbá native
-  review (§7) remain outstanding. Yorùbá stays DRAFT; no WCAG claim.
+  carries the association); device contrast measurement,
+  screen-reader device pass (§6) and Yorùbá native review (§7)
+  remain outstanding. Yorùbá stays DRAFT; no WCAG claim.
+- Update (2026-12-24, §38): one-hand layouts shipped
+  (`one-right`/`one-left`, thumb-arc cluster + tap-to-attack) and
+  visible boss/HP badge, combat-button and endless wave-tag labels
+  localized EN/Yorùbá DRAFT; wave/story titles and names remain
+  English. Real-device thumb-reach/SR passes still outstanding.

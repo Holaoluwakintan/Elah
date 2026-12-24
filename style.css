@@ -794,6 +794,27 @@ body.post:not(.vision):not(.dark) #vignette{background:none}
   right: auto; left: calc(max(18px, env(safe-area-inset-left)) + 200px);
 }
 
+
+/* One-hand layouts: stick + all combat buttons in one thumb arc.
+   Right-hand is the base; .touch-left mirrors it. Tap empty screen attacks. */
+#set-touch-layout{flex-wrap:wrap;border-radius:18px;justify-content:flex-end}
+#touch.touch-one #stick-zone{left:auto;right:0;width:62%}
+#touch.touch-one #b-attack{width:92px;height:92px;right:calc(max(14px,env(safe-area-inset-right)) + 0px);left:auto;bottom:186px}
+#touch.touch-one #b-sling{width:72px;height:72px;right:calc(max(14px,env(safe-area-inset-right)) + 104px);left:auto;bottom:196px}
+#touch.touch-one #b-dodge{width:64px;height:64px;right:calc(max(14px,env(safe-area-inset-right)) + 188px);left:auto;bottom:186px}
+#touch.touch-one #b-parry{width:64px;height:64px;right:calc(max(14px,env(safe-area-inset-right)) + 196px);left:auto;bottom:108px}
+#touch.touch-one #b-lock{width:52px;height:52px;right:calc(max(14px,env(safe-area-inset-right)) + 268px);left:auto;bottom:120px}
+#touch.touch-one #b-exec{width:72px;height:72px;right:calc(max(14px,env(safe-area-inset-right)) + 8px);left:auto;bottom:288px}
+#touch.touch-one #b-push{width:96px;height:96px;right:calc(max(14px,env(safe-area-inset-right)) + 164px);left:auto;bottom:14px}
+#touch.touch-one.touch-left #stick-zone{left:0;right:auto}
+#touch.touch-one.touch-left #b-attack{left:calc(max(14px,env(safe-area-inset-left)) + 0px);right:auto}
+#touch.touch-one.touch-left #b-sling{left:calc(max(14px,env(safe-area-inset-left)) + 104px);right:auto}
+#touch.touch-one.touch-left #b-dodge{left:calc(max(14px,env(safe-area-inset-left)) + 188px);right:auto}
+#touch.touch-one.touch-left #b-parry{left:calc(max(14px,env(safe-area-inset-left)) + 196px);right:auto}
+#touch.touch-one.touch-left #b-lock{left:calc(max(14px,env(safe-area-inset-left)) + 268px);right:auto}
+#touch.touch-one.touch-left #b-exec{left:calc(max(14px,env(safe-area-inset-left)) + 8px);right:auto}
+#touch.touch-one.touch-left #b-push{left:calc(max(14px,env(safe-area-inset-left)) + 164px);right:auto}
+
 /* ── Save Backup Export/Import row in Settings ─────────────── */
 .save-backup-row { margin-top: 4px; }
 .save-seg { display: flex; gap: 6px; }

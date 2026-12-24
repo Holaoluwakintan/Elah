@@ -159,12 +159,18 @@ class LeaderboardStore {
   addScore(entry) {
     if (this.loadError) throw this.loadError;
     // Idempotent on id: a retried submission must not duplicate the row.
-    const existing = this.data.scores.findIndex(s => s.id === entry.id);
-    if (existing !== -1) return existing + 1;
+    // Rank is per chapter (boards are per level), hidden rows excluded.
+    const rankOf = (id) => {
+      const row = this.data.scores.find(s => s.id === id);
+      if (!row || row.hidden) return null;
+      const board = this.data.scores.filter(s => s.level === row.level && !s.hidden).sort(compareScores);
+      const i = board.findIndex(s => s.id === id);
+      return i === -1 ? null : i + 1;
+    };
+    if (this.data.scores.some(s => s.id === entry.id)) return rankOf(entry.id);
     return this._mutate(() => {
       this.data.scores = retainScores([...this.data.scores, entry]);
-      const rank = this.data.scores.findIndex(s => s.id === entry.id) + 1;
-      return rank || null; // null: below its chapter's retention cut
+      return rankOf(entry.id); // null: below its chapter's retention cut
     });
   }
 
