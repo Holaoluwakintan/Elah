@@ -55,6 +55,10 @@ test('unit: movement budget stops teleports and slack farming', () => {
   // Idle time cannot bank a full-arena teleport.
   const idle = { pos: [0, 0, 10], posAt: 1000, moveBudget: MP.MOVE_SLACK };
   assert.equal(MP.validateMove(idle, [30, 0, 10], 3200).ok, false);
+  const grounded = { pos: [0, MP.elahTerrainHeight(0, 10), 10], posAt: 1000, moveBudget: MP.MOVE_SLACK };
+  assert.equal(MP.validateMove(grounded, [0, 4.5, 10], 2000).reason, 'height', 'sustained floating rejected');
+  assert.equal(MP.validateMove(grounded, [0, -2, 10], 2000).reason, 'height', 'underground rejected');
+  assert.equal(MP.validateMove(grounded, [0, MP.elahTerrainHeight(0, 9), 9], 2000).ok, true, 'terrain movement accepted');
 });
 
 test('unit: attack resolution enforces range, facing and cooldown', () => {
@@ -382,24 +386,19 @@ test('coop-endless: guest resume, host migration, host resume keeps score/wave',
 });
 
 
-test('duplicate same-socket join is a no-op; coalesced legal frames survive', async t => {
+test('duplicate same-socket join is a no-op; unsolicited pong flood closes', async t => {
   const { ctx, a, code, idA } = await pair(t, 'coop');
   a.send({ type: 'join_room', code, name: 'Alice', hero: 'david' });
   const resumed = await a.waitFor(m => m.type === 'room_resumed');
   assert.equal(resumed.playerId, idA);
   assert.equal(resumed.room.players.length, 2);
   assert.equal(ctx.app.rooms.size, 1);
-  // 3,000 masked pong frames in one TCP write: each frame is legal even
-  // though the aggregate exceeds the single-message cap. (Ping frames are
-  // rate-limited separately — see ping-flood test below.)
+  // Unsolicited pong frames are rate-limited even when chunk-paced:
+  // only the server heartbeat pong (payload hb while awaiting) is free.
   const frame = Buffer.from([0x8a, 0x81, 1, 2, 3, 4, 0x78 ^ 1]);
-  a.socket.write(Buffer.concat(Array.from({ length: 3000 }, () => frame)));
+  for (let i = 0; i < 31; i++) { a.socket.write(frame); await sleep(5); }
   await sleep(250);
-  assert.equal(a.closed, false);
-  a.send({ type: 'chat', text: 'still here' });
-  await sleep(100);
-  assert.equal(a.closed, false);
-  assert.equal(ctx.app.rooms.size, 1);
+  assert.equal(a.closed, true, 'unsolicited pong flood closes socket');
 });
 
 test('lobby: readiness enforced/reset, update atomic, ghost host migrates', async t => {
@@ -833,9 +832,8 @@ test('§52 lock loss and admin block eject connected players', async t => {
   c.send({ type: 'create_room', name: 'Carol', mode: 'pvp', level: 1, hero: 'david', visibility: 'private' });
   await c.waitFor(m => m.type === 'room_joined');
   ctx.app.instanceLock.held = false;
-  c.send({ type: 'chat', text: 'still here?' });
-  await sleep(200);
-  assert.equal(c.closed, true, 'lock loss closes existing WS clients on next message');
+  await sleep(250);
+  assert.equal(c.closed, true, 'lock loss closes silent existing WS clients');
   assert.ok(!a.messages.some(m => m.type === 'chat' && m.text === 'still here?'));
 });
 

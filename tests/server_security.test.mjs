@@ -575,6 +575,11 @@ test('store: per-chapter retention, duplicate-id idempotence, persist-failure ro
   const speedRows = Array.from({ length: 150 }, (_, i) => ({ id: `slow-${i}`, level: 1, kills: 100, time: 600, date: '2026-12-23' }));
   speedRows.push({ id: 'fast-lowkill', level: 1, kills: 1, time: 30, date: '2026-12-23' });
   assert.ok(retainScores(speedRows).some(r => r.id === 'fast-lowkill'), 'speed union retention keeps fastest clear');
+  const hiddenRows = Array.from({ length: 100 }, (_, i) => ({ id: `hidden-${i}`, level: 1, kills: 100, time: 60, date: '2026-12-23', hidden: true }));
+  hiddenRows.push({ id: 'visible-low', level: 1, kills: 1, time: 600, date: '2026-12-23' });
+  const hiddenKept = retainScores(hiddenRows);
+  assert.ok(hiddenKept.some(r => r.id === 'visible-low'), 'hidden rows cannot starve visible board');
+  assert.equal(hiddenKept.filter(r => r.hidden).length, 100, 'hidden retention separately bounded');
 
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'elah-store-integrity-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));

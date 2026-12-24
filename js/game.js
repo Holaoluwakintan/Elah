@@ -3273,7 +3273,7 @@ function pollGamepad(dt = 1 / 60) {
       const back = { settings: (typeof settingsSetup !== 'undefined' && settingsSetup) ? null : 'set-done', 'feats-modal': 'feats-close', 'liveops-modal': 'lo-close', paused: 'btn-resume', title: 'btn-back', 'confirm-dialog': 'confirm-cancel', card: null, 'lb-modal': 'lb-close', 'mp-modal': 'mp-btn-close' }[root.id];
       if (back && $(back)) $(back).click();
     }
-    if (uiPressed[8] || uiPressed[9]) { if (G.paused || ((G.phase === 'play' || G.phase === 'adullam') && !(typeof anyDialogOpen === 'function' && anyDialogOpen()))) togglePause(); }
+    if (uiPressed[8] || uiPressed[9]) { if ((G.paused && root.id === 'paused') || ((G.phase === 'play' || G.phase === 'adullam') && !(typeof anyDialogOpen === 'function' && anyDialogOpen()))) togglePause(); }
     return;
   }
 
@@ -3535,14 +3535,15 @@ function closeHiddenDialog(id, restore = true) {
 // show(). The safe choice (cancel/continue) takes initial focus, never
 // the destructive one. Shows immediately with English fallback copy,
 // then re-localizes in place if the dictionary was still loading.
-let _confirmResolve=null;
+let _confirmResolve=null, _confirmToken=null;
 function confirmDialog({titleKey,titleFallback,titleParams,textKey,textFallback,textParams,okKey,okFallback,okParams,cancelKey='dialog.cancel',cancelFallback='Cancel'}){
   if(_confirmResolve)return Promise.resolve(false);
+  const token={}; _confirmToken=token;
   const render=()=>{const t=$('confirm-title'),x=$('confirm-text'),ok=$('confirm-ok'),ca=$('confirm-cancel');if(t)t.textContent=tx(titleKey,titleFallback,titleParams);if(x)x.textContent=tx(textKey,textFallback,textParams);if(ok)ok.textContent=tx(okKey,okFallback,okParams);if(ca)ca.textContent=tx(cancelKey,cancelFallback);};
   render();show('confirm-dialog',true);
   const cancelBtn=$('confirm-cancel');if(cancelBtn)focusVisible(cancelBtn);
-  if(!I18N)ensureI18n().then(()=>{if(_confirmResolve)render();});
-  return new Promise(res=>{_confirmResolve=res;const finish=v=>{if(!_confirmResolve)return;_confirmResolve=null;const ok=$('confirm-ok'),ca=$('confirm-cancel');if(ok)ok.onclick=null;if(ca)ca.onclick=null;show('confirm-dialog',false);res(v);};$('confirm-ok').onclick=()=>finish(true);$('confirm-cancel').onclick=()=>finish(false);});
+  if(!I18N)ensureI18n().then(()=>{if(_confirmToken===token)render();});
+  return new Promise(res=>{_confirmResolve=res;const finish=v=>{if(_confirmToken!==token)return;_confirmToken=null;_confirmResolve=null;const ok=$('confirm-ok'),ca=$('confirm-cancel');if(ok)ok.onclick=null;if(ca)ca.onclick=null;show('confirm-dialog',false);res(v);};$('confirm-ok').onclick=()=>finish(true);$('confirm-cancel').onclick=()=>finish(false);});
 }
 // First-run flashing-lights warning: shown once, persisted in settings
 // (flashWarningSeen), offers Reduce Flashes before any gameplay flash.
@@ -4146,6 +4147,7 @@ function killServerBoss() {
 }
 const sepV = new THREE.Vector3();
 function updateEnemy(e, dt) {
+  if (e.alive && !(e.state === 'spawn' && e.st < 0)) e.obj.visible = true; // effects may force delayed spawns into hit/chase
   if (e.state !== 'attack') releaseAttackToken(e); // token safety net: no path can leak a slot
   if (attackers < 0) attackers = 0;
   if (e.stagger > 0) { e.stagger -= dt / ((G.relics || []).includes('ten_strings') ? 1.2 : 1); if (e.stagger > 0) { e.update(dt); return; } } // Ten-Stringed Harp: stagger lasts 20% longer
@@ -4207,7 +4209,7 @@ function updateEnemy(e, dt) {
     }
     case 'aim': { e.yaw = turnTo(e.yaw, face, dt * 5); if (!e.fired && e.st >= e.relT) { e.fired = true; if (!playerDown) fireArrow(e, T); } if (e.st >= e.aimDur) { e.state = 'chase'; e.atkCd = 2.0 + Math.random() * 1.6; } break; }
     case 'dead': {
-      if (e.st > 0.7 && !e.dropped) { e.dropped = true; const big = e.kind === 'captain' || e.kind === 'shield'; const base = big ? 5 : 3; const n = (G.relics || []).includes('samuels_oil') ? base + Math.round(base * 0.4) : base; const p = e.pos.clone().setY(e.pos.y + 1); for (let i = 0; i < n; i++) dropSpoil('coin', p); if (big || Math.random() < 0.55 || G.wave === 1 && G.kills === 1) dropSpoil('armour', p); }
+      if (G.phase === 'play' && e.st > 0.7 && !e.dropped) { e.dropped = true; const big = e.kind === 'captain' || e.kind === 'shield'; const base = big ? 5 : 3; const n = (G.relics || []).includes('samuels_oil') ? base + Math.round(base * 0.4) : base; const p = e.pos.clone().setY(e.pos.y + 1); for (let i = 0; i < n; i++) dropSpoil('coin', p); if (big || Math.random() < 0.55 || G.wave === 1 && G.kills === 1) dropSpoil('armour', p); }
       if (e.st > 3.5) e.pos.y -= dt * 0.6; if (e.st > 5) { e.remove(); scene.remove(e.bar); e.gone = true; }
       e.update(dt); return;
     }
@@ -4347,6 +4349,7 @@ function freeCaptive(c) {
 
 // ------------------------------------------------------------------ spoils update
 function updateSpoils(dt) {
+  if (G.phase !== 'play') return; // results/menu never collect post-finish spoils
   for (const s of spoils) {
     if (!s.live) continue; s.t += dt; const m = s.m;
     if (!s.grounded) { s.v.y -= 16 * dt; m.position.addScaledVector(s.v, dt); const gy = hgt(m.position.x, m.position.z) + 0.25; if (m.position.y < gy && s.v.y < 0) { m.position.y = gy; s.grounded = true; } }

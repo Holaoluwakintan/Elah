@@ -37,8 +37,13 @@ export function endlessWavePlan(seed,wave,bossKind=null,forcedModifier=null,vari
   // middle pillars at x ±1.15, z -2.5 and of the player at z 5).
   // Open-field Elah variants: cap jog-in depth so late waves do not
   // leave a long idle tail (last row was z≈-62, ~20s to arrive).
-  if(!variantId||variantId==='laststand'||variantId==='valley'){
+  if(!variantId||variantId==='laststand'||variantId==='valley'||variantId==='adullam'){
     for(const e of list)e[2]=Math.max(e[2],-40);
+  }
+  if(variantId==='jericho'){
+    // Jericho's intact outer wall is at z=-28; spawn on the breach side
+    // instead of leaving champions stuck behind tangent colliders.
+    for(const e of list)e[2]=Math.max(e[2],-24);
   }
   if(variantId==='lions'||variantId==='dagon'){
     for(let i=0;i<list.length;i++){

@@ -6,6 +6,16 @@ every store upload and never decreases. The service-worker cache name
 embeds the version so PWA updates cannot be trapped on a stale build.
 
 ## 2.0.0 — unreleased (roadmap Phases 0–10 + growth build, 2026-12-23)
+- Audit batch §54 (2026-12-24): delayed enemies forced out of spawn by
+  Angel/relic effects become visible and targetable; Jericho endless
+  spawns on the breach side of its wall and Adullam depth is capped;
+  spoils neither drop nor collect behind results. Gamepad Start/Select
+  cannot resume behind Settings/confirm, and deferred i18n cannot
+  relabel a later destructive confirmation. Dev-online server: hidden
+  leaderboard rows cannot starve the visible board, multiplayer Y is
+  terrain-grounded, unsolicited pong floods close, and lock/online-ready
+  loss closes silent clients and stops simulation. Online remains
+  hidden/disabled.
 - Audit batch §53 (2026-12-24): Daniel chapter is now truly
   non-combat (attack/execute/posture gated, bespoke Daniel prayer kept,
   refusal copy names Daniel); screen-reader victory/unlock and preserved

@@ -81,6 +81,9 @@ function inArena(pos) {
  */
 function validateMove(player, pos, nowMs) {
   if (!inArena(pos)) return { ok: false, reason: 'arena', pos: player.pos };
+  // Client position is grounded on Elah terrain (small tolerance for
+  // dodge/knockback arcs); sustained floating/underground claims fail.
+  if (Math.abs(pos[1] - elahTerrainHeight(pos[0], pos[2])) > 1.25) return { ok: false, reason: 'height', pos: player.pos };
   if (!player.pos || !player.posAt) return { ok: true, pos };
   const dt = Math.min(2, Math.max(0, (nowMs - player.posAt) / 1000));
   const dx = pos[0] - player.pos[0];

@@ -1267,6 +1267,7 @@ function createElahServer(options = {}) {
   }
   // Server simulation tick: enemy/boss movement + attacks, 10 Hz snapshots.
   const simTimer = setInterval(() => {
+    if (!onlineReady()) { for (const client of [...wsClients]) closeWS(client, 1013); return; }
     const t = now();
     for (const room of rooms.values()) {
       if (room.state !== 'playing') continue;
@@ -1824,6 +1825,7 @@ function createElahServer(options = {}) {
     };
     wsClients.add(client);
     client.heartbeat = setInterval(() => {
+      if (!onlineReady()) return closeWS(client, 1013);
       const t = now();
       if (t - client.lastSeen > 90_000) return closeWS(client, 1001);
       if (client.awaitingPongSince && t - client.awaitingPongSince > 45_000) return closeWS(client, 1001);
@@ -1886,7 +1888,13 @@ function createElahServer(options = {}) {
           if (!socket.destroyed && socket.writableLength <= MAX_WS_BUFFERED) socket.write(wsFrame(10, payload));
           continue;
         }
-        if (opcode === 10) { client.awaitingPongSince = 0; continue; }
+        if (opcode === 10) {
+          if (client.awaitingPongSince && payload.toString('utf8') === 'hb') { client.awaitingPongSince = 0; continue; }
+          const tPong = Date.now();
+          if (!client.pongWindowAt || tPong - client.pongWindowAt > 10000) { client.pongWindowAt = tPong; client.pongCount = 0; }
+          if (++client.pongCount > 30) return closeWS(client, 1008); // unsolicited pong flood
+          continue;
+        }
         if (opcode === 2) return closeWS(client, 1003); // text only
         if (opcode === 1) {
           if (fragments.length) return closeWS(client, 1002);

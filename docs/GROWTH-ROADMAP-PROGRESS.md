@@ -1489,3 +1489,25 @@ code, not a public-online launch.
   refs, P0-6, Android/signing/store, Yorùbá native review, human/
   device/SR/balance, history, online launch. Online hidden/disabled;
   nothing merged, deployed, signed, submitted, spent or contacted.
+
+
+### §54 — audit batch: spawn visibility, Jericho, results, dialogs, server (2026-12-24)
+- Gameplay: alive enemies outside delayed spawn are forced visible, so
+  Angel/Jawbone/Fire Chariot cannot create invisible untargetable
+  attackers. Jericho endless spawns are capped to z>=-24 (breach side of
+  the z=-28 wall); Adullam joins the z>=-40 open-field cap. Daily/Weekly
+  spawn positions change for those variants. Spoils drop/collect only in
+  play phase, never behind endless/campaign results.
+- Accessibility/beta safety: gamepad Start/Select resumes only from the
+  actual pause screen, not behind Settings/confirm; each confirm dialog
+  has an identity token so deferred i18n loading cannot relabel a later
+  destructive confirmation.
+- Security (online still hidden/disabled): hidden leaderboard rows use a
+  separate bounded retention pool; multiplayer movement Y must stay near
+  Elah terrain; unsolicited pong floods are rate-limited while heartbeat
+  pong remains free; simulation/heartbeat fail closed and close silent
+  clients when online-ready is lost.
+- Still delight/human: hosting/multi-instance, character commission/
+  refs, P0-6, Android/signing/store, Yorùbá native review, human/
+  device/SR/balance, history, online launch. Online hidden/disabled;
+  nothing merged, deployed, signed, submitted, spent or contacted.

@@ -764,7 +764,7 @@ test('beta partly-shipped close-out: HUD size, gamepad remap/invert/left-stick, 
   assert.match(game, /const wantPitch = Math\.max\(0\.02, Math\.min\(0\.95, basePitch \+ \(CAM\.pitchOff \|\| 0\)\)\);/);
   // Menu confirm/back/Start stay fixed whatever the remap says.
   assert.match(game, /if \(uiPressed\[0\]\) \{\s*\n\s*audioInit\(\);/);
-  assert.match(game, /if \(uiPressed\[8\] \|\| uiPressed\[9\]\) \{ if \(G\.paused/);
+  assert.match(game, /if \(uiPressed\[8\] \|\| uiPressed\[9\]\) \{ if \(\(G\.paused && root\.id === 'paused'\)/);
 
   // Touch-action: fields exempt, scrollable settings/screens pan, canvas
   // and touch controls stay gesture-free.

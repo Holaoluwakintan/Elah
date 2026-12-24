@@ -994,3 +994,23 @@ test('§53 Daniel non-combat, display levels, labels, teardown, endless', () => 
   const buildWeb = fs.readFileSync(new URL('../scripts/build_web.js', import.meta.url), 'utf8');
   assert.ok(buildWeb.indexOf('st.size !== f.bytes') < buildWeb.indexOf('sha256(p) !== f.sha256'), 'size checked before hash');
 });
+
+
+test('§54 invisible spawn, Jericho/Adullam spawns, results spoils, dialog guards', () => {
+  const game = fs.readFileSync(new URL('../js/game.js', import.meta.url), 'utf8');
+  assert.match(game, /if \(e\.alive && !\(e\.state === 'spawn' && e\.st < 0\)\) e\.obj\.visible = true/);
+  assert.match(game, /function updateSpoils\(dt\) \{\s*if \(G\.phase !== 'play'\) return;/);
+  assert.match(game, /if \(G\.phase === 'play' && e\.st > 0\.7 && !e\.dropped\)/);
+  assert.match(game, /G\.paused && root\.id === 'paused'/);
+  assert.match(game, /const token=\{\}; _confirmToken=token;/);
+  assert.match(game, /ensureI18n\(\)\.then\(\(\)=>\{if\(_confirmToken===token\)render\(\);\}\)/);
+  assert.match(game, /const finish=v=>\{if\(_confirmToken!==token\)return;/);
+  for (let wave = 1; wave <= 30; wave++) {
+    for (const [, , z] of endlessWavePlan('seed', wave, null, null, 'jericho').list) {
+      assert.ok(z >= -24, `jericho wave ${wave} spawn z ${z} breach-side`);
+    }
+    for (const [, , z] of endlessWavePlan('seed', wave, null, null, 'adullam').list) {
+      assert.ok(z >= -40, `adullam wave ${wave} spawn z ${z} bounded`);
+    }
+  }
+});

@@ -29,14 +29,17 @@ function compareScores(a, b) {
 const compareSpeed = (a, b) => a.time - b.time || b.kills - a.kills || String(a.date).localeCompare(String(b.date));
 // Retain the union of top-by-kills and fastest-by-time per chapter, so the
 // speed board cannot be starved by high-kill rows (Stephen/Daniel clears).
+// Hidden rows have their own bounded retention pool and cannot starve the
+// visible board while awaiting possible restoration.
 function retainScores(scores, perLevel = MAX_PER_LEVEL) {
   const kept = new Map();
   for (const cmp of [compareScores, compareSpeed]) {
     const counts = new Map();
     for (const score of scores.slice().sort(cmp)) {
-      const n = counts.get(score.level) || 0;
+      const key = `${score.level}:${score.hidden ? 'hidden' : 'visible'}`;
+      const n = counts.get(key) || 0;
       if (n >= perLevel) continue;
-      counts.set(score.level, n + 1);
+      counts.set(key, n + 1);
       kept.set(score.id, score);
     }
   }
