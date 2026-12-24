@@ -752,3 +752,28 @@ separate launch blocker if that preview ships publicly.
   to EOF). Perf ceilings minimally raised with recorded reason.
 - Still delight/device gates: P0-6 freeze/version/link, human/device
   beta, references/budget/Deborah/mapping, Android/history/online/Yorùbá.
+
+## 34. Collider leak + storage persistence + gate parity + P0-6 pack
+
+- Bug: biome-kit prop colliders accumulated in the shared `COL` array
+  across retries and same-world chapter switches (invisible phantom
+  blockers). Kits now own their colliders; `disposeBiomeKit` removes
+  exactly those (idempotent, base-world colliders untouched), and
+  `growthOverlay` gained the flow/level/world race guard Book I
+  dressing already had. Unit test covers build→dispose→rebuild and
+  chapter switch counts.
+- Save durability: first successful save requests
+  `navigator.storage.persist()` once; diagnostics report
+  persisted/denied/unsupported so an eviction loss is explainable.
+  (No mid-level spoils checkpointing: `resetRun` reloads coins from
+  save, so naive checkpointing would create a farm-and-retry loop.)
+- Gates: CI now also runs public-bundle + short-height browser gates;
+  CSP `frame-src 'none'` added to server + Vercel headers with a
+  parity check across meta/server/Vercel surfaces.
+- Docs truth: README/preview/public-bundle/store-copy/status aligned
+  to 36 chapters, content-keyed SW cache, realism excluded from
+  public preview. `docs/P0-6-FREEZE-DECISION-PACK.md` prepared for
+  delight (freeze point, version scheme, channel, wave shape,
+  placeholders, hotfix policy) — nothing decided or deployed.
+- Still delight/device gates: P0-6, human/device beta,
+  references/budget/Deborah/mapping, Android/history/online/Yorùbá.

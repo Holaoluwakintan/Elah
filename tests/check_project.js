@@ -162,6 +162,7 @@ check('menu music exists', exists('audio/music_menu.mp3'));
   check('no wildcard CORS anywhere in server/client online code',
     !/Access-Control-Allow-Origin': '\*'/.test(server) && !/Access-Control-Allow-Origin", "\*"/.test(server));
   check('security headers are set', /Content-Security-Policy/.test(server) && /X-Content-Type-Options/.test(server) && /frame-ancestors 'none'/.test(server));
+check('CSP frame-src parity across meta/server/vercel', [read('index.html'), read('credits.html'), server, read('vercel.json')].every(t => /frame-src 'none'/.test(t)));
   check('guest session cookie is HttpOnly SameSite', /HttpOnly/.test(server) && /SameSite=Lax/.test(server));
   check('run tokens are single-use via consumed nonces', /consumeNonce/.test(server) && /Run token already used/.test(server));
   check('websocket has no generic relay', !/broadcastRoom\(room, msg/.test(server) && /Unknown message type/.test(server));

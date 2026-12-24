@@ -30,7 +30,8 @@ the real game.
 
 - Strict chapter locking; no PLAY PREVIEW bypass in normal play.
 - Public multiplayer/leaderboard hidden and disabled by default.
-- Realism is an optional preview link, not the main campaign.
+- Realism is excluded from this public-safe preview pending asset
+  provenance (dev-only in the repo); it is not the main campaign.
 - No account is required; progress/analytics stay on the device unless the
   player copies/downloads a beta report themselves.
 - Yorùbá strings remain a draft for delight's review.

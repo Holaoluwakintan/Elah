@@ -8,15 +8,16 @@ export function buildBiomeKit(THREE, ch, opts = {}) {
   const b = biomeFor(ch.run); if (!b) return null;
   const low = !!opts.lowq, dressingOnly = !!opts.dressingOnly, hgt = opts.hgt || (() => 0), colliders = opts.colliders || null;
   const r = rng(ch.run * 104729);
+  const ownColliders = []; const pushCollider = c => { ownColliders.push(c); colliders.push(c); };
   const g = new THREE.Group(); g.name = 'biome-' + b.family;
   const animated = { water: [], flames: [], spin: [], bob: [], pts: null, hazard: b.hazard, family: b.family, terrain: b.terrain, hazardZones: [], crowd: null, crowdBase: [] };
   const mat = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: o.rough ?? 0.92, metalness: o.metal ?? 0.02, flatShading: true, transparent: !!o.alpha, opacity: o.alpha ?? 1, emissive: o.emissive ?? 0x000000, emissiveIntensity: o.ei ?? 0, side: o.double ? THREE.DoubleSide : THREE.FrontSide });
   const M = { ground: mat(b.ground), accent: mat(b.accent, { rough: 0.6 }), deep: mat(b.deep), stone: mat(0x9a8f7c), wood: mat(0x6b4a2a), cloth: mat(b.accent, { rough: 1, double: true }), water: mat(b.accent, { rough: 0.25, alpha: 0.72, emissive: b.accent, ei: 0.12, double: true }), glow: mat(b.accent, { emissive: b.accent, ei: 1.6, rough: 0.4 }), gold: mat(0xd8b050, { metal: 0.85, rough: 0.35 }), bone: mat(0xe8e0cc), crystal: mat(b.accent, { alpha: 0.66, emissive: b.accent, ei: 0.7, rough: 0.2 }) };
-  const add = (mesh, x, z, y = 0, collide = 0) => { mesh.position.set(x, hgt(x, z) + y, z); mesh.castShadow = !low; mesh.receiveShadow = true; g.add(mesh); if (collide && colliders) colliders.push({ x, z, r: collide }); return mesh; };
+  const add = (mesh, x, z, y = 0, collide = 0) => { mesh.position.set(x, hgt(x, z) + y, z); mesh.castShadow = !low; mesh.receiveShadow = true; g.add(mesh); if (collide && colliders) pushCollider({ x, z, r: collide }); return mesh; };
   const inst = (geo, material, list, collide = 0) => {
     const im = new THREE.InstancedMesh(geo, material, list.length);
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
-    list.forEach((p, i) => { e.set(p.rx || 0, p.ry || 0, p.rz || 0); q.setFromEuler(e); m4.compose(new THREE.Vector3(p.x, hgt(p.x, p.z) + (p.y || 0), p.z), q, new THREE.Vector3(p.sx || p.s || 1, p.sy || p.s || 1, p.sz || p.s || 1)); im.setMatrixAt(i, m4); if (collide && colliders && Math.abs(p.x) > 9) colliders.push({ x: p.x, z: p.z, r: collide }); });
+    list.forEach((p, i) => { e.set(p.rx || 0, p.ry || 0, p.rz || 0); q.setFromEuler(e); m4.compose(new THREE.Vector3(p.x, hgt(p.x, p.z) + (p.y || 0), p.z), q, new THREE.Vector3(p.sx || p.s || 1, p.sy || p.s || 1, p.sz || p.s || 1)); im.setMatrixAt(i, m4); if (collide && colliders && Math.abs(p.x) > 9) pushCollider({ x: p.x, z: p.z, r: collide }); });
     im.instanceMatrix.needsUpdate = true; im.castShadow = !low; im.receiveShadow = true; g.add(im); return im;
   };
   const ring = (n, rad, zc, jitter = 3) => Array.from({ length: n }, (_, i) => { const a = (i / n) * Math.PI * 1.7 - Math.PI * 0.85; return { x: Math.sin(a) * rad + (r() - 0.5) * jitter, z: zc - Math.cos(a) * rad * 0.55 + (r() - 0.5) * jitter, ry: r() * 6.28, s: 0.8 + r() * 0.7 }; });
@@ -217,7 +218,7 @@ export function buildBiomeKit(THREE, ch, opts = {}) {
   ringMesh.position.set(0, hgt(0, -6) + 0.09, -6); g.add(ringMesh); animated.ring = ringMesh;
   const light = new THREE.PointLight(b.accent, low ? 7 : 15, 36, 1.8); light.position.set(0, hgt(0, -14) + 5.5, -14); g.add(light);
 
-  g.userData = { ...animated, biome: b, propCount: b.props.length, THREE };
+  g.userData = { ...animated, ownColliders, colliderHost: colliders, biome: b, propCount: b.props.length, THREE };
   let meshes = 0, tris = 0;
   g.traverse(o => { if (o.isMesh || o.isPoints) { meshes++; const geo = o.geometry; if (geo) { const n = (geo.index ? geo.index.count : geo.attributes.position.count) / 3; tris += n * (o.isInstancedMesh ? o.count : 1); } } });
   g.userData.stats = { meshes, tris: Math.round(tris), particles: pn, terrain, crowd: animated.crowdBase.length, hazardZones: animated.hazardZones.length };
@@ -229,6 +230,14 @@ export function buildBiomeKit(THREE, ch, opts = {}) {
 // and buffers would leak per retry. Caller removes the group.
 export function disposeBiomeKit(g) {
   if (!g || typeof g.traverse !== 'function') return;
+  // Remove only this kit's colliders from the shared host array: retries
+  // and same-world chapter switches must not accumulate phantom blockers.
+  const host = g.userData?.colliderHost, own = g.userData?.ownColliders;
+  if (Array.isArray(host) && Array.isArray(own) && own.length) {
+    const drop = new Set(own);
+    for (let i = host.length - 1; i >= 0; i--) if (drop.has(host[i])) host.splice(i, 1);
+    own.length = 0;
+  }
   const geos = new Set(), mats = new Set();
   g.traverse(o => {
     if (o.geometry && !geos.has(o.geometry)) { geos.add(o.geometry); o.geometry.dispose?.(); }

@@ -1,6 +1,6 @@
 # ELAH status
 
-Last updated: 2026-12-23
+Last updated: 2026-12-24 (see `docs/GROWTH-ROADMAP-PROGRESS.md` §34 and `docs/BETA-READINESS.md`: 36 chapters, P0-1…P0-5 closed in code, P0-6 freeze/version/link awaiting delight — `docs/P0-6-FREEZE-DECISION-PACK.md`; human/device beta still required)
 
 ## Growth build update (2026-12-23)
 

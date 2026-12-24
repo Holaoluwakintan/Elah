@@ -177,6 +177,7 @@ function createElahServer(options = {}) {
         "object-src 'none'",
         "base-uri 'none'",
         "frame-ancestors 'none'",
+        "frame-src 'none'",
         "form-action 'self'",
       ].join('; '),
       'X-Content-Type-Options': 'nosniff',

@@ -40,7 +40,7 @@ working offline.
 A Blossom game. No account needed to play the campaign.
 
 ## Claims checklist (verify against shipped build before publishing)
-- [ ] "12 story levels" + hero list matches LEVEL_ORDER
+- [ ] "36 story chapters" + hero list matches LEVEL_ORDER
 - [ ] Endless/Adullam/feats/war-bonds present and working
 - [ ] No multiplayer/leaderboard mention until online launches
 - [ ] No realism mention in Android listing (web-only preview);

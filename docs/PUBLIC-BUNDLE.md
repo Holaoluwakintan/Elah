@@ -21,7 +21,9 @@ local browser tests (`--dev-qa` builds retain them; local only).
 
 ## Service worker
 
-Cache name `elah-v7-2.0.0` (`sw.js`): bump the `vN` prefix whenever the
+Cache name `elah-<content-hash>-2.0.0` (`sw.js`): the hash is stamped
+by the bundle builders from precached contents after QA stripping
+(`scripts/sw_cache.js`), so no manual bump is needed whenever the
 shipped bundle changes without a `package.json` version bump. v6 marks
 the QA-stripped bundle becoming the only served artifact; v7 adds the
 post-processing chain to the optional precache (install-then-offline

@@ -465,6 +465,24 @@ test('environment: disposeBiomeKit frees shared resources once', () => {
   disposeBiomeKit(null); // no throw
 });
 
+test('environment: kit colliders do not accumulate across retry/chapter switch', () => {
+  const THREE = fakeTHREE();
+  const host = [{ x: 0, z: 0, r: 1 }]; // base-world collider must survive
+  const a = buildBiomeKit(THREE, { run: 13 }, { colliders: host });
+  const n = host.length;
+  assert.ok(n > 1, 'kit adds colliders');
+  disposeBiomeKit(a);
+  assert.equal(host.length, 1, 'dispose removes only kit colliders');
+  const b = buildBiomeKit(THREE, { run: 13 }, { colliders: host });
+  assert.equal(host.length, n, 'retry rebuild restores same count, no duplication');
+  disposeBiomeKit(b); disposeBiomeKit(b); // idempotent
+  assert.equal(host.length, 1);
+  const c = buildBiomeKit(THREE, { run: 14 }, { colliders: host });
+  assert.ok(host.length > 1);
+  disposeBiomeKit(c);
+  assert.equal(host.length, 1, 'same-world chapter switch leaves no phantom colliders');
+});
+
 test('retention/i18n/world: chapter counting, prototype-safe t, world parity', () => {
   // Adullam forge flag is not a chapter.
   assert.equal(nextGoal({ done: { adullam_forge: true } }).id, 'first-fight');
