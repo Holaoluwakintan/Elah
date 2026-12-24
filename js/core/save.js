@@ -10,7 +10,7 @@ export const UP0 = () => ({ staff: 0, sling: 0, bronze: 0, jaw: 0, spirit: 0, sw
 // WASD/QE used to be reserved; they are now the remappable movement/camera
 // defaults below, so they swap like any other binding instead of stranding
 // a swapped action on a key normalisation would later reject.
-export const RESERVED_KEYS = Object.freeze(new Set(['KeyC','KeyL','Enter','Escape']));
+export const RESERVED_KEYS = Object.freeze(new Set(['KeyC','KeyL','Enter','Escape','ShiftLeft','ShiftRight','Tab','F9']));
 // Movement/camera first so an existing save (no movement keys stored) keeps
 // WASD + arrows and Q/E exactly as before. cameraRight and interact share
 // KeyE by default, as they always have: E turns the camera in battle and
@@ -36,7 +36,7 @@ export function normalizeSettings(raw, defaults = {}) {
   // to any still-unused default (then a spare digit key), so the result is
   // always a usable map with no two unrelated actions on one key.
   const sharedPair=(action,code)=>code===DEFAULT_REMAP.cameraRight&&(action==='cameraRight'||action==='interact')&&Object.entries(remap).every(([a,c])=>c!==code||a==='cameraRight'||a==='interact');
-  for(const [action,fallback] of Object.entries(DEFAULT_REMAP)){let code=typeof remapSrc[action]==='string'&&/^(Key[A-Z]|Digit[0-9]|Space|ShiftLeft|ShiftRight|ArrowUp|ArrowDown|ArrowLeft|ArrowRight)$/.test(remapSrc[action])&&!RESERVED_KEYS.has(remapSrc[action])?remapSrc[action]:fallback; if(used.has(code)&&!sharedPair(action,code))code=fallback; if(used.has(code)&&!sharedPair(action,code))code=[...Object.values(DEFAULT_REMAP),'Digit1','Digit2','Digit3','Digit4','Digit5'].find(c=>!used.has(c))||fallback; remap[action]=code;used.add(code);}
+  for(const [action,fallback] of Object.entries(DEFAULT_REMAP)){let code=typeof remapSrc[action]==='string'&&/^(Key[A-Z]|Digit[0-9]|Space|ArrowUp|ArrowDown|ArrowLeft|ArrowRight)$/.test(remapSrc[action])&&!RESERVED_KEYS.has(remapSrc[action])?remapSrc[action]:fallback; if(used.has(code)&&!sharedPair(action,code))code=fallback; if(used.has(code)&&!sharedPair(action,code))code=[...Object.values(DEFAULT_REMAP),'Digit1','Digit2','Digit3','Digit4','Digit5'].find(c=>!used.has(c))||fallback; remap[action]=code;used.add(code);}
   const padSrc=(s.padRemap&&typeof s.padRemap==='object'&&!Array.isArray(s.padRemap))?s.padRemap:{};
   const padRemap={}; const padUsed=new Set();
   for(const [action,fallback] of Object.entries(DEFAULT_PAD_REMAP)){let btn=(Number.isInteger(padSrc[action])&&padSrc[action]>=0&&padSrc[action]<=11)?padSrc[action]:fallback; if(padUsed.has(btn))btn=fallback; if(padUsed.has(btn))btn=Object.values(DEFAULT_PAD_REMAP).find(c=>!padUsed.has(c))??fallback; padRemap[action]=btn;padUsed.add(btn);}

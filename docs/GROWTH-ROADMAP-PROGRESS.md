@@ -1103,3 +1103,42 @@ merge, deploy, sign, submit, public online, or P0-6 decision.
   static-serving dev symlink/bundle-hash gaps; trust-proxy/origin
   hardening; lobby atomicity/readiness; FPS/AQE measurement honesty.
   Yorùbá remains DRAFT; human/device/SR evidence still required.
+
+## 43. Audit-fix batch 2 (2026-12-24)
+
+Continuing the §42 audit list. No character work, spend, contact, merge,
+deploy, sign, submit, public online, or P0-6 decision.
+
+- **One-hand tap/hold:** the stick zone no longer swallows the promised
+  tap-empty-screen attack — a quick no-move tap in the zone attacks, and
+  holding the zone still feeds Hold to Attack (`IN.attackZone`); moving
+  the stick past 12px cancels both, so movement never attacks.
+- **Modal input grace:** held Enter/Space key-repeat is swallowed while a
+  dialog/panel is topmost, so a held key cannot choose/buy/retry through
+  a panel that opens under it.
+- **Remap:** Shift/Tab/F9 join the reserved fixed keys (Shift already
+  dodges/sprints; existing Shift bindings normalise back to defaults),
+  the fixed-keys note names them EN/Yorùbá DRAFT, and keyboard/gamepad
+  remap grids restore focus to the action button after listen/cancel/
+  complete instead of dropping focus to body.
+- **Gyro calibrate:** label and button no longer share the "Gyro Aim"
+  accessible name, and clicking the label focuses the button instead of
+  calibrating.
+- **Beta report:** diagnostics preview refreshes when Settings opens and
+  on every field change (preview matches copy/download/share), clearing
+  a sent draft also clears the visible fields, download no longer clears
+  the draft (a cancelled save cannot lose the report), and the preview
+  is no longer an aria-live region that could announce the whole report.
+- **FPS/AQE honesty:** FPS is measured from the raw frame delta (clamped
+  only for gameplay), so it can report below 20 instead of bottoming out
+  at the 0.05s clamp; AQE does not evaluate while paused or hidden.
+- Perf ceilings minimally raised with recorded justification (§43 shell
+  +~1.2KB raw/+~0.3KB gzip, precache +~1.3KB; no new files/assets/
+  requests/draw calls).
+- Still open from the audits (not claimed fixed): extraction/settings
+  focus restoration, upgrade-panel focus, Tier B instruction i18n,
+  ranged multiplayer projectile validation and sequence reset, save
+  quarantine/cross-tab resurrection, PWA offline range/query gaps,
+  static-serving dev symlink/bundle-hash gaps, trust-proxy/origin
+  hardening, lobby atomicity/readiness. Yorùbá remains DRAFT;
+  human/device/SR evidence still required.

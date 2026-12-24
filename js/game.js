@@ -2710,9 +2710,9 @@ let STATS = () => LEVEL === 11
   : ({ maxHp: 100 + 30 * G.up.bronze, staff: 24 * (1 + 0.3 * G.up.staff), sling: 30 * (1 + 0.4 * G.up.sling), slingCd: Math.max(0.45, 0.95 - 0.17 * G.up.sling), spiritGain: 0.7, wave: 38 });
 
 // ------------------------------------------------------------------ input
-const IN = { x: 0, y: 0, kx: 0, ky: 0, q: null, keys: {}, push: false, pushLatch: false, sprintLatch: false, attackTouch: false, attackPad: false };
+const IN = { x: 0, y: 0, kx: 0, ky: 0, q: null, keys: {}, push: false, pushLatch: false, sprintLatch: false, attackTouch: false, attackPad: false, attackZone: false };
 const isOneHandLayout = (tl = SETTINGS.touchLayout) => typeof tl === 'string' && tl.startsWith('one-');
-const attackHeld = () => !!(IN.attackTouch || IN.attackPad || IN.keys[SETTINGS.remap.attack] || IN.keys.Enter);
+const attackHeld = () => !!(IN.attackTouch || IN.attackPad || IN.attackZone || IN.keys[SETTINGS.remap.attack] || IN.keys.Enter);
 let _holdAttackWas = false, _holdAttackArmed = false;
 const holdAttackValid = () => !!SETTINGS.holdAttack && G.phase === 'play' && !G.paused && !G.cine && !G.nonCombat && G.stage !== 'escape' && !!P && !P.bound && !['dead','push','spirit','execute','cine','hit','bound'].includes(P.state) && !document.querySelector('#covenant-screen.show,#relic-screen.show,#blessing-screen.show,#upgrade.show,#confirm-dialog.show,#settings.show');
 function tickHoldAttack() { const physical = attackHeld(); if (!SETTINGS.holdAttack || !physical) { _holdAttackWas = false; _holdAttackArmed = false; return; } if (!_holdAttackWas) { _holdAttackWas = true; _holdAttackArmed = holdAttackValid(); return; } if (!holdAttackValid()) _holdAttackArmed = false; }
@@ -2768,13 +2768,13 @@ document.addEventListener('keydown', (e) => {
 });
 
 function setupInput() {
-  const stick = $('stick'), knob = $('knob'), zone = $('stick-zone'); let sid = null, cx = 0, cy = 0; const R = 52;
+  const stick = $('stick'), knob = $('knob'), zone = $('stick-zone'); let sid = null, cx = 0, cy = 0, sDown = 0, sMoved = false; const R = 52;
   const cap = (el, id) => { try { el.setPointerCapture(id); } catch (e) { /* synthetic/inactive pointer */ } };
   const homeStick = () => { stick.style.right = 'auto'; stick.style.left = (SETTINGS.touchLayout === 'left' || SETTINGS.touchLayout === 'left-large' || SETTINGS.touchLayout === 'one-right' || SETTINGS.touchLayout === 'one-right-large') ? 'calc(100% - 110px)' : '110px'; stick.style.top = 'calc(100% - 110px)'; knob.style.transform = ''; stick.classList.remove('active'); };
-  zone.addEventListener('pointerdown', (e) => { if (sid !== null) return; sid = e.pointerId; cap(zone, sid); cx = e.clientX; cy = e.clientY; stick.style.left = cx + 'px'; stick.style.top = cy + 'px'; stick.classList.add('active'); audioInit(); e.preventDefault(); });
-  zone.addEventListener('pointermove', (e) => { if (e.pointerId !== sid) return; let dx = e.clientX - cx, dy = e.clientY - cy; const d = Math.hypot(dx, dy); if (d > R) { dx *= R / d; dy *= R / d; } knob.style.transform = `translate(${dx}px,${dy}px)`; IN.x = dx / R; IN.y = dy / R; });
-  const endStick = (e) => { if (e.pointerId !== sid) return; sid = null; IN.x = IN.y = 0; homeStick(); };
-  zone.addEventListener('pointerup', endStick); zone.addEventListener('pointercancel', endStick); zone.addEventListener('lostpointercapture', endStick);
+  zone.addEventListener('pointerdown', (e) => { if (sid !== null) return; sid = e.pointerId; cap(zone, sid); cx = e.clientX; cy = e.clientY; sDown = performance.now(); sMoved = false; if (isOneHandLayout()) IN.attackZone = true; stick.style.left = cx + 'px'; stick.style.top = cy + 'px'; stick.classList.add('active'); audioInit(); e.preventDefault(); });
+  zone.addEventListener('pointermove', (e) => { if (e.pointerId !== sid) return; let dx = e.clientX - cx, dy = e.clientY - cy; const d = Math.hypot(dx, dy); if (d > 12) { sMoved = true; IN.attackZone = false; } if (d > R) { dx *= R / d; dy *= R / d; } knob.style.transform = `translate(${dx}px,${dy}px)`; IN.x = dx / R; IN.y = dy / R; });
+  const endStick = (click) => (e) => { if (e.pointerId !== sid) return; const tap = click && isOneHandLayout() && !sMoved && performance.now() - sDown < 300 && G.phase === 'play' && !SETTINGS.holdAttack; sid = null; IN.x = IN.y = 0; IN.attackZone = false; homeStick(); if (tap) press('attack'); };
+  zone.addEventListener('pointerup', endStick(true)); zone.addEventListener('pointercancel', endStick(false)); zone.addEventListener('lostpointercapture', endStick(false));
   // Combat buttons track every holding finger (P1-8): one finger lifting
   // or sliding off must not cancel another finger's hold (sprint/push),
   // and a press on a button never becomes a camera drag.
@@ -2803,7 +2803,7 @@ function setupInput() {
   canvas.addEventListener('lostpointercapture', endDrag(false));
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
   // Blur/backgrounding can swallow pointerup: never leave stuck inputs.
-  const resetTouch = () => { sid = null; did = null; IN.x = IN.y = 0; IN.push = false; IN.sprintBtn = false; IN.attackTouch = false; IN.attackPad = false; clearLatches(); IN.keys = {}; held.forEach((ids) => ids.clear()); document.querySelectorAll('#touch .down').forEach((b) => b.classList.remove('down')); homeStick(); };
+  const resetTouch = () => { sid = null; did = null; IN.x = IN.y = 0; IN.push = false; IN.sprintBtn = false; IN.attackTouch = false; IN.attackPad = false; IN.attackZone = false; clearLatches(); IN.keys = {}; held.forEach((ids) => ids.clear()); document.querySelectorAll('#touch .down').forEach((b) => b.classList.remove('down')); homeStick(); };
   addEventListener('blur', resetTouch);
   document.addEventListener('visibilitychange', () => { if (document.hidden) resetTouch(); });
   addEventListener('keydown', (e) => {
@@ -3222,6 +3222,7 @@ document.addEventListener('keydown', (e) => {
   // A hidden-toggled dialog overlays any .screen, so it wins the trap.
   const top = HIDDEN_DIALOG_IDS.map(id => $(id)).find(el => el && !el.classList.contains('hidden')) || topUiScreen();
   if (!top || !(DIALOG_IDS.includes(top.id) || HIDDEN_DIALOG_IDS.includes(top.id))) return;
+  if (e.repeat && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); e.stopPropagation(); return; }
   if (e.key === 'Tab') {
     const items = visibleFocusables(top);
     if (!items.length) { e.preventDefault(); top.focus({ preventScroll: true }); return; }
@@ -6713,15 +6714,15 @@ const AQE = {
 function frame() {
   requestAnimationFrame(frame);
   const _frameAt = performance.now(); if (_lastFrameAt) { G.frameMs = G.frameMs || []; G.frameMs.push(_frameAt - _lastFrameAt); if (G.frameMs.length > 600) G.frameMs.shift(); } _lastFrameAt = _frameAt;
-  let rdt = Math.min(clock.getDelta(), 0.05);
-  frames++; fpsAcc += rdt; fpsT += rdt;
+  const rawDt = clock.getDelta(); let rdt = Math.min(rawDt, 0.05);
+  const fpsDt = Math.min(rawDt, 1); frames++; fpsAcc += fpsDt; fpsT += fpsDt;
   if (fpsT >= 1) {  // evaluate every 1 second (more responsive than 2s)
     const fps = frames / fpsAcc;
     G.fps = Math.round(fps);
     G.fpsLog.push(G.fps);
     if (G.fpsLog.length > 120) G.fpsLog.shift();
     frames = 0; fpsAcc = 0; fpsT = 0;
-    if (ADAPT && (G.phase === 'play' || G.phase === 'adullam')) {
+    if (ADAPT && !G.paused && !document.hidden && (G.phase === 'play' || G.phase === 'adullam')) {
       if (fps < AQE.DOWN_THRESH) {
         AQE.lowFor += 1;
         AQE.highFor = 0;
@@ -7025,7 +7026,7 @@ function renderSessionSummary(){
     done, score: (SAVE.growth?.bestScore || 0).toLocaleString(), wave: SAVE.highWave || 0,
   }) + ' · ' + sessionLine();
 }
-function clearBetaDraft(){try{localStorage.removeItem('elah-beta-draft');}catch(e){} _betaReportId=null;}
+function clearBetaDraft(){try{localStorage.removeItem('elah-beta-draft');}catch(e){} _betaReportId=null; for(const id of ['beta-category','beta-severity','beta-frequency']){const el=$(id);if(el)el.selectedIndex=0;} const fb=$('beta-feedback');if(fb)fb.value=''; renderDiagnostics();}
 async function copyBetaReport(){
   const text = betaDiagnostics();
   try { await navigator.clipboard.writeText(text); clearBetaDraft(); toastText(tx('toast.betaCopied','✅ Beta report copied — paste it to the Blossom team.'), 3200); }
@@ -7034,7 +7035,7 @@ async function copyBetaReport(){
 function downloadBetaReport(){
   const blob = new Blob([betaDiagnostics()], { type: 'text/plain' });
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'elah-beta-report.txt'; a.click();
-  after(2000, () => URL.revokeObjectURL(a.href)); clearBetaDraft(); toastText(tx('toast.betaDownloaded','✅ Beta report downloaded.'), 3200);
+  after(2000, () => URL.revokeObjectURL(a.href)); toastText(tx('toast.betaDownloaded','✅ Beta report downloaded.'), 3200);
 }
 async function shareBetaReport(){
   const text = betaDiagnostics();
@@ -7047,7 +7048,7 @@ function initBetaDraft(){
   try{const d=JSON.parse(localStorage.getItem('elah-beta-draft')||'null');
     if(d)for(const id of ids){const el=$(id);if(el&&typeof d[id]==='string')el.value=d[id];}}catch(e){}
   for(const id of ids){const el=$(id);if(!el)continue;const save=()=>{try{const d={};for(const i of ids)d[i]=$(i)?$(i).value:'';localStorage.setItem('elah-beta-draft',JSON.stringify(d));}catch(e){}};
-    el.addEventListener('input',save);el.addEventListener('change',save);}
+    const refresh=()=>{save();renderDiagnostics();}; el.addEventListener('input',refresh);el.addEventListener('change',refresh);}
 }
 function applyLanguage(){
   if(!I18N)ensureI18n();
@@ -7084,7 +7085,7 @@ function applyLanguage(){
   aria('prompt','objective.label');
   setI('btn-pause-adullam','menu.returnAdullam');setI('btn-psettings','pause.settings');setI('rotate-text','menu.rotate');
   setI('beta-refresh','settings.refreshDiagnostics');setI('beta-privacy-note','settings.betaPrivacyNote');
-  setI('set-gyro-label','settings.gyroAim');setI('set-camera-label','settings.cameraSensitivity');setI('set-gyrosens-label','settings.gyroSensitivity');setI('set-gyro-cal-label','settings.gyroAim');setI('set-gyro-cal','settings.gyroCalibrate');setI('set-touch-opacity-label','settings.touchOpacity');setI('set-push-mode-label','settings.pushMode');setI('set-sprint-mode-label','settings.sprintMode');setI('set-hold-toggle-note','settings.holdToggleNote');
+  setI('set-gyro-label','settings.gyroAim');setI('set-camera-label','settings.cameraSensitivity');setI('set-gyrosens-label','settings.gyroSensitivity');setI('set-gyro-cal-label','settings.gyroCalibrate');setI('set-gyro-cal','settings.gyroCalibrate');setI('set-touch-opacity-label','settings.touchOpacity');setI('set-push-mode-label','settings.pushMode');setI('set-sprint-mode-label','settings.sprintMode');setI('set-hold-toggle-note','settings.holdToggleNote');
   setI('set-hudscale-label','settings.hudScale');setI('set-inverty-label','settings.invertY');setI('set-leftstick-label','settings.leftStickCamera');setI('set-nnote','settings.narratorNote');
   setI('set-difficulty-label','settings.difficulty');setI('set-difficulty-note','settings.difficultyNote');
   setI('set-subsize-label','a11y.subtitleSize');setI('set-save-note','settings.saveNote');setI('set-apply','settings.restartToApply');
@@ -7784,7 +7785,7 @@ function renderSettings() {
   const expBtn = $('set-export-save'); if (expBtn) expBtn.style.display = '';
   const impBtn = $('set-import-save'); if (impBtn) impBtn.style.display = '';
 }
-function openSettings(from, setup = false) { setFrom = from; settingsSetup = !!setup; const banner = $('setup-banner'); if (banner) banner.hidden = !setup; show(from, false); renderSettings(); show('settings'); const box = document.querySelector('#settings .setbox'); if (box) box.scrollTop = 0; if (setup) { const lang = document.querySelector('#set-lang button.on') || document.querySelector('#set-lang button'); if (lang) { lang.focus({ preventScroll: true }); lang.scrollIntoView({ block: 'center' }); } } }
+function openSettings(from, setup = false) { setFrom = from; settingsSetup = !!setup; const banner = $('setup-banner'); if (banner) banner.hidden = !setup; show(from, false); renderSettings(); renderDiagnostics(); show('settings'); const box = document.querySelector('#settings .setbox'); if (box) box.scrollTop = 0; if (setup) { const lang = document.querySelector('#set-lang button.on') || document.querySelector('#set-lang button'); if (lang) { lang.focus({ preventScroll: true }); lang.scrollIntoView({ block: 'center' }); } } }
 $('btn-settings').onclick = () => { audioInit(); openSettings('menu'); };
 $('btn-psettings').onclick = () => openSettings('paused');
 if($('btn-pause-report'))$('btn-pause-report').onclick=()=>{openSettings('paused');const bb=$('beta-box');if(bb){bb.open=true;renderDiagnostics();const fb=$('beta-feedback');if(fb)fb.focus();}};
@@ -7794,7 +7795,7 @@ $('set-apply').onclick = () => { location.reload(); };
 $('set-music').oninput = (e) => { SETTINGS.music = e.target.value / 100; saveSettings(); if (AU.musicOut) AU.musicOut.gain.value = SETTINGS.music; };
 $('set-sfx').oninput = (e) => { SETTINGS.sfx = e.target.value / 100; saveSettings(); if (AU.master) AU.master.gain.value = 0.6 * SETTINGS.sfx; };
 $('set-sfx').onchange = () => SFX.hit();
-document.querySelectorAll('.srow label').forEach(l=>l.onclick=()=>{const row=l.parentElement,t=row.querySelector('button.tog:not(:disabled)');if(t){t.click();t.focus();return;}const seg=row.querySelector('.seg button.on,.seg button');if(seg)seg.focus();});
+document.querySelectorAll('.srow label').forEach(l=>l.onclick=()=>{const row=l.parentElement,t=row.querySelector('button.tog:not(:disabled)');if(t){if(t.id==='set-gyro-cal'){t.focus();return;}t.click();t.focus();return;}const seg=row.querySelector('.seg button.on,.seg button');if(seg)seg.focus();});
 $('set-vib').onclick = () => { SETTINGS.vib = !SETTINGS.vib; saveSettings(); renderSettings(); vibrate(40); };
 const bMotion = $('set-motion'); if (bMotion) bMotion.onclick = () => { SETTINGS.reducedMotion = !SETTINGS.reducedMotion; saveSettings(); applyReducedMotion(); renderSettings(); };
 const bShake = $('set-shake'); if (bShake) bShake.onclick = () => { SETTINGS.shake = !SETTINGS.shake; saveSettings(); renderSettings(); };
@@ -7818,10 +7819,10 @@ if($('set-contrast'))$('set-contrast').onclick=()=>{SETTINGS.highContrast=!SETTI
 if($('set-flash'))$('set-flash').onclick=()=>{SETTINGS.flashReduction=!SETTINGS.flashReduction;saveSettings();applyAccessibilitySettings();renderSettings();};
 if($('set-captions'))$('set-captions').onclick=()=>{SETTINGS.soundCaptions=!SETTINGS.soundCaptions;saveSettings();renderSettings();if(SETTINGS.soundCaptions)soundCaption('caption.incomingAttack',{},1800);};
 let remapListening=null;
-function renderRemap(){const grid=$('remap-grid');if(!grid)return;grid.innerHTML='';for(const action of Object.keys(DEFAULT_REMAP)){const b=document.createElement('button');b.type='button';b.dataset.remap=action;b.className=remapListening===action?'listening':'';const labelKey={forward:'action.forward',back:'action.back',left:'action.left',right:'action.right',cameraLeft:'action.cameraLeft',cameraRight:'action.cameraRight',attack:'action.staff',sling:'action.sling',dodge:'action.dodge',parry:'action.parry',execute:'action.execute',interact:'action.interact',push:'action.pushPillars',pause:'action.pause'}[action];const label=I18N?i18n(SETTINGS.lang||'en',labelKey):action.toUpperCase();b.textContent=remapListening===action?tx('settings.remapPressKey','PRESS KEY · '+label,{action:label}):label+' · '+SETTINGS.remap[action].replace('Key','').replace('Space','SPACE').replace('Arrow','');b.onclick=()=>{remapListening=action;renderRemap();};grid.appendChild(b);}}
-addEventListener('keydown',e=>{if(padRemapListening&&e.code==='Escape'){padRemapListening=null;renderPadRemap();e.preventDefault();e.stopImmediatePropagation();return;}if(!remapListening)return;e.preventDefault();e.stopImmediatePropagation();if(e.code==='Escape'){remapListening=null;renderRemap();return;}if(!/^(Key[A-Z]|Digit[0-9]|Space|ShiftLeft|ShiftRight|ArrowUp|ArrowDown|ArrowLeft|ArrowRight)$/.test(e.code)){toastText(tx('settings.remapInvalid','That key cannot be used for remapping.'),2200);return;}if(RESERVED_KEYS.has(e.code)){toastText(I18N?i18n(SETTINGS.lang||'en','remap.reserved'):'That key is reserved for a fixed control. Choose another key.',2600);return;}const action=remapListening;const oldCode=SETTINGS.remap[action];for(const other of Object.keys(SETTINGS.remap))if(other!==action&&SETTINGS.remap[other]===e.code&&!(e.code===oldCode))SETTINGS.remap[other]=oldCode;SETTINGS.remap[action]=e.code;remapListening=null;saveSettings();renderRemap();toastText(tx('settings.remapDone',action.toUpperCase()+' is now '+e.code.replace('Key',''),{action:curLang()==='yo'&&I18N?i18n('yo',{forward:'action.forward',back:'action.back',left:'action.left',right:'action.right',cameraLeft:'action.cameraLeft',cameraRight:'action.cameraRight',attack:'action.staff',sling:'action.sling',dodge:'action.dodge',parry:'action.parry',execute:'action.execute',interact:'action.interact',push:'action.pushPillars',pause:'action.pause'}[action]):action.toUpperCase(),key:e.code.replace('Key','')}),1800);},true);
+function renderRemap(focusAction){const grid=$('remap-grid');if(!grid)return;grid.innerHTML='';for(const action of Object.keys(DEFAULT_REMAP)){const b=document.createElement('button');b.type='button';b.dataset.remap=action;b.className=remapListening===action?'listening':'';const labelKey={forward:'action.forward',back:'action.back',left:'action.left',right:'action.right',cameraLeft:'action.cameraLeft',cameraRight:'action.cameraRight',attack:'action.staff',sling:'action.sling',dodge:'action.dodge',parry:'action.parry',execute:'action.execute',interact:'action.interact',push:'action.pushPillars',pause:'action.pause'}[action];const label=I18N?i18n(SETTINGS.lang||'en',labelKey):action.toUpperCase();b.textContent=remapListening===action?tx('settings.remapPressKey','PRESS KEY · '+label,{action:label}):label+' · '+SETTINGS.remap[action].replace('Key','').replace('Space','SPACE').replace('Arrow','');b.onclick=()=>{remapListening=action;renderRemap(action);};grid.appendChild(b);}if(focusAction){const f=grid.querySelector(`[data-remap="${focusAction}"]`);if(f)f.focus({preventScroll:true});}}
+addEventListener('keydown',e=>{if(padRemapListening&&e.code==='Escape'){const a=padRemapListening;padRemapListening=null;renderPadRemap(a);e.preventDefault();e.stopImmediatePropagation();return;}if(!remapListening)return;e.preventDefault();e.stopImmediatePropagation();if(e.code==='Escape'){const a=remapListening;remapListening=null;renderRemap(a);return;}if(!/^(Key[A-Z]|Digit[0-9]|Space|ArrowUp|ArrowDown|ArrowLeft|ArrowRight)$/.test(e.code)){toastText(tx('settings.remapInvalid','That key cannot be used for remapping.'),2200);return;}if(RESERVED_KEYS.has(e.code)){toastText(I18N?i18n(SETTINGS.lang||'en','remap.reserved'):'That key is reserved for a fixed control. Choose another key.',2600);return;}const action=remapListening;const oldCode=SETTINGS.remap[action];for(const other of Object.keys(SETTINGS.remap))if(other!==action&&SETTINGS.remap[other]===e.code&&!(e.code===oldCode))SETTINGS.remap[other]=oldCode;SETTINGS.remap[action]=e.code;remapListening=null;saveSettings();renderRemap(action);toastText(tx('settings.remapDone',action.toUpperCase()+' is now '+e.code.replace('Key',''),{action:curLang()==='yo'&&I18N?i18n('yo',{forward:'action.forward',back:'action.back',left:'action.left',right:'action.right',cameraLeft:'action.cameraLeft',cameraRight:'action.cameraRight',attack:'action.staff',sling:'action.sling',dodge:'action.dodge',parry:'action.parry',execute:'action.execute',interact:'action.interact',push:'action.pushPillars',pause:'action.pause'}[action]):action.toUpperCase(),key:e.code.replace('Key','')}),1800);},true);
 if($('remap-reset'))$('remap-reset').onclick=()=>{SETTINGS.remap={...DEFAULT_REMAP};remapListening=null;saveSettings();renderRemap();};
-function renderPadRemap(){const grid=$('pad-remap-grid');if(!grid)return;grid.innerHTML='';for(const action of Object.keys(DEFAULT_PAD_REMAP)){const b=document.createElement('button');b.type='button';b.dataset.padRemap=action;b.className=padRemapListening===action?'listening':'';const labelKey={attack:'action.staff',sling:'action.sling',dodge:'action.dodge',parry:'action.parry',execute:'action.execute',lock:'action.lockOn',push:'action.pushPillars',pause:'action.pause'}[action];const label=I18N?i18n(SETTINGS.lang||'en',labelKey):action.toUpperCase();b.textContent=padRemapListening===action?(I18N?i18n(SETTINGS.lang||'en','settings.padRemapPress',{action:label}):'PRESS BUTTON · '+label):label+' · '+PAD_BUTTON_LABELS[SETTINGS.padRemap[action]];b.onclick=()=>{padRemapListening=padRemapListening===action?null:action;renderPadRemap();};grid.appendChild(b);}}
+function renderPadRemap(focusAction){const grid=$('pad-remap-grid');if(!grid)return;grid.innerHTML='';for(const action of Object.keys(DEFAULT_PAD_REMAP)){const b=document.createElement('button');b.type='button';b.dataset.padRemap=action;b.className=padRemapListening===action?'listening':'';const labelKey={attack:'action.staff',sling:'action.sling',dodge:'action.dodge',parry:'action.parry',execute:'action.execute',lock:'action.lockOn',push:'action.pushPillars',pause:'action.pause'}[action];const label=I18N?i18n(SETTINGS.lang||'en',labelKey):action.toUpperCase();b.textContent=padRemapListening===action?(I18N?i18n(SETTINGS.lang||'en','settings.padRemapPress',{action:label}):'PRESS BUTTON · '+label):label+' · '+PAD_BUTTON_LABELS[SETTINGS.padRemap[action]];b.onclick=()=>{padRemapListening=padRemapListening===action?null:action;renderPadRemap(action);};grid.appendChild(b);}if(focusAction){const f=grid.querySelector(`[data-pad-remap="${focusAction}"]`);if(f)f.focus({preventScroll:true});}}
 if($('pad-remap-reset'))$('pad-remap-reset').onclick=()=>{SETTINGS.padRemap={...DEFAULT_PAD_REMAP};padRemapListening=null;saveSettings();renderPadRemap();};
 document.querySelectorAll('#set-touch-layout button').forEach(b => b.onclick = () => {
   SETTINGS.touchLayout = b.dataset.tl;

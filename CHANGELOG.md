@@ -8,7 +8,7 @@ embeds the version so PWA updates cannot be trapped on a stale build.
 ## 2.0.0 — unreleased (roadmap Phases 0–10 + growth build, 2026-12-23)
 - In-game build label is `2.0.0-beta.1` until delight's P0-6 freeze
   decision (`docs/P0-6-FREEZE-DECISION-PACK.md`); package/Android stay
-  2.0.0. Growth §§36–42 (audit batches, one-hand, label/instruction i18n, hold-to-attack/auto-lock, first-run setup, text scaling, one-hand+large, endless
+  2.0.0. Growth §§36–43 (audit batches, one-hand, label/instruction i18n, hold-to-attack/auto-lock, first-run setup, text scaling, one-hand+large, endless
   exit/overlay/cross-tab/SW/server fixes, generated control hints,
   settings summary focus, stable beta report ID + draft persistence,
   one-hand short-height scaling, generated Yorùbá review sheet) are

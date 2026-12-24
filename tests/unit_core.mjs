@@ -59,7 +59,8 @@ test('normalizeSettings validates and clamps', () => {
   assert.equal(normalizeSettings([], {}).q, 'auto');
   const custom=normalizeSettings({difficulty:'mighty',cameraSens:9,subtitleSize:'xlarge',highContrast:true,remap:{attack:'KeyU',sling:'KeyU',parry:'bad'}},{});
   assert.equal(custom.difficulty,'mighty');assert.equal(custom.cameraSens,2);assert.equal(custom.subtitleSize,'xlarge');assert.equal(custom.highContrast,true);
-  assert.equal(normalizeSettings({remap:{attack:'KeyW',sling:'KeyC'}},{}).remap.attack,DEFAULT_REMAP.attack);assert.equal(normalizeSettings({remap:{interact:'KeyE'}},{}).remap.interact,'KeyE');assert.equal(custom.remap.attack,'KeyU');assert.notEqual(custom.remap.sling,'KeyU');assert.equal(custom.remap.parry,DEFAULT_REMAP.parry);
+  assert.equal(normalizeSettings({remap:{attack:'KeyW',sling:'KeyC'}},{}).remap.attack,DEFAULT_REMAP.attack);
+  assert.equal(normalizeSettings({remap:{attack:'ShiftLeft'}},{}).remap.attack,DEFAULT_REMAP.attack);assert.equal(normalizeSettings({remap:{interact:'KeyE'}},{}).remap.interact,'KeyE');assert.equal(custom.remap.attack,'KeyU');assert.notEqual(custom.remap.sling,'KeyU');assert.equal(custom.remap.parry,DEFAULT_REMAP.parry);
   assert.ok(DIFFICULTY.story.taken<1&&DIFFICULTY.mighty.taken>1);
   // HUD size clamps to the slider range; junk falls back to 100%.
   assert.equal(normalizeSettings({hudScale:9},{}).hudScale,1.5);

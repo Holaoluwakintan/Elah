@@ -156,7 +156,7 @@
     <div class="srow"><label id="set-leftstick-label">Left-Stick Camera</label><button class="tog" id="set-leftstick" aria-labelledby="set-leftstick-label" aria-pressed="false"></button></div>
     <div class="srow"><label id="set-gyro-label">Gyro Aim</label><button class="tog" id="set-gyro" aria-labelledby="set-gyro-label" aria-pressed="false"></button></div>
     <div class="srow"><label for="set-gyrosens" id="set-gyrosens-label">Gyro Sensitivity</label><input type="range" id="set-gyrosens" aria-label="Gyro sensitivity" min="40" max="200" step="5"><b id="set-gyrosens-value">100%</b></div>
-    <div class="srow"><label id="set-gyro-cal-label">Gyro Aim</label><button class="tog" id="set-gyro-cal" aria-labelledby="set-gyro-cal-label">CALIBRATE GYRO</button></div>
+    <div class="srow"><label id="set-gyro-cal-label">Calibrate Gyro</label><button class="tog" id="set-gyro-cal">CALIBRATE GYRO</button></div>
     <details class="beta-box" id="remap-box"><summary id="remap-summary">KEYBOARD CONTROLS · TAP TO REMAP</summary><div class="snote" id="remap-note">Choose an action, then press a key. Escape cancels. Movement and camera can be remapped too; arrow keys still move unless you assign them to another action. C, L, Enter and Escape stay fixed.</div><div class="remap-grid" id="remap-grid"></div><button id="remap-reset" type="button">RESET KEYS</button></details>
     <details class="beta-box" id="pad-remap-box"><summary id="pad-remap-summary">GAMEPAD CONTROLS · TAP TO REMAP</summary><div class="snote" id="pad-remap-note">Connect a controller, choose an action, then press a button (tap the action again or Escape to cancel). D-pad and menus (A confirm, B back, Start pause) stay fixed. RT, L3, R3 and Select keep their extra actions unless you assign them.</div><div class="remap-grid" id="pad-remap-grid"></div><button id="pad-remap-reset" type="button">RESET GAMEPAD</button></details>
     <h4 id="graphics-title">Graphics &amp; Sound</h4>
@@ -186,7 +186,7 @@
         <button id="beta-share" type="button">SHARE REPORT</button>
         <button id="beta-refresh" type="button">REFRESH DIAGNOSTICS</button>
       </div>
-      <pre id="beta-diagnostics" aria-live="polite" tabindex="0">Diagnostics loading…</pre>
+      <pre id="beta-diagnostics" aria-label="Beta diagnostics preview" tabindex="0">Diagnostics loading…</pre>
       <div class="beta-check" id="beta-checklist">
         <b>Beta checklist</b>
         <span>☐ Finish one chapter &nbsp; ☐ Try Last Stand &nbsp; ☐ Daily Trial</span>

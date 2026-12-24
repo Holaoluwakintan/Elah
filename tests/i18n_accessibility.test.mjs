@@ -860,3 +860,22 @@ test('§42 audit fixes: interact, gamepad controls, hold disarm, HUD/endless', a
   assert.ok(!game.includes('a.pos.copy(from)') && !game.includes('s.pos.copy(from)'));
   assert.match(game, /SETTINGS\.flashReduction \? '0' : reducedMotion\(\) \? '0\.35' : '1'/);
 });
+
+test('§43 audit fixes: one-hand zone tap/hold, beta draft, FPS/AQE, remap focus', async () => {
+  const fs = await import('node:fs');
+  const game = fs.readFileSync(new URL('../js/game.js', import.meta.url), 'utf8');
+  const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  assert.match(game, /attackZone: false/);
+  assert.match(game, /if \(isOneHandLayout\(\)\) IN\.attackZone = true/);
+  assert.match(game, /const tap = click && isOneHandLayout\(\) && !sMoved/);
+  assert.match(game, /e\.repeat && \(e\.key === 'Enter' \|\| e\.key === ' '\)/);
+  assert.match(game, /const rawDt = clock\.getDelta\(\); let rdt = Math\.min\(rawDt, 0\.05\)/);
+  assert.match(game, /ADAPT && !G\.paused && !document\.hidden/);
+  assert.ok(!html.includes('id="beta-diagnostics" aria-live'));
+  assert.match(game, /for\(const id of \['beta-category','beta-severity','beta-frequency'\]\)/);
+  assert.match(game, /const refresh=\(\)=>\{save\(\);renderDiagnostics\(\);\}/);
+  assert.ok(html.includes('id="set-gyro-cal-label">Calibrate Gyro</label>'));
+  assert.ok(!html.includes('id="set-gyro-cal" aria-labelledby'));
+  assert.match(game, /function renderRemap\(focusAction\)/);
+  assert.match(game, /function renderPadRemap\(focusAction\)/);
+});
