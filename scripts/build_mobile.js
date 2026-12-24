@@ -42,6 +42,11 @@ console.log('--- BUNDLING ELAH WARRIOR FOR MOBILE (www/) ---');
 let plan;
 try { plan = bundleExclusions.planBundleSource({ root: ROOT, rootFiles: ROOT_FILES, dirs: DIRS, isExcluded: excluded }); }
 catch (e) { console.error(`✗ ${e.message}`); process.exit(1); }
+{ // Same required shell as the web bundle (shared list, no drift).
+  const planned = new Set(plan.files);
+  const missing = bundleExclusions.REQUIRED_SHELL_FILES.filter(rel => !planned.has(rel));
+  if (missing.length) { console.error(`✗ required shell file missing from bundle source: ${missing.join(', ')}`); process.exit(1); }
+}
 const TMP = bundleExclusions.prepareTmpOut(WWW);
 let copiedFiles = 0, copiedBytes = 0;
 try {

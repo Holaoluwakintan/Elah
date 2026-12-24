@@ -836,7 +836,7 @@ test('audit §40: summary focusable, generated hints, stable beta id, review she
     assert.deepEqual(placeholders(STRINGS.yo[k]), placeholders(STRINGS.en[k]), k);
   }
   // Beta report ID stable + draft persisted + share path.
-  assert.match(game, /function betaReportId\(\)/);
+  assert.match(game, /function betaReportId\(forceNew=false\)/);
   assert.match(game, /elah-beta-draft/);
   assert.match(game, /navigator\.share/);
   // One-hand short-height scaling present.
@@ -891,7 +891,8 @@ test('§41 instruction i18n + hold/auto-lock + setup + text scale + one-hand+lar
   assert.match(game, /touch-one-large/);
   assert.match(css, /#touch\.touch-one\.touch-one-large #b-lock/);
   // Cross-tab settings apply touch layout + clear held/lock state.
-  assert.match(game, /applyTouchLayout\(\);if\(typeof syncLatchVisuals/);
+  assert.match(game, /applyCrossTabSettingsSideEffects\(prev\)/);
+  assert.match(game, /safe\(\(\) => applyTouchLayout\(\)\);/);
 });
 
 test('§42 audit fixes: interact, gamepad controls, hold disarm, HUD/endless', async () => {
@@ -1047,4 +1048,74 @@ test('boss/Samson/escape/growth i18n batch: EN byte-identical, YO draft, names/s
   assert.equal(STRINGS.en['toast.escapeCaught'], 'They have you! <b>Roll</b> out of their hands, or <b>hide</b> beside a rock.');
   assert.ok(game.includes('text: E.text, verse: E.verse, ref: E.ref'), 'escape story/verse stay English');
   assert.equal(LOCALE_META.yo.draft, true, 'all new Yoruba stays DRAFT');
+});
+
+test('§55 audit: language/save/settings/liveops/HUD/pad/beta client guards', async () => {
+  const fs = await import('node:fs');
+  const game = fs.readFileSync(new URL('../js/game.js', import.meta.url), 'utf8');
+  // Language rerender preserves boot/WebGL recovery buttons in #ltext and
+  // rerenders dynamic pause recap + menu copy (recursion-guarded).
+  assert.match(game, /lt&&!lt\.querySelector\('button'\)\)setI\('ltext','menu\.loading'\)/);
+  assert.match(game, /_applyLangDynamic/);
+  assert.match(game, /if\(G\.paused\)renderPauseRecap\(\);/);
+  assert.match(game, /safe\(\(\)=>renderMenu\(\)\);/);
+  // Corrupt/future v1: quarantined, future read-only, v1 deleted only
+  // after a verified v2 readback.
+  assert.match(game, /summary\.kind === 'future'[\s\S]*?quarantineSave\(rawV1\);[\s\S]*?SAVE_READ_ONLY = true; SAVE_BOOT_NOTICE = true; SAVE_V1_BLOCKED = true;/);
+  assert.match(game, /if \(!summary\.restorable\) \{[\s\S]*?quarantineSave\(rawV1\)/);
+  assert.match(game, /classifySaveRaw\(localStorage\.getItem\(SAVE_KEY\)\)\.kind === 'v2'\) localStorage\.removeItem\(SAVE_KEY_V1\)/);
+  assert.match(game, /if\(SAVE_V1_BLOCKED\)location\.reload\(\);/);
+  // Preserved backup metadata force-updates with the reused slot.
+  assert.match(game, /function notePreserved\(key, force = false\)/);
+  assert.match(game, /if \(!notePreserved\(SAVE_BACKUP_KEY, true\)\) return null;/);
+  assert.match(game, /notePreserved\(key, true\); return true;/);
+  // Cross-tab settings side effects: mute, latches, reduced motion,
+  // audio gains, gyro listener, narrator.
+  assert.match(game, /e\.key==='elah-mute'[\s\S]*?adoptMuteSetting\(e\.newValue\)/);
+  assert.match(game, /function adoptMuteSetting\(newValue\)/);
+  assert.match(game, /prev\.pushMode !== SETTINGS\.pushMode\) IN\.pushLatch = false;/);
+  assert.match(game, /prev\.sprintMode !== SETTINGS\.sprintMode\) IN\.sprintLatch = false;/);
+  assert.match(game, /AU\.musicOut\.gain\.value = SETTINGS\.music;/);
+  assert.match(game, /AU\.master\.gain\.value = 0\.6 \* SETTINGS\.sfx;/);
+  assert.match(game, /prev\.gyro !== SETTINGS\.gyro[\s\S]*?initGyro\(\)/);
+  assert.match(game, /prev\.narr && !SETTINGS\.narr[\s\S]*?narrStop\(\)/);
+  assert.match(game, /applyCrossTabSettingsSideEffects\(prev\)/);
+  // Live-Ops group save/import: transactional rollback, no false
+  // success, focus restored, import codes not truncated at 32 chars.
+  assert.match(game, /function liveOpsSaveTransaction\(mutate, analyticsType, analyticsData\)/);
+  assert.match(game, /if \(!writeSave\(\)\) \{ SAVE = normalizeSave\(JSON\.parse\(before\)\); return false; \}/);
+  assert.match(game, /refocusLiveOps\('lo-save-group'\)/);
+  assert.match(game, /refocusLiveOps\('lo-import-group'\)/);
+  assert.match(game, /groupData\.maxLength=16384;/);
+  assert.ok(!game.includes("writeSave();trackGrowth('group_save'"), 'group save no longer ignores write result');
+  assert.ok(!game.includes("writeSave();trackGrowth('group_import'"), 'group import no longer ignores write result');
+  // Focused HUD buttons keep native Enter/Space activation (detail 0,
+  // focus kept); mouse/touch clicks still blur.
+  assert.match(game, /ae\.id === 'btn-pause' \|\| ae\.id === 'btn-mute'/);
+  assert.match(game, /if \(e\.repeat && e\.code === 'Enter'\) e\.preventDefault\(\);/);
+  assert.match(game, /btn-pause'\)\.onclick = e => \{ togglePause\(\); if\(e&&e\.detail>0\)e\.currentTarget\.blur\(\); \}/);
+  assert.match(game, /btn-mute'\)\.onclick = e => \{[\s\S]*?if\(e&&e\.detail>0\)e\.currentTarget\.blur\(\);/);
+  // Gamepad remap focus on success and on disconnect (another pad
+  // remaining keeps listening and does not pause).
+  assert.match(game, /saveSettings\(\); renderPadRemap\(action\);/);
+  assert.match(game, /const remaining = navigator\.getGamepads/);
+  assert.match(game, /if \(!remaining && padRemapListening\) \{ const action = padRemapListening; padRemapListening = null; renderPadRemap\(action\); \}/);
+  // Beta diagnostics gate stale endless/wave/boss.
+  assert.match(game, /const endlessLive=!!G\.isEndless/);
+  assert.match(game, /const diagWave=endlessLive\?\(G\.hordeWave\|\|'-'\)/);
+  assert.match(game, /endless mode: \$\{endlessLive\?\(G\.endlessMode\|\|'-'\):'-'\}/);
+  assert.match(game, /\.find\(b=>b&&b\.alive&&b\.obj&&b\.obj\.visible\)/);
+  // FPS sampling only unpaused visible play/Adullam without modal hold,
+  // with gap reset.
+  assert.match(game, /const fpsSampling = !document\.hidden && !G\.paused\s+&& \(G\.phase === 'play' \|\| G\.phase === 'adullam'\)\s+&& !\(typeof modalHoldOpen === 'function' && modalHoldOpen\(\)\);/);
+  assert.match(game, /if \(fpsSampling && rawDt <= 0\.5\) \{/);
+  assert.match(game, /frames = 0; fpsAcc = 0; fpsT = 0; \/\/ gap \/ non-gameplay: reset the window/);
+  // Beta draft cross-tab adoption + persisted report ID + export rotation.
+  assert.match(game, /e\.key==='elah-beta-draft'[\s\S]*?adoptBetaDraft\(e\.newValue\)/);
+  assert.match(game, /function adoptBetaDraft\(newValue\)/);
+  assert.match(game, /document\.activeElement===el\)continue;/);
+  assert.match(game, /reportId:betaReportId\(rotate\)/);
+  assert.match(game, /function markBetaExported\(\)/);
+  assert.match(game, /markBetaExported\(\); toastText\(tx\('toast\.betaCopied'/);
+  assert.match(game, /betaReportId\(true\)/);
 });

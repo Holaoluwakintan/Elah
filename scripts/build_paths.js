@@ -31,6 +31,10 @@ function resolveBuildPaths(defaultRoot, defaultOutName) {
   if (!underTmp(root)) fail('ELAH_BUILD_ROOT must be under the OS temp directory');
   if (!underTmp(out)) fail('ELAH_BUILD_OUT must be under the OS temp directory');
   if (out === root || out.startsWith(root + path.sep)) fail('ELAH_BUILD_OUT must not be inside ELAH_BUILD_ROOT');
+  // The reverse overlap is destructive too: commitTmpOut renames OUT
+  // aside and recursively deletes the old tree, so a ROOT nested inside
+  // OUT would have its source deleted by a successful build.
+  if (root.startsWith(out + path.sep)) fail('ELAH_BUILD_ROOT must not be inside ELAH_BUILD_OUT');
   return { ROOT: root, OUT: out };
 }
 

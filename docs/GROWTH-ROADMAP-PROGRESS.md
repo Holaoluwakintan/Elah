@@ -1511,3 +1511,31 @@ code, not a public-online launch.
   refs, P0-6, Android/signing/store, Yorùbá native review, human/
   device/SR/balance, history, online launch. Online hidden/disabled;
   nothing merged, deployed, signed, submitted, spent or contacted.
+
+### §55 — audit batch: beta/save/settings, triage, builder/server guards (2026-12-24)
+- Client: language rerender preserves boot/WebGL recovery controls and
+  refreshes pause/menu dynamic copy. Corrupt/future v1 saves quarantine
+  verbatim with read-only protection; preserved-backup dates update on
+  overwrite. Cross-tab settings/mute apply audio, gyro, latch, reduced-
+  motion and narrator side effects. Live-Ops group/challenge writes are
+  transactional with rollback and no false success. Focused HUD buttons
+  keep native Enter/Space and synthetic activation; gamepad remap focus
+  restores. Beta diagnostics gate stale endless/boss state, FPS samples
+  only live unpaused play, and beta draft/report ID adopt cross-tab,
+  persist, and rotate after exported content changes.
+- Beta triage: clause/word-boundary classification with defect context
+  and broad negation, feedback classified separately from error stacks,
+  endless mode/variant/seed/date parsed and output in all formats,
+  labelled seeds survive redaction, report-ID dedupe handles edited
+  resends, and fingerprints cover full feedback.
+- Builder/server (online hidden/disabled): output ancestor containing
+  the source root is refused; required-shell and provenance gates agree
+  across builder/server including realism-low/med and cc0-prototypes;
+  closed moderation reports refuse re-resolution with 409 while
+  idempotent replay still succeeds; chat/report have aggregate IP
+  buckets in addition to per-player limits; admin moderation API/CLI/UI
+  page reports/actions/audit beyond 200 with totals.
+- Still delight/human: hosting/multi-instance, character commission/
+  refs, P0-6, Android/signing/store, Yorùbá native review, human/
+  device/SR/balance, history, online launch. Online hidden/disabled;
+  nothing merged, deployed, signed, submitted, spent or contacted.

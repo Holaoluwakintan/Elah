@@ -22,6 +22,37 @@ const REALISM_EXCLUDE_PREFIXES = [
 // Internal working files inside runtime dirs must never ship (Phase 10):
 // the narrator recording script is production notes, not game content.
 const EXCLUDE_FILES = new Set(['audio/narration/narrator_script.txt']);
+// Required public shell: root pages/assets plus every boot-critical file
+// the service worker precaches (sw.js PRECACHE + PRECACHE_OPTIONAL).
+// A manifest that omits any of these is not a working bundle, however
+// self-consistent its hashes are: build_web --check (and the builders'
+// source plan) refuse it, and server.js verifyPublicBundle holds the
+// identical list (duplicated there because the Docker runtime image
+// ships server/ without scripts/; a parity test keeps them equal).
+const REQUIRED_SHELL_FILES = Object.freeze([
+  'index.html', 'style.css', 'credits.html', 'sw.js',
+  'manifest.webmanifest', 'icon.svg', 'og.jpg',
+  'js/pwa.js', 'js/features.js', 'js/game.js',
+  'js/core/growth.js', 'js/core/growth2.js', 'js/core/biome-kit.js',
+  'js/core/i18n.js', 'js/core/input.js', 'js/core/level-nav.js',
+  'js/core/math.js', 'js/core/save.js', 'js/core/text.js',
+  'js/core/timers.js',
+  'js/data/config.js', 'js/data/feats.js', 'js/data/levels.js',
+  'js/data/tables.js',
+  'vendor/three.module.min.js',
+  'vendor/addons/loaders/GLTFLoader.js',
+  'vendor/addons/utils/SkeletonUtils.js',
+  'vendor/addons/utils/BufferGeometryUtils.js',
+  'vendor/addons/postprocessing/EffectComposer.js',
+  'vendor/addons/postprocessing/RenderPass.js',
+  'vendor/addons/postprocessing/ShaderPass.js',
+  'vendor/addons/postprocessing/UnrealBloomPass.js',
+  'vendor/addons/postprocessing/Pass.js',
+  'vendor/addons/postprocessing/MaskPass.js',
+  'vendor/addons/shaders/CopyShader.js',
+  'vendor/addons/shaders/LuminosityHighPassShader.js',
+  'assets/hero2.glb', 'assets/icon-192.png', 'assets/icon-512.png',
+]);
 
 const ALLOWED_EXTENSIONS = new Set(['.html','.css','.js','.json','.webmanifest','.svg','.jpg','.jpeg','.png','.webp','.mp3','.ogg','.wav','.glb','.hdr','.ico','.txt']);
 // Case-insensitive + Windows trailing dot/space per segment: js/REALISM.js
@@ -148,4 +179,4 @@ function discardTmpOut(tmp) {
   } catch { /* already gone */ }
 }
 
-module.exports = { REALISM_EXCLUDE_PREFIXES, EXCLUDE_FILES, ALLOWED_EXTENSIONS, excluded, forbiddenInBundle, planBundleSource, prepareTmpOut, commitTmpOut, discardTmpOut };
+module.exports = { REALISM_EXCLUDE_PREFIXES, EXCLUDE_FILES, ALLOWED_EXTENSIONS, REQUIRED_SHELL_FILES, excluded, forbiddenInBundle, planBundleSource, prepareTmpOut, commitTmpOut, discardTmpOut };

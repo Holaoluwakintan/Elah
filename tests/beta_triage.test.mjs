@@ -131,9 +131,9 @@ test('§51 diagnostics report id survives redaction; game phase not boss phase',
 
 
 test('§52 structured beta choices set severity floor and dedupe identity', () => {
-  const mk = (category, severity, feedback) => [
+  const mk = (category, severity, feedback, reportId = '20261224-2200-AB12') => [
     'ELAH WARRIOR beta report',
-    'report id: 20261224-2200-AB12',
+    `report id: ${reportId}`,
     'version: 2.0.0-beta.1 · chapters: 36',
     'date/time: 2026-12-24T21:00:00.000Z · wave: 9 · endless variant: lions · boss: Goliath of Gath · boss phase: 2',
     `category: ${category} · severity: ${severity} · frequency: Every time`,
@@ -147,10 +147,12 @@ test('§52 structured beta choices set severity floor and dedupe identity', () =
   assert.equal(classify(parseReport(mk('Crash/freeze', 'Blocks me', 'great game, love it'))).severity, 'S0');
   assert.equal(classify(parseReport(mk('Controls', 'Blocks me', 'please look'))).severity, 'S1');
   assert.equal(classify(parseReport(mk('Visual', 'Suggestion', 'great game, love it'))).severity, 'S3');
+  // Distinct report ids: same id would dedupe first (edited resend), so
+  // structured-identity distinctness is shown across different reports.
   const rows = triage([
-    mk('Crash/freeze', 'Blocks me', '(none written)'),
-    mk('Save/progress', 'Blocks me', '(none written)'),
-    mk('Controls', 'Blocks me', '(none written)'),
+    mk('Crash/freeze', 'Blocks me', '(none written)', '20261224-2200-AB12'),
+    mk('Save/progress', 'Blocks me', '(none written)', '20261224-2201-CD34'),
+    mk('Controls', 'Blocks me', '(none written)', '20261224-2202-EF56'),
   ], { wave: 3, start: 1 });
   assert.deepEqual(rows.map(r => r.status), ['new', 'new', 'new']);
   assert.equal(rows[0].boss, 'Goliath of Gath');
@@ -160,4 +162,245 @@ test('§52 structured beta choices set severity floor and dedupe identity', () =
     assert.ok(md.includes(field), `markdown missing ${field}`);
   }
   assert.ok(formatRows(rows, 'csv').includes('"Goliath of Gath"'));
+});
+
+test('classification table: praise, negation and context do not page as defects', () => {
+  const praise = [
+    'love the music, great story', 'hot soundtrack, amazing art',
+    'screenshot attached, love it', 'village looks beautiful',
+    'start screen art is amazing', 'touching story, gave me chills',
+    'great touch controls', 'subtitles are clear and great',
+    'contrast is great', 'colours are beautiful', 'frame rate is smooth',
+    'fps counter is great', 'battery life is great',
+    'slow motion effect is cool', 'damage numbers feel great',
+    'boss fight is hard but fair, love it', 'impossible to put down',
+    'too hard to put down, addictive', 'passwordless login is great',
+    'password reset worked, thanks', 'collected tokens in the token shop, fun',
+    'token of appreciation, thank you', 'no data leak, all good',
+    'crash course level is fun', 'crashing waves look beautiful',
+    'had to kill the boss twice, great fight', 'frozen lake level is beautiful',
+    'fade to black screen transition is smooth', 'seizure warning is clear',
+    'epilepsy warning is clear, great',
+  ];
+  for (const feedback of praise) {
+    assert.deepEqual(classify({ feedback, errors: '' }),
+      { category: 'suggestion', severity: 'S3' }, feedback);
+  }
+  const negated = [
+    'no crash, no lag, love it', "didn't crash once, great",
+    'never had a crash or a freeze', 'without any lag or stutter',
+    "hasn't frozen at all", 'no longer freezes, thanks',
+    "it doesn't lag anymore", "boss isn't impossible",
+    'not too hard, just right', 'no problems with the buttons',
+    "buttons aren't unresponsive", 'lag is gone now',
+    'stopped crashing after update', 'crash-free and lag-free, amazing',
+    'no migraine, no seizure, flashes fine', "didn't make me dizzy",
+    'I have epilepsy and flash reduction works great, no seizure',
+    'my save was not wiped', 'progress gone up a lot, love it',
+    "subtitles aren't missing", "music isn't silent",
+  ];
+  for (const feedback of negated) {
+    assert.equal(classify({ feedback, errors: '' }).severity, 'S3', feedback);
+  }
+  // Gameplay idiom, not a defect page (exact bucket is unclassified).
+  assert.notEqual(classify({ feedback: 'I froze the enemy with the freeze ability', errors: '' }).severity, 'S0');
+});
+
+test('classification table: genuine defects keep category and severity', () => {
+  const table = [
+    ['game froze on the boss, had to kill the app', 'crash/softlock', 'S0'],
+    ['black screen on launch', 'crash/softlock', 'S0'],
+    ["won't load", 'crash/softlock', 'S0'],
+    ['progress gone after update', 'crash/softlock', 'S0'],
+    ['save wiped', 'crash/softlock', 'S0'],
+    ['character stuck in the wall', 'crash/softlock', 'S0'],
+    ['boss froze and stopped moving', 'crash/softlock', 'S0'],
+    ['my email was leaked', 'security/privacy', 'S0'],
+    ["someone else's save is showing", 'security/privacy', 'S0'],
+    ['leaderboard is visible', 'security/privacy', 'S0'],
+    ['asked me for my password', 'security/privacy', 'S0'],
+    ['token was exposed in the link', 'security/privacy', 'S0'],
+    ['flashes gave me a migraine', 'accessibility', 'S0'],
+    ['had a seizure during the flashing', 'accessibility', 'S0'],
+    ['made me vomit', 'accessibility', 'S0'],
+    ['lag on the boss', 'performance', 'S1'],
+    ['memory leak after an hour', 'performance', 'S1'],
+    ['phone gets hot and battery drain is bad', 'performance', 'S1'],
+    ['slow loading everywhere', 'performance', 'S1'],
+    ['joystick drifts left', 'controls', 'S1'],
+    ['button unresponsive', 'controls', 'S1'],
+    ["can't move", 'controls', 'S1'],
+    ['boss is impossible on touch', 'balance/difficulty', 'S1'],
+    ['damage too high, one-shot me', 'balance/difficulty', 'S1'],
+    ["can't read the text", 'accessibility', 'S1'],
+    ['captions too small', 'accessibility', 'S1'],
+    ['no subtitles', 'accessibility', 'S1'],
+    ['screen flashes white', 'accessibility', 'S1'],
+    ['no sound at all', 'audio', 'S2'],
+    ['music stops in chapter 3', 'audio', 'S2'],
+    ['music is too loud', 'audio', 'S2'],
+    ['went silent after the cutscene', 'audio', 'S2'],
+    ['texture glitch on the gate', 'visual', 'S2'],
+    ['texture is blurry', 'visual', 'S2'],
+    ['model clipping through the wall', 'visual', 'S2'],
+    ['typo in the verse', 'story/text', 'S2'],
+    ['yoruba translation wrong', 'story/text', 'S2'],
+    ['please add a photo mode', 'suggestion', 'S3'],
+    ['buttons', 'controls', 'S1'],
+    ['music', 'audio', 'S2'],
+    ['subtitles', 'accessibility', 'S1'],
+    ['something odd', 'unclassified', 'S2'],
+    // Mixed clauses: the defect clause wins over praise/negation clauses.
+    ['love it but the button is unresponsive', 'controls', 'S1'],
+    ['great music but it crashes', 'crash/softlock', 'S0'],
+    ['no crash but the lag is bad', 'performance', 'S1'],
+    ['not only laggy but it crashes', 'crash/softlock', 'S0'],
+    ['no doubt it crashes every time', 'crash/softlock', 'S0'],
+  ];
+  for (const [feedback, category, severity] of table) {
+    assert.deepEqual(classify({ feedback, errors: '' }), { category, severity }, feedback);
+  }
+});
+
+test('feedback is classified separately from captured errors', () => {
+  const table = [
+    // Error words never lend a category to praise/defect feedback.
+    ['love it, great music', 'TypeError: token is not defined at freeze (hot.js:1)', 'suggestion', 'S3'],
+    ['music stops', 'Error: crash in lag handler', 'audio', 'S2'],
+    // Generic captured errors are only the error-log fallback.
+    ['something odd', 'TypeError: x', 'error-log', 'S1'],
+    ['', 'TypeError: cannot read password of undefined', 'error-log', 'S1'],
+    ['(none written)', 'RangeError: bad length', 'error-log', 'S1'],
+    // Fatal captured errors escalate: the game did not run.
+    ['love it', '2026-12-24T00:00:00.000Z boot L-/-: failed', 'crash/softlock', 'S0'],
+    ['love it', 'webgl-context-lost L1/play: lost', 'crash/softlock', 'S0'],
+    ['(none written)', 'fatal: out of memory', 'crash/softlock', 'S0'],
+    // A restored context is not fatal.
+    ['love it', 'webgl-context-lost L1/play: lost || webgl-context-restored L1/play: ok', 'suggestion', 'S3'],
+    ['great', 'none captured', 'suggestion', 'S3'],
+  ];
+  for (const [feedback, errors, category, severity] of table) {
+    assert.deepEqual(classify({ feedback, errors }), { category, severity },
+      `${feedback} / ${errors}`);
+  }
+  // Structured report with no feedback line: diagnostics are not feedback.
+  const boot = parseReport([
+    'ELAH WARRIOR early boot report',
+    'version: 2.0.0-beta.1',
+    'date/time: 2026-12-24T22:00:00.000Z',
+    'errors: 2026-12-24T22:00:00.000Z boot: token freeze lag',
+  ].join('\n'));
+  assert.equal(boot.feedback, '');
+  assert.deepEqual(classify(boot), { category: 'crash/softlock', severity: 'S0' });
+});
+
+test('endless mode/variant/seed and date parse and output in all formats', () => {
+  const report = [
+    'ELAH WARRIOR beta report',
+    'report id: 20261224-2308-AB12',
+    'version: 2.0.0-beta.1 · chapters: 36',
+    'date/time: 2026-12-24T22:08:49.000Z · local: 12/24/2026, 11:08:49 PM Africa/Lagos · wave: 9 · endless mode: daily · endless variant: lions · endless seed: elah-daily-2026-12-24 · boss: Goliath of Gath · boss phase: 2',
+    'category: Controls · severity: Blocks me · frequency: Every time',
+    'level/world: 1/elah · phase: play · stage: duel · chapters done: 0/36',
+    'errors: none captured',
+    'feedback: button unresponsive',
+  ].join('\n');
+  const parsed = parseReport(report);
+  assert.equal(parsed.dateTime, '2026-12-24T22:08:49.000Z');
+  assert.equal(parsed.localDateTime, '12/24/2026, 11:08:49 PM Africa/Lagos');
+  assert.equal(parsed.endlessMode, 'daily');
+  assert.equal(parsed.endlessVariant, 'lions');
+  assert.equal(parsed.endlessSeed, 'elah-daily-2026-12-24');
+  const rows = triage([report], { wave: 1, start: 1 });
+  for (const field of ['dateTime', 'localDateTime', 'endlessMode', 'endlessVariant', 'endlessSeed']) {
+    assert.equal(rows[0][field], parsed[field], field);
+  }
+  for (const format of ['md', 'csv']) {
+    const out = formatRows(rows, format);
+    for (const value of ['2026-12-24T22:08:49.000Z', '12/24/2026, 11:08:49 PM Africa/Lagos',
+      'daily', 'lions', 'elah-daily-2026-12-24']) {
+      assert.ok(out.includes(value), `${format} missing ${value}`);
+    }
+  }
+  const json = JSON.parse(formatRows(rows, 'json'))[0];
+  assert.equal(json.endlessSeed, 'elah-daily-2026-12-24');
+  assert.equal(json.endlessMode, 'daily');
+
+  // Date/seed/mode/variant in other shapes: locale date with spaces,
+  // space-separated equals labels, generic labels, spaced challenge seed.
+  const shapes = [
+    ['date/time: 24 Dec 2026 23:08 WAT · wave: 3 · endless mode: weekly · endless variant: jericho · endless seed: elah-week-2966 · boss: -',
+      '24 Dec 2026 23:08 WAT', '', 'weekly', 'jericho', 'elah-week-2966'],
+    ['date/time: 2026-12-24 23:08:49 · local: 24/12/2026, 23:08:49 Africa/Lagos · wave: 3',
+      '2026-12-24 23:08:49', '24/12/2026, 23:08:49 Africa/Lagos', '', '', ''],
+    ['endless_mode=laststand endless_variant=valley endless_seed=laststand-1766610529000',
+      '', '', 'laststand', 'valley', 'laststand-1766610529000'],
+    ['mode: laststand · variant: Valley of Elah · seed: 1234567890123 · boss: -',
+      '', '', 'laststand', 'Valley of Elah', '1234567890123'],
+    ['endless mode: daily · endless variant: lions · endless seed: my custom seed 42 · boss: captain',
+      '', '', 'daily', 'lions', 'my custom seed 42'],
+  ];
+  for (const [line, dateTime, localDateTime, mode, variant, seed] of shapes) {
+    const r = parseReport(`ELAH WARRIOR beta report\n${line}\nfeedback: ok`);
+    assert.equal(r.dateTime, dateTime, line);
+    assert.equal(r.localDateTime, localDateTime, line);
+    assert.equal(r.endlessMode, mode, line);
+    assert.equal(r.endlessVariant, variant, line);
+    assert.equal(r.endlessSeed, seed, line);
+  }
+});
+
+test('labelled seed survives redaction; unlabelled lookalikes do not', () => {
+  // Epoch/hex/numeric seeds look like phones/tokens but are public ids.
+  assert.match(redact('endless seed: laststand-1766610529000 · boss: -'),
+    /laststand-1766610529000/);
+  assert.match(redact('seed: abcdef0123456789abcdef0123456789abcdef01'),
+    /abcdef0123456789abcdef0123456789abcdef01/);
+  assert.match(redact('endless seed: my custom seed 42 · boss: captain'),
+    /my custom seed 42/);
+  // The exception is label-scoped: bare numbers and real secrets still go.
+  assert.ok(!redact('call 1766610529000').includes('1766610529000'));
+  const mixed = redact('seed: elah-daily-2026-12-24 password: hunter2 token=abc123');
+  assert.ok(mixed.includes('elah-daily-2026-12-24'), mixed);
+  assert.ok(!mixed.includes('hunter2') && !mixed.includes('abc123'), mixed);
+  // Dates are not phone numbers, labelled or not.
+  assert.match(redact('call +234 801 234 5678 on 24-12-2026'), /24-12-2026/);
+  assert.ok(!redact('call +234 801 234 5678 on 24-12-2026').includes('801'));
+});
+
+test('dedupe: report id first (edited resend), then full-feedback fingerprint', () => {
+  const mk = (id, feedback) => [
+    'ELAH WARRIOR beta report',
+    `report id: ${id}`,
+    'version: 2.0.0-beta.1',
+    'category: Controls · severity: Blocks me · frequency: Once',
+    'level/world: 1/elah · phase: play · stage: duel',
+    'errors: none captured',
+    `feedback: ${feedback}`,
+  ].join('\n');
+  const rows = triage([
+    mk('20261224-2308-AB12', 'button unresponsive'),
+    mk('20261224-2308-AB12', 'edited: actually the music stops'), // edit resend
+    mk('20261224-2310-CD34', 'edited: actually the music stops'), // matches edit
+    mk('20261224-2311-EF56', 'button unresponsive'), // fingerprint dupe
+    mk('20261224-2312-GH78', 'joystick drifts left'),
+  ], {});
+  assert.deepEqual(rows.map((r) => [r.status, r.duplicateOf]), [
+    ['new', ''],
+    ['duplicate', 'ELAH-B1-001'],
+    ['duplicate', 'ELAH-B1-001'],
+    ['duplicate', 'ELAH-B1-001'],
+    ['new', ''],
+  ]);
+  // Full feedback: same opening, different ending is not a duplicate;
+  // identical words under case/punctuation changes are.
+  const opening = 'the boss fight in the valley was going well until the second phase started and then';
+  const full = triage([
+    mk('20261224-2308-AAAA', `${opening} everything changed completely for me`),
+    mk('20261224-2309-BBBB', `${opening} my save was wiped entirely`),
+    mk('20261224-2310-CCCC', `${opening} everything changed completely for me!!!`.toUpperCase()),
+  ], {});
+  assert.deepEqual(full.map((r) => r.status), ['new', 'new', 'duplicate']);
+  assert.equal(full[2].duplicateOf, 'ELAH-B1-001');
+  assert.notEqual(full[0].fingerprint, full[1].fingerprint);
 });

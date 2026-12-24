@@ -905,7 +905,7 @@ test('§51 audit: flash, boss HUD, non-combat pools, execution, env, focus', () 
   assert.match(game, /hud\.pillarBadge/);
   assert.match(game, /G\.growthBossRef=null;\$\('boss-wrap'\)\.classList\.add\('hidden'\)/);
   assert.match(game, /if\(!B2UI\)\$\('bname'\)\.textContent/);
-  assert.match(game, /\(G\.boss\|\|G\.growthBossRef\)/);
+  assert.match(game, /const bossRef=\[G\.boss,G\.growthBossRef,\.\.\.\(G\.extraBosses\|\|\[\]\)\]\.find\(b=>b&&b\.alive&&b\.obj&&b\.obj\.visible\)/);
   // Non-combat relics cannot damage/kill or be wholly dead picks.
   assert.match(game, /\['goliath_helm','armor_light','samuels_oil'\]/); assert.ok(!game.includes("['goliath_helm','armor_light','samuels_oil','ten_strings']"));
   assert.ok(!game.includes("['goliath_helm','armor_light','samuels_oil','ten_strings','elijah_chariot']"));
@@ -914,7 +914,7 @@ test('§51 audit: flash, boss HUD, non-combat pools, execution, env, focus', () 
   assert.match(game, /if\(!e\.alive\)\{G\.cine=null/);
   assert.match(game, /kit\.userData\.envChanged=true/);
   assert.match(game, /if\(u\.envChanged&&typeof WORLD!=='undefined'&&ENV\[WORLD\]\)setEnv\(WORLD\)/);
-  // Pointer mute/pause blur, Enter cannot retrigger focused HUD button,
+  // Pointer mute/pause blur, focused HUD button keeps native Enter/Space,
   // mute/angel ARIA state stays in sync.
   assert.match(game, /btn-pause'\)\.onclick = e => \{ togglePause\(\); if\(e&&e\.detail>0\)e\.currentTarget\.blur\(\); \}/);
   assert.match(game, /btn-mute'\)\.setAttribute\('aria-pressed',String\(!AU\.on\)\)/);

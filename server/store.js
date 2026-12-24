@@ -225,6 +225,10 @@ class LeaderboardStore {
       .slice(start, start + clampLimit(limit, 200, 1000))
       .map(s => ({ ...s }));
   }
+  adminCountScores(level = null) {
+    if (this.loadError) throw this.loadError;
+    return this.data.scores.filter(s => level === null || s.level === level).length;
+  }
   getScore(id) {
     if (this.loadError) throw this.loadError;
     const score = this.data.scores.find(s => s.id === id);

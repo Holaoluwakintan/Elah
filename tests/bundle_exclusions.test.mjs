@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const { excluded, forbiddenInBundle, REALISM_EXCLUDE_PREFIXES } =
+const { excluded, forbiddenInBundle, REALISM_EXCLUDE_PREFIXES, REQUIRED_SHELL_FILES } =
   require('../scripts/bundle_exclusions.js');
 const read = (p) => fs.readFileSync(new URL('../' + p, import.meta.url), 'utf8');
 
@@ -94,4 +94,15 @@ test('§49 directory+extension allowlist: stray html/js/json/svg cannot ship', (
     assert.equal(forbiddenInBundle(rel), true, rel);
   for (const rel of ['index.html','credits.html','js/game.js','vendor/three.module.min.js','sw.js','audio/narration/manifest.json','icon.svg','assets/card.svg'])
     assert.equal(forbiddenInBundle(rel), false, rel);
+});
+
+test('required shell files all ship in the public bundle (none gated)', () => {
+  assert.equal(new Set(REQUIRED_SHELL_FILES).size, REQUIRED_SHELL_FILES.length, 'no duplicates');
+  for (const rel of REQUIRED_SHELL_FILES) {
+    assert.equal(excluded(rel), false, rel);
+    assert.equal(forbiddenInBundle(rel), false, rel);
+  }
+  for (const rel of ['index.html', 'style.css', 'sw.js', 'js/game.js', 'js/pwa.js',
+    'vendor/three.module.min.js', 'assets/hero2.glb'])
+    assert.ok(REQUIRED_SHELL_FILES.includes(rel), rel);
 });

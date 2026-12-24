@@ -71,6 +71,35 @@ const STATIC_ROOT_FILES = new Set([
   'sw.js', 'manifest.webmanifest', 'icon.svg', 'og.jpg',
 ]);
 const STATIC_DIRS = new Set(['js', 'assets', 'audio', 'vendor']);
+// Required public shell, identical to REQUIRED_SHELL_FILES in
+// scripts/bundle_exclusions.js (build_web --check). Duplicated because
+// the Docker runtime image ships server/ without scripts/; the parity
+// test in tests/server_security.test.mjs keeps the two lists equal and
+// proves a bundle omitting any entry fails verification here.
+const REQUIRED_SHELL_FILES = Object.freeze([
+  'index.html', 'style.css', 'credits.html', 'sw.js',
+  'manifest.webmanifest', 'icon.svg', 'og.jpg',
+  'js/pwa.js', 'js/features.js', 'js/game.js',
+  'js/core/growth.js', 'js/core/growth2.js', 'js/core/biome-kit.js',
+  'js/core/i18n.js', 'js/core/input.js', 'js/core/level-nav.js',
+  'js/core/math.js', 'js/core/save.js', 'js/core/text.js',
+  'js/core/timers.js',
+  'js/data/config.js', 'js/data/feats.js', 'js/data/levels.js',
+  'js/data/tables.js',
+  'vendor/three.module.min.js',
+  'vendor/addons/loaders/GLTFLoader.js',
+  'vendor/addons/utils/SkeletonUtils.js',
+  'vendor/addons/utils/BufferGeometryUtils.js',
+  'vendor/addons/postprocessing/EffectComposer.js',
+  'vendor/addons/postprocessing/RenderPass.js',
+  'vendor/addons/postprocessing/ShaderPass.js',
+  'vendor/addons/postprocessing/UnrealBloomPass.js',
+  'vendor/addons/postprocessing/Pass.js',
+  'vendor/addons/postprocessing/MaskPass.js',
+  'vendor/addons/shaders/CopyShader.js',
+  'vendor/addons/shaders/LuminosityHighPassShader.js',
+  'assets/hero2.glb', 'assets/icon-192.png', 'assets/icon-512.png',
+]);
 
 
 const MP_HEROES = new Set(['jael','david','samson','benaiah','joshua','gideon','elijah','hezekiah','jonah']);
@@ -205,7 +234,7 @@ function createElahServer(options = {}) {
       let total = 0;
       for (const entry of manifest.files) {
         if (!entry || typeof entry.path !== 'string' || entry.path.length > 200 || expected.has(entry.path)) return null;
-        if (/^(realism|dev-arena|character-compare|moderation-dev)|^js\/(realism|dev-arena|character-compare|moderation-dev|procedural-preview)|^js\/core\/procedural-actor|^assets\/(real|tex|mh|models|procedural|cc0-prototypes)\//i.test(entry.path)) return null; // dev/realism never in a public bundle, any flags
+        if (/^(realism|dev-arena|character-compare|moderation-dev)|^js\/(realism|dev-arena|character-compare|moderation-dev|procedural-preview)|^js\/core\/procedural-actor|^assets\/(real|tex|mh|models|procedural|cc0-prototypes|realism-low|realism-med)\//i.test(entry.path)) return null; // dev/realism never in a public bundle, any flags
         const parts = entry.path.split('/');
         if (!parts.length || parts.some(part => !part || part === '.' || part === '..' || part.startsWith('.'))) return null;
         if (!(parts.length === 1 ? STATIC_ROOT_FILES.has(parts[0]) : STATIC_DIRS.has(parts[0]))) return null;
@@ -215,7 +244,7 @@ function createElahServer(options = {}) {
       }
       if (manifest.totalBytes !== undefined && manifest.totalBytes !== total) return null;
       if (total > MAX_SNAPSHOT_BYTES) return null;
-      for (const rel of ['index.html', 'sw.js', 'js/game.js', 'js/features.js']) if (!expected.has(rel)) return null;
+      for (const rel of REQUIRED_SHELL_FILES) if (!expected.has(rel)) return null; // shell parity with build_web --check
       const actual = [];
       const walk = (dir, base = '') => {
         for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -474,16 +503,26 @@ function createElahServer(options = {}) {
     }
     const route = `${req.method} ${url.pathname}`;
     if (route === 'GET /api/admin/moderation') {
-      const snap = moderation.snapshot(200);
       const levelRaw = url.searchParams.get('level');
       const level = levelRaw === null ? null : intIn(Number(levelRaw), 1, 36);
       if (levelRaw !== null && level === null) return sendError(req, res, 400, 'Invalid level');
+      // One limit/offset pages every moderation section (reports,
+      // actions, audit) and the leaderboard together; totals say how
+      // much exists beyond the page. Defaults preserve the old shape
+      // (first 200 of each, newest first for moderation records).
       const limit = intIn(Number(url.searchParams.get('limit') || 200), 1, 1000);
       const offset = intIn(Number(url.searchParams.get('offset') || 0), 0, 100000);
       if (limit === null || offset === null) return sendError(req, res, 400, 'Invalid pagination');
+      const snap = moderation.snapshot(limit, offset);
       const leaderboard = store.adminListScores(limit, level, offset)
         .map(row => ({ ...row, flagged: !!snap.scoreFlags[row.id] }));
-      return sendJson(req, res, 200, { ...snap, leaderboard, leaderboardLevel: level, leaderboardLimit: limit, leaderboardOffset: offset });
+      const leaderboardTotal = store.adminCountScores(level);
+      return sendJson(req, res, 200, {
+        ...snap, leaderboard, leaderboardLevel: level,
+        leaderboardLimit: limit, leaderboardOffset: offset, leaderboardTotal,
+        limit, offset,
+        totals: { ...snap.totals, leaderboard: leaderboardTotal },
+      });
     }
     if (route === 'POST /api/admin/moderation/action') {
       if (!originAllowed(req) || req.headers['x-elah-client'] !== '1') return sendError(req, res, 403, 'Origin not allowed');
@@ -655,7 +694,7 @@ function createElahServer(options = {}) {
       lower === 'js/realism.js' || lower === 'js/realism-gate.js' ||
       ['assets/tex/', 'assets/mh/', 'assets/models/', 'assets/real/', 'assets/realism-low/', 'assets/realism-med/'].some(p => lower.startsWith(p));
     if (realismPath && !(config.devSource && config.realismDev)) return false;
-    const devArenaPath = ['dev-arena.html','realism-replacement.html','character-compare.html','js/character-compare.js','js/dev-arena.js','js/core/procedural-actor.js','procedural-preview.html','js/procedural-preview.js'].includes(lower) || lower.startsWith('assets/procedural/');
+    const devArenaPath = ['dev-arena.html','realism-replacement.html','character-compare.html','js/character-compare.js','js/dev-arena.js','js/core/procedural-actor.js','procedural-preview.html','js/procedural-preview.js'].includes(lower) || lower.startsWith('assets/procedural/') || lower.startsWith('assets/cc0-prototypes/');
     if (devArenaPath && !(config.devSource && config.devArena)) return false;
     const moderationDevPath = ['moderation-dev.html','moderation-dev.css','js/moderation-dev.js'].includes(lower);
     if (moderationDevPath && !(config.devSource && config.moderationAdmin)) return false;
@@ -1347,6 +1386,11 @@ function createElahServer(options = {}) {
     if (!isPlainObject(msg) || typeof msg.type !== 'string') return wsError(client, 'Invalid message');
     const ip = client.ip;
     const limited = (key, limit, windowMs) => !limiter.hit(`ws:${key}:${ip}:${client.playerId}`, limit, windowMs).ok;
+    // Aggregate per-IP bucket: per-player keys rotate on reconnect (new
+    // playerId), so chat/report also share one IP-wide ceiling. Checked
+    // after the per-player bucket, so one player already over their own
+    // limit does not keep eating the shared (possibly NAT) quota.
+    const ipLimited = (key, limit, windowMs) => !limiter.hit(`ws:${key}-ip:${ip}`, limit, windowMs).ok;
     if (limited('all', 600, 10_000)) return closeWS(client, 1008);
 
     if (msg.type === 'list_rooms') {
@@ -1563,7 +1607,7 @@ function createElahServer(options = {}) {
         return;
       }
       case 'chat': {
-        if (!hasOnlyKeys(msg, ['type', 'text']) || limited('chat', 10, 30_000)) return wsError(client, 'Chat rate limit');
+        if (!hasOnlyKeys(msg, ['type', 'text']) || limited('chat', 10, 30_000) || ipLimited('chat', 40, 30_000)) return wsError(client, 'Chat rate limit');
         if (moderation.isMuted({ name: player.name, sessionId: player.sessionId }, now()) || moderation.isBlocked({ name: player.name, sessionId: player.sessionId }, now())) return wsError(client, 'Chat is muted for this warrior');
         const text = cleanChatText(msg.text);
         if (!text) return wsError(client, 'Message blocked by the name/chat filter');
@@ -1573,7 +1617,7 @@ function createElahServer(options = {}) {
         return broadcast(room, { type: 'chat', senderId: client.playerId, name: player.name, text });
       }
       case 'report_player': {
-        if (!hasOnlyKeys(msg, ['type', 'targetId', 'reason']) || limited('report', 5, 60_000)) return wsError(client, 'Invalid report');
+        if (!hasOnlyKeys(msg, ['type', 'targetId', 'reason']) || limited('report', 5, 60_000) || ipLimited('report', 20, 60_000)) return wsError(client, 'Invalid report');
         const target = typeof msg.targetId === 'string' ? room.players.get(msg.targetId) : null;
         if (!target || target.id === player.id || !['chat', 'name', 'griefing', 'cheating'].includes(msg.reason)) return wsError(client, 'Invalid report');
         const report = { reporterId: player.id, targetId: target.id, reason: msg.reason, at: now() };
@@ -1969,4 +2013,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { createElahServer, envConfig };
+module.exports = { createElahServer, envConfig, REQUIRED_SHELL_FILES };

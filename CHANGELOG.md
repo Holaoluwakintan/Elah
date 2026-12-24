@@ -6,6 +6,18 @@ every store upload and never decreases. The service-worker cache name
 embeds the version so PWA updates cannot be trapped on a stale build.
 
 ## 2.0.0 — unreleased (roadmap Phases 0–10 + growth build, 2026-12-23)
+- Audit batch §55 (2026-12-24): language rerender preserves boot/WebGL
+  recovery and refreshes pause/menu copy; corrupt/future v1 saves are
+  quarantined/read-only, backup dates stay truthful, cross-tab settings
+  and mute apply live side effects, Live-Ops writes roll back on storage
+  refusal, HUD keyboard/synthetic activation and gamepad remap focus are
+  repaired, beta diagnostics/FPS/draft/report-ID are current and cross-tab
+  safe, and triage classification/dedupe/seed handling no longer pages
+  praise or loses endless identity. Builder output can no longer delete
+  its source root; required-shell/provenance gates agree across builder
+  and server; closed moderation reports cannot flip; chat/report gain
+  aggregate IP limits; admin moderation pages beyond 200 with totals.
+  Online remains hidden/disabled.
 - Audit batch §54 (2026-12-24): delayed enemies forced out of spawn by
   Angel/relic effects become visible and targetable; Jericho endless
   spawns on the breach side of its wall and Adullam depth is capped;

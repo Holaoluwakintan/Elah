@@ -10,7 +10,8 @@ import crypto from 'node:crypto';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const { createElahServer, envConfig } = require('../server.js');
+const { createElahServer, envConfig, REQUIRED_SHELL_FILES } = require('../server.js');
+const bundleExclusions = require('../scripts/bundle_exclusions.js');
 const { LeaderboardStore, retainScores } = require('../server/store.js');
 const { InstanceLock, STALE_MS } = require('../server/instance_lock.js');
 
@@ -18,7 +19,7 @@ const SECRET = 'test-secret-that-is-at-least-32-chars-long';
 
 // Minimal QA-stripped public bundle fixture: the server must serve this
 // (not the repo source) unless dev-source is explicitly opted into.
-function makeBundle(t, { qaStripped = true, gameJs = 'const BOT = false; // stripped\n' } = {}) {
+function makeBundle(t, { qaStripped = true, gameJs = 'const BOT = false; // stripped\n', omit = null, extraFiles = {} } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'elah-bundle-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const files = {
@@ -27,6 +28,13 @@ function makeBundle(t, { qaStripped = true, gameJs = 'const BOT = false; // stri
     'js/features.js': 'const devOnline = false; // stripped\n',
     'sw.js': 'const CACHE = "fixture";\n',
   };
+  // Full required shell (parity with build_web --check): placeholders
+  // for every shell file not given specific fixture content above.
+  for (const rel of REQUIRED_SHELL_FILES) {
+    if (!(rel in files)) files[rel] = rel.endsWith('.js') ? '// fixture shell\n' : 'fixture-shell-bytes';
+  }
+  Object.assign(files, extraFiles);
+  if (omit) delete files[omit];
   for (const [rel, body] of Object.entries(files)) {
     fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
     fs.writeFileSync(path.join(dir, rel), body);
@@ -771,4 +779,48 @@ test('static compression honours Accept-Encoding q values, HEAD and ETag lists',
   // identity;q=0 with no acceptable coding is 406, not identity.
   r = await get({ 'Accept-Encoding': 'identity;q=0, br;q=0, gzip;q=0' });
   assert.equal(r.status, 406);
+});
+
+test('required shell parity: server list equals builder list and covers the SW precache', async t => {
+  assert.deepEqual([...REQUIRED_SHELL_FILES], [...bundleExclusions.REQUIRED_SHELL_FILES],
+    'server verification and build_web --check must require the identical shell');
+  const sw = fs.readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
+  const precached = [...sw.matchAll(/'\.\/([^']+)'/g)].map(m => m[1])
+    .filter(rel => !rel.includes('__')); // PRECACHE + PRECACHE_OPTIONAL entries
+  assert.ok(precached.length >= 30, 'precache entries found');
+  for (const rel of precached) assert.ok(REQUIRED_SHELL_FILES.includes(rel), `precached ${rel} is required shell`);
+  // Omitting any single shell file fails server verification, however
+  // self-consistent the manifest hashes are.
+  for (const rel of REQUIRED_SHELL_FILES) {
+    const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'elah-shell-omit-'));
+    t.after(() => fs.rmSync(dataDir, { recursive: true, force: true }));
+    const app = createElahServer({
+      config: { dataDir, staticDir: makeBundle(t, { omit: rel }) },
+      log: { log() {}, error() {}, warn() {} },
+    });
+    assert.equal(app.staticReady, false, `bundle without ${rel} must not verify`);
+    await app.shutdown();
+  }
+});
+
+test('provenance parity: realism-low/med in a public bundle fail verification', async t => {
+  for (const rel of ['assets/realism-low/tex/ground_d.jpg', 'assets/realism-med/tex/ground_d.jpg']) {
+    const ctx = await startApp(t, { staticDir: makeBundle(t, { extraFiles: { [rel]: 'texture-bytes' } }) });
+    assert.equal(ctx.app.staticReady, false, `${rel} is provenance-gated, never public`);
+    assert.equal((await rawGet(ctx, '/')).status, 503);
+  }
+});
+
+test('cc0 prototypes are dev-source + dev-arena gated like other dev surfaces', async t => {
+  const gated = await startApp(t, { staticDir: '', devSource: true, devArena: false });
+  assert.equal((await rawGet(gated, '/assets/cc0-prototypes/manifest.json')).status, 404,
+    'dev-source alone must not serve cc0 prototypes');
+  assert.equal((await rawGet(gated, '/assets/realism-low/tex/ground_d.jpg')).status, 404,
+    'realism-low stays realism-gated in dev source');
+  const dev = await startApp(t, { staticDir: '', devSource: true, devArena: true });
+  assert.equal((await rawGet(dev, '/assets/cc0-prototypes/manifest.json')).status, 200,
+    'explicit dev-arena opt-in serves cc0 prototypes for character compare');
+  // Public bundle mode never serves them, flags or not.
+  const pub = await startApp(t, { devArena: true, realismDev: true });
+  assert.equal((await rawGet(pub, '/assets/cc0-prototypes/manifest.json')).status, 404);
 });

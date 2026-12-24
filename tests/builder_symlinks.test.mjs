@@ -10,6 +10,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
+const { REQUIRED_SHELL_FILES } = createRequire(import.meta.url)('../scripts/bundle_exclusions.js');
 
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SECRET = 'OUTSIDE-SECRET-CONTENT';
@@ -66,6 +68,15 @@ function makeFixture() {
   w('js/features.js', FEATURES_JS);
   w('js/pwa.js', '// pwa');
   w('assets/hero2.glb', 'glb-bytes');
+  // Full required shell (parity with server verification): every other
+  // shell file gets a placeholder so the fixture is a working bundle.
+  for (const rel of REQUIRED_SHELL_FILES) {
+    const abs = path.join(root, rel);
+    if (!fs.existsSync(abs)) {
+      fs.mkdirSync(path.dirname(abs), { recursive: true });
+      fs.writeFileSync(abs, rel.endsWith('.js') ? '// fixture shell\n' : 'fixture-shell-bytes');
+    }
+  }
   fs.writeFileSync(path.join(outside, 'secret.js'), SECRET);
   fs.writeFileSync(path.join(outside, 'secret.css'), SECRET);
   return { base, root, outside, out: path.join(base, 'out') };
@@ -250,6 +261,61 @@ test('§51 builder output through symlinked parent cannot escape temp or enter r
       assert.notEqual(r.status, 0, target + ': ' + r.stdout + r.stderr);
       assert.match(r.stderr + r.stdout, /builder path override refused/);
       assert.equal(fs.existsSync(path.join(fx.root, 'elah-bundle-out-must-not-exist')), false);
+    } finally { cleanup(fx); }
+  }
+});
+
+test('builder ROOT inside OUT is refused before anything is deleted', () => {
+  for (const script of ['build_web.js', 'build_mobile.js']) {
+    const fx = makeFixture();
+    try {
+      // OUT is the ancestor of ROOT: commitTmpOut would rename OUT aside
+      // and recursively delete the old tree, source included.
+      fs.writeFileSync(path.join(fx.base, 'keep.txt'), 'keep-me');
+      for (const out of [fx.base, fx.root]) {
+        const r = spawnSync(process.execPath, [path.join(REPO, 'scripts', script)], {
+          encoding: 'utf8',
+          env: { ...process.env, ELAH_BUILD_ROOT: fx.root, ELAH_BUILD_OUT: out },
+        });
+        assert.notEqual(r.status, 0, script + ' out=' + out);
+        assert.match(r.stderr + r.stdout, /builder path override refused/);
+        assert.equal(fs.readFileSync(path.join(fx.base, 'keep.txt'), 'utf8'), 'keep-me');
+        assert.ok(fs.existsSync(path.join(fx.root, 'index.html')), 'source tree intact');
+        assert.ok(fs.existsSync(path.join(fx.root, 'js/game.js')), 'source tree intact');
+      }
+    } finally { cleanup(fx); }
+  }
+});
+
+test('build_web --check: required shell omission fails even with a self-consistent manifest', () => {
+  const fx = makeFixture();
+  try {
+    for (const rel of ['style.css', 'js/pwa.js', 'assets/hero2.glb', 'vendor/three.module.min.js']) {
+      assert.equal(runBuilder('build_web.js', fx).status, 0);
+      const manifestPath = path.join(fx.out, 'build-manifest.json');
+      const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+      const entry = manifest.files.find(f => f.path === rel);
+      assert.ok(entry, rel + ' in built bundle');
+      manifest.files = manifest.files.filter(f => f.path !== rel);
+      manifest.totalBytes -= entry.bytes;
+      fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + '\n');
+      fs.rmSync(path.join(fx.out, rel));
+      const check = runBuilder('build_web.js', fx, ['--check']);
+      assert.notEqual(check.status, 0, rel);
+      assert.match(check.stderr + check.stdout, new RegExp('required shell file missing from bundle: ' + rel.replace(/[/.]/g, '\\$&')));
+    }
+  } finally { cleanup(fx); }
+});
+
+test('builders refuse a source tree missing required shell files', () => {
+  for (const script of ['build_web.js', 'build_mobile.js']) {
+    const fx = makeFixture();
+    try {
+      fs.rmSync(path.join(fx.root, 'js/pwa.js'));
+      const r = runBuilder(script, fx);
+      assert.notEqual(r.status, 0, script);
+      assert.match(r.stderr + r.stdout, /required shell file missing from bundle source: js\/pwa\.js/);
+      assert.equal(fs.existsSync(fx.out), false, 'no shell-less bundle emitted');
     } finally { cleanup(fx); }
   }
 });

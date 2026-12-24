@@ -358,3 +358,175 @@ test('§51 admin scores: chapter filter and offset reach retained rows beyond gl
   assert.deepEqual(store.adminListScores(1000, 30).map(r => r.id), ['deep']);
   assert.equal(store.adminListScores(10, null, 245).some(r => r.id === 'deep'), true);
 });
+
+test('closed reports refuse 409; idempotent replay of the closing action still returns', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'elah-mod-closed-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const moderation = new ModerationStore(dir);
+  const store = new LeaderboardStore(dir);
+  const report = moderation.addReport({ reporterName: 'Alice', reporterSessionId: 'a', targetName: 'Bob', targetSessionId: 'b', reason: 'chat', at: 1000 });
+  const close = { moderation, store, action: 'resolve_report', reportId: report.id, note: 'reviewed', at: 2000, idempotencyKey: 'close-report-01' };
+  const first = executeAdminAction(close);
+  assert.equal(first.body.report.status, 'resolved');
+  // Replay (same key + same request) returns the stored result, even
+  // though the report is now closed.
+  const replay = executeAdminAction({ ...close, at: 3000 });
+  assert.equal(replay.replayed, true);
+  assert.equal(replay.body.report.resolvedAt, 2000);
+  // Any new attempt to close it again refuses 409 and changes nothing.
+  for (const fields of [
+    { action: 'dismiss_report', reportId: report.id, note: 'changed my mind', at: 4000 },
+    { action: 'resolve_report', reportId: report.id, note: 'reviewed', at: 4000 },
+    { action: 'resolve_report', reportId: report.id, note: 'reviewed', at: 4000, idempotencyKey: 'close-report-02' },
+  ]) {
+    assert.throws(() => executeAdminAction({ moderation, store, ...fields }),
+      e => e.status === 409 && /already closed/.test(e.message), fields.action);
+  }
+  const after = moderation.snapshot().reports[0];
+  assert.equal(after.status, 'resolved');
+  assert.equal(after.resolvedAt, 2000);
+  assert.equal(after.resolution, 'reviewed');
+  assert.equal(moderation.snapshot().audit.length, 1, 'refused re-close adds no audit entry');
+  // Direct store path refuses too.
+  assert.throws(() => moderation.setReportStatus(report.id, 'dismissed', 'x', 5000),
+    e => e.status === 409);
+
+  // Same contract over the HTTP admin API.
+  const ctx = await startApp(t, { moderationAdmin: true, adminToken: ADMIN });
+  const seeded = ctx.app.moderation.addReport({ reporterName: 'Alice', reporterSessionId: 'a2', targetName: 'Bob', targetSessionId: 'b2', reason: 'chat', at: 1000 });
+  const headers = { 'X-ELAH-Admin': ADMIN, Origin: ctx.origin, 'X-ELAH-Client': '1', 'Content-Type': 'application/json' };
+  const post = body => fetch(ctx.base + '/api/admin/moderation/action', { method: 'POST', headers, body: JSON.stringify(body) });
+  const body = { action: 'dismiss_report', reportId: seeded.id, note: 'no action', idempotencyKey: 'api-close-0001' };
+  assert.equal((await post(body)).status, 200);
+  const apiReplay = await post(body);
+  assert.equal(apiReplay.status, 200);
+  assert.equal((await apiReplay.json()).idempotentReplay, true);
+  assert.equal((await post({ action: 'resolve_report', reportId: seeded.id, note: 'reopen?' })).status, 409);
+});
+
+test('admin moderation paging: snapshot, API and CLI share limit/offset + totals', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'elah-mod-paging-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const moderation = new ModerationStore(dir);
+  const store = new LeaderboardStore(dir);
+  for (let i = 0; i < 3; i++) {
+    moderation.addReport({ reporterName: 'Alice' + i, reporterSessionId: 'a' + i, targetName: 'Bob', targetSessionId: 'b', reason: 'chat', at: 1000 + i });
+    store.addScore({ id: 'score-' + i, name: 'Bob' + i, hero: 'david', level: 1, kills: 10 - i, time: 60, verified: true, date: '2026-12-23' });
+  }
+  moderation.addAction({ action: 'mute', targetName: 'Bob', minutes: 5, at: 2000 });
+  moderation.addAction({ action: 'block', targetName: 'Cy', minutes: 5, at: 3000 });
+  moderation.recordAudit({ action: 'mute', at: 2000 });
+  moderation.recordAudit({ action: 'block', at: 3000 });
+
+  const page1 = moderation.snapshot(2, 0);
+  assert.equal(page1.reports.length, 2);
+  assert.equal(page1.reports[0].reporterName, 'Alice2', 'newest first');
+  assert.deepEqual(page1.totals, { reports: 3, actions: 2, audit: 2, scoreFlags: 0, pendingIntents: 0 });
+  assert.equal(page1.limit, 2); assert.equal(page1.offset, 0);
+  const page2 = moderation.snapshot(2, 2);
+  assert.deepEqual(page2.reports.map(r => r.reporterName), ['Alice0']);
+  assert.equal(page2.actions.length, 0);
+  assert.equal(page2.totals.reports, 3, 'totals describe the whole queue, not the page');
+  assert.equal(moderation.snapshot(2, 99).reports.length, 0);
+  assert.equal(moderation.snapshot().reports.length, 3, 'default page still covers small queues');
+
+  // API: one limit/offset pages moderation sections and leaderboard.
+  const ctx = await startApp(t, { moderationAdmin: true, adminToken: ADMIN });
+  for (let i = 0; i < 3; i++) {
+    ctx.app.moderation.addReport({ reporterName: 'Alice' + i, reporterSessionId: 'x' + i, targetName: 'Bob', targetSessionId: 'y', reason: 'chat', at: 1000 + i });
+    ctx.app.store.addScore({ id: 'api-score-' + i, name: 'Bob' + i, hero: 'david', level: 1, kills: 10 - i, time: 60, verified: true, date: '2026-12-23' });
+  }
+  const headers = { 'X-ELAH-Admin': ADMIN, Origin: ctx.origin, 'X-ELAH-Client': '1' };
+  const apiPage = await (await fetch(ctx.base + '/api/admin/moderation?limit=2&offset=1', { headers })).json();
+  assert.equal(apiPage.reports.length, 2);
+  assert.equal(apiPage.reports[0].reporterName, 'Alice1');
+  assert.equal(apiPage.leaderboard.length, 2);
+  assert.equal(apiPage.limit, 2); assert.equal(apiPage.offset, 1);
+  assert.equal(apiPage.totals.reports, 3);
+  assert.equal(apiPage.totals.leaderboard, 3);
+  assert.equal(apiPage.leaderboardTotal, 3);
+  assert.equal((await fetch(ctx.base + '/api/admin/moderation?offset=-1', { headers })).status, 400);
+  assert.equal((await fetch(ctx.base + '/api/admin/moderation?offset=abc', { headers })).status, 400);
+  assert.equal((await fetch(ctx.base + '/api/admin/moderation?limit=1001', { headers })).status, 400);
+
+  // CLI: list [level] [limit] [offset] with the same totals contract.
+  const cli = args => execFileAsync(process.execPath,
+    [path.join(process.cwd(), 'scripts/moderation_admin.js'), ...args],
+    { env: { ...process.env, ELAH_MODERATION_ADMIN: '1', ELAH_DATA_DIR: dir } });
+  const listed = JSON.parse((await cli(['list', '1', '2', '1'])).stdout);
+  assert.equal(listed.reports.length, 2);
+  assert.equal(listed.reports[0].reporterName, 'Alice1');
+  assert.equal(listed.leaderboard.length, 2);
+  assert.equal(listed.limit, 2); assert.equal(listed.offset, 1);
+  assert.equal(listed.totals.reports, 3);
+  assert.equal(listed.totals.leaderboard, 3);
+  await assert.rejects(cli(['list', '1', '0']), e => /limit must be 1-1000/.test(e.stderr));
+  await assert.rejects(cli(['list', '1', '2', 'x']), e => /non-negative integers/.test(e.stderr));
+
+  // UI wiring: paging controls + totals + closed reports lose their buttons.
+  const uiJs = fs.readFileSync(new URL('../js/moderation-dev.js', import.meta.url), 'utf8');
+  const uiHtml = fs.readFileSync(new URL('../moderation-dev.html', import.meta.url), 'utf8');
+  assert.match(uiHtml, /id="page-prev"/); assert.match(uiHtml, /id="page-next"/);
+  assert.match(uiHtml, /id="page-limit"/); assert.match(uiHtml, /id="page-info"/);
+  assert.match(uiJs, /limit=\$\{limit\}&offset=\$\{pageOffset\}/);
+  assert.match(uiJs, /totals/);
+  assert.match(uiJs, /r\.status==='open'/, 'closed reports render without resolve/dismiss');
+});
+
+async function makeRoomPair(ctx, i) {
+  const a = await wsConnect(ctx, { cookie: await guestCookie(ctx) });
+  const b = await wsConnect(ctx, { cookie: await guestCookie(ctx) });
+  a.send({ type: 'create_room', name: 'Host' + i, mode: 'coop', level: 1, hero: 'david', visibility: 'private' });
+  const joined = await a.waitFor(m => m.type === 'room_joined');
+  b.send({ type: 'join_room', code: joined.room.code, name: 'Guest' + i, hero: 'benaiah' });
+  const joinedB = await b.waitFor(m => m.type === 'room_joined');
+  return { a, b, joinedB };
+}
+
+test('aggregate IP chat bucket (40/30s) applies across players, per-player limit intact', async t => {
+  const ctx = await startApp(t, {});
+  // Four hosts from one IP chat their per-player 10 each = aggregate 40.
+  for (let i = 0; i < 4; i++) {
+    const { a, b } = await makeRoomPair(ctx, i);
+    for (let j = 0; j < 10; j++) a.send({ type: 'chat', text: `pair${i} message ${j}` });
+    await a.waitFor(m => m.type === 'chat' && m.text === `pair${i} message 9`);
+    if (i === 0) {
+      a.send({ type: 'chat', text: 'one too many for this player' });
+      const err = await a.waitFor(m => m.type === 'error');
+      assert.match(err.message, /Chat rate limit/, 'per-player 10/30s still enforced');
+    }
+    a.destroy(); b.destroy(); await sleep(30);
+  }
+  // A fifth, fresh player from the same IP is aggregate-limited on
+  // their very first chat (reconnect/new playerId cannot evade it).
+  const { a, b } = await makeRoomPair(ctx, 4);
+  t.after(() => { a.destroy(); b.destroy(); });
+  a.send({ type: 'chat', text: 'first chat from a fresh player' });
+  const err = await a.waitFor(m => m.type === 'error');
+  assert.match(err.message, /Chat rate limit/, 'aggregate IP 40/30s enforced');
+  assert.ok(!b.messages.some(m => m.type === 'chat'), 'aggregate-limited chat is not broadcast');
+});
+
+test('aggregate IP report bucket (20/60s) applies across players, per-player limit intact', async t => {
+  const ctx = await startApp(t, {});
+  const reasons = ['chat', 'name', 'griefing', 'cheating', 'chat'];
+  // Four reporters from one IP file their per-player 5 each = aggregate 20.
+  for (let i = 0; i < 4; i++) {
+    const { a, b, joinedB } = await makeRoomPair(ctx, i);
+    for (const reason of reasons) {
+      a.send({ type: 'report_player', targetId: joinedB.playerId, reason });
+      await a.waitFor(m => m.type === 'report_received');
+    }
+    if (i === 0) {
+      a.send({ type: 'report_player', targetId: joinedB.playerId, reason: 'chat' });
+      const err = await a.waitFor(m => m.type === 'error');
+      assert.match(err.message, /Invalid report/, 'per-player 5/60s still enforced');
+    }
+    a.destroy(); b.destroy(); await sleep(30);
+  }
+  const { a, b, joinedB } = await makeRoomPair(ctx, 4);
+  t.after(() => { a.destroy(); b.destroy(); });
+  a.send({ type: 'report_player', targetId: joinedB.playerId, reason: 'chat' });
+  const err = await a.waitFor(m => m.type === 'error');
+  assert.match(err.message, /Invalid report/, 'aggregate IP 20/60s enforced for a fresh player');
+});

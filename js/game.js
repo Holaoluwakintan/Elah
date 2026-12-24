@@ -111,8 +111,24 @@ const HD = +(Q.get('hd') || 0);
 
 let SAVE_READ_ONLY = false;
 let SAVE_BOOT_NOTICE = false; // corrupt/future preserved this boot: tell the player once at menu
+let SAVE_V1_BLOCKED = false; // corrupt/future v1 held this boot: a cross-tab v1 change re-evaluates by reload
 function preservedMeta() { try { const m = JSON.parse(localStorage.getItem(SAVE_PRESERVED_META_KEY) || '{}'); return m && typeof m === 'object' && !Array.isArray(m) ? m : {}; } catch (e) { return {}; } }
-function notePreserved(key) { try { const m = preservedMeta(); if (!m[key]) { m[key] = { at: Date.now() }; localStorage.setItem(SAVE_PRESERVED_META_KEY, JSON.stringify(m)); } } catch (e) {} }
+// force: the slot's contents were just replaced (the reused backup slot),
+// so its preserved date must move with it — a stale first-ever date would
+// mislabel the undo copy in Recovery. Quarantine slots are write-once per
+// distinct blob, so they keep their original date.
+function notePreserved(key, force = false) {
+  try {
+    const m = preservedMeta();
+    if (force || !m[key] || !Number.isFinite(m[key].at)) {
+      m[key] = { at: Date.now() };
+      localStorage.setItem(SAVE_PRESERVED_META_KEY, JSON.stringify(m));
+      const back = preservedMeta()[key];
+      return !!(back && Number.isFinite(back.at));
+    }
+    return true;
+  } catch (e) { return false; }
+}
 function quarantineSave(raw) {
   // Preserve every distinct corrupt/future blob, not just the first:
   // base slot, then -2, -3, ... Identical raw already kept counts as done.
@@ -122,7 +138,7 @@ function quarantineSave(raw) {
       const key = quarantineKey(i);
       const existing = localStorage.getItem(key);
       if (existing === raw) { notePreserved(key); return true; }
-      if (!existing) { localStorage.setItem(key, raw); notePreserved(key); return true; }
+      if (!existing) { localStorage.setItem(key, raw); notePreserved(key, true); return true; }
     }
   } catch (e) { return false; }
   return false;
@@ -148,14 +164,44 @@ function loadSave() {
     try { localStorage.setItem(SAVE_KEY, JSON.stringify(fresh)); } catch (e) { SAVE_READ_ONLY = true; }
     return fresh;
   }
-  // v2 absent: one-time v1 migration, then delete v1 after verified write.
-  let v1 = {};
-  try { v1 = JSON.parse(localStorage.getItem(SAVE_KEY_V1) || '{}') || {}; } catch (e) {}
-  const migrated = migrateSaveV1toV2(v1, LEVEL_ORDER.map(l => l.run));
-  try {
-    localStorage.setItem(SAVE_KEY, JSON.stringify(migrated));
-    localStorage.removeItem(SAVE_KEY_V1);
-  } catch (e) { /* keep v1 for a later retry */ }
+  // v2 absent: one-time v1 migration, then delete v1 after a verified
+  // v2 write. A corrupt or future blob sitting in the v1 slot gets the
+  // same protection as one in the v2 slot — quarantine it verbatim and
+  // never delete or rewrite it as an empty migration.
+  let rawV1 = null;
+  try { rawV1 = localStorage.getItem(SAVE_KEY_V1); } catch (e) { SAVE_READ_ONLY = true; SAVE_V1_BLOCKED = true; return normalizeSave({}); }
+  if (rawV1 != null && rawV1 !== '') {
+    const summary = summarizePreservedSave(rawV1, LEVEL_ORDER.map(l => l.run));
+    if (summary.kind === 'future') {
+      // Newer-version progress under the old key: play a normalised copy
+      // read-only, keep the blob itself untouched for that version.
+      quarantineSave(rawV1);
+      SAVE_READ_ONLY = true; SAVE_BOOT_NOTICE = true; SAVE_V1_BLOCKED = true;
+      return normalizeSave(classifySaveRaw(rawV1).data);
+    }
+    if (!summary.restorable) {
+      // Unreadable / no known progress fields: quarantine verbatim. Only
+      // start a writable fresh v2 once the copy is safely kept, and even
+      // then leave the v1 blob itself in place untouched.
+      const kept = quarantineSave(rawV1); SAVE_BOOT_NOTICE = true; SAVE_V1_BLOCKED = true;
+      const fresh = normalizeSave({});
+      if (!kept) { SAVE_READ_ONLY = true; return fresh; }
+      try { localStorage.setItem(SAVE_KEY, JSON.stringify(fresh)); } catch (e) { SAVE_READ_ONLY = true; }
+      return fresh;
+    }
+    // Salvageable v1 (or a v2-shaped blob under the old key): migrate.
+    const migrated = summary.kind === 'v2'
+      ? normalizeSave(classifySaveRaw(rawV1).data)
+      : migrateSaveV1toV2(classifySaveRaw(rawV1).data, LEVEL_ORDER.map(l => l.run));
+    try {
+      localStorage.setItem(SAVE_KEY, JSON.stringify(migrated));
+      // Delete v1 only after the v2 readback classifies as v2.
+      if (classifySaveRaw(localStorage.getItem(SAVE_KEY)).kind === 'v2') localStorage.removeItem(SAVE_KEY_V1);
+    } catch (e) { /* keep v1 for a later retry */ }
+    return migrated;
+  }
+  const migrated = migrateSaveV1toV2({}, LEVEL_ORDER.map(l => l.run));
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify(migrated)); } catch (e) { /* first writeSave retries */ }
   return migrated;
 }
 let SAVE = loadSave();
@@ -169,7 +215,7 @@ addEventListener('storage',e=>{try{
     const prev=SAVE;
     if(e.newValue){const c=classifySaveRaw(e.newValue);if(c.kind!=='v2'){location.reload();return;}SAVE=normalizeSave(c.data);}
     else SAVE=normalizeSave({});
-    SAVE_READ_ONLY=false;
+    SAVE_READ_ONLY=false; SAVE_V1_BLOCKED=false;
     // Adopt the other tab's banked progress, but a routine write there
     // must not erase this tab's unbanked mid-run earnings or purchases.
     // Import/restore/erase reload other tabs via the epoch below, so
@@ -189,9 +235,26 @@ addEventListener('storage',e=>{try{
     if(typeof updateRelicHUD==='function')updateRelicHUD();
   }
   else if(e.key===SAVE_BACKUP_KEY||e.key===SAVE_PRESERVED_META_KEY||(e.key&&e.key.startsWith(SAVE_KEY+'-quarantine'))){ if(typeof renderRecovery==='function')renderRecovery(); }
+  else if(e.key===SAVE_KEY_V1){
+    // Only a tab held read-only/fresh by a corrupt/future v1 needs to
+    // re-evaluate when another tab changes that blob; a migrated tab
+    // ignores the legacy key entirely.
+    if(SAVE_V1_BLOCKED)location.reload();
+  }
+  else if(e.key==='elah-mute'){ if(typeof adoptMuteSetting==='function')adoptMuteSetting(e.newValue); }
+  else if(e.key==='elah-beta-draft'){ if(typeof adoptBetaDraft==='function')adoptBetaDraft(e.newValue); }
   else if(e.key===SET_KEY){
     let parsed={};try{parsed=e.newValue?JSON.parse(e.newValue):{};}catch(_){location.reload();return;}
-    Object.assign(SETTINGS,normalizeSettings(parsed,{shake:!_prefersReduced,reducedMotion:_prefersReduced}));applyAccessibilitySettings();if(typeof applyTouchLayout==='function')applyTouchLayout();if(typeof syncLatchVisuals==='function')syncLatchVisuals();if(typeof IN!=='undefined'){IN.attackTouch=false;IN.attackPad=false;}if(typeof _holdAttackArmed!=='undefined')_holdAttackArmed=false;if(!SETTINGS.autoLock&&typeof setLockedTarget==='function')setLockedTarget(null);if(typeof applyLanguage==='function')applyLanguage();if(typeof renderSettings==='function'&&document.querySelector('#settings.show'))renderSettings();
+    const prev={...SETTINGS};
+    Object.assign(SETTINGS,normalizeSettings(parsed,{shake:!_prefersReduced,reducedMotion:_prefersReduced}));
+    applyAccessibilitySettings();
+    // Language first and guarded: if boot failed partway (WebGL), later
+    // consts are still in TDZ and their side effects must not stop the
+    // labels — or the recovery buttons applyLanguage now preserves.
+    try{applyReducedMotion();}catch(_){}
+    try{if(typeof applyLanguage==='function')applyLanguage();}catch(_){}
+    try{if(typeof applyCrossTabSettingsSideEffects==='function')applyCrossTabSettingsSideEffects(prev);}catch(_){}
+    try{if(typeof renderSettings==='function'&&document.querySelector('#settings.show'))renderSettings();}catch(_){}
   }
 }catch(_){}});
 
@@ -220,7 +283,10 @@ function snapshotCurrentRaw() {
     if (raw == null) raw = JSON.stringify(SAVE);
     localStorage.setItem(SAVE_BACKUP_KEY, raw);
     if (localStorage.getItem(SAVE_BACKUP_KEY) !== raw) return null;
-    notePreserved(SAVE_BACKUP_KEY);
+    // The backup slot is reused: force its preserved date to this
+    // snapshot, and abort the transaction if that metadata cannot be
+    // kept truthful (Recovery would misdate the undo copy).
+    if (!notePreserved(SAVE_BACKUP_KEY, true)) return null;
     return raw;
   } catch (e) { return null; }
 }
@@ -3095,6 +3161,17 @@ function setupInput() {
     if (G.skipStory && (e.code === 'Space' || e.code === 'Enter' || e.code === 'Escape') && !(typeof anyDialogOpen === 'function' && anyDialogOpen())) { _suppressedKeys.add(e.code); G.skipStory(); e.preventDefault(); return; }
     // Dialog owns keyboard: Enter/Space activate buttons, never attack.
     if (!e.repeat && G.paused && e.code === SETTINGS.remap.pause && typeof topDialogEl === 'function' && topDialogEl() && topDialogEl().id === 'paused') { _suppressedKeys.add(e.code); e.preventDefault(); togglePause(false); return; }
+    // Focused HUD buttons (pause/mute) keep native Enter/Space
+    // activation: the click arrives with detail 0 and focus stays on
+    // the button, instead of Enter attacking / Space dodging and the
+    // keydown preventDefault cancelling the button. Held Enter must
+    // not toggle repeatedly; Space still activates once on keyup.
+    const ae = document.activeElement;
+    if ((e.code === 'Enter' || e.code === 'Space') && ae && (ae.id === 'btn-pause' || ae.id === 'btn-mute') && !$('hud').classList.contains('hidden')) {
+      _suppressedKeys.add(e.code); IN.keys[e.code] = false;
+      if (e.repeat && e.code === 'Enter') e.preventDefault();
+      return;
+    }
     if (typeof anyUiScreenOpen === 'function' && anyUiScreenOpen()) { _suppressedKeys.add(e.code); return; }
     if (_suppressedKeys.has(e.code)) return;
     IN.keys[e.code] = true; audioInit();
@@ -3145,8 +3222,10 @@ window.addEventListener('gamepadconnected', (e) => {
   SFX.shofar && SFX.shofar();
 });
 window.addEventListener('gamepaddisconnected', () => {
-  GP.connected = false; GP.lastButtons={}; IN.kx=0; IN.ky=0; IN.pushPad=false; IN.attackPad=false; padRemapListening=null; renderPadRemap();
-  const wasPlaying=typeof G!=='undefined'&&(G.phase==='play'||G.phase==='adullam')&&!G.paused;
+  const remaining = navigator.getGamepads ? [...navigator.getGamepads()].some(g => g && g.connected) : false;
+  GP.connected = remaining; GP.lastButtons={}; IN.kx=0; IN.ky=0; IN.pushPad=false; IN.attackPad=false;
+  if (!remaining && padRemapListening) { const action = padRemapListening; padRemapListening = null; renderPadRemap(action); }
+  const wasPlaying=!remaining&&typeof G!=='undefined'&&(G.phase==='play'||G.phase==='adullam')&&!G.paused;
   if(wasPlaying)togglePause(true);
   toastText(tx(wasPlaying?'toast.controllerDisconnectedPaused':'toast.controllerDisconnected',wasPlaying?'🎮 CONTROLLER DISCONNECTED — PAUSED':'🎮 CONTROLLER DISCONNECTED'), 3500); announceSr('announce.controllerDisconnected',{},true);
 });
@@ -3176,7 +3255,7 @@ function pollGamepad(dt = 1 / 60) {
         if (other) SETTINGS.padRemap[other] = SETTINGS.padRemap[action];
         SETTINGS.padRemap[action] = idx;
         padRemapListening = null;
-        saveSettings(); renderPadRemap();
+        saveSettings(); renderPadRemap(action); // rebuilt grid: focus returns to the remapped control
         toastText(tx('settings.remapDone',action.toUpperCase() + ' is now ' + PAD_BUTTON_LABELS[idx],{action:curLang()==='yo'&&I18N?i18n('yo',{attack:'action.staff',sling:'action.sling',dodge:'action.dodge',parry:'action.parry',execute:'action.execute',lock:'action.lockOn',push:'action.pushPillars',pause:'action.pause'}[action]):action.toUpperCase(),key:PAD_BUTTON_LABELS[idx]}), 1800);
         break;
       }
@@ -7108,10 +7187,24 @@ const AQE = {
 
 function frame() {
   requestAnimationFrame(frame);
-  const _frameAt = performance.now(); if (_lastFrameAt) { G.frameMs = G.frameMs || []; G.frameMs.push(_frameAt - _lastFrameAt); if (G.frameMs.length > 600) G.frameMs.shift(); } _lastFrameAt = _frameAt;
   const rawDt = clock.getDelta(); let rdt = Math.min(rawDt, 0.05);
-  const fpsDt = Math.min(rawDt, 1); frames++; fpsAcc += fpsDt; fpsT += fpsDt;
-  if (fpsT >= 1) {  // evaluate every 1 second (more responsive than 2s)
+  // FPS/frame-time sampling measures gameplay only: unpaused, visible,
+  // play/Adullam, and no modal hold. Menus, pause, hidden tabs and
+  // choice panels must not inflate or tank the beta/AQE numbers, and a
+  // long gap (tab switch, sleep, breakpoint) discards the partial
+  // window instead of counting as one very slow second.
+  const fpsSampling = !document.hidden && !G.paused
+    && (G.phase === 'play' || G.phase === 'adullam')
+    && !(typeof modalHoldOpen === 'function' && modalHoldOpen());
+  const _frameAt = performance.now();
+  if (fpsSampling && rawDt <= 0.5) {
+    if (_lastFrameAt) { G.frameMs = G.frameMs || []; G.frameMs.push(_frameAt - _lastFrameAt); if (G.frameMs.length > 600) G.frameMs.shift(); }
+    frames++; fpsAcc += rawDt; fpsT += rawDt;
+  } else {
+    frames = 0; fpsAcc = 0; fpsT = 0; // gap / non-gameplay: reset the window
+  }
+  _lastFrameAt = _frameAt;
+  if (fpsSampling && fpsT >= 1) {  // evaluate every 1 second of sampled play
     const fps = frames / fpsAcc;
     G.fps = Math.round(fps);
     G.fpsLog.push(G.fps);
@@ -7399,7 +7492,39 @@ async function shareRecordCard(){
 }
 async function copyChallenge(){const text=tx('share.challengeText',`ELAH challenge: beat my ${endlessScore(!!G.extracted).toLocaleString()} in ${endlessVariant(G.endlessVariant).name}. ${challengeLink()}`,{score:endlessScore(!!G.extracted).toLocaleString(),variant:variantName(endlessVariant(G.endlessVariant)),link:challengeLink()});trackGrowth('copy_challenge',{score:endlessScore(!!G.extracted)});try{await navigator.clipboard.writeText(text);toastText(tx('toast.challengeCopied','Challenge link copied.'),3000);}catch{toastText(tx('toast.challengeCopyManual','Copy blocked — open Live-Ops and paste a friend challenge there, or try COPY CHALLENGE again.'),4200);}}
 let _betaReportId=null;
-function betaReportId(){if(!_betaReportId){const n=new Date();_betaReportId=`${n.getFullYear()}${String(n.getMonth()+1).padStart(2,'0')}${String(n.getDate()).padStart(2,'0')}-${String(n.getHours()).padStart(2,'0')}${String(n.getMinutes()).padStart(2,'0')}-${Math.random().toString(36).slice(2,6).toUpperCase()}`;}return _betaReportId;}
+let _betaExportedHash=null; // hash of the draft fields last exported under _betaReportId
+const BETA_DRAFT_IDS=['beta-category','beta-severity','beta-frequency','beta-feedback'];
+const BETA_REPORT_ID_RE=/^\d{8}-\d{4}-[A-Z0-9]{4}$/;
+function betaDraftStored(){try{const d=JSON.parse(localStorage.getItem('elah-beta-draft')||'null');return d&&typeof d==='object'&&!Array.isArray(d)?d:null;}catch(e){return null;}}
+function betaDraftHash(){const text=BETA_DRAFT_IDS.map(id=>{const el=$(id);return el?el.value:'';}).join('\u0000');let h=5381;for(let i=0;i<text.length;i++)h=((h<<5)+h+text.charCodeAt(i))>>>0;return text.length+':'+h.toString(36);}
+// The report ID is persisted inside the draft so the same typed report
+// keeps one ID across reload, preview, copy, download and share. It
+// rotates when the draft is cleared, and after an export the next edit
+// to the fields starts a new report with a fresh ID — re-exporting the
+// unchanged draft keeps the exported ID for triage dedupe.
+function betaReportId(forceNew=false){
+  if(forceNew)_betaReportId=null;
+  if(!_betaReportId){
+    const stored=forceNew?null:betaDraftStored();
+    if(stored&&typeof stored.reportId==='string'&&BETA_REPORT_ID_RE.test(stored.reportId))_betaReportId=stored.reportId;
+    else{
+      const n=new Date();
+      _betaReportId=`${n.getFullYear()}${String(n.getMonth()+1).padStart(2,'0')}${String(n.getDate()).padStart(2,'0')}-${String(n.getHours()).padStart(2,'0')}${String(n.getMinutes()).padStart(2,'0')}-${Math.random().toString(36).slice(2,6).toUpperCase()}`;
+      // Persist into an existing draft only: merely previewing diagnostics
+      // must not resurrect a draft another tab just cleared.
+      if(stored){try{localStorage.setItem('elah-beta-draft',JSON.stringify({...stored,reportId:_betaReportId}));}catch(e){}}
+    }
+  }
+  return _betaReportId;
+}
+function markBetaExported(){
+  _betaExportedHash=betaDraftHash();
+  try{
+    const stored=betaDraftStored()||{};
+    for(const id of BETA_DRAFT_IDS){const el=$(id);if(el)stored[id]=el.value;}
+    localStorage.setItem('elah-beta-draft',JSON.stringify({...stored,reportId:betaReportId(),exportedHash:_betaExportedHash}));
+  }catch(e){}
+}
 function betaDiagnostics(){
   const nav = performance.getEntriesByType ? performance.getEntriesByType('navigation')[0] : null;
   const doneList = Object.keys(SAVE.done || {}).filter(k => SAVE.done[k] && /^(?:[1-9]|[12]\d|3[0-6])$/.test(k)).map(Number).sort((a,b)=>a-b);
@@ -7409,11 +7534,18 @@ function betaDiagnostics(){
   const reportId=betaReportId(); // stable across preview/copy/download/share
   const aqeDown=(G.log||[]).filter(x=>x.type==='aqe_downgrade').length, aqeUp=(G.log||[]).filter(x=>x.type==='aqe_upgrade').length;
   const val=id=>{const el=$(id);return el?el.value:'-'};
+  // Gate run-scoped fields to the run they belong to: after endless ends
+  // or a campaign chapter starts, stale mode/variant/seed/hordeWave must
+  // not masquerade as current, and a dead boss is not the current boss.
+  // The just-finished endless summary screen keeps its context.
+  const endlessLive=!!G.isEndless||!!($('horde-over-screen')&&$('horde-over-screen').classList.contains('show'));
+  const diagWave=endlessLive?(G.hordeWave||'-'):((G.phase==='play'||G.phase==='cine'||G.phase==='upgrade')?(G.wave||'-'):'-');
+  const bossRef=[G.boss,G.growthBossRef,...(G.extraBosses||[])].find(b=>b&&b.alive&&b.obj&&b.obj.visible)||null;
   return [
     'ELAH WARRIOR beta report',
     `report id: ${reportId}`,
     `version: ${BUILD_VERSION} · chapters: 36 · online: hidden/disabled by default · realism: dev-only, not in public build`,
-    `date/time: ${now.toISOString()} · local: ${now.toLocaleString()} ${tz} · wave: ${G.hordeWave||G.wave||'-'} · endless mode: ${G.endlessMode||'-'} · endless variant: ${G.endlessVariant||'-'} · endless seed: ${G.endlessSeed??'-'} · boss: ${(G.boss||G.growthBossRef)?(G.boss||G.growthBossRef).bossName||(G.boss||G.growthBossRef).kind||'boss':'-'} · boss phase: ${(G.boss||G.growthBossRef)?((G.boss||G.growthBossRef)._phaseShown??((G.boss||G.growthBossRef).phase2?2:1)):'-'}`,
+    `date/time: ${now.toISOString()} · local: ${now.toLocaleString()} ${tz} · wave: ${diagWave} · endless mode: ${endlessLive?(G.endlessMode||'-'):'-'} · endless variant: ${endlessLive?(G.endlessVariant||'-'):'-'} · endless seed: ${endlessLive?(G.endlessSeed??'-'):'-'} · boss: ${bossRef?bossRef.bossName||bossRef.kind||'boss':'-'} · boss phase: ${bossRef?(bossRef._phaseShown??(bossRef.phase2?2:1)):'-'}`,
     `category: ${val('beta-category')} · severity: ${val('beta-severity')} · frequency: ${val('beta-frequency')} · expected/screenshot/network/save attached/contact: write in feedback if relevant`,
     `level/world: ${LEVEL}/${WORLD} · chapter: ${typeof NUM==='function'?NUM(LEVEL):LEVEL} ${ord?ord.name+' · '+ord.place:''} · phase: ${G.phase} · paused: ${!!G.paused} · stage: ${G.stage || '-'} · seq: ${G.seq??'-'} · chapters done: ${doneList.length}/36`,
     `progress: save level=${SAVE.level||1} done=[${doneList.join(',')}] coins=${SAVE.coins||0} armour=${SAVE.armour||0} upgrades=${JSON.stringify(SAVE.up||{})} feats=${Object.keys(SAVE.feats||{}).length} highKills=${SAVE.highKills||0} highWave=${SAVE.highWave||0}`,
@@ -7441,32 +7573,77 @@ function renderSessionSummary(){
     done, score: (SAVE.growth?.bestScore || 0).toLocaleString(), wave: SAVE.highWave || 0,
   }) + ' · ' + sessionLine();
 }
-function clearBetaDraft(){try{localStorage.removeItem('elah-beta-draft');}catch(e){} _betaReportId=null; for(const id of ['beta-category','beta-severity','beta-frequency']){const el=$(id);if(el)el.selectedIndex=0;} const fb=$('beta-feedback');if(fb)fb.value=''; renderDiagnostics();}
+function clearBetaDraft(){
+  _betaReportId=null; _betaExportedHash=null;
+  for(const id of ['beta-category','beta-severity','beta-frequency']){const el=$(id);if(el)el.selectedIndex=0;}
+  const fb=$('beta-feedback');if(fb)fb.value='';
+  // Rotate explicitly and publish the empty draft + fresh ID so other
+  // tabs adopt the clear instead of resurrecting the old report.
+  const reportId=betaReportId(true);
+  try{const d={reportId};for(const id of BETA_DRAFT_IDS){const el=$(id);d[id]=el?el.value:'';}localStorage.setItem('elah-beta-draft',JSON.stringify(d));}catch(e){}
+  renderDiagnostics();
+}
 async function copyBetaReport(){
   const text = betaDiagnostics();
-  try { await navigator.clipboard.writeText(text); toastText(tx('toast.betaCopied','✅ Beta report copied — paste it to the Blossom team.'), 3200); }
+  try { await navigator.clipboard.writeText(text); markBetaExported(); toastText(tx('toast.betaCopied','✅ Beta report copied — paste it to the Blossom team.'), 3200); }
   catch (e) { renderDiagnostics(); const el=$('beta-diagnostics'); if(el){const r=document.createRange();r.selectNodeContents(el);const sel=getSelection();sel.removeAllRanges();sel.addRange(r);el.focus&&el.focus();toastText(tx('toast.betaCopyBlocked','Copy blocked — diagnostics selected; copy manually or download.'),3500);}else downloadBetaReport(); }
 }
 function downloadBetaReport(){
   const blob = new Blob([betaDiagnostics()], { type: 'text/plain' });
-  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'elah-beta-report.txt'; a.click();
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'elah-beta-report.txt'; a.click(); markBetaExported();
   after(2000, () => URL.revokeObjectURL(a.href)); toastText(tx('toast.betaDownloaded','✅ Beta report downloaded.'), 3200);
 }
 async function shareBetaReport(){
   const text = betaDiagnostics();
-  if (navigator.share) { try { await navigator.share({ title: 'ELAH beta report', text }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
+  if (navigator.share) { try { await navigator.share({ title: 'ELAH beta report', text }); markBetaExported(); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
   copyBetaReport();
 }
 // Beta draft survives reload/rotation: typed words are the valuable part.
 function initBetaDraft(){
-  const ids=['beta-category','beta-severity','beta-frequency','beta-feedback'];
-  try{const d=JSON.parse(localStorage.getItem('elah-beta-draft')||'null');
-    if(d)for(const id of ids){const el=$(id);if(el&&typeof d[id]==='string')el.value=d[id];}}catch(e){}
-  for(const id of ids){const el=$(id);if(!el)continue;const save=()=>{try{const d={};for(const i of ids)d[i]=$(i)?$(i).value:'';localStorage.setItem('elah-beta-draft',JSON.stringify(d));}catch(e){}};
+  const d=betaDraftStored();
+  if(d){
+    for(const id of BETA_DRAFT_IDS){const el=$(id);if(el&&typeof d[id]==='string')el.value=d[id];}
+    if(typeof d.reportId==='string'&&BETA_REPORT_ID_RE.test(d.reportId))_betaReportId=d.reportId;
+    if(typeof d.exportedHash==='string')_betaExportedHash=d.exportedHash;
+  }
+  for(const id of BETA_DRAFT_IDS){const el=$(id);if(!el)continue;
+    const save=()=>{try{
+      // First edit after an export is a new report: rotate the ID.
+      const rotate=!!(_betaExportedHash&&betaDraftHash()!==_betaExportedHash);
+      if(rotate)_betaExportedHash=null;
+      const out={reportId:betaReportId(rotate)};
+      if(_betaExportedHash)out.exportedHash=_betaExportedHash;
+      for(const i of BETA_DRAFT_IDS)out[i]=$(i)?$(i).value:'';
+      localStorage.setItem('elah-beta-draft',JSON.stringify(out));
+    }catch(e){}};
     const refresh=()=>{save();renderDiagnostics();}; el.addEventListener('input',refresh);el.addEventListener('change',refresh);}
 }
+// Cross-tab draft adoption: another tab's typing/clear/export lands here
+// live. A field being edited in this tab is never clobbered (its next
+// save wins, carrying the adopted values of the other fields with it);
+// the report ID/export marker adopt only when nothing here is focused.
+function adoptBetaDraft(newValue){
+  let d=null;
+  try{d=newValue?JSON.parse(newValue):null;}catch(e){return;}
+  if(d&& (typeof d!=='object'||Array.isArray(d)))return;
+  const editing=BETA_DRAFT_IDS.some(id=>document.activeElement&&document.activeElement.id===id);
+  for(const id of BETA_DRAFT_IDS){
+    const el=$(id);if(!el||document.activeElement===el)continue;
+    el.value=d&&typeof d[id]==='string'?d[id]:'';
+  }
+  if(!editing){
+    _betaReportId=d&&typeof d.reportId==='string'&&BETA_REPORT_ID_RE.test(d.reportId)?d.reportId:null;
+    _betaExportedHash=d&&typeof d.exportedHash==='string'?d.exportedHash:null;
+  }
+  renderDiagnostics();
+}
+let _applyLangDynamic=false;
 function applyLanguage(){
   if(!I18N)ensureI18n();
+  // Dynamic/stateful rerenders are isolated: after a partway boot failure
+  // (WebGL) some later consts are still in TDZ, and one throwing rerender
+  // must not stop the static labels or destroy recovery controls.
+  const safe=fn=>{try{fn();}catch(_){}};
   const lang=SETTINGS.lang||'en';document.documentElement.lang=lang==='yo'?'yo':'en';
   const setI=(id,key,prefix='')=>{const el=$(id);if(el&&I18N)el.textContent=prefix+i18n(lang,key);};
   const aria=(id,key)=>{const el=$(id);if(el&&I18N)el.setAttribute('aria-label',i18n(lang,key));};
@@ -7474,7 +7651,11 @@ function applyLanguage(){
   // Menus / navigation (English dictionary copy matches the static HTML)
   setI('btn-play','menu.playCampaign');setI('btn-endless','menu.lastStand','⚔️ ');setI('btn-daily','menu.dailyTrial','☀ ');
   setI('btn-levels','menu.levels');setI('btn-feats','menu.feats','🏆 ');setI('btn-settings','menu.settings');
-  setI('choose-battle','menu.chooseBattle');setI('btn-start','menu.tapToBegin');if($('loading').classList.contains('show'))setI('ltext','menu.loading');
+  setI('choose-battle','menu.chooseBattle');setI('btn-start','menu.tapToBegin');
+  // Boot/WebGL recovery replaces #ltext with a message plus RELOAD and
+  // COPY ERROR REPORT buttons: a language rerender must never overwrite
+  // them with the plain loading label.
+  {const lt=$('ltext');if($('loading').classList.contains('show')&&lt&&!lt.querySelector('button'))setI('ltext','menu.loading');}
   setI('menu-credits','menu.credits');setI('win-credits','menu.credits');setI('needs-javascript','menu.needsJavaScript');
   const bb=$('btn-back');if(bb){bb.textContent='‹';bb.setAttribute('aria-label',i18n(lang,'menu.back'));}
   aria('mp-btn-close','menu.close');
@@ -7495,7 +7676,7 @@ function applyLanguage(){
   setI('paused-title','pause.title');setI('btn-resume','pause.resume');setI('btn-restart','pause.restart');setI('btn-menu','menu.mainMenu');
   setI('win-bygrace','win.byGrace');setI('lose-encouragement','lose.encouragement');
   // HUD labels
-  if(!(typeof G!=='undefined'&&G.stage==='escape'))setI('spirit-label','hud.spirit');
+  {let escStage=false;try{escStage=G.stage==='escape';}catch(_){}if(!escStage)setI('spirit-label','hud.spirit');}
   {const cl=$('combo-label');if(cl)cl.textContent=i18n(lang,'hud.combo',{count:''}).replace(/\s*×\s*$/,'');}
   aria('prompt','objective.label');
   setI('btn-pause-adullam','menu.returnAdullam');setI('btn-psettings','pause.settings');setI('rotate-text','menu.rotate');
@@ -7506,8 +7687,8 @@ function applyLanguage(){
   setI('set-subsize-label','a11y.subtitleSize');setI('set-save-note','settings.saveNote');setI('set-apply','settings.restartToApply');
   setI('save-paste-summary','settings.pasteSave');setI('save-paste-label','settings.pasteSaveLabel');setI('set-import-paste','settings.importPastedSave');
   {const sp=$('save-paste');if(sp)sp.placeholder=i18n(lang,'settings.pasteSavePlaceholder');}
-  setI('save-recovery-summary','settings.recoveryTitle');setI('save-recovery-note','settings.recoveryNote');setI('save-recovery-readonly','settings.recoveryReadOnly');renderRecovery();
-  renderSessionSummary();
+  setI('save-recovery-summary','settings.recoveryTitle');setI('save-recovery-note','settings.recoveryNote');setI('save-recovery-readonly','settings.recoveryReadOnly');safe(()=>renderRecovery());
+  safe(()=>renderSessionSummary());
   setI('btn-again','menu.playAgain');setI('btn-win-adullam','menu.returnAdullam');setI('btn-retry','lose.riseAgain');
   for(const [id,k] of [['btn-adullam','menu.adullam'],['ho-btn-again','endless.fightAgain'],['ho-btn-copy','endless.copyChallenge'],['ho-btn-adullam','menu.returnAdullam'],['ho-btn-menu','menu.mainMenu'],['btn-extract','endless.extract'],['btn-stand','endless.stand'],['lose-title','lose.title'],['beta-feedback-label','settings.whatHappened'],['remap-summary','settings.keyboardControls'],['remap-note','settings.remapNote'],['remap-reset','settings.resetKeys'],['pad-remap-summary','settings.gamepadControls'],['pad-remap-note','settings.padRemapNote'],['pad-remap-reset','settings.resetPad'],['pwa-install-note','menu.installNote'],['pwa-install-btn','menu.install'],['update-title','menu.updateReady'],['update-note','menu.updateNote'],['update-reload-btn','menu.update'],['btn-pause-report','settings.reportBug'],['btn-reset','menu.resetProgress'],['beta-category-label','settings.reportCategory'],['beta-severity-label','settings.reportSeverity'],['beta-frequency-label','settings.reportFrequency'],['set-erase-all','settings.eraseAll']])setI(id,k);
   if(!$('blessing-screen').classList.contains('show')){setI('blessing-title','endless.chooseBlessing');setI('blessing-sub','endless.blessingSub');}
@@ -7528,18 +7709,29 @@ function applyLanguage(){
   setI('feats-title','feats.title');setI('feats-close','feats.close');
   setI('upgrade-title','upgrade.title');setI('upgrade-spend','upgrade.spend');setI('covenant-title','covenant.title');setI('covenant-sub','covenant.sub');setI('relic-title','relic.title');setI('relic-sub','relic.sub');setI('relic-skip','relic.skip');
   if($('btn-liveops'))$('btn-liveops').textContent='📜 '+seasonFor().name.toUpperCase();
-  preserveFocus(()=>{renderRemap();renderPadRemap();renderSettings();});
+  safe(()=>preserveFocus(()=>{renderRemap();renderPadRemap();renderSettings();}));
   const skip=$('story-skip');if(skip)skip.textContent=i18n(lang,'prompt.tapToSkip');
-  const escUI=typeof G!=='undefined'&&G.stage==='escape';
-  for(const[id,k]of[['hub-prompt','action.interact'],['b-parry','action.parry'],['b-exec','action.execute'],['b-lock','action.lockOn'],['btn-pause','action.pause'],['btn-mute','action.sound'],['c','hud.gameView'],['endless-variants','menu.endlessVariants'],['set-music','settings.musicVolume'],['set-sfx','settings.soundVolume'],['set-camera','settings.cameraSensitivity'],['set-hudscale','settings.hudScale'],['set-textscale','settings.textScale'],['set-touch-opacity','settings.touchOpacity'],['set-gyrosens','settings.gyroSensitivity'],['sp-bar',escUI?'hud.staminaBar':'hud.spiritBar']])aria(id,k);syncAngelIcon();
+  let escUI=false;try{escUI=G.stage==='escape';}catch(_){}
+  for(const[id,k]of[['hub-prompt','action.interact'],['b-parry','action.parry'],['b-exec','action.execute'],['b-lock','action.lockOn'],['btn-pause','action.pause'],['btn-mute','action.sound'],['c','hud.gameView'],['endless-variants','menu.endlessVariants'],['set-music','settings.musicVolume'],['set-sfx','settings.soundVolume'],['set-camera','settings.cameraSensitivity'],['set-hudscale','settings.hudScale'],['set-textscale','settings.textScale'],['set-touch-opacity','settings.touchOpacity'],['set-gyrosens','settings.gyroSensitivity'],['sp-bar',escUI?'hud.staminaBar':'hud.spiritBar']])aria(id,k);safe(()=>syncAngelIcon());
   if(escUI){setI('spirit-label','hud.stamina');}
-  syncCombatLabels(); lastHud='';
+  safe(()=>syncCombatLabels()); safe(()=>{lastHud='';});
   {const bs=$('beta-summary');if(bs)bs.textContent=lang==='yo'?i18n(lang,'settings.feedback')+' & '+i18n(lang,'settings.diagnostics'):'BETA FEEDBACK & DIAGNOSTICS';const bc=$('beta-checklist');if(bc&&bc.querySelector('b'))bc.querySelector('b').textContent=lang==='yo'?i18n(lang,'settings.betaChecklist'):'Beta checklist';}
   }
   document.querySelectorAll('#set-lang button').forEach(b=>{b.classList.toggle('on',b.dataset.lang===lang);b.setAttribute('aria-pressed',String(b.dataset.lang===lang))});
   const note=$('set-lang-note');if(note&&I18N)note.textContent=i18n(lang,'settings.languageDraftNote');
-  document.querySelectorAll('.lvc:not(.soon)').forEach(levelCardState);
-  if($('title')&&$('title').classList.contains('show'))renderTitle();
+  safe(()=>{document.querySelectorAll('.lvc:not(.soon)').forEach(levelCardState);});
+  if($('title')&&$('title').classList.contains('show'))safe(()=>{renderTitle();});
+  // Dynamic copy follows the language too: the pause recap (objective +
+  // remapped controls) and the menu (Continue, growth summary, next
+  // goal). renderMenu re-enters applyLanguage via renderGrowthSummary,
+  // so the guard keeps that to one dynamic pass.
+  if(!_applyLangDynamic){
+    _applyLangDynamic=true;
+    try{
+      safe(()=>{if(G.paused)renderPauseRecap();});
+      safe(()=>renderMenu());
+    }finally{_applyLangDynamic=false;}
+  }
 }
 document.querySelectorAll('#set-lang button').forEach(b=>b.onclick=()=>{SETTINGS.lang=b.dataset.lang;saveSettings();applyLanguage();renderGrowthSummary();});
 function renderNextGoal(){
@@ -7621,6 +7813,26 @@ function getWarBondXP() {
   return (SAVE.highKills || 0) * 12 + finished * 100;
 }
 
+// Live-Ops writes are transactional: mutate + analytics in one writeSave,
+// and roll the whole in-memory SAVE back when storage refuses (read-only
+// preserved save, quota) so the panel never claims a save that did not
+// happen and a later unrelated write cannot resurrect the rejected edit.
+function liveOpsSaveTransaction(mutate, analyticsType, analyticsData) {
+  const before = JSON.stringify(SAVE);
+  try {
+    if (!SAVE.growth) SAVE = normalizeSave(SAVE);
+    mutate(SAVE.growth);
+    SAVE = normalizeSave(SAVE);
+    if (analyticsType) SAVE.growth.analytics = [...(SAVE.growth.analytics || []), analyticsEvent(analyticsType, analyticsData || {})].slice(-100);
+  } catch (e) { SAVE = normalizeSave(JSON.parse(before)); return false; }
+  if (!writeSave()) { SAVE = normalizeSave(JSON.parse(before)); return false; }
+  return true;
+}
+function refocusLiveOps(id) {
+  const modal = $('liveops-modal');
+  if (modal && modal.classList.contains('show')) { const el = $(id); if (el) el.focus({ preventScroll: true }); }
+}
+
 function renderSocialPanel(){
   const box=$('lo-social');if(!box)return;if(!SAVE.growth)SAVE=normalizeSave(SAVE);
   const g=SAVE.growth,wb=weeklyBoss(),season=seasonFor();box.textContent='';
@@ -7631,20 +7843,20 @@ function renderSocialPanel(){
   const group=mk(tx('liveops.groupLabel','Group / church / clan'),g.groupName,'e.g. Blossom Mighty Men');group.id='lo-group';
   const code=mk(tx('liveops.groupCode','Group code'),g.groupCode,'e.g. BLOSSOM-1');code.id='lo-group-code';
   const row=document.createElement('div');row.className='row';box.appendChild(row);
-  const save=document.createElement('button');save.id='lo-save-group';save.textContent=tx('liveops.saveGroup','SAVE GROUP');save.onclick=()=>{g.playerName=player.value.trim().slice(0,24);g.groupName=group.value.trim().slice(0,32);g.groupCode=code.value.trim().toUpperCase().replace(/[^A-Z0-9-]/g,'').slice(0,16);SAVE=normalizeSave(SAVE);writeSave();trackGrowth('group_save',{hasGroup:!!g.groupName});renderSocialPanel();renderGrowthSummary();toastText(tx('liveops.groupSaved','Group saved on this device.'),1800)};row.appendChild(save);
+  const save=document.createElement('button');save.id='lo-save-group';save.textContent=tx('liveops.saveGroup','SAVE GROUP');save.onclick=()=>{const attempted={player:player.value,group:group.value,code:code.value};const ok=liveOpsSaveTransaction(gr=>{gr.playerName=attempted.player.trim().slice(0,24);gr.groupName=attempted.group.trim().slice(0,32);gr.groupCode=attempted.code.trim().toUpperCase().replace(/[^A-Z0-9-]/g,'').slice(0,16);},'group_save',{hasGroup:!!attempted.group.trim()});renderSocialPanel();renderGrowthSummary();if(!ok){const p2=$('lo-player'),g2=$('lo-group'),c2=$('lo-group-code');if(p2)p2.value=attempted.player;if(g2)g2.value=attempted.group;if(c2)c2.value=attempted.code;refocusLiveOps('lo-save-group');toastText(tx('storage.failed','This browser could not save progress. Export your save from Settings before closing.'),3200);return;}refocusLiveOps('lo-save-group');toastText(tx('liveops.groupSaved','Group saved on this device.'),1800)};row.appendChild(save);
   const weekly=document.createElement('button');weekly.id='lo-weekly';weekly.textContent=tx('liveops.fightWeekly',`FIGHT WEEKLY BOSS · ${wb.name.toUpperCase()} · ${endlessVariant(wb.variant).short}`,{name:wb.name.toUpperCase(),variant:curLang()==='yo'&&I18N?i18n('yo','endless.variant.'+wb.variant+'.name'):endlessVariant(wb.variant).short})+' · '+wb.modifier+' · WAVE 5';weekly.onclick=()=>{show('liveops-modal',false);startEndlessHorde('weekly',wb.seed,null,wb.variant)};row.appendChild(weekly);
   const board=document.createElement('div');board.id='lo-board';const rows=sortGroupScores(g.groupScores||[]);board.textContent=rows.length?tx('liveops.boardTitle','Local leaderboard: '+rows.slice(0,10).map((r,i)=>`${i+1}. ${r.name} — ${r.score.toLocaleString()} (wave ${r.wave})`).join(' · '),{rows:rows.slice(0,10).map((r,i)=>tx('liveops.boardRow',`${i+1}. ${r.name} — ${r.score.toLocaleString()} (wave ${r.wave})`,{rank:i+1,name:r.name,score:r.score.toLocaleString(),wave:r.wave})).join(' · ')}):tx('liveops.boardEmpty','Local leaderboard: finish a Last Stand run to place your first record.');box.appendChild(board);
   const best=document.createElement('div');{const time=`${Math.floor(g.bestSeconds/60)}:${String(g.bestSeconds%60).padStart(2,'0')}`;best.textContent=tx('liveops.personalBestLine',`Personal best ${g.bestScore.toLocaleString()} · longest ${time} · perfect parries ${g.bestParries} · runs ${g.runs} · extractions ${g.extractions} · local analytics events ${g.analytics.length} (never sent automatically).`,{score:g.bestScore.toLocaleString(),time,parries:g.bestParries,runs:g.runs,extractions:g.extractions,events:g.analytics.length});}box.appendChild(best);
   const funnel=analyticsFunnel(g.analytics||[]);const stats={chapters:Object.keys(SAVE.done||{}).length,runs:g.runs,bestScore:g.bestScore,bestParries:g.bestParries,extractions:g.extractions,shares:funnel.shares};
   const seasonBox=document.createElement('div');seasonBox.id='lo-season-objectives';{const objectives=seasonObjectives(stats).map(o=>`${o.done?'✓':'○'} ${o.name} (${o.progress.toLocaleString()}/${o.target.toLocaleString()}) → ${o.title}`).join(' · ');seasonBox.textContent=tx('liveops.cosmeticObjectives',`Cosmetic title: ${cosmeticTitle(stats)} · Season objectives: ${objectives}`,{title:cosmeticTitle(stats),objectives});}box.appendChild(seasonBox);
   const funnelBox=document.createElement('div');funnelBox.id='lo-funnel';funnelBox.textContent=tx('liveops.funnelLine',`Local funnel (this device only): chapter clears ${funnel.chapterClears} · endless starts ${funnel.endlessStarts} · finishes ${funnel.endlessFinishes} (${funnel.finishRate}%) · extractions ${funnel.extractions} · shares/challenges ${funnel.shares} (${funnel.shareRate}% of finishes) · challenge imports ${funnel.challengeImports} · group saves ${funnel.groupSaves}.`,{clears:funnel.chapterClears,starts:funnel.endlessStarts,finishes:funnel.endlessFinishes,finishRate:funnel.finishRate,extractions:funnel.extractions,shares:funnel.shares,shareRate:funnel.shareRate,imports:funnel.challengeImports,groupSaves:funnel.groupSaves});box.appendChild(funnelBox);
-  const groupData=mk(tx('liveops.groupDataLabel','Group export / import code'),encodeGroup(g),'ELAHG1.…');groupData.id='lo-group-data';
+  const groupData=mk(tx('liveops.groupDataLabel','Group export / import code'),encodeGroup(g),'ELAHG1.…');groupData.id='lo-group-data';groupData.maxLength=16384;
   const grow=document.createElement('div');grow.className='row';box.appendChild(grow);
   const copyGroup=document.createElement('button');copyGroup.id='lo-copy-group';copyGroup.textContent=tx('liveops.copyGroup','COPY GROUP EXPORT');copyGroup.onclick=async()=>{try{await navigator.clipboard.writeText(groupData.value);toastText(tx('liveops.groupExportCopied','Group export copied.'),2200)}catch{groupData.select();toastText(tx('liveops.groupExportSelect','Select and copy the group export.'),2200)}};grow.appendChild(copyGroup);
-  const importGroup=document.createElement('button');importGroup.id='lo-import-group';importGroup.textContent=tx('liveops.importGroup','IMPORT / MERGE GROUP');importGroup.onclick=()=>{const imported=decodeGroup(groupData.value.trim());if(!imported){toastText(tx('liveops.groupCodeInvalid','That group code is not valid.'),2200);return}if(imported.groupName)g.groupName=imported.groupName;if(imported.groupCode)g.groupCode=imported.groupCode;g.groupScores=mergeGroupScores(g.groupScores||[],imported.groupScores);SAVE=normalizeSave(SAVE);writeSave();trackGrowth('group_import',{rows:imported.groupScores.length});renderSocialPanel();renderGrowthSummary();toastText(tx('liveops.groupMerged','Group records merged on this device.'),2200)};grow.appendChild(importGroup);
-  const chal=mk(tx('liveops.challengeLabel','Paste a friend challenge code or link'),'','ELAH1.…');chal.id='lo-challenge';
+  const importGroup=document.createElement('button');importGroup.id='lo-import-group';importGroup.textContent=tx('liveops.importGroup','IMPORT / MERGE GROUP');importGroup.onclick=()=>{const attempted=groupData.value;const imported=decodeGroup(attempted.trim());if(!imported){toastText(tx('liveops.groupCodeInvalid','That group code is not valid.'),2200);groupData.focus();groupData.select();return;}const ok=liveOpsSaveTransaction(gr=>{if(imported.groupName)gr.groupName=imported.groupName;if(imported.groupCode)gr.groupCode=imported.groupCode;gr.groupScores=mergeGroupScores(gr.groupScores||[],imported.groupScores);},'group_import',{rows:imported.groupScores.length});renderSocialPanel();renderGrowthSummary();if(!ok){const d2=$('lo-group-data');if(d2)d2.value=attempted;refocusLiveOps('lo-import-group');toastText(tx('storage.failed','This browser could not save progress. Export your save from Settings before closing.'),3200);return;}refocusLiveOps('lo-import-group');toastText(tx('liveops.groupMerged','Group records merged on this device.'),2200)};grow.appendChild(importGroup);
+  const chal=mk(tx('liveops.challengeLabel','Paste a friend challenge code or link'),'','ELAH1.…');chal.id='lo-challenge';chal.maxLength=2048;
   const crow=document.createElement('div');crow.className='row';box.appendChild(crow);
-  const open=document.createElement('button');open.id='lo-open-challenge';open.textContent=tx('liveops.openChallenge','OPEN CHALLENGE');open.onclick=()=>{const raw=chal.value.trim();const code=(raw.match(/ELAH1\.[A-Za-z0-9_-]+/)||[])[0]||raw;const c=decodeChallenge(code);if(!c||!['laststand','daily','weekly',...ENDLESS_VARIANTS.map(v=>v.id)].includes(c.mode)){toastText(tx('liveops.challengeCodeInvalid','That challenge code is not valid.'),2200);return}const prev=(SAVE.growth.groupScores||[]).find(r=>r.name===c.name);SAVE.growth.groupScores=sortGroupScores([...(SAVE.growth.groupScores||[]).filter(r=>r.name!==c.name),(prev&&prev.score>=c.score?prev:{name:c.name,score:c.score,wave:c.wave})]);writeSave();trackGrowth('challenge_import',{mode:c.mode,score:c.score});show('liveops-modal',false);startEndlessHorde(c.mode,c.seed,c)};crow.appendChild(open);
+  const open=document.createElement('button');open.id='lo-open-challenge';open.textContent=tx('liveops.openChallenge','OPEN CHALLENGE');open.onclick=()=>{const raw=chal.value.trim();const code=(raw.match(/ELAH1\.[A-Za-z0-9_-]+/)||[])[0]||raw;const c=decodeChallenge(code);if(!c||!['laststand','daily','weekly',...ENDLESS_VARIANTS.map(v=>v.id)].includes(c.mode)){toastText(tx('liveops.challengeCodeInvalid','That challenge code is not valid.'),2200);chal.focus();chal.select();return;}liveOpsSaveTransaction(gr=>{const prev=(gr.groupScores||[]).find(r=>r.name===c.name);gr.groupScores=sortGroupScores([...(gr.groupScores||[]).filter(r=>r.name!==c.name),(prev&&prev.score>=c.score?prev:{name:c.name,score:c.score,wave:c.wave})]);},'challenge_import',{mode:c.mode,score:c.score});show('liveops-modal',false);startEndlessHorde(c.mode,c.seed,c)};crow.appendChild(open);
 }
 
 async function openLiveOpsModal() { await ensureI18n();
@@ -7988,6 +8200,40 @@ $('btn-restart').onclick = () => { location.reload(); };
 $('btn-menu').onclick = () => { location.href = location.pathname + (BOT ? '?bot' : ''); };
 $('btn-mute').onclick = e => { AU.on = !AU.on; $('btn-mute').setAttribute('aria-pressed',String(!AU.on)); if(e&&e.detail>0)e.currentTarget.blur(); if (AU.on) audioInit(); $('btn-mute').classList.toggle('off', !AU.on); if (AU.wind) AU.wind.g.gain.value = AU.on ? 0.05 : 0; musicMute(AU.on); try { localStorage.setItem('elah-mute', AU.on ? '0' : '1'); } catch (e) { } };
 $('btn-mute').classList.toggle('off', !AU.on); $('btn-mute').setAttribute('aria-pressed',String(!AU.on));
+// Cross-tab mute (elah-mute is written by the HUD button, not Settings):
+// adopt it live — button state, wind and music bus — without creating an
+// AudioContext in a tab that never had a gesture; the next audioInit()
+// in this tab already respects AU.on.
+function adoptMuteSetting(newValue) {
+  AU.on = newValue !== '1';
+  const btn = $('btn-mute');
+  if (btn) { btn.classList.toggle('off', !AU.on); btn.setAttribute('aria-pressed', String(!AU.on)); }
+  if (AU.wind) AU.wind.g.gain.value = AU.on ? 0.05 : 0;
+  if (AU.ctx && typeof musicMute === 'function') musicMute(AU.on);
+  if (AU.on && AU.ctx && AU.ctx.state === 'suspended' && !document.hidden) AU.ctx.resume().catch(() => {});
+}
+// Cross-tab Settings adoption must run the same live side effects as the
+// local controls, not just store the values: audio gains, latch resets
+// on mode change, reduced-motion calming, gyro listener start/stop and
+// narrator stop. Each effect is isolated so one unavailable subsystem
+// (e.g. audio never initialised) cannot skip the rest.
+function applyCrossTabSettingsSideEffects(prev) {
+  const safe = (fn) => { try { fn(); } catch (_) {} };
+  safe(() => applyTouchLayout());
+  safe(() => {
+    if (prev.pushMode !== SETTINGS.pushMode) IN.pushLatch = false;
+    if (prev.sprintMode !== SETTINGS.sprintMode) IN.sprintLatch = false;
+    IN.attackTouch = false; IN.attackPad = false;
+    syncLatchVisuals();
+  });
+  safe(() => { _holdAttackArmed = false; if (prev.holdAttack !== SETTINGS.holdAttack) _holdAttackWas = false; });
+  safe(() => { if (!SETTINGS.autoLock) setLockedTarget(null); });
+  safe(() => { if (AU.musicOut) AU.musicOut.gain.value = SETTINGS.music; });
+  safe(() => { if (AU.master) AU.master.gain.value = 0.6 * SETTINGS.sfx; });
+  safe(() => applyReducedMotion());
+  safe(() => { if (prev.gyro !== SETTINGS.gyro && typeof initGyro === 'function') initGyro(); });
+  safe(() => { if (prev.narr && !SETTINGS.narr && typeof narrStop === 'function') narrStop(); });
+}
 // Lifecycle (Phase 9): hiding the app pauses play and silences audio so
 // music never plays over another app; returning resumes the audio clock
 // but leaves the game paused for the player to resume deliberately.

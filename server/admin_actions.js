@@ -20,6 +20,10 @@ function fingerprintOf(fields) {
   return crypto.createHash('sha256').update(JSON.stringify(fields)).digest('hex');
 }
 function mapIdempotencyError(e) {
+  // Closed-report refusal (409) and other status-carrying errors pass
+  // through unchanged; idempotent replays never reach apply, so a
+  // replay of the closing action still returns its stored result.
+  if (e && e.code === 'REPORT_CLOSED') throw adminError(409, 'Report already closed');
   if (e && e.code === 'IDEMPOTENCY_CONFLICT') throw adminError(409, 'Idempotency key reused with a different request');
   if (e && e.code === 'BAD_IDEMPOTENCY_KEY') throw adminError(400, 'Invalid idempotency key');
   if (e && e.code === 'ADMIN_INTENTS_FULL') throw adminError(503, 'Too many pending admin intents');

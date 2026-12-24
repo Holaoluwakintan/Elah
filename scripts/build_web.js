@@ -68,6 +68,11 @@ if (process.argv.includes('--check')) {
   if (manifest.qaStripped !== true) { console.error('✗ dist-web is not QA-stripped (dev-qa build?)'); bad++; }
   if (manifest.realismIncluded === true) { console.error('✗ dist-web includes realism dev files'); bad++; }
   if (JSON.stringify(actual) !== JSON.stringify([...expected].sort())) { console.error('✗ dist-web file list differs from manifest'); bad++; }
+  // Required shell parity with server verification: a self-consistent
+  // manifest that omits shell files is still not a working bundle.
+  for (const rel of bundleExclusions.REQUIRED_SHELL_FILES) {
+    if (!seenPaths.has(rel)) { console.error(`✗ required shell file missing from bundle: ${rel}`); bad++; }
+  }
   if (JSON.stringify(listDirs(OUT)) !== JSON.stringify(expectedDirs)) { console.error('✗ dist-web directory list differs from manifest'); bad++; }
   let total = 0;
   for (const f of manifest.files || []) {
@@ -94,6 +99,11 @@ if (process.argv.includes('--check')) {
 let plan;
 try { plan = bundleExclusions.planBundleSource({ root: ROOT, rootFiles: ROOT_FILES, dirs: DIRS, isExcluded: excluded }); }
 catch (e) { console.error(`✗ ${e.message}`); process.exit(1); }
+{ // Never emit a bundle --check / the server would refuse as shell-less.
+  const planned = new Set(plan.files);
+  const missing = bundleExclusions.REQUIRED_SHELL_FILES.filter(rel => !planned.has(rel));
+  if (missing.length) { console.error(`✗ required shell file missing from bundle source: ${missing.join(', ')}`); process.exit(1); }
+}
 const TMP = bundleExclusions.prepareTmpOut(OUT);
 try {
   let files = 0, bytes = 0;

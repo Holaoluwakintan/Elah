@@ -426,6 +426,12 @@ class ModerationStore {
   _applyReportStatus(id, status, note, at) {
     const report = this.data.reports.find(r => r.id === id);
     if (!report) return null;
+    // A closed report is final: a second resolve/dismiss (new request,
+    // not an idempotent replay — replays return before apply runs)
+    // must not overwrite status/resolvedAt/resolution or add audit.
+    if (report.status !== 'open') {
+      throw Object.assign(new Error('Report already closed'), { code: 'REPORT_CLOSED', status: 409 });
+    }
     report.status = status;
     report.resolvedAt = at;
     report.resolution = note || '';
@@ -492,16 +498,35 @@ class ModerationStore {
       return entry;
     });
   }
-  snapshot(limit = 200) {
+  // Newest-first page of reports/actions/audit plus totals, so admin
+  // API/CLI/UI can page past the old fixed 200 with limit/offset.
+  // scoreFlags/pendingIntents stay whole (bounded maps/queues the UI
+  // needs for flag state); their totals are reported too.
+  snapshot(limit = 200, offset = 0) {
     if (this.loadError) throw this.loadError;
     // Clamp: slice(-0) would return the whole store, slice(-NaN) nothing.
     const n = Number.isFinite(limit) ? Math.min(1000, Math.max(1, Math.floor(limit))) : 200;
+    const start = Number.isFinite(offset) ? Math.min(100000, Math.max(0, Math.floor(offset))) : 0;
+    const page = rows => rows.slice().reverse().slice(start, start + n);
+    const totals = {
+      reports: this.data.reports.length,
+      actions: this.data.actions.length,
+      audit: this.data.audit.length,
+      scoreFlags: Object.keys(this.data.scoreFlags).length,
+      pendingIntents: this.data.adminIntents.length,
+    };
     return {
-      reports: this.data.reports.slice(-n).reverse(),
-      actions: this.data.actions.slice(-n).reverse(),
+      reports: page(this.data.reports),
+      actions: page(this.data.actions),
       scoreFlags: { ...this.data.scoreFlags },
-      audit: this.data.audit.slice(-n).reverse(),
+      audit: page(this.data.audit),
       pendingIntents: this.data.adminIntents.map(i => ({ ...i })),
+      limit: n,
+      offset: start,
+      totals,
+      reportsTotal: totals.reports,
+      actionsTotal: totals.actions,
+      auditTotal: totals.audit,
     };
   }
 }

@@ -55,10 +55,23 @@ try {
         moderation, store, note, at: Date.now(), actor: 'local-cli', idempotencyKey, ...fields,
       }).body;
       if (cmd === 'list') {
+        // list [level] [limit] [offset]: one page size/offset for
+        // reports/actions/audit and the leaderboard, totals included
+        // (same paging contract as GET /api/admin/moderation).
         const level = arg === undefined ? null : (/^\d+$/.test(arg) && +arg >= 1 && +arg <= 36 ? +arg : undefined);
         if (level === undefined) throw new Error('list level must be 1-36');
-        const snap = moderation.snapshot(200);
-        out({ ...snap, leaderboardLevel: level, leaderboard: store.adminListScores(1000, level).map(row => ({ ...row, flagged: !!snap.scoreFlags[row.id] })) });
+        if (rest.length > 2 || rest.some(v => !/^\d+$/.test(v))) throw new Error('list limit/offset must be non-negative integers');
+        const limit = rest[0] === undefined ? 200 : Number(rest[0]);
+        const offset = rest[1] === undefined ? 0 : Number(rest[1]);
+        if (limit < 1 || limit > 1000 || offset > 100000) throw new Error('list limit must be 1-1000 and offset 0-100000');
+        const snap = moderation.snapshot(limit, offset);
+        const leaderboardTotal = store.adminCountScores(level);
+        out({
+          ...snap, leaderboardLevel: level, leaderboardLimit: limit,
+          leaderboardOffset: offset, leaderboardTotal,
+          totals: { ...snap.totals, leaderboard: leaderboardTotal },
+          leaderboard: store.adminListScores(limit, level, offset).map(row => ({ ...row, flagged: !!snap.scoreFlags[row.id] })),
+        });
       } else if (cmd === 'resolve' || cmd === 'dismiss') {
         out(act({ action: cmd === 'resolve' ? 'resolve_report' : 'dismiss_report', reportId: arg }));
       } else if (['mute', 'unmute', 'block', 'unblock'].includes(cmd)) {
@@ -78,7 +91,7 @@ try {
       } else if (cmd === 'flag-score' || cmd === 'unflag-score') {
         out(act({ action: cmd === 'flag-score' ? 'flag_score' : 'unflag_score', scoreId: arg }));
       } else {
-        console.error('Usage: list [level] | resolve <reportId> [note] | dismiss <reportId> [note] | mute|unmute|block|unblock <name> [minutes] [note] | hide-score|restore-score|flag-score|unflag-score <scoreId> [note]');
+        console.error('Usage: list [level] [limit] [offset] | resolve <reportId> [note] | dismiss <reportId> [note] | mute|unmute|block|unblock <name> [minutes] [note] | hide-score|restore-score|flag-score|unflag-score <scoreId> [note]');
         exitCode = 2;
       }
     }
