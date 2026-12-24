@@ -3189,7 +3189,10 @@ function show(id, on = true) {
   const was = el.classList.contains('show');
   el.classList.toggle('show', on);
   if (id === 'menu' && on && !was && (_lastInputKind === 'keyboard' || _lastInputKind === 'gamepad')) {
-    const play = $('btn-play'); if (play) play.focus({ preventScroll: true });
+    // A dialog closing back to the menu restores its opener itself;
+    // don't steal focus to PLAY first or the restore check misses.
+    const returning = DIALOG_IDS.some(d => { const de = $(d); return de && de.classList.contains('show') && _focusReturn[d] && el.contains(_focusReturn[d]); });
+    if (!returning) { const play = $('btn-play'); if (play) play.focus({ preventScroll: true }); }
   }
   if (!DIALOG_IDS.includes(id)) return;
   if (on && !was) {
@@ -4891,7 +4894,7 @@ function winGame() {
     if (bAdullam) {
       bAdullam.classList.remove('ghost');
       bAdullam.classList.add('gold');
-      bAdullam.textContent = '🏛️ ENTER CAVE OF ADULLAM';
+      bAdullam.textContent = '🏛️ ' + tx('menu.enterAdullam','ENTER CAVE OF ADULLAM');
     }
   }
   after(600, () => { show('win'); announceSr('announce.victory',{level:LEVEL}); if(NX)announceSr('announce.levelUnlocked',{level:NX}); $('hud').classList.add('hidden'); $('touch').classList.add('hidden'); clearToasts(); });
@@ -6999,7 +7002,7 @@ function finishEndless(extracted){
   const name=SAVE.growth.playerName||SAVE.growth.groupName||'You';const prev=(SAVE.growth.groupScores||[]).find(r=>r.name===name);SAVE.growth.groupScores=sortGroupScores([...(SAVE.growth.groupScores||[]).filter(r=>r.name!==name),(prev&&prev.score>=score?prev:{name,score,wave:G.hordeWave})]);writeSave();
   trackGrowth(extracted?'endless_extract':'endless_death',{mode:G.endlessMode,wave:G.hordeWave,kills:G.kills,score,seconds:endlessSeconds(),parries:G.parries||0});
   $('hud').classList.add('hidden');$('touch').classList.add('hidden');
-  const rank=getHordeRank(G.kills);$('ho-rank').textContent=extracted?tx('endless.extractedRank','EXTRACTED WITH HONOUR'):rank.title;$('ho-title').textContent=extracted?tx('endless.extractedTitle','The Mighty Men Stand Down'):tx('endless.fallenTitle','The Sword Rested Not');
+  const rank=getHordeRank(G.kills);$('ho-rank').textContent=extracted?tx('endless.extractedRank','EXTRACTED WITH HONOUR'):tx('rank.'+rank.min,rank.title);$('ho-title').textContent=extracted?tx('endless.extractedTitle','The Mighty Men Stand Down'):tx('endless.fallenTitle','The Sword Rested Not');
   $('ho-verse').innerHTML=`“Saul hath slain his thousands, and David his ten thousands.”<span>${rank.verse}</span>`;
   const target=G.challengeTarget?`<span>${tx('endless.challengeTarget','Challenge target')} <b>${G.challengeTarget.score.toLocaleString()}</b></span><span>${score>G.challengeTarget.score?tx('endless.challengeBeaten','✓ CHALLENGE BEATEN'):tx('endless.challengeStands','Challenge stands')}</span>`:'';
   $('ho-stats').innerHTML=`<span>${tx('endless.mode','Mode')} <b>${G.endlessMode==='daily'?tx('endless.dailyTrial','Daily Trial')+' · '+variantName(endlessVariant(G.endlessVariant)):G.endlessMode==='weekly'?tx('endless.weeklyBoss','Weekly Boss'):variantName(endlessVariant(G.endlessVariant))}</b></span>${prevBest>0&&score>prevBest?`<span><b>${tx('endless.newRecord','NEW RECORD!')}</b></span>`:''}<span>${tx('endless.variantBest','Variant best')} <b>${(SAVE.growth.variantBest[G.endlessVariant]||0).toLocaleString()}</b></span><span>${tx('endless.score','Score')} <b>${score.toLocaleString()}</b></span><span aria-label="${tx('endless.wave','Wave '+G.hordeWave,{wave:G.hordeWave})}">${tx('endless.waveLabel','Wave')} <b>${G.hordeWave}</b></span><span aria-label="${tx('endless.seconds',endlessSeconds()+' seconds',{seconds:endlessSeconds()})}">${tx('endless.time','Time')} <b>${Math.floor(endlessSeconds()/60)}:${String(endlessSeconds()%60).padStart(2,'0')}</b></span><span aria-label="${tx('endless.kills','Enemies defeated')} ${G.kills}">${tx('endless.killsLabel','Kills')} <b>${G.kills}</b></span><span aria-label="${tx('endless.parries','Parries')} ${G.parries||0}">${tx('endless.parriesLabel','Perfect parries')} <b>${G.parries||0}</b></span><span>${tx('endless.personalBest','Personal best')} <b>${SAVE.growth.bestScore.toLocaleString()}</b></span>${target}`;
@@ -7008,10 +7011,10 @@ function finishEndless(extracted){
 function handleEndlessDefeat(){finishEndless(false)}
 function makeRecordCard(){
   const c=document.createElement('canvas');c.width=720;c.height=1280;const x=c.getContext('2d');const g=x.createLinearGradient(0,0,0,1280);g.addColorStop(0,'#2a1607');g.addColorStop(.55,'#6b2d12');g.addColorStop(1,'#090403');x.fillStyle=g;x.fillRect(0,0,720,1280);
-  x.strokeStyle='#e8c47a';x.lineWidth=8;x.strokeRect(36,36,648,1208);x.textAlign='center';x.fillStyle='#ffe2a0';x.font='700 44px Georgia';x.fillText('ELAH WARRIOR',360,130);x.font='700 58px Georgia';x.fillText(tx('share.mightyMen','MIGHTY MEN'),360,225);x.fillText(G.endlessMode==='weekly'?tx('share.weeklyBoss','WEEKLY BOSS'):G.endlessMode==='daily'?tx('share.dailyTrial','DAILY TRIAL'):variantName(endlessVariant(G.endlessVariant)),360,295);
+  x.strokeStyle='#e8c47a';x.lineWidth=8;x.strokeRect(36,36,648,1208);x.textAlign='center';x.fillStyle='#ffe2a0';const fit=(text,y,size,weight='700',family='Georgia')=>{let px=size;x.font=`${weight} ${px}px ${family}`;while(px>20&&x.measureText(text).width>620){px-=2;x.font=`${weight} ${px}px ${family}`;}x.fillText(text,360,y);};fit('ELAH WARRIOR',130,44);fit(tx('share.mightyMen','MIGHTY MEN'),225,58);fit(G.endlessMode==='weekly'?tx('share.weeklyBoss','WEEKLY BOSS'):G.endlessMode==='daily'?tx('share.dailyTrial','DAILY TRIAL'):variantName(endlessVariant(G.endlessVariant)),295,58);
   x.fillStyle='#fff4d6';x.font='700 118px system-ui';x.fillText(endlessScore(!!G.extracted).toLocaleString(),360,500);x.font='700 34px system-ui';x.fillText(tx('endless.score','Score').toUpperCase(),360,555);
-  x.font='600 38px system-ui';x.fillText(`${tx('endless.wave','Wave '+G.hordeWave,{wave:G.hordeWave})} · ${tx('share.kills',G.kills+' kills',{kills:G.kills})}`,360,665);x.fillText(tx('share.survived',`${Math.floor(endlessSeconds()/60)}:${String(endlessSeconds()%60).padStart(2,'0')} survived · ${G.parries||0} parries`,{time:`${Math.floor(endlessSeconds()/60)}:${String(endlessSeconds()%60).padStart(2,'0')}`,parries:G.parries||0}),360,725);
-  x.font='italic 34px Georgia';x.fillText('“David his ten thousands.”',360,865);x.font='600 26px system-ui';x.fillText('1 Samuel 18:7',360,915);x.font='700 36px system-ui';x.fillText(tx('share.standLonger','CAN YOU STAND LONGER?'),360,1060);x.font='24px system-ui';x.fillText(G.endlessMode==='daily'?tx('share.dailySeed','Daily Trial · same seed for everyone'):tx('share.challengeFriend','Challenge a friend in ELAH'),360,1120);
+  fit(`${tx('endless.wave','Wave '+G.hordeWave,{wave:G.hordeWave})} · ${tx('share.kills',G.kills+' kills',{kills:G.kills})}`,665,38,'600','system-ui');fit(tx('share.survived',`${Math.floor(endlessSeconds()/60)}:${String(endlessSeconds()%60).padStart(2,'0')} survived · ${G.parries||0} parries`,{time:`${Math.floor(endlessSeconds()/60)}:${String(endlessSeconds()%60).padStart(2,'0')}`,parries:G.parries||0}),725,38,'600','system-ui');
+  x.font='italic 34px Georgia';x.fillText('“David his ten thousands.”',360,865);x.font='600 26px system-ui';x.fillText('1 Samuel 18:7',360,915);fit(tx('share.standLonger','CAN YOU STAND LONGER?'),1060,36,'700','system-ui');fit(G.endlessMode==='daily'?tx('share.dailySeed','Daily Trial · same seed for everyone'):tx('share.challengeFriend','Challenge a friend in ELAH'),1120,24,'400','system-ui');
   return c;
 }
 async function shareRecordCard(){
@@ -7186,7 +7189,7 @@ async function recordClip(){
     toastText(tx('toast.recordingClip','🎬 Recording 6 seconds — fight on, Mighty Man!'),2600);rec.start();await sleep(6000);rec.stop();await done;
     const blob=new Blob(chunks,{type:rec.mimeType||'video/webm'});const ext=(rec.mimeType||'').includes('mp4')?'mp4':'webm';
     const file=new File([blob],'elah-last-stand.'+ext,{type:blob.type});trackGrowth('record_clip',{bytes:blob.size});
-    if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:'ELAH Mighty Men: Last Stand',text:'Can you stand longer in ELAH?'});return;}
+    if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:'ELAH Mighty Men: Last Stand',text:tx('share.clipText','Can you stand longer in ELAH?')});return;}
     const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=file.name;a.click();after(3000,()=>URL.revokeObjectURL(a.href));
     toastText(tx('toast.clipDownloaded','Clip downloaded — share it on WhatsApp Status.'),3400);
   }catch(e){toastText(tx('toast.clipCancelled','Clip recording was cancelled or unavailable.'),3000);}
@@ -7822,7 +7825,7 @@ function renderSettings() {
   const expBtn = $('set-export-save'); if (expBtn) expBtn.style.display = '';
   const impBtn = $('set-import-save'); if (impBtn) impBtn.style.display = '';
 }
-function openSettings(from, setup = false) { setFrom = from; settingsSetup = !!setup; const banner = $('setup-banner'); if (banner) banner.hidden = !setup; show(from, false); renderSettings(); renderDiagnostics(); show('settings'); const box = document.querySelector('#settings .setbox'); if (box) box.scrollTop = 0; if (setup) { const lang = document.querySelector('#set-lang button.on') || document.querySelector('#set-lang button'); if (lang) { lang.focus({ preventScroll: true }); lang.scrollIntoView({ block: 'center' }); } } }
+function openSettings(from, setup = false) { setFrom = from; settingsSetup = !!setup; const banner = $('setup-banner'); if (banner) banner.hidden = !setup; const opener = document.activeElement && document.activeElement !== document.body && $(from) && $(from).contains(document.activeElement) ? document.activeElement : null; show(from, false); renderSettings(); renderDiagnostics(); show('settings'); _focusReturn.settings = opener || $('btn-settings'); const box = document.querySelector('#settings .setbox'); if (box) box.scrollTop = 0; if (setup) { const lang = document.querySelector('#set-lang button.on') || document.querySelector('#set-lang button'); if (lang) { lang.focus({ preventScroll: true }); lang.scrollIntoView({ block: 'center' }); } } }
 $('btn-settings').onclick = () => { audioInit(); openSettings('menu'); };
 $('btn-psettings').onclick = () => openSettings('paused');
 if($('btn-pause-report'))$('btn-pause-report').onclick=()=>{openSettings('paused');const bb=$('beta-box');if(bb){bb.open=true;renderDiagnostics();const fb=$('beta-feedback');if(fb)fb.focus();}};

@@ -1153,8 +1153,9 @@ code, not a public-online launch.
 - **Large layout / focus:** root cause was a `transition: all` animating button width
   (stuck at base size when the animation timeline is paused);
   `.act` now transitions only transform/opacity/border, so large
-  PUSH/EXECUTE measure 116/90px in browser smoke and synthetic touch. Settings close
-  re-shows the opener screen before restoring focus; dialog close also
+  PUSH/EXECUTE measure 116/90px in browser smoke and synthetic touch. Settings captures the opener before hiding its screen and
+  close re-shows the opener screen before restoring focus
+  (smoke asserts focus returns to SETTINGS after DONE and Escape); dialog close also
   restores when focus fell to body, falling back to the top screen or
   the game canvas (tabindex=-1); upgrade buys keep focus on the bought
   card after re-render. Extraction/blessing/covenant/relic close returns
@@ -1164,7 +1165,9 @@ code, not a public-online launch.
   labels/rank/title/challenge, share-card/share-text/challenge text,
   and Adullam hub welcome/sanctum/zone names+descs/advisor counsel/
   Jael/forge/parry-now are dictionary-driven EN/Yorùbá DRAFT
-  (499 -> 574 keys, ratchet-expanded, review sheet regenerated).
+  (499 -> 583 keys incl. horde rank titles, win-screen Adullam
+  button and clip share text; ratchet-expanded, review sheet
+  regenerated; share-card text shrink-to-fits canvas width).
   Names, scripture and story prose stay English.
 - **Ranged multiplayer:** ranged `hit_*` claims removed; the server
   simulates projectiles (alive/fresh-position/facing/kind/cooldown at

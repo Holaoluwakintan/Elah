@@ -290,17 +290,19 @@ async function main() {
     await evaluate(`document.getElementById('set-done').focus(); window.__fakeGp.buttons[0].pressed = true`); await sleep(400);
     await evaluate(`window.__fakeGp.buttons[0].pressed = false`);
     await waitFor(`document.getElementById('menu').classList.contains('show') && !document.getElementById('settings').classList.contains('show')`, 10000, 'gamepad A closes settings');
+    const focusAfterDone = await evaluate(`document.activeElement && document.activeElement.id`);
     await clickVisible('#btn-settings');
     await waitFor(`document.getElementById('settings').classList.contains('show')`, 10000, 'settings reopen');
     await key('Escape', 'Escape', 27);
     const escapeClosed = await evaluate(`!document.getElementById('settings').classList.contains('show') && document.getElementById('menu').classList.contains('show')`);
+    const focusAfterEscape = await evaluate(`document.activeElement && document.activeElement.id`);
     await screenshot('a11y-menu.png');
-    report.menu.a11y = { dialog: dialog0, tabInside, shiftTabInside, motionOn, southpaw, large, padBefore, padAfterDown, gamepadAClosed: true, escapeClosed,
+    report.menu.a11y = { dialog: dialog0, tabInside, shiftTabInside, motionOn, southpaw, large, padBefore, padAfterDown, gamepadAClosed: true, escapeClosed, focusAfterDone, focusAfterEscape,
       setup: 'visible clicks; PUSH/EXECUTE force-shown for geometry; injected fake gamepad',
       ok: dialog0.role === 'dialog' && dialog0.modal === 'true' && dialog0.focusInside && tabInside && shiftTabInside
         && motionOn.pressed === 'true' && motionOn.bodyClass && motionOn.saved === true
         && southpaw.pushCx < southpaw.mid && southpaw.execCx < southpaw.mid && southpaw.attackCx < southpaw.mid
-        && large.setting === 'large' && large.pushW >= 110 && large.execW >= 86 && padAfterDown.inside && padAfterDown.text !== padBefore && escapeClosed };
+        && large.setting === 'large' && large.pushW >= 110 && large.execW >= 86 && padAfterDown.inside && padAfterDown.text !== padBefore && escapeClosed && focusAfterDone === 'btn-settings' && focusAfterEscape === 'btn-settings' };
     console.log('menu:', JSON.stringify(report.menu));
     } else report.menu = { skipped: true };
 

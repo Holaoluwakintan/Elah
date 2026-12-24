@@ -360,8 +360,8 @@ check('reduced motion setting governs hit-stop, slow-mo, flash and shake',
   && /body\.reduced-motion/.test(read('style.css')));
 check('touch layouts mirror/size PUSH and EXECUTE (southpaw + large)',
   /#touch\.touch-left #b-push/.test(read('style.css'))
-  && /#touch\.touch-large #b-push/.test(read('style.css'))
-  && /#touch\.touch-large #b-exec/.test(read('style.css'))
+  && /#touch\.touch-large #b-push \{[^}]*width: 116px/.test(read('style.css'))
+  && /#touch\.touch-large #b-exec \{[^}]*width: 90px/.test(read('style.css'))
   && /stick\.style\.right = 'auto'/.test(gameJs));
 check('one-hand touch layouts cluster stick+buttons one side, tap attacks',
   /data-tl="one-right"/.test(read('index.html')) && /data-tl="one-left"/.test(read('index.html'))

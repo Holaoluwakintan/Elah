@@ -24,7 +24,7 @@ speaker / pastor / hymn-Bible wording check. Watch diacritics (tone
 marks and underdots ẹ ọ ṣ change meaning), loanwords, and Bible/hymn
 phrasing delight wants echoed.
 
-## All 574 keys
+## All 583 keys
 
 | Key | English | Yorùbá (draft) | Delight decision |
 |---|---|---|---|
@@ -329,6 +329,7 @@ phrasing delight wants echoed.
 | `menu.dismiss` | Dismiss | Pa á dé |  |
 | `menu.done` | DONE | Ó DÁRA |  |
 | `menu.endlessVariants` | Endless variants | Àwọn ọ̀nà ìjà tí kò ní òpin |  |
+| `menu.enterAdullam` | ENTER CAVE OF ADULLAM | WỌ IHÒ ADULLAM |  |
 | `menu.feats` | FEATS | ÀWỌN ÀṢEYỌRÍ |  |
 | `menu.install` | INSTALL | FI Í SÍLẸ̀ |  |
 | `menu.installNote` | Install for a home-screen icon; downloaded levels keep working offline | Fi í sílẹ̀ fún àmì ojú-ìwé ilé; àwọn ìpele tí o ti gbà yóò máa ṣiṣẹ́ láìsí ìkànnì |  |
@@ -410,6 +411,13 @@ phrasing delight wants echoed.
 | `prompt.takeJawbone` | TAKE UP THE JAWBONE | GBÉ EGBUN Ẹ̀RẸ̀KẸ́ NÁÀ |  |
 | `prompt.tapSpiritBreakCords` | TAP SPIRIT — BREAK THE CORDS | TẸ Ẹ̀MÍ — FỌ́ ÀWỌN ÒKÙN NÁÀ |  |
 | `prompt.tapToSkip` | TAP TO SKIP ▸ | TẸ̀ LÁTI KỌJÁ ▸ |  |
+| `rank.0` | STRIPLING OF BETHLEHEM | Ọ̀DỌ́MỌKÙNRIN BETHLEHEMU |  |
+| `rank.1000` | SLAYER OF THOUSANDS | APÀNÌYÀN ẸGBẸ̀RÚN |  |
+| `rank.10000` | DAVID’S TEN THOUSANDS (LEGEND) | ẸGBẸ̀RÚN MẸ́WÀÁ DAFIDI (ÀRÒSỌ) |  |
+| `rank.150` | CAPTAIN OF A THOUSAND | BALÓGUN ẸGBẸ̀RÚN KAN |  |
+| `rank.400` | MIGHTY MAN OF VALOUR | AKÍKANJÚ ALÁGBÁRA |  |
+| `rank.50` | ARMOUR-BEARER <redacted> THE HOST | OLÙGBÉ OHUN-ÌJÀ FÚN OGUN |  |
+| `rank.5000` | RULER OVER ISRAEL | ALÁKÒÓSO LÓRÍ ISRAELI |  |
 | `relic.acquired` | Relic acquired: {icon} {name} | A ti gba ohun mímọ́: {icon} {name} |  |
 | `relic.angels_bread.desc` | Heal 15 HP on every enemy kill. | Wo ìlera 15 sàn ní ìṣẹ́gun ọ̀tá kọ̀ọ̀kan. |  |
 | `relic.armor_light.desc` | Each perfect parry restores 8 HP. | Ìdènà pípé kọ̀ọ̀kan ń mú ìlera 8 padà. |  |
@@ -523,6 +531,7 @@ phrasing delight wants echoed.
 | `settings.whatHappened` | What happened? Steps to repeat, chapter, device: | Kí ló ṣẹlẹ̀? Àwọn ìgbésẹ̀ láti tún un ṣe, orí, ẹ̀rọ: |  |
 | `share.challengeFriend` | Challenge a friend in ELAH | Pe ọ̀rẹ́ kan níjà ní ELAH |  |
 | `share.challengeText` | ELAH challenge: beat my {score} in {variant}. {link} | Ìpèníjà ELAH: ṣẹ́gun àmì mi {score} ní {variant}. {link} |  |
+| `share.clipText` | Can you stand longer in ELAH? | Ṣé o lè dúró pẹ́ sí i ní ELAH? |  |
 | `share.dailySeed` | Daily Trial · same seed for everyone | Ìdánwò Ojoojúmọ́ · ìbẹ̀rẹ̀ kan náà fún gbogbo ènìyàn |  |
 | `share.dailyTrial` | DAILY TRIAL | ÌDÁNWO OJOJÚMỌ́ |  |
 | `share.kills` | {kills} kills | ìṣẹ́gun {kills} |  |
@@ -607,7 +616,7 @@ phrasing delight wants echoed.
 
 - **Status: DRAFT — shipped as labelled draft, pending delight /
   native-speaker review. Not approved, not final.**
-- Coverage: all 574 dictionary keys listed above.
+- Coverage: all 583 dictionary keys listed above.
 - Next step: delight corrects/approves each row (or marks rows for a
   second native reviewer); approved wording lands in `js/core/i18n.js`
   in a separate reviewed change, then this sheet is regenerated.
