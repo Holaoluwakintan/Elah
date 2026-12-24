@@ -494,6 +494,17 @@ function createElahServer(options = {}) {
   async function handleApi(req, res, url) {
     if (url.pathname.startsWith('/api/admin/')) return handleAdmin(req, res, url);
     const ip = clientIp(req);
+    // Erase-all must clear the guest cookie in the normal shipped state
+    // (online disabled). This one narrow route stays available before
+    // the online gate, with the same origin/custom-header/rate checks;
+    // it enables no other online route and creates nothing.
+    if (req.method === 'DELETE' && url.pathname === '/api/session') {
+      if (rateLimited(req, res, `api:${ip}`, config.apiRateLimit ?? 180, 60_000)) return;
+      if (!originAllowed(req)) return sendError(req, res, 403, 'Origin not allowed');
+      if (req.headers['x-elah-client'] !== '1') return sendError(req, res, 403, 'Missing client header');
+      res.setHeader('Set-Cookie', `${SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${(isHttps(req) || (config.publicOrigin && config.publicOrigin.startsWith('https:'))) ? '; Secure' : ''}`);
+      return sendJson(req, res, 200, { ok: true });
+    }
     // The HTTP API shares the WebSocket onlineReady gate exactly:
     // single-instance assertion + instance lock + secret + healthy
     // stores + verified bundle/dev-source. A second instance or an

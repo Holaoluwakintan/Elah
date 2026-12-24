@@ -188,6 +188,13 @@ test('disabled online and missing secret fail closed; health and static still wo
   const off = await startApp(t, { online: false });
   assert.equal((await api(off, 'GET', '/api/leaderboard')).res.status, 503);
   assert.equal((await api(off, 'POST', '/api/session', { body: {} })).res.status, 503);
+  // Erase-all cookie clearing works with online disabled (§50), but
+  // origin/custom-header checks still apply and nothing else opens.
+  const del = await api(off, 'DELETE', '/api/session', { cookie: 'elah_session=stale' });
+  assert.equal(del.res.status, 200);
+  assert.match(del.setCookie, /elah_session=;.*Max-Age=0/);
+  assert.equal((await api(off, 'DELETE', '/api/session', { origin: 'https://evil.example' })).res.status, 403);
+  assert.equal((await api(off, 'DELETE', '/api/session', { headers: { 'X-ELAH-Client': '' } })).res.status, 403);
   await assert.rejects(wsConnect(off, {}), e => e.status === 503);
   const health = await api(off, 'GET', '/healthz');
   assert.deepEqual(health.json, { ok: true, online: false });

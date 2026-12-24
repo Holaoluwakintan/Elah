@@ -297,8 +297,9 @@ check('flow-scoped pause-aware timers (after/bumpFlow) exist and are used at tra
   && /if \(getFlow\(\) !== flow\) return; \/\/ cancelled/.test(read('js/core/timers.js')));
 // §47: +3 non-flow timers that must survive flow/modal holds — clip
 // object-URL revoke, biome-kit import retry delay, MP blessing deadline.
+// §50: +2 erase-all bounded waits (session abort + cache timeout race).
 check('direct setTimeout only for cosmetic/audio/UI wiring (allowlist budget)',
-  (gameJs.match(/setTimeout/g) || []).length <= 20,
+  (gameJs.match(/setTimeout/g) || []).length <= 22,
   `found ${(gameJs.match(/setTimeout/g) || []).length}`);
 check('death/win/boss transitions use after(), not direct setTimeout',
   /after\(2200, \(\) => \{ if \(P\.state === 'dead'\)/.test(gameJs)
@@ -382,7 +383,7 @@ check('visible HUD/combat labels localize via i18n keys',
   && /syncCombatLabels/.test(gameJs) && /endless\.championTag/.test(gameJs));
 check('gamepad menu navigation works in dialogs and while paused',
   /Menu\/dialog navigation/.test(gameJs) && /moveFocus\(dx, dy\)/.test(gameJs)
-  && /if \(G\.paused\) \{ pollGamepad\(rdt\); return; \}/.test(gameJs)
+  && /if \(G\.paused\) \{ pollGamepad\(rdt\); if\(_resizeRenderPending\)/.test(gameJs)
   && /textarea, summary,/.test(gameJs)); // §40 summaries in focus list
 check('live-ops and unavailable settings are honest (no fake global counter or claimed rewards)',
   !/globalCurrent|CLAIMED & EQUIPPED|COMMUNITY CRUSADE/.test(gameJs + indexHtml)

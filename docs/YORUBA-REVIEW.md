@@ -24,7 +24,7 @@ speaker / pastor / hymn-Bible wording check. Watch diacritics (tone
 marks and underdots ẹ ọ ṣ change meaning), loanwords, and Bible/hymn
 phrasing delight wants echoed.
 
-## All 728 keys
+## All 730 keys
 
 | Key | English | Yorùbá (draft) | Delight decision |
 |---|---|---|---|
@@ -710,6 +710,8 @@ phrasing delight wants echoed.
 | `toast.lockOff` | LOCK-ON DISENGAGED | ÌDÌMỌ́ TI TÚ SÍLẸ̀ |  |
 | `toast.momentum` | Momentum — the host recoils. | Agbára ìtẹ̀síwájú — ogun náà padà sẹ́yìn. |  |
 | `toast.noTarget` | NO TARGET IN RANGE | KÒ SÍ ÌFOJÚSÙN NÍ ÌTÒSÍ |  |
+| `toast.nonCombatDaniel` | Daniel trusts God without striking back — dodge, parry, endure. | Daniel gbẹ́kẹ̀lé Ọlọ́run láì lu padà — yẹ̀, dènà, fara dà á. |  |
+| `toast.nonCombatStephen` | Stephen witnesses without striking back — dodge, parry, endure. | Stephen ń jẹ́rìí láì lu padà — yẹ̀, dènà, fara dà á. |  |
 | `toast.pillarsCrack` | The pillars crack! The house trembles… | Àwọn ọ̀pọ̀ náà ń là! Ilé náà ń mì… |  |
 | `toast.pillarsTremble` | The pillars tremble — keep moving! | Àwọn òpó ń mì — máa lọ! |  |
 | `toast.prayerGathering` | Prayer is gathering — endure a little longer. | Àdúrà ń kóra jọ — fara dà á díẹ̀ sí i. |  |
@@ -761,7 +763,7 @@ phrasing delight wants echoed.
 
 - **Status: DRAFT — shipped as labelled draft, pending delight /
   native-speaker review. Not approved, not final.**
-- Coverage: all 728 dictionary keys listed above.
+- Coverage: all 730 dictionary keys listed above.
 - Next step: delight corrects/approves each row (or marks rows for a
   second native reviewer); approved wording lands in `js/core/i18n.js`
   in a separate reviewed change, then this sheet is regenerated.

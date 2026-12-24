@@ -852,3 +852,38 @@ test('§49 audit: Adullam movement/teardown, audio/WebGL, flash/SR, erase/invite
   assert.match(css, /#prompt\{[^}]*max-width:92vw[^}]*white-space:normal/, 'prompt wraps within viewport');
   assert.match(css, /#sound-caption\{[^}]*bottom:calc\(18% \+ 84px\)/, 'caption clears toast');
 });
+
+test('§50 audit: erase/WebGL/pause/resize/Joshua/non-combat', () => {
+  const game = fs.readFileSync(new URL('../js/game.js', import.meta.url), 'utf8');
+  // Erase epoch precedes deletion and repeats after bounded waits.
+  assert.match(game, /epoch\(\);eraseAllElahData\(\);epoch\(\);/, 'erase epoch first');
+  assert.match(game, /AbortController/, 'session delete bounded');
+  assert.match(game, /eraseAllElahData\(\);epoch\(\);location\.href/, 'final re-erase + epoch');
+  // Early error capture is TDZ-safe and boot report needs no G.
+  assert.match(game, /try\{phase=G\.phase\}catch/, 'phase read guarded');
+  assert.match(game, /function earlyBootReport/, 'early boot report exists');
+  assert.match(game, /writeText\(bootReportText\(\)\)/, 'WebGL copy uses boot report');
+  // Portrait cover + window blur pause; resume blocked under prompt.
+  assert.match(game, /portraitCoverMq\.addEventListener\('change'/, 'portrait pause listener');
+  assert.match(game, /addEventListener\('blur', pauseForCover\)/, 'blur pause listener');
+  assert.match(game, /never resume under the rotate prompt/, 'resume guard');
+  // Pause binding unpauses keyboard + remapped gamepad.
+  assert.match(game, /e\.code === SETTINGS\.remap\.pause/, 'keyboard pause unpause');
+  assert.match(game, /root\.id === 'paused' && uiPressed\[SETTINGS\.padRemap\.pause\]/, 'pad pause unpause');
+  // Resize redraws once while paused and recomputes DPR.
+  assert.match(game, /_resizeRenderPending/, 'resize render pending flag');
+  assert.match(game, /_lastDeviceDpr/, 'DPR recomputed on resize');
+  // Joshua coins: run-start only, unspent bonus never banked.
+  assert.match(game, /grantRunCoins: false/, 'shrine grants no coins');
+  assert.match(game, /SAVE\.coins = Math\.max\(0, G\.coins - \(G\._joshuaBonus/, 'bonus excluded from save');
+  assert.match(game, /function expireJoshuaBonus/, 'bonus expires at run end');
+  // Non-combat pools/copy/feedback.
+  assert.match(game, /\['elijah','joshua','shield'\]/, 'non-combat covenant pool');
+  assert.match(game, /toast\.nonCombatDaniel/, 'Daniel named in Lions Den');
+  assert.match(game, /if \(G\.nonCombat\) \{ trySpirit\(\); break; \}/, 'sling press gives prayer feedback');
+  for (let wave = 1; wave <= 12; wave++) {
+    const picks = blessingChoices('lions-seed', wave, [], true);
+    assert.equal(picks.length, 3);
+    assert.ok(picks.every(b => !['might', 'swift'].includes(b.id)), `wave ${wave} no dead blessings`);
+  }
+});

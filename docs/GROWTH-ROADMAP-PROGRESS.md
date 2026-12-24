@@ -1371,3 +1371,29 @@ code, not a public-online launch.
 - Still delight/human: multi-instance/hosting, Yorùbá native review,
   human/device/SR/balance, character commission/refs, P0-6, Android,
   history, online launch. Online hidden; nothing merged/deployed.
+
+### §50 — audit batch: erase, boot report, pause, economy, non-combat (2026-12-24)
+- Erase-all: narrow `DELETE /api/session` works with online disabled
+  (origin/custom-header/rate checks kept, nothing else opens); client
+  writes erase epoch before deleting, bounds session/cache waits with
+  abort/timeout, re-erases and writes a final epoch so another tab
+  cannot resurrect data.
+- WebGL creation failure: error recorder is TDZ-safe before `G`
+  exists; failure screen copies a minimal early boot report.
+- Portrait rotation (rotate prompt) and window blur pause play/hub;
+  resume blocked while portrait-covered. Pause key and remapped pad
+  pause button unpause. Resize redraws one frame while paused and
+  recomputes DPR preserving adaptive-quality fraction.
+- Joshua covenant: coins granted at run start only (shrine sets vow),
+  unspent bonus tracked, spent first, excluded from `saveProgress()`,
+  expired on Adullam/endless finish — no farming into permanent saves.
+- Non-combat: covenant pool limited to Elijah/Joshua/Shield, blessing
+  pool drops weapon/sling picks in Lions' Den, attack toast names
+  Daniel vs Stephen and is localized (728 -> 730 keys, Yorùbá DRAFT),
+  sling press routes to prayer feedback.
+- README: live site flagged as not this undeployed build; realism
+  stated local/dev-only and bundle-excluded.
+- Still delight/human: hosting/multi-instance, character commission/
+  refs, P0-6, Android/signing/store, Yorùbá native review, human/
+  device/SR/balance, history, online launch. Online hidden/disabled;
+  nothing merged, deployed, signed, submitted, spent or contacted.

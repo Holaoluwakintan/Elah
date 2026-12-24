@@ -236,7 +236,7 @@ test('applyLanguage wiring targets exist and every i18n key is referenced (ratch
   }
   const unreferenced = Object.keys(STRINGS.en).filter((k) => !referenced.has(k)).sort();
   assert.deepEqual(unreferenced, [], `unreferenced i18n keys: ${unreferenced.join(', ')}`);
-  assert.ok(referenced.size >= 728, `referenced i18n keys ${referenced.size} below ratchet 728`);
+  assert.ok(referenced.size >= 730, `referenced i18n keys ${referenced.size} below ratchet 730`);
   // Templated prompts replaced the word-swap localizer for good.
   assert.ok(!game.includes('localizePrompt'), 'word-swap localizer retired');
   for (const key of ['prompt.dodgeNow', 'prompt.strikeNow', 'prompt.slingForehead', 'prompt.heCharges',
@@ -849,7 +849,7 @@ test('§41 instruction i18n + hold/auto-lock + setup + text scale + one-hand+lar
   const css = fs.readFileSync(new URL('../style.css', import.meta.url), 'utf8');
   const groups = ['prompt.', 'toast.', 'liveops.', 'feats.', 'feat.', 'upgrade.'];
   for (const g of groups) assert.ok(Object.keys(STRINGS.en).some(k => k.startsWith(g)), g);
-  assert.equal(Object.keys(STRINGS.en).length, 728); // 636 at §41 + 92 boss/Samson/escape/growth batch
+  assert.equal(Object.keys(STRINGS.en).length, 730); // 728 at §48 + 2 non-combat toast keys (§50)
   assert.deepEqual(Object.keys(STRINGS.yo).sort(), Object.keys(STRINGS.en).sort());
   for (const k of ['settings.play','settings.controls','settings.graphicsSound','settings.setupBanner','settings.textScale','settings.holdAttack','settings.autoLock','settings.touchOneRightLarge','settings.touchOneLeftLarge','liveops.title','feats.title','upgrade.title','toast.lockOff','prompt.slingForeheadNow']) {
     assert.ok(STRINGS.en[k] && STRINGS.yo[k] && STRINGS.yo[k] !== STRINGS.en[k], k);

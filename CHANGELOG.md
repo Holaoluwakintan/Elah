@@ -6,6 +6,17 @@ every store upload and never decreases. The service-worker cache name
 embeds the version so PWA updates cannot be trapped on a stale build.
 
 ## 2.0.0 — unreleased (roadmap Phases 0–10 + growth build, 2026-12-23)
+- Audit batch §50 (2026-12-24): erase-all now clears the guest cookie
+  with online disabled (narrow route, origin/header/rate checks kept),
+  signals other tabs before deleting, bounds session/cache waits and
+  re-erases; WebGL startup failure records the error and copies an
+  early boot report; portrait rotation and window blur pause play and
+  resume is blocked under the rotate prompt; pause key/button unpauses;
+  resize redraws once while paused and recomputes DPR; Joshua covenant
+  coins are run-start only and unspent bonus is never banked; non-combat
+  covenant/blessing pools drop dead picks, Daniel/Stephen copy is
+  mode-correct and localized (730 keys), sling press gives prayer
+  feedback. README live/realism wording made truthful.
 - Audit batch §49 (2026-12-24): Cave of Adullam hub movement/action
   restored and entering it fully tears down abandoned combat; SW pinned
   precache hits fetch nothing (metered-data saving) and lazy JS is never

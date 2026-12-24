@@ -2,10 +2,10 @@
 
 A 3D Bible combat game that runs in the browser, on phones and on desktop. You play heroes of the Bible through thirty-six story chapters (three books of twelve, Old and New Testament), each with its own cinematic intro, scripture cards (King James Version) and battles.
 
-**Play it live:** https://elah-warrior.vercel.app
+**Live site:** https://elah-warrior.vercel.app — note this roadmap/growth build has **not** been deployed there; the live site may be an older deployment. Use the local preview bundle to judge this build.
 
 ## Optional realism preview (Phase 6, 2026-12-22)
-`realism.html` is an explicitly labelled **optional standalone preview** of the David & Goliath scene — not a main mode and not part of the 36-chapter campaign. Campaign progress, upgrades and settings do not carry over. Nothing heavy downloads until the player chooses a quality and presses START PREVIEW; Low downloads resized textures and LOD models only, with shadows/post/HDR off. The preview is web-only for now: the Capacitor mobile bundle excludes it consistently and the menu link is hidden in the native shell, pending delight's integrate / keep-preview / remove decision (see `docs/PHASE6-REALISM-DECISION.md`).
+`realism.html` is a **local/dev-only** standalone preview of the David & Goliath scene — not a main mode, not part of the 36-chapter campaign, and **excluded from the public web and mobile bundles** because per-file asset provenance is unverified (see `docs/REALISM-ASSET-PROVENANCE.md`). It is reachable only in a dev-source checkout with `?realism=1` (server: `ELAH_REALISM_DEV=1`), pending delight's integrate / keep-preview / remove decision (see `docs/PHASE6-REALISM-DECISION.md`).
 
 It's plain HTML, CSS and JavaScript (ES modules) with [three.js](https://threejs.org) r160 vendored into the repo. The game itself needs no build step or `npm install` to run; release bundles are built with `node scripts/build_web.js` (web) and `node scripts/build_mobile.js` (Capacitor `www/`), and the Android wrapper uses the Capacitor dependencies in `package.json`.
 
@@ -32,7 +32,7 @@ furnace, Ezekiel, Jonah to Nineveh, Peter, Paul, Stephen (non-combat
 endurance), the seven churches and the New Jerusalem. Chapter names,
 verses and objectives live in `js/core/growth.js`.
 
-Levels unlock strictly in this order: finish a level to open the next. There is no preview entry for locked levels. Multiplayer and the public leaderboard are disabled by default: Phase 7 rebuilt the server security foundation locally, but Phase 8 fairness plus hosting/account/moderation decisions still gate going public (see `docs/PHASE7-SECURITY.md`); the realism page is an explicitly labelled optional standalone preview, not a main mode.
+Levels unlock strictly in this order: finish a level to open the next. There is no preview entry for locked levels. Multiplayer and the public leaderboard are disabled by default: Phase 7 rebuilt the server security foundation locally, but Phase 8 fairness plus hosting/account/moderation decisions still gate going public (see `docs/PHASE7-SECURITY.md`); the realism page is local/dev-only and excluded from public bundles, not a main mode.
 
 Progress (which levels are unlocked, spoils and upgrades) is saved in the browser's `localStorage`.
 
