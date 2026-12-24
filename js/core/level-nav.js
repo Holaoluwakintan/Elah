@@ -6,9 +6,11 @@ export function createLevelNav(levelOrder) {
   const PLAYABLE = levelOrder.filter(x => !x.soon);
   const ORD = (run) => PLAYABLE.find(x => x.run === run);
   const NUM = (run) => PLAYABLE.findIndex(x => x.run === run) + 1;   // the level number the player sees
-  const NEXT_RUN = (run) => { const i = PLAYABLE.findIndex(x => x.run === run); return PLAYABLE[i + 1] ? PLAYABLE[i + 1].run : 0; };
+  const NEXT_RUN = (run) => { const i = PLAYABLE.findIndex(x => x.run === run); return i >= 0 && PLAYABLE[i + 1] ? PLAYABLE[i + 1].run : 0; };
   const PREV = (run) => { const i = PLAYABLE.findIndex(x => x.run === run); return i > 0 ? PLAYABLE[i - 1] : null; };
-  const isOpen = (done, run) => { const i = PLAYABLE.findIndex(x => x.run === run); return i <= 0 || !!(done && done[PLAYABLE[i - 1].run]); };
+  // Unknown runs (corrupt save, soon card, bad QA jump) are never open:
+  // i === -1 must not fall through the first-level exemption.
+  const isOpen = (done, run) => { const i = PLAYABLE.findIndex(x => x.run === run); return i === 0 || (i > 0 && !!(done && done[PLAYABLE[i - 1].run])); };
   // QA direct level jump target (?bot&l=<display|key>); caller gates on ?bot.
   const qaLevel = (l) => l ? (/^\d+$/.test(l) ? PLAYABLE[+l - 1] : PLAYABLE.find(x => x.key === l)) : null;
   return { PLAYABLE, ORD, NUM, NEXT_RUN, PREV, isOpen, qaLevel };

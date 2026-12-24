@@ -361,3 +361,41 @@ Run: `node --test tests/i18n_accessibility.test.mjs` → 12/12 pass.
   aren't programmatically associated (buttons carry aria-labels).
   Screen-reader/device pass (§6) and Yorùbá native review (§7) remain
   outstanding; Yorùbá stays DRAFT.
+
+## 11. Batch 2026-12-24 (sprint toggle sanity + framing labels)
+
+- Sprint toggle (`js/core/input.js` `nextSprintLatch` /
+  `sprintLatchAfterTick`, wired in `js/game.js`): the latch can only
+  turn **on** in the escape stage, unpaused, while already moving
+  (>0.3 input magnitude, the sprint-engage threshold) — combat/menu/
+  cinematic attack presses (touch, key, pad) no longer flip or
+  pre-arm it, and a stale latch clears. Tap again, stopping, hiding
+  or tiring ends it (no surprise auto-resume draining stamina);
+  rolling keeps it. Hold mode and Shift sprint are unchanged.
+  Settings note copy now says exactly this (EN + Yorùbá DRAFT).
+- Escape touch buttons: visible label and accessible name now swap
+  together (SPRINT/HIDE/ROLL + STAMINA, localized via `hud.*` keys);
+  previously the aria-labels stayed "Staff attack"/"Sling"/"Dodge"
+  and `applyLanguage()` stomped them back. Latched push/sprint
+  buttons expose `aria-pressed` in toggle mode (sprint only in the
+  escape, where the button is actually a sprint toggle).
+- Story/verse/boss framing localizes as templated labels only
+  (`story.sequence`/`seqTag`/`verseRef`, `boss.introTell`/`phase`/
+  phase tells; 300 dictionary keys, ratchet-tested, English
+  byte-identical, Yorùbá DRAFT in `docs/YORUBA-REVIEW.md`). Boss
+  names, sequence titles, story prose and scripture stay English.
+  Sequence banners are now announced (`announce.sequence`), and the
+  verse-card dialog's `aria-describedby` covers text + verse + ref +
+  tips instead of text only.
+- Audit notes: §10's "still open" list is partly stale — MP mode
+  radiogroup semantics, leaderboard tab selected state/keyboard
+  pattern, level-card completed/locked/selected names and settings
+  toggle `aria-labelledby`/`aria-pressed` are all present in code
+  (verified 2026-12-24; MP keyboard handler lives in the hidden
+  online code and was not exercised). Still open: boss/HP badge
+  text, wave/goal names and combat button visible labels remain
+  English in Yorùbá mode; settings `<label for>` still points at
+  toggle `<button>`s (invalid HTML, though `aria-labelledby`
+  carries the association); one-hand mode, device contrast
+  measurement, screen-reader device pass (§6) and Yorùbá native
+  review (§7) remain outstanding. Yorùbá stays DRAFT; no WCAG claim.

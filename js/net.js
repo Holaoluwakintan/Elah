@@ -20,15 +20,24 @@ class NetworkClient {
     this.listeners = new Map();
     this.lastStateSend = 0;
     this.stateSendRate = 1 / 25; // 25 updates/sec
-    this.name = localStorage.getItem('elah_mp_name') || 'Warrior';
+    // Storage can throw (private mode, disabled cookies/storage): a
+    // throw here would fail the whole module import, not just online.
+    const read = (store, key) => { try { return store.getItem(key); } catch { return null; } };
+    this.name = read(localStorage, 'elah_mp_name') || 'Warrior';
     this.onDisconnect = null;
     // Monotonic intent sequence, persisted for the tab session so a
-    // reconnect/resume cannot replay already-applied actions.
-    this.seq = Number(sessionStorage.getItem('elah_mp_seq') || 0) || 0;
-    try { this.blocked = new Set(JSON.parse(localStorage.getItem('elah_mp_blocked') || '[]')); }
-    catch { this.blocked = new Set(); }
-    try { this.muted = new Set(JSON.parse(localStorage.getItem('elah_mp_muted') || '[]')); }
-    catch { this.muted = new Set(); }
+    // reconnect/resume cannot replay already-applied actions. Bounded:
+    // a corrupt '1e999' would otherwise pin seq at Infinity (JSON null).
+    const storedSeq = Number(read(sessionStorage, 'elah_mp_seq') || 0);
+    this.seq = Number.isFinite(storedSeq) && storedSeq > 0 ? Math.min(Math.floor(storedSeq), 1e9) : 0;
+    const idSet = (key) => {
+      try {
+        const v = JSON.parse(read(localStorage, key) || '[]');
+        return new Set(Array.isArray(v) ? v.filter(x => typeof x === 'string' && x.length <= 64).slice(-200) : []);
+      } catch { return new Set(); }
+    };
+    this.blocked = idSet('elah_mp_blocked');
+    this.muted = idSet('elah_mp_muted');
   }
 
   nextSeq() {
@@ -66,18 +75,32 @@ class NetworkClient {
         credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json', 'X-ELAH-Client': '1' },
         body: '{}',
+        signal: typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(10000) : undefined,
       });
       if (!sessionRes.ok) throw new Error('Online session unavailable');
       const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
       const wsUrl = `${proto}//${location.host}/ws`;
       await new Promise((resolve, reject) => {
-        this.ws = new WebSocket(wsUrl);
-        this.ws.onopen = () => {
+        const ws = new WebSocket(wsUrl);
+        this.ws = ws;
+        // A socket that closes/errors before opening (or a black-holed
+        // connection) must settle this promise: an unsettled attempt is
+        // cached in _connectPromise and every later lobby action would
+        // hang on it forever instead of retrying.
+        let settled = false;
+        const timer = setTimeout(() => {
+          if (settled) return; settled = true;
+          try { ws.close(); } catch { /* already gone */ }
+          reject(new Error('Online connection timed out'));
+        }, 10000);
+        const fail = (err) => { if (!settled) { settled = true; clearTimeout(timer); reject(err); } };
+        ws.onopen = () => {
+          if (settled) return; settled = true; clearTimeout(timer);
           this.connected = true;
           this.emit('connected');
           resolve();
         };
-        this.ws.onmessage = (evt) => {
+        ws.onmessage = (evt) => {
           try {
             if (typeof evt.data !== 'string' || evt.data.length > 32768) return;
             const msg = JSON.parse(evt.data);
@@ -87,7 +110,9 @@ class NetworkClient {
             console.error('Failed to parse WS msg:', e);
           }
         };
-        this.ws.onclose = () => {
+        ws.onclose = () => {
+          fail(new Error('Online connection closed'));
+          if (this.ws !== ws) return; // stale socket: a newer attempt owns state
           const wasConnected = this.connected;
           this.connected = false;
           // Keep room/playerId: the server holds the slot for a grace
@@ -95,7 +120,7 @@ class NetworkClient {
           this.emit('disconnected');
           if (wasConnected && this.onDisconnect) { try { this.onDisconnect(); } catch { /* noop */ } }
         };
-        this.ws.onerror = (err) => { reject(err); };
+        ws.onerror = (err) => { fail(err instanceof Error ? err : new Error('Online connection failed')); };
       });
     })();
     // Clear on settle so a later reconnect starts a fresh attempt.
@@ -188,13 +213,13 @@ class NetworkClient {
 
   createRoom(name, mode = 'coop', level = 1, hero = 'david', visibility = 'private') {
     this.name = name;
-    localStorage.setItem('elah_mp_name', name);
+    try { localStorage.setItem('elah_mp_name', name); } catch { /* private mode */ }
     this._sendWhenConnected({ type: 'create_room', name, mode, level, hero, visibility });
   }
 
   joinRoom(code, name, hero = 'david') {
     this.name = name;
-    localStorage.setItem('elah_mp_name', name);
+    try { localStorage.setItem('elah_mp_name', name); } catch { /* private mode */ }
     this._sendWhenConnected({ type: 'join_room', code, name, hero });
   }
 

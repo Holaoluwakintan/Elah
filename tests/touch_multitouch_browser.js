@@ -122,12 +122,17 @@ const SCENARIO = `(async () => {
   ev('b-push', 'pointerdown', 37, 850, 300); ev('b-push', 'pointerup', 37, 850, 300);
   out.pushUnlatchedAfterSecondTap = inp().push;
   document.querySelector('#set-push-mode button[data-push-mode="hold"]').click();
-  // Attack-sprint toggle: tap attack latches sprint, tap again releases.
+  // Attack-sprint toggle is escape-only + moving-only: taps on the menu
+  // (stationary, then with the stick held) must never latch/pre-arm it.
+  // The positive latch path is unit-tested (nextSprintLatch) since this
+  // scenario cannot reach the escape stage.
   document.querySelector('#set-sprint-mode button[data-sprint-mode="toggle"]').click();
   ev('b-attack', 'pointerdown', 35, 880, 450); ev('b-attack', 'pointerup', 35, 880, 450);
-  out.sprintLatchedAfterTap = inp().sprint;
+  out.sprintLatchedAfterTap = inp().sprintLatch;
+  ev('stick-zone', 'pointerdown', 38, 100, 300); ev('stick-zone', 'pointermove', 38, 145, 300);
   ev('b-attack', 'pointerdown', 36, 880, 450); ev('b-attack', 'pointerup', 36, 880, 450);
-  out.sprintUnlatchedAfterSecondTap = inp().sprint;
+  out.sprintLatchedAfterMovingMenuTap = inp().sprintLatch;
+  ev('stick-zone', 'pointercancel', 38, 145, 300);
   document.querySelector('#set-sprint-mode button[data-sprint-mode="hold"]').click();
   // Movement remap: forward W -> U via the grid; U moves, arrows still move.
   document.querySelector('#remap-grid button[data-remap="forward"]').click();
@@ -197,7 +202,7 @@ async function main() {
       diagnosticsExport: r.diagnosticsHasSession === true,
       touchOpacityApplied: r.touchOpacitySetting === 0.5 && r.attackOpacity === '0.5' && r.hudOpacity !== '0.5',
       pushToggleLatches: r.pushLatchedAfterTap === true && r.pushLatchAfterTwoFingers === false && r.pushRelatchedAfterTap === true && r.pushUnlatchedAfterSecondTap === false,
-      sprintToggleLatches: r.sprintLatchedAfterTap === true && r.sprintUnlatchedAfterSecondTap === false,
+      sprintToggleEscapeOnly: r.sprintLatchedAfterTap === false && r.sprintLatchedAfterMovingMenuTap === false,
       movementRemapWorks: r.remappedForward === 'KeyU' && r.kyRemappedForward === -1 && r.kyArrowAlias === -1,
       remapResetRestores: r.forwardAfterReset === 'KeyW' && r.cameraRightAfterReset === 'KeyE',
       gyroHonestNA: r.gyroBtn === 'N/A' && r.gyroState && r.gyroState.listening === false,

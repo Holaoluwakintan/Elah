@@ -15,7 +15,7 @@ import { SET_KEY, SAVE_KEY, SAVE_KEY_V1, UP0, normalizeSettings, normalizeSave, 
 import { createLevelNav, WORLD_OF } from './core/level-nav.js';
 import { hash, vnoise, fbm, angDiff, turnTo, clampArenaPoint } from './core/math.js';
 import { stripTags, narrId } from './core/text.js';
-import { isTypingTarget, createPressQueue } from './core/input.js';
+import { isTypingTarget, createPressQueue, nextSprintLatch, sprintLatchAfterTick } from './core/input.js';
 import { createFlowTimers, createSerialQueue } from './core/timers.js';
 import { QP, PITH, PITD, ARENA_BY, MUSIC_CFG } from './data/config.js';
 import { UPG1, WAVES6, upgradeTableForRun, wavesForRun } from './data/tables.js';
@@ -2524,12 +2524,12 @@ function bossPatternTrigger(e,phase){
 function bossPhase(e,phase,name){
   if(!e||e._phaseShown>=phase)return;e._phaseShown=phase;e.speed=(e.speed||3)*(phase===2?1.07:1.12);e.dmg=(e.dmg||10)*(phase===2?1.08:1.14);bossPatternTrigger(e,phase);
   SFX.horn&&SFX.horn();shake(reducedMotion()?.1:.4);flashAt(e.pos.clone().setY(e.pos.y+2.3),3.6,.55,phase===2?0xffd98a:0xff7a40);
-  toast(`<b>${(name||e.kind||'BOSS').toUpperCase()} · PHASE ${phase}</b><br><i>${phase===2?'He presses harder — watch the tell.':'Final fury — dodge, parry, finish him.'}</i>`,3200);
+  toast(`<b>${tx('boss.phase',(name||e.kind||'BOSS').toUpperCase()+' · PHASE '+phase,{name:(name||e.kind||'BOSS').toUpperCase(),phase})}</b><br><i>${phase===2?tx('boss.phase2Tell','He presses harder — watch the tell.'):tx('boss.phase3Tell','Final fury — dodge, parry, finish him.')}</i>`,3200);
   LOG('boss_phase',{kind:e.kind,phase}); announceSr('announce.bossPhase',{name:name||e.kind||'Boss',phase},true); soundCaption('caption.bossPhase',{name:name||e.kind||'Boss',phase}); soundCaption('caption.horn');
 }
 function bossIntro(e,name){
   if(!e)return;SFX.horn&&SFX.horn();shake(reducedMotion()?0.12:0.45);
-  announceSr('announce.bossIntro',{name},true); soundCaption('caption.horn'); soundCaption('caption.bossTell'); promptKey('objective.bossIncoming',{name},name+' approaches — watch the tell, dodge or parry!'); toast(`<b>⚔ ${name.toUpperCase()}</b><br><i>Watch the dashed ring close — dodge or parry the committed strike.</i>`,3400);
+  announceSr('announce.bossIntro',{name},true); soundCaption('caption.horn'); soundCaption('caption.bossTell'); promptKey('objective.bossIncoming',{name},name+' approaches — watch the tell, dodge or parry!'); toast(`<b>⚔ ${name.toUpperCase()}</b><br><i>${tx('boss.introTell','Watch the dashed ring close — dodge or parry the committed strike.')}</i>`,3400);
   flashAt(e.pos.clone().setY(e.pos.y+2.2),3.2,0.5,0xffd98a);
   if(!reducedMotion()){const hp=e.headPos(new THREE.Vector3());G.cine={pos:new THREE.Vector3(e.pos.x+2.6,e.pos.y+2.1,e.pos.z+5.2),look:hp,snap:false};after(1500,()=>{if(G.phase==='play')G.cine=null;});}
 }
@@ -2712,13 +2712,13 @@ let GYRO = { active: false, listening: false, permission: 'unknown', pending: fa
 let _lastInputKind = '';
 addEventListener('keydown', () => { _lastInputKind = 'keyboard'; }, true);
 addEventListener('pointerdown', (e) => { _lastInputKind = e.pointerType || 'pointer'; }, true);
-// Push/sprint hold-vs-toggle (Settings): in toggle mode a fresh press flips
-// a latch and releasing does nothing; in hold mode the latch is ignored and
-// the physical hold (touch/key/pad) drives it, exactly as before.
+// Push/sprint hold-vs-toggle (Settings): toggle flips a latch, hold uses
+// the physical press. Sprint latch is escape+moving gated (core/input.js).
 const pushHeld = () => (SETTINGS.pushMode === 'toggle' ? IN.pushLatch : (IN.push || IN.pushPad || !!IN.keys[SETTINGS.remap.push])) || (BOT && BOTI.push);
-function syncLatchVisuals() { const bp = $('b-push'), ba = $('b-attack'); if (bp) bp.classList.toggle('latched', SETTINGS.pushMode === 'toggle' && IN.pushLatch); if (ba) ba.classList.toggle('latched', SETTINGS.sprintMode === 'toggle' && IN.sprintLatch); }
+function syncLatchVisuals() { const bp = $('b-push'), ba = $('b-attack'); if (bp) { bp.classList.toggle('latched', SETTINGS.pushMode === 'toggle' && IN.pushLatch); if (SETTINGS.pushMode === 'toggle') bp.setAttribute('aria-pressed', String(IN.pushLatch)); else bp.removeAttribute('aria-pressed'); } if (ba) { ba.classList.toggle('latched', SETTINGS.sprintMode === 'toggle' && IN.sprintLatch); if (SETTINGS.sprintMode === 'toggle' && typeof G !== 'undefined' && G.stage === 'escape') ba.setAttribute('aria-pressed', String(IN.sprintLatch)); else ba.removeAttribute('aria-pressed'); } }
 function flipPushLatch() { if (SETTINGS.pushMode !== 'toggle') return; IN.pushLatch = !IN.pushLatch; syncLatchVisuals(); }
-function flipSprintLatch() { if (SETTINGS.sprintMode !== 'toggle') return; IN.sprintLatch = !IN.sprintLatch; syncLatchVisuals(); }
+function flipSprintLatch() { IN.sprintLatch = nextSprintLatch({ mode: SETTINGS.sprintMode, latch: IN.sprintLatch, active: typeof G !== 'undefined' && G.phase === 'play' && !G.paused && G.stage === 'escape', moving: Math.hypot(IN.x + IN.kx, IN.y + IN.ky) > 0.3 }); syncLatchVisuals(); }
+function clearSprintLatch() { if (IN.sprintLatch) { IN.sprintLatch = false; syncLatchVisuals(); } }
 function clearLatches() { IN.pushLatch = false; IN.sprintLatch = false; syncLatchVisuals(); }
 // Facilitator session summary (P1-12): this page-load only, never sent.
 const SESSION = { t0: Date.now(), tried: new Set(), won: new Set(), attempts: 0, deaths: 0, endless: 0 };
@@ -4332,7 +4332,7 @@ function narrPlay(who, text, verse) {
 function card({ who, text = '', verse = '', ref = '', tips = '', btn = 'CONTINUE', btn2 = '' }) {
   const flow = G.flowId || 0;
   return new Promise((res) => {
-    $('card-who').textContent = who; $('card-text').innerHTML = text; $('card-verse').innerHTML = verse; $('card-ref').textContent = ref; $('card-tips').innerHTML = tips;
+    $('card-who').textContent = who; $('card-text').innerHTML = text; $('card-verse').innerHTML = verse; $('card-ref').textContent = ref ? tx('story.verseRef',ref,{ref}) : ''; $('card-tips').innerHTML = tips;
     $('card-verse').style.display = verse ? '' : 'none'; $('card-ref').style.display = ref ? '' : 'none';
     $('card-btn').textContent = btn==='CONTINUE' ? tx('menu.continue','CONTINUE') : btn; show('card'); const b2 = $('card-btn2'); b2.style.display = btn2 ? '' : 'none'; b2.textContent = btn2 || '';
     const story = !/^(COMING SOON|LEVEL |ÌPELE )/.test(who); if (story) narrPlay(who, text, verse);
@@ -4716,7 +4716,7 @@ async function bossFight(isRetry = false) {
     b.pos.set(0, 0, -14); ground(b);
     b.state = 'stalk'; b.st = 0;
     $('boss-wrap').classList.remove('hidden');
-    $('wave').textContent = 'SEQUENCE 2 OF 4 · GOLIATH (CHECKPOINT)';
+    $('wave').textContent = tx('story.sequence','SEQUENCE 2 OF 4',{n:2,total:4}) + ' · GOLIATH (CHECKPOINT)';
     SFX.shofar && SFX.shofar();
     toastText(tx('prompt.checkpoint','CHECKPOINT · GOLIATH OF GATH',{name:'GOLIATH OF GATH'}), 2500); soundCaption('caption.checkpoint'); announceSr('announce.checkpoint',{name:'Goliath of Gath'},true);
     return;
@@ -4734,7 +4734,7 @@ async function bossFight(isRetry = false) {
   P.yaw = 0; P.play('Idle_Talking_Loop');
   await card({ who: 'DAVID', verse: '“Thou comest to me with a sword, and with a spear, and with a shield: but I come to thee in the name of the LORD of hosts…”', ref: '1 SAMUEL 17:45 (KJV)', tips: '<b>Moses:</b> His armour turns the staff. <b>Dodge</b> his slam and his charge. When he stumbles, a glow marks his forehead: <b>sling it</b>.', btn: 'FIGHT' });
   G.cine = null; document.body.classList.remove('cine'); P.state = 'idle'; b.state = 'stalk'; b.st = 0;
-  $('boss-wrap').classList.remove('hidden'); $('wave').textContent = 'SEQUENCE 2 OF 4 · GOLIATH'; G.phase = 'play'; seqBanner(2);
+  $('boss-wrap').classList.remove('hidden'); $('wave').textContent = tx('story.sequence','SEQUENCE 2 OF 4',{n:2,total:4}) + ' · GOLIATH'; G.phase = 'play'; seqBanner(2);
 }
 function clearDead() { for (const e of G.enemies) if (!e.gone) { e.remove(); scene.remove(e.bar); } G.enemies = []; attackers = 0; }
 const WIN_TXT = {
@@ -4917,11 +4917,11 @@ function cineClear() {
   G.storyTick = null; document.body.classList.remove('vision', 'dark');
 }
 function seqBanner(n) {
-  const SQ = (STORY[LEVEL] || STORY_L1).sequences; const el = $('seq'); $('seq-n').textContent = `SEQUENCE ${n} OF ${SQ.length}`; $('seq-t').textContent = SQ[n - 1];
+  const SQ = (STORY[LEVEL] || STORY_L1).sequences; const el = $('seq'); $('seq-n').textContent = tx('story.sequence',`SEQUENCE ${n} OF ${SQ.length}`,{n,total:SQ.length}); $('seq-t').textContent = SQ[n - 1]; announceSr('announce.sequence',{n,total:SQ.length,title:SQ[n-1]},false,`Sequence ${n} of ${SQ.length}: ${SQ[n-1]}`);
   el.classList.remove('on'); void el.offsetWidth; el.classList.add('on'); G.seq = n; LOG('sequence', { n });
   G.seqOn = true; if ($('prompt').classList.contains('on')) prompt(promptWant); const seqTok = G.seqTok = (G.seqTok || 0) + 1; el.onanimationend = () => { if (G.seqTok === seqTok) seqBannerDone(); }; after(4000, () => { if (G.seqTok === seqTok) seqBannerDone(); });
 }
-const seqTag = () => G.seq && STORY[LEVEL] ? `SEQ ${G.seq}/${STORY[LEVEL].sequences.length} · ` : '';
+const seqTag = () => G.seq && STORY[LEVEL] ? tx('story.seqTag',`SEQ ${G.seq}/${STORY[LEVEL].sequences.length} · `,{n:G.seq,total:STORY[LEVEL].sequences.length}) : '';
 // plays a list of shots (from STORY_L1) using the camera set-ups below; a tap or the SKIP button skips the rest
 async function playShots(list, setups) {
   const el = $('story'); let skip = false; G.skipStory = () => { skip = true; };
@@ -5013,12 +5013,13 @@ const ICON_RUN = '<svg viewBox="0 0 64 64"><circle cx="38" cy="12" r="6" fill="#
 const ICON_HIDE = '<svg viewBox="0 0 64 64"><path d="M8 52 Q10 26 30 22 Q52 18 56 52Z" fill="#c9b894"/><circle cx="44" cy="40" r="5" fill="#3a2a1a"/></svg><span>HIDE</span>';
 function escClear() { if (ESC) for (const h of ESC.hunters) h.remove(); ESC = null; $('goal').classList.add('hidden'); $('vignette').classList.remove('danger'); }
 function setEscapeUI(on) {
-  if (on) { $('b-attack').innerHTML = ICON_RUN; $('b-sling').innerHTML = ICON_HIDE; $('b-dodge').querySelector('span').textContent = 'ROLL'; $('sp-wrap').classList.remove('hidden'); $('sp-wrap').querySelector('.splabel').textContent = 'STAMINA'; $('goal').classList.remove('hidden'); document.body.classList.add('escape'); }
-  else { $('b-dodge').querySelector('span').textContent = 'DODGE'; $('sp-wrap').querySelector('.splabel').textContent = tx('hud.spirit','SPIRIT'); document.body.classList.remove('escape'); setLevelUI(); }
+  // Visible label + accessible name swap together; exit restores both.
+  if (on) { $('b-attack').innerHTML = ICON_RUN; $('b-sling').innerHTML = ICON_HIDE; $('b-attack').querySelector('span').textContent = tx('hud.sprint','SPRINT'); $('b-sling').querySelector('span').textContent = tx('hud.hide','HIDE'); $('b-attack').setAttribute('aria-label', tx('hud.sprint','SPRINT')); $('b-sling').setAttribute('aria-label', tx('hud.hide','HIDE')); $('b-dodge').querySelector('span').textContent = tx('hud.roll','ROLL'); $('b-dodge').setAttribute('aria-label', tx('hud.roll','ROLL')); $('sp-wrap').classList.remove('hidden'); $('sp-wrap').querySelector('.splabel').textContent = tx('hud.stamina','STAMINA'); $('goal').classList.remove('hidden'); document.body.classList.add('escape'); syncLatchVisuals(); }
+  else { clearSprintLatch(); $('b-dodge').querySelector('span').textContent = 'DODGE'; $('b-dodge').setAttribute('aria-label', tx('action.dodge','Dodge')); $('sp-wrap').querySelector('.splabel').textContent = tx('hud.spirit','SPIRIT'); document.body.classList.remove('escape'); setLevelUI(); syncLatchVisuals(); }
 }
 const sprintHeld = () => !!((SETTINGS.sprintMode === 'toggle' ? IN.sprintLatch : (IN.sprintBtn || IN.keys[SETTINGS.remap.attack])) || IN.keys.ShiftLeft || IN.keys.ShiftRight || (BOT && BOTI.sprint));
 async function runEscape(retry) {
-  G.resumeWave = 6; G.phase = 'cine'; G.stage = 'escape'; G.seq = 4; document.body.classList.add('cine');
+  G.resumeWave = 6; G.phase = 'cine'; G.stage = 'escape'; G.seq = 4; document.body.classList.add('cine'); clearSprintLatch();
   await fade(true, '#000', retry ? 200 : 500);
   escClear(); cineClear(); clearDead(); if (G.boss) { G.boss.remove(); scene.remove(G.boss.marker); G.boss = null; }
   for (const s of spoils) { s.live = false; s.m.visible = false; } prompt('');
@@ -5028,7 +5029,7 @@ async function runEscape(retry) {
   const C = STORY_L1.escape;
   ESC = { hunters: [], gi: 0, stamina: C.stamina, hiding: false, hidden: false, tired: false, sprinting: false, t: 0, won: false, caught: 0, near: 99, pr: '' };
   escGroups();
-  setEscapeUI(true); $('wave').textContent = 'SEQUENCE 4 OF 4 · ESCAPE TO ADULLAM';
+  setEscapeUI(true); $('wave').textContent = tx('story.sequence','SEQUENCE 4 OF 4',{n:4,total:4}) + ' · ESCAPE TO ADULLAM';
   for (let i = 0; i < 20; i++) updateCamera(0.1);
   await fade(false, '#000', 400);
   if (!retry) { const E = STORY_L1.escapeCard; await card({ who: E.who, text: E.text, verse: E.verse, ref: E.ref, tips: isTouch ? STORY_L1.escapeTips.touch : STORY_L1.escapeTips.keys, btn: E.btn }); seqBanner(4); }
@@ -5063,6 +5064,8 @@ function escapeControl(p, iv, dt, canAct) {
   if (canAct && take('sling')) { E.hiding = !E.hiding; LOG(E.hiding ? 'hide' : 'unhide'); }
   take('attack');
   if (iv.m > 0.2 && E.hiding) E.hiding = false;
+  // Toggle sprint ends on stop/hide/tire; roll (above) keeps it.
+  if (IN.sprintLatch && !sprintLatchAfterTick(true, { moving: iv.m > 0, hiding: E.hiding, tired: E.tired })) clearSprintLatch();
   E.sprinting = false;
   if (E.hiding) { p.play('Crouch_Idle_Loop'); p.state = 'idle'; return; }
   let sp = iv.m > 0.7 ? C.runSpeed : 2.4 + (C.runSpeed - 2.4) * Math.min(1, iv.m / 0.7);
@@ -7045,7 +7048,9 @@ function applyLanguage(){
   seg('#set-subsize button',{normal:'a11y.subtitleNormal',large:'a11y.subtitleLarge',xlarge:'a11y.subtitleXLarge'});
   renderRemap();renderPadRemap();renderSettings();
   const skip=$('story-skip');if(skip)skip.textContent=i18n(lang,'prompt.tapToSkip');
-  for(const[id,k]of[['b-attack','action.staff'],['b-sling','action.sling'],['b-push','action.pushPillars'],['hub-prompt','action.interact'],['b-dodge','action.dodge'],['b-parry','action.parry'],['b-exec','action.execute'],['b-lock','action.lockOn'],['btn-pause','action.pause'],['btn-mute','action.sound'],['c','hud.gameView'],['angel-ico','hud.angelReady'],['endless-variants','menu.endlessVariants'],['set-music','settings.musicVolume'],['set-sfx','settings.soundVolume'],['set-camera','settings.cameraSensitivity'],['set-hudscale','settings.hudScale'],['set-touch-opacity','settings.touchOpacity'],['set-gyrosens','settings.gyroSensitivity']])aria(id,k);
+  const escUI=typeof G!=='undefined'&&G.stage==='escape';
+  for(const[id,k]of[['b-attack',escUI?'hud.sprint':'action.staff'],['b-sling',escUI?'hud.hide':'action.sling'],['b-push','action.pushPillars'],['hub-prompt','action.interact'],['b-dodge',escUI?'hud.roll':'action.dodge'],['b-parry','action.parry'],['b-exec','action.execute'],['b-lock','action.lockOn'],['btn-pause','action.pause'],['btn-mute','action.sound'],['c','hud.gameView'],['angel-ico','hud.angelReady'],['endless-variants','menu.endlessVariants'],['set-music','settings.musicVolume'],['set-sfx','settings.soundVolume'],['set-camera','settings.cameraSensitivity'],['set-hudscale','settings.hudScale'],['set-touch-opacity','settings.touchOpacity'],['set-gyrosens','settings.gyroSensitivity']])aria(id,k);
+  if(escUI){setI('spirit-label','hud.stamina');}
   {const bs=$('beta-summary');if(bs)bs.textContent=lang==='yo'?i18n(lang,'settings.feedback')+' & '+i18n(lang,'settings.diagnostics'):'BETA FEEDBACK & DIAGNOSTICS';const bc=$('beta-checklist');if(bc&&bc.querySelector('b'))bc.querySelector('b').textContent=lang==='yo'?i18n(lang,'settings.betaChecklist'):'Beta checklist';}
   }
   document.querySelectorAll('#set-lang button').forEach(b=>{b.classList.toggle('on',b.dataset.lang===lang);b.setAttribute('aria-pressed',String(b.dataset.lang===lang))});
@@ -7587,9 +7592,9 @@ function makeHero() {
   if (LEVEL === 3 || LEVEL === 6) MOSES.pos.set(-4.5, 0, 15.5); else if (LEVEL === 2) { MOSES.pos.set(-4.5, 0, 14.5); } else MOSES.pos.set(-5, 0, 19.5); ground(MOSES);
 }
 function switchLevel(l) {
-  bumpFlow();
-  if (!BOT && !isOpen(l)) return;   // strict locking; ?bot is QA-only
+  if (!BOT && !isOpen(l)) return;   // strict locking; ?bot is QA-only (refused switch must not cancel story timers)
   if (l === LEVEL && WORLD === WORLD_OF(l)) return;
+  bumpFlow();
   LEVEL = l; SAVE.level = l; writeSave(); clearLatches(); buildWorld(WORLD_OF(l)); makeHero(); setLevelUI(); renderTitle(); LOG('switch_level', { l });
 }
 // level cards are built from LEVEL_ORDER (see the top of this file)

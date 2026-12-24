@@ -795,3 +795,50 @@ separate launch blocker if that preview ships publicly.
   gyro single-listener/permission/calibration/sensitivity guard.
 - Device caveats: real assistive-tech, gyro sensor/permission,
   controller/touch and Yorùbá native review still required.
+
+## 36. Gameplay/beta/environment/security audit batch
+
+- Strict locking: unknown/soon level runs are never "open" and have no
+  next run (`js/core/level-nav.js`); previously `isOpen({}, 99)` was true
+  (findIndex -1 fell through the first-level exemption) and
+  `NEXT_RUN(99)` wrapped to level 1.
+- Save integrity: `dailyBest` keys must be real calendar dates
+  (2026-02-31 / non-leap Feb 29 dropped); `__proto__` bool-map keys are
+  refused explicitly.
+- Server (online still hidden/fail-closed): oversize request bodies are
+  drained without buffering after the 413 reject (chunked bodies could
+  grow memory unbounded); static file stream errors fail one response
+  instead of crashing the process; leaderboard/moderation stores recover
+  from `.bak` when the main file is missing (not just corrupt), the
+  first persist after recovery no longer copies a corrupt/missing main
+  over the good backup, and failed persists no longer leak temp files.
+- Net client (hidden online): a socket closing/erroring/timing out
+  before open now rejects the connect attempt instead of caching a hung
+  promise every lobby action waits on; session fetch has a timeout;
+  storage access is guarded and corrupt seq/block/mute values sanitised.
+- PWA/environment: SW activation deletes only `elah-*` caches (shared
+  origins keep other apps' caches), asset matching is scoped to this
+  worker's cache (no version mixing from a waiting update), offline
+  navigation fallback serves the shell only for shell URLs (credits
+  stays credits), and a future-dated install-prompt dismissal no longer
+  suppresses the prompt forever.
+- Tests: unit (level-nav, dailyBest, net connect), server security
+  (chunked oversize drain, backup recovery, temp-file leak), moderation
+  (backup recovery), PWA (cache scope, navigation fallback).
+
+## 37. Sprint toggle refinement + templated story/boss i18n framing
+
+- Sprint toggle: latch turns on only in the escape stage, unpaused,
+  while already moving; combat/menu/cinematic attack presses and
+  stationary taps do nothing, tap again turns off, and stopping/hiding/
+  tiring ends it (no surprise auto-resume). Hold mode unchanged.
+  Latched push/sprint buttons expose `aria-pressed` in toggle mode.
+- i18n framing only (288→300 keys, all referenced, ratchet enforced):
+  sequence/verse-reference/boss-intro/boss-phase/HUD sprint-hide-roll-
+  stamina labels localized EN/Yorùbá DRAFT; names, titles, story prose
+  and scripture remain English. Escape buttons' accessible names now
+  swap with their visible SPRINT/HIDE/ROLL labels and restore on exit.
+- Refused locked level switch no longer cancels story timers
+  (`bumpFlow` after the strict-locking guard).
+- Perf ceilings minimally raised with recorded justification
+  (sprint helpers/wiring + lazy dictionary); no new assets/requests.

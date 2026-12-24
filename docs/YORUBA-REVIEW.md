@@ -161,6 +161,35 @@ wording before it is treated as final.
 | `announce.executeReady` | Enemy vulnerable — execute now | Ọ̀tá ti ṣeé kọlù — parí ìjà náà nísinsìnyí | ☐ Approve ☐ Correct: |
 | `announce.endlessOver` | Run over. Score {score}, wave {wave} | Ìrìn náà ti parí. Àmì {score}, ìgbì {wave} | ☐ Approve ☐ Correct: |
 
+## Story / verse / boss framing + escape labels (added 2026-12-24)
+
+Templated labels only: boss names, sequence titles, story prose and
+scripture (KJV) stay exactly as written in both locales — only the
+framing around them localizes. English is byte-identical to the copy
+it replaced (except `announce.sequence`, a new screen-reader-only
+line, and the revised `settings.holdToggleNote`). Every Yorùbá line
+is a **DRAFT** for delight / native-speaker review — especially
+`APÁ` for "sequence/part", `Ìwé Mímọ́` framing before a reference
+that already ends in "(KJV)", and the short escape button labels
+(`SÁ KÍÁKÍÁ` / `FARAPAMỌ́` / `YÍPO` / `AGBÁRA ÌSÁ`), which must fit
+the fixed circular touch buttons.
+
+| Key | English | Draft Yorùbá (DRAFT) | Delight decision |
+|---|---|---|---|
+| `story.sequence` | SEQUENCE {n} OF {total} | APÁ {n} NÍNÚ {total} | ☐ Approve ☐ Correct: |
+| `story.seqTag` | SEQ {n}/{total} · | APÁ {n}/{total} · | ☐ Approve ☐ Correct: |
+| `story.verseRef` | {ref} | Ìwé Mímọ́ · {ref} | ☐ Approve ☐ Correct: |
+| `announce.sequence` | Sequence {n} of {total}: {title} | Apá {n} nínú {total}: {title} | ☐ Approve ☐ Correct: |
+| `boss.introTell` | Watch the dashed ring close — dodge or parry the committed strike. | Wo ìyípo àmì náà bí ó ṣe ń súnmọ́ — yẹ̀ tàbí dènà ìkọlù náà. | ☐ Approve ☐ Correct: |
+| `boss.phase` | {name} · PHASE {phase} | {name} · ÌPELE {phase} | ☐ Approve ☐ Correct: |
+| `boss.phase2Tell` | He presses harder — watch the tell. | Ó ń tẹ̀ síwájú púpọ̀ — wo àmì ìkìlọ̀ náà. | ☐ Approve ☐ Correct: |
+| `boss.phase3Tell` | Final fury — dodge, parry, finish him. | Ìbínú ìkẹyìn — yẹ̀, dènà, parí ìjà náà. | ☐ Approve ☐ Correct: |
+| `hud.sprint` | SPRINT | SÁ KÍÁKÍÁ | ☐ Approve ☐ Correct: |
+| `hud.hide` | HIDE | FARAPAMỌ́ | ☐ Approve ☐ Correct: |
+| `hud.roll` | ROLL | YÍPO | ☐ Approve ☐ Correct: |
+| `hud.stamina` | STAMINA | AGBÁRA ÌSÁ | ☐ Approve ☐ Correct: |
+| `settings.holdToggleNote` (revised) | Hold keeps push/sprint on while pressed. Toggle push: press once to start, again to stop. Toggle sprint (escape only): tap Attack while moving to start; tap again, stop, hide or tire to end it. | Dì mú ń pa ìtì/sísá mọ́ nígbà tí o bá tẹ̀ ẹ́. Ìtì tẹ̀-láti-yí-padà: tẹ̀ lẹ́ẹ̀kan láti bẹ̀rẹ̀, tún tẹ̀ láti dá dúró. Sísá tẹ̀-láti-yí-padà (ní sísá kúrò nìkan): tẹ̀ Ìkọlù nígbà tí o bá ń rìn láti bẹ̀rẹ̀; tún tẹ̀, dúró, farapamọ́ tàbí rẹ̀ láti parí rẹ̀. | ☐ Approve ☐ Correct: |
+
 ## Open questions for delight
 
 1. Should UI Yorùbá use full diacritics everywhere, even on small buttons,

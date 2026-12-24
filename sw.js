@@ -82,7 +82,9 @@ self.addEventListener('message', e => {
 self.addEventListener('activate', e => {
   e.waitUntil((async () => {
     const keys = await caches.keys();
-    await Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k)));
+    // Only our own caches: on a shared origin (project pages, a path on
+    // someone else's domain) other apps' caches are not ours to delete.
+    await Promise.all(keys.filter(k => k !== CACHE && k.startsWith('elah-')).map(k => caches.delete(k)));
     await self.clients.claim();
   })());
 });
@@ -106,14 +108,23 @@ self.addEventListener('fetch', e => {
           caches.open(CACHE).then(c => c.put('./index.html', copy)).catch(() => {});
         }
         return res;
-      }).catch(() => caches.match('./index.html'))
+      }).catch(async () => {
+        // Offline fallback is the shell only for shell navigations; a
+        // credits.html visit must not silently land in the game.
+        const cache = await caches.open(CACHE);
+        const shell = url.pathname.endsWith('/index.html') || url.pathname.endsWith('/');
+        return (await cache.match(shell ? './index.html' : e.request)) || Response.error();
+      })
     );
     return;
   }
   // Stale-while-revalidate for static assets: instant repeat loads, and
   // the cache refreshes in the background for the next visit.
   e.respondWith(
-    caches.match(e.request).then(cached => {
+    // Match only this worker's cache: a waiting update's precache (or
+    // another app's cache on a shared origin) must never mix assets
+    // into the running build.
+    caches.open(CACHE).then(c => c.match(e.request)).then(cached => {
       const net = fetch(e.request).then(res => {
         if (res.status === 200 && !e.request.headers.has('range')) {
           const copy = res.clone();

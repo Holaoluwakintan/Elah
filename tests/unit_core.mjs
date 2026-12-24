@@ -7,7 +7,7 @@ import { createLevelNav, WORLD_OF } from '../js/core/level-nav.js';
 import { LEVEL_ORDER } from '../js/data/levels.js';
 import { hash, vnoise, fbm, angDiff, turnTo, clamp, clampArenaPoint } from '../js/core/math.js';
 import { stripTags, fnv, narrId } from '../js/core/text.js';
-import { isTypingTarget, createPressQueue } from '../js/core/input.js';
+import { isTypingTarget, createPressQueue, nextSprintLatch, sprintLatchAfterTick } from '../js/core/input.js';
 import { createFlowTimers } from '../js/core/timers.js';
 import { QP, ARENA_BY, PITH, MUSIC_CFG } from '../js/data/config.js';
 import { UPG1, UPG7, WAVES, upgradeTableForRun, wavesForRun } from '../js/data/tables.js';
@@ -103,6 +103,28 @@ test('controls batch: movement/camera remap, touch opacity, hold/toggle, gyro se
   assert.equal(normalizeSettings({gyroSens:0},{}).gyroSens,.4);
 });
 
+test('sprint toggle: escape-only, moving to start, stop/hide/tire clears', () => {
+  const on = { mode: 'toggle', latch: false, active: true, moving: true };
+  assert.equal(nextSprintLatch(on), true, 'moving in escape latches on');
+  assert.equal(nextSprintLatch({ ...on, latch: true, moving: false }), false, 'tap again turns off even stationary');
+  assert.equal(nextSprintLatch({ ...on, moving: false }), false, 'stationary tap does not pre-arm');
+  assert.equal(nextSprintLatch({ ...on, active: false }), false, 'combat/menu attack press never latches');
+  assert.equal(nextSprintLatch({ ...on, active: false, latch: true }), false, 'stale latch cleared outside escape');
+  assert.equal(nextSprintLatch({ ...on, mode: 'hold' }), false, 'hold mode ignores latch');
+  assert.equal(nextSprintLatch(), false); assert.equal(nextSprintLatch(null), false);
+  assert.equal(sprintLatchAfterTick(true, { moving: true }), true, 'keeps sprinting while moving');
+  assert.equal(sprintLatchAfterTick(true, { moving: false }), false, 'stop clears');
+  assert.equal(sprintLatchAfterTick(true, { moving: true, hiding: true }), false, 'hide clears');
+  assert.equal(sprintLatchAfterTick(true, { moving: true, tired: true }), false, 'tire clears, no auto-resume');
+  assert.equal(sprintLatchAfterTick(false, { moving: true }), false);
+  // Wiring: all press paths funnel through the gated helper, escape tick clears.
+  const game = fs.readFileSync(new URL('../js/game.js', import.meta.url), 'utf8');
+  assert.match(game, /IN\.sprintLatch = nextSprintLatch\(\{ mode: SETTINGS\.sprintMode/);
+  assert.match(game, /G\.stage === 'escape', moving: Math\.hypot\(IN\.x \+ IN\.kx, IN\.y \+ IN\.ky\) > 0\.3/);
+  assert.match(game, /sprintLatchAfterTick\(true, \{ moving: iv\.m > 0, hiding: E\.hiding, tired: E\.tired \}\)/);
+  assert.ok(!/IN\.sprintLatch = !IN\.sprintLatch/.test(game), 'no ungated flip remains');
+});
+
 test('strict locking: previous level done only, SAVE.open grants nothing', () => {
   const nav = createLevelNav(LEVEL_ORDER);
   assert.equal(nav.PLAYABLE.length, 36);
@@ -112,6 +134,10 @@ test('strict locking: previous level done only, SAVE.open grants nothing', () =>
   assert.equal(nav.isOpen({ [nav.PLAYABLE[0].run]: true }, nav.PLAYABLE[1].run), true);
   assert.equal(nav.isOpen({ open: true }, nav.PLAYABLE[5].run), false);
   assert.equal(nav.NEXT_RUN(nav.PLAYABLE[35].run), 0);
+  // Unknown/soon runs are never open and have no next (i===-1 must not
+  // fall through the first-level exemption or wrap to level 1).
+  assert.equal(nav.isOpen({}, 99), false); assert.equal(nav.isOpen({36:true}, 0), false);
+  assert.equal(nav.NEXT_RUN(99), 0); assert.equal(nav.NEXT_RUN(0), 0);
   assert.equal(nav.PREV(nav.PLAYABLE[0].run), null);
   assert.equal(nav.qaLevel('7').run, nav.PLAYABLE[6].run);
   assert.equal(nav.qaLevel('nope'), undefined);
@@ -374,11 +400,11 @@ test('touch multi-pointer + facilitator session summary wiring (P1-8/P1-12)', ()
 test('imported save: junk keys/rows cannot evict real progress at the caps', () => {
   const junk = {}; for (let i = 0; i < 80; i++) junk[`junk${i}`] = true;
   const s = normalizeSave({ done: { ...junk, 1: true, 36: true },
-    growth: { dailyBest: { '2026-99-99': 5, '2026-12-23': 7 },
+    growth: { dailyBest: { '2026-99-99': 5, '2026-02-31': 6, '2025-02-29': 6, '2024-02-29': 8, '2026-12-23': 7 },
       groupScores: [{ name: 'Eve', score: 5, wave: 9 }, { name: 'Eve', score: 9, wave: 2 }, { name: 'Adam', score: 7, wave: 3 }],
       analytics: [{ type: '!!!', at: 1 }, { type: 'ok', at: 2 }] } });
   assert.deepEqual(s.done, { 1: true, 36: true }); // filtered before the 64-key cap
-  assert.deepEqual(s.growth.dailyBest, { '2026-12-23': 7 });
+  assert.deepEqual(s.growth.dailyBest, { '2024-02-29': 8, '2026-12-23': 7 }); // Feb 31 / non-leap Feb 29 dropped
   assert.deepEqual(s.growth.groupScores, [{ name: 'Eve', score: 9, wave: 9 }, { name: 'Adam', score: 7, wave: 3 }]);
   assert.deepEqual(s.growth.analytics.map(a => a.type), ['ok']);
 });
@@ -538,4 +564,35 @@ test('shared names: zero-width/bidi spoof characters are stripped', () => {
   assert.ok(Number.isFinite(effortProfile('swing', NaN, NaN).f0));
   assert.deepEqual(perfSummary(null), { count: 0, medianMs: 0, p95Ms: 0, longFrames: 0, worstMs: 0 });
   assert.ok(bossPatternFor(null).id && bossPatternFor({ run: NaN }).id);
+});
+
+test('net client: close-before-open rejects (no hung connect), corrupt storage sanitised', async () => {
+  const store = (init) => { const m = new Map(Object.entries(init)); return { getItem: k => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)) }; };
+  globalThis.localStorage = store({ elah_mp_blocked: '"abc"', elah_mp_muted: '["ok-id",42]' });
+  globalThis.sessionStorage = store({ elah_mp_seq: '1e999' });
+  globalThis.location = { protocol: 'http:', host: 'elah.test' };
+  globalThis.fetch = async () => ({ ok: true });
+  let mode = 'close';
+  globalThis.WebSocket = class {
+    static OPEN = 1;
+    constructor() { this.readyState = 0; queueMicrotask(() => {
+      if (mode === 'close') { this.readyState = 3; this.onclose && this.onclose(); }
+      else { this.readyState = 1; this.onopen && this.onopen(); }
+    }); }
+    close() { this.readyState = 3; this.onclose && this.onclose(); }
+    send() {}
+  };
+  try {
+    const { NET } = await import('../js/net.js?net-test=1');
+    assert.equal(NET.seq, 0, 'Infinity seq from corrupt storage is reset, not pinned');
+    assert.deepEqual([...NET.blocked], [], 'non-array blocked list is not a char set');
+    assert.deepEqual([...NET.muted], ['ok-id']);
+    await assert.rejects(NET.connect(), /closed/, 'socket closing before open settles the attempt');
+    mode = 'open';
+    await NET.connect(); // retry is a fresh attempt, not the hung promise
+    assert.equal(NET.connected, true);
+  } finally {
+    delete globalThis.localStorage; delete globalThis.sessionStorage;
+    delete globalThis.location; delete globalThis.fetch; delete globalThis.WebSocket;
+  }
 });

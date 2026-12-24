@@ -110,7 +110,7 @@ test('coverage reports presence, not review approval', () => {
   assert.equal(yo.translated, yo.total);
   assert.deepEqual(yo.missing, []);
   assert.equal(yo.draft, true, '100% key coverage must not imply reviewed Yoruba');
-  assert.ok(yo.total >= 288, `expanded dictionary, got ${yo.total} keys`);
+  assert.ok(yo.total >= 300, `expanded dictionary, got ${yo.total} keys`);
   assert.equal(coverage('nonsense').locale, 'en');
 });
 
@@ -179,7 +179,7 @@ test('applyLanguage wiring targets exist and every i18n key is referenced (ratch
   for (const id of variantIds) for (const part of ['name', 'objective', 'hazard']) referenced.add(`endless.variant.${id}.${part}`);
   const unreferenced = Object.keys(STRINGS.en).filter((k) => !referenced.has(k)).sort();
   assert.deepEqual(unreferenced, [], `unreferenced i18n keys: ${unreferenced.join(', ')}`);
-  assert.ok(referenced.size >= 288, `referenced i18n keys ${referenced.size} below ratchet 288`);
+  assert.ok(referenced.size >= 300, `referenced i18n keys ${referenced.size} below ratchet 300`);
   // Templated prompts replaced the word-swap localizer for good.
   assert.ok(!game.includes('localizePrompt'), 'word-swap localizer retired');
   for (const key of ['prompt.dodgeNow', 'prompt.strikeNow', 'prompt.slingForehead', 'prompt.heCharges',
@@ -220,6 +220,35 @@ test('English copy byte-identical on migrated surfaces', async () => {
   // Yorùbá remains draft everywhere it is offered.
   assert.equal(LOCALE_META.yo.draft, true);
   assert.match(STRINGS.en['settings.languageDraftNote'], /draft/);
+});
+
+test('story/verse/boss framing: templated labels only, EN byte-identical, YO draft', async () => {
+  // English framing is exactly the copy it replaced; names/refs/titles
+  // pass through untouched in both locales (no scripture/story prose
+  // is translated).
+  assert.equal(translate('en','story.sequence',{n:2,total:4}), 'SEQUENCE 2 OF 4');
+  assert.equal(translate('en','story.seqTag',{n:2,total:4}), 'SEQ 2/4 · ');
+  assert.equal(translate('en','story.verseRef',{ref:'1 SAMUEL 17:45 (KJV)'}), '1 SAMUEL 17:45 (KJV)');
+  assert.equal(translate('en','boss.phase',{name:'GOLIATH',phase:2}), 'GOLIATH · PHASE 2');
+  assert.equal(translate('en','boss.introTell'), 'Watch the dashed ring close — dodge or parry the committed strike.');
+  assert.equal(translate('en','hud.sprint'), 'SPRINT');
+  assert.match(translate('yo','story.verseRef',{ref:'1 SAMUEL 17:45 (KJV)'}), /1 SAMUEL 17:45 \(KJV\)/);
+  assert.match(translate('yo','boss.phase',{name:'GOLIATH',phase:2}), /GOLIATH/);
+  assert.equal(LOCALE_META.yo.draft, true, 'new Yoruba framing stays DRAFT');
+  const fs = await import('node:fs');
+  const game = fs.readFileSync(new URL('../js/game.js', import.meta.url), 'utf8');
+  const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  for (const k of ['story.sequence','story.seqTag','story.verseRef','announce.sequence','boss.introTell','boss.phase','boss.phase2Tell','boss.phase3Tell','hud.sprint','hud.hide','hud.roll','hud.stamina'])
+    assert.ok(game.includes(`'${k}'`), `${k} wired in game.js`);
+  // Escape buttons: accessible name swaps with the visible label, and
+  // applyLanguage must not stomp it back to staff/sling/dodge.
+  assert.match(game, /b-attack.*aria-label.*hud\.sprint/);
+  assert.match(game, /escUI\?'hud\.sprint':'action\.staff'/);
+  // Verse card dialog describes text + verse + ref + tips, not text only.
+  assert.ok(html.includes('aria-describedby="card-text card-verse card-ref card-tips"'));
+  // Settings note describes the gated toggle-sprint semantics.
+  assert.match(STRINGS.en['settings.holdToggleNote'], /escape only.*while moving/);
+  assert.ok(html.includes(STRINGS.en['settings.holdToggleNote']), 'static fallback matches dictionary');
 });
 
 test('serial queue: bounded, deduped, full dwell, no overwrite loss', async () => {

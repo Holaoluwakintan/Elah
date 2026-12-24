@@ -268,6 +268,20 @@ test('oversized body, wrong content type and rate limit fail safely', async t =>
   const cookie = await guestCookie(ctx);
   const big = await api(ctx, 'POST', '/api/score', { body: 'x'.repeat(9000), cookie });
   assert.equal(big.res.status, 413);
+  // Chunked oversize (no Content-Length to pre-reject): the streaming cap
+  // fires mid-body; the server must answer 413 and stay responsive while
+  // the rest of the body drains, without buffering it.
+  const chunkedStatus = await new Promise((resolve, reject) => {
+    const req = http.request(ctx.base + '/api/score', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: ctx.origin, 'X-ELAH-Client': '1', Cookie: cookie },
+    }, res => { res.resume(); res.on('end', () => resolve(res.statusCode)); });
+    req.on('error', reject);
+    for (let i = 0; i < 64; i++) req.write('x'.repeat(4096)); // 256 KiB, no declared length
+    req.end();
+  });
+  assert.equal(chunkedStatus, 413);
+  assert.equal((await api(ctx, 'GET', '/api/leaderboard')).res.status, 200, 'server responsive after oversize drain');
   const wrongType = await fetch(ctx.base + '/api/runs', {
     method: 'POST',
     headers: { 'Content-Type': 'text/plain', Origin: ctx.origin, 'X-ELAH-Client': '1', Cookie: cookie },
@@ -358,7 +372,18 @@ test('store: atomic persist, backup fallback, corrupt fails closed', async t => 
   fs.writeFileSync(path.join(dir, 'leaderboard.json'), '{corrupt');
   const recovered = new LeaderboardStore(dir);
   assert.equal(recovered.healthy, true);
+  // Main deleted entirely: backup still recovers (not a silent reset),
+  // and the next persist must not copy a corrupt/missing main over it.
+  fs.rmSync(path.join(dir, 'leaderboard.json'));
+  const recovered2 = new LeaderboardStore(dir);
+  assert.equal(recovered2.healthy, true);
+  assert.ok(recovered2.data.usedNonces.abc, 'backup state recovered when main is missing');
+  const bakBefore = fs.readFileSync(path.join(dir, 'leaderboard.json.bak'), 'utf8');
+  recovered2.addScore({ id: 'x2', name: 'B', hero: 'david', level: 1, kills: 6, time: 60, verified: true, date: '2026-12-22' });
+  assert.equal(fs.readFileSync(path.join(dir, 'leaderboard.json.bak'), 'utf8'), bakBefore, 'good backup preserved on first persist after recovery');
+  assert.ok(!fs.readdirSync(dir).some(f => f.includes('.tmp-')), 'no temp files leaked');
   // Corrupt both: fail closed, never silently reset.
+  fs.writeFileSync(path.join(dir, 'leaderboard.json'), '{corrupt');
   fs.writeFileSync(path.join(dir, 'leaderboard.json.bak'), '{corrupt');
   const dead = new LeaderboardStore(dir);
   assert.equal(dead.healthy, false);
@@ -465,4 +490,5 @@ test('store: per-chapter retention, duplicate-id idempotence, persist-failure ro
   assert.deepEqual(store.listScores({}).map(s2 => s2.name), ['A']);
   assert.throws(() => store.consumeNonce('nonce-1', Date.now() + 60000, Date.now()));
   assert.equal(store.data.usedNonces['nonce-1'], undefined);
+  assert.ok(!fs.readdirSync(dir).some(f => f.includes('.tmp-')), 'failed persist leaks no temp file');
 });

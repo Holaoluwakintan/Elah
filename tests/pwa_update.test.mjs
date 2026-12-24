@@ -12,7 +12,7 @@ function loadSw(){
   const cache={addAll:async()=>{},add:async()=>{},keys:async()=>[],put:async()=>{},match:async()=>null};
   const self={addEventListener:(n,f)=>handlers[n]=f,skipWaiting:async()=>{skipped=true},clients:{claim:async()=>{claimed=true}},location:{origin:'https://elah.test'}};
   const currentCache=fs.readFileSync(new URL('../sw.js',import.meta.url),'utf8').match(/const CACHE = '([^']+)'/)[1];
-  const caches={open:async()=>cache,keys:async()=>[currentCache,'old-cache'],delete:async k=>{deleted.push(k);return true},match:async()=>null};
+  const caches={open:async()=>cache,keys:async()=>[currentCache,'elah-old-cache','other-app-cache'],delete:async k=>{deleted.push(k);return true},match:async()=>null};
   vm.runInNewContext(fs.readFileSync(new URL('../sw.js',import.meta.url),'utf8'),{self,caches,URL,Request:class{constructor(url,opts){this.url=url;this.cache=opts&&opts.cache}},fetch:async()=>({status:200})});
   return {handlers,state:()=>({skipped,claimed,deleted})};
 }
@@ -25,7 +25,7 @@ test('PWA update: install waits, SKIP_WAITING activates, old caches cleared',asy
   handlers.message({data:{type:'SKIP_WAITING'}});
   assert.equal(state().skipped,true);
   e=event();handlers.activate(e);await e.done();
-  assert.deepEqual(state().deleted,['old-cache']);
+  assert.deepEqual(state().deleted,['elah-old-cache'],'only own elah-* caches are deleted on a shared origin');
   assert.equal(state().claimed,true);
 });
 
@@ -85,4 +85,25 @@ test('PWA cache name is content-keyed by bundle builders',()=>{
     fs.writeFileSync(path.join(dir,'sw.js'),sw);
     assert.notEqual(stampSwCache(dir),first,'changes when precached content changes');
   }finally{fs.rmSync(dir,{recursive:true,force:true});}
+});
+
+test('PWA offline: navigation fallback is shell-only; asset match is own-cache only',async()=>{
+  const handlers={};const matched=[];
+  const ownCache={addAll:async()=>{},add:async()=>{},keys:async()=>[],put:async()=>{},
+    match:async req=>{matched.push(typeof req==='string'?req:req.url);return typeof req==='string'&&req.includes('index')?'SHELL':null;}};
+  const self={addEventListener:(n,f)=>handlers[n]=f,skipWaiting:async()=>{},clients:{claim:async()=>{}},location:{origin:'https://elah.test'}};
+  const caches={open:async()=>ownCache,keys:async()=>[],delete:async()=>true,
+    match:async()=>{throw new Error('global caches.match must not be used');}};
+  vm.runInNewContext(fs.readFileSync(new URL('../sw.js',import.meta.url),'utf8'),
+    {self,caches,URL,Response,Request:class{constructor(url,opts){this.url=url;this.cache=opts&&opts.cache}},
+     fetch:async()=>{throw new Error('offline');}});
+  const nav=url=>{let p;handlers.fetch({request:{method:'GET',mode:'navigate',url,headers:new Map()},respondWith:x=>p=x});return p;};
+  assert.equal(await nav('https://elah.test/'),'SHELL');
+  const credits=await nav('https://elah.test/credits.html');
+  assert.notEqual(credits,'SHELL','credits offline must not land in the game shell');
+  assert.ok(matched.some(m=>String(m).includes('credits.html')),'credits looked up in own cache');
+  // Static asset offline with no own-cache hit resolves to the network
+  // error path, never another cache's copy.
+  let p;handlers.fetch({request:{method:'GET',mode:'cors',url:'https://elah.test/js/game.js',headers:new Map()},respondWith:x=>p=x});
+  assert.equal(await p,null);
 });

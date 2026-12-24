@@ -36,6 +36,11 @@ test('moderation store persists reports/actions and expiry/unmute semantics', t 
   assert.equal(store.isBlocked({ name: 'Bob' }, 3000), true);
   store.addAction({ action: 'unblock', targetName: 'Bob', at: 4000 });
   assert.equal(store.isBlocked({ name: 'Bob' }, 5000), false);
+  // Main deleted: backup recovers instead of silently resetting sanctions.
+  fs.rmSync(path.join(dir, 'moderation.json'));
+  const recovered = new ModerationStore(dir);
+  assert.equal(recovered.healthy, true);
+  assert.ok(recovered.snapshot().reports.length >= 1, 'reports recovered from backup');
   const reopened = new ModerationStore(dir);
   assert.equal(reopened.snapshot().reports[0].id, report.id);
 });

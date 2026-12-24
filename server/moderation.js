@@ -148,24 +148,40 @@ class ModerationStore {
     fs.mkdirSync(this.dir, { recursive: true, mode: 0o700 });
     let mainErr = null;
     try { return this._parse(this._readBounded(this.file)); }
-    catch (e) { if (e.code === 'ENOENT') return this._empty(); mainErr = e; }
-    try { return this._parse(this._readBounded(this.backup)); }
-    catch { throw new Error(`moderation store corrupt and backup unreadable: ${mainErr.message}`); }
+    catch (e) { mainErr = e; }
+    // Main missing/corrupt: the backup is the recovery copy either way.
+    // Returning empty on ENOENT ignored a good .bak, and the next persist
+    // then copied the fresh empty main over it, destroying the history.
+    try { const data = this._parse(this._readBounded(this.backup)); this._recoveredFromBackup = true; return data; }
+    catch (e) {
+      if (mainErr.code === 'ENOENT' && e.code === 'ENOENT') return this._empty();
+      throw new Error(`moderation store corrupt and backup unreadable: ${mainErr.message}`);
+    }
   }
   get healthy() { return !this.loadError; }
   _persist() {
     if (this.loadError) throw this.loadError;
     const tmp = `${this.file}.tmp-${process.pid}-${crypto.randomBytes(6).toString('hex')}`;
+    try {
     const fd = fs.openSync(tmp, 'w', 0o600);
     try { fs.writeFileSync(fd, JSON.stringify(this.data)); fs.fsyncSync(fd); }
     finally { fs.closeSync(fd); }
-    try { fs.copyFileSync(this.file, this.backup); fs.chmodSync(this.backup, 0o600); }
-    catch (e) { if (e.code !== 'ENOENT') throw e; }
+    if (!this._recoveredFromBackup) {
+      try { fs.copyFileSync(this.file, this.backup); fs.chmodSync(this.backup, 0o600); }
+      catch (e) { if (e.code !== 'ENOENT') throw e; }
+    }
     fs.renameSync(tmp, this.file);
     try {
       const dirFd = fs.openSync(this.dir, 'r');
       try { fs.fsyncSync(dirFd); } finally { fs.closeSync(dirFd); }
     } catch { /* directory fsync is best-effort on some platforms */ }
+    this._recoveredFromBackup = false;
+    } catch (e) {
+      // A failed persist must not leak its temp file: repeated failures
+      // (full disk, replaced main) would litter the data dir unboundedly.
+      try { fs.unlinkSync(tmp); } catch { /* already renamed/gone */ }
+      throw e;
+    }
   }
   _mutate(fn) {
     if (this.loadError) throw this.loadError;

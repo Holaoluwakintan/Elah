@@ -251,9 +251,13 @@ function createElahServer(options = {}) {
       let done = false;
       const timer = setTimeout(() => { if (!done) { done = true; reject(Object.assign(new Error('timeout'), { status: 408 })); req.destroy(); } }, 10000);
       req.on('data', chunk => {
+        // After rejecting (oversize/timeout) keep draining the socket so
+        // the 413 can be sent, but never keep buffering: storing every
+        // later chunk would let one huge body grow memory unbounded.
+        if (done) return;
         size += chunk.length;
-        if (size > MAX_BODY_BYTES && !done) {
-          done = true; clearTimeout(timer);
+        if (size > MAX_BODY_BYTES) {
+          done = true; clearTimeout(timer); chunks.length = 0;
           reject(Object.assign(new Error('too large'), { status: 413 }));
           req.resume();
           return;
@@ -527,6 +531,13 @@ function createElahServer(options = {}) {
           'Vary': 'Accept-Encoding',
         };
         if (req.headers['if-none-match'] === etag) { res.writeHead(304, headers); return res.end(); }
+        // A file deleted/unreadable between stat and read must fail this
+        // response only: an unhandled stream 'error' would crash the server.
+        const pipeFile = (stream, via) => {
+          stream.on('error', () => res.destroy());
+          if (via) { via.on('error', () => res.destroy()); stream.pipe(via).pipe(res); }
+          else stream.pipe(res);
+        };
         const range = req.headers.range && /^bytes=(\d*)-(\d*)$/.exec(req.headers.range);
         if (range && (range[1] || range[2])) {
           let start = range[1] ? parseInt(range[1], 10) : Math.max(0, stats.size - parseInt(range[2], 10));
@@ -537,7 +548,7 @@ function createElahServer(options = {}) {
           }
           res.writeHead(206, { ...headers, 'Content-Range': `bytes ${start}-${end}/${stats.size}`, 'Content-Length': end - start + 1 });
           if (req.method === 'HEAD') return res.end();
-          return fs.createReadStream(realPath, { start, end }).pipe(res);
+          return pipeFile(fs.createReadStream(realPath, { start, end }));
         }
         if (encoding) {
           res.writeHead(200, { ...headers, 'Content-Encoding': encoding });
@@ -545,11 +556,11 @@ function createElahServer(options = {}) {
           const compressor = encoding === 'br'
             ? zlib.createBrotliCompress({ params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 5 } })
             : zlib.createGzip({ level: 6 });
-          return fs.createReadStream(realPath).pipe(compressor).pipe(res);
+          return pipeFile(fs.createReadStream(realPath), compressor);
         }
         res.writeHead(200, { ...headers, 'Content-Length': stats.size });
         if (req.method === 'HEAD') return res.end();
-        return fs.createReadStream(realPath).pipe(res);
+        return pipeFile(fs.createReadStream(realPath));
       });
     });
   }

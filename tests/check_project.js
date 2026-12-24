@@ -272,7 +272,7 @@ check('strict locking: no PLAY PREVIEW entry for locked levels',
   !/btn: 'PLAY PREVIEW'/.test(gameJs) && !/try it now as a preview/.test(gameJs)
   && /LEVEL \$\{NUM\(l\)\} · LOCKED[\s\S]*?btn: 'BACK'/.test(gameJs));
 check('strict locking: isOpen requires previous level done only',
-  /const isOpen = \(done, run\) => \{ const i = PLAYABLE\.findIndex\(x => x\.run === run\); return i <= 0 \|\| !!\(done && done\[PLAYABLE\[i - 1\]\.run\]\); \};/.test(read('js/core/level-nav.js'))
+  /const isOpen = \(done, run\) => \{ const i = PLAYABLE\.findIndex\(x => x\.run === run\); return i === 0 \|\| \(i > 0 && !!\(done && done\[PLAYABLE\[i - 1\]\.run\]\)\); \};/.test(read('js/core/level-nav.js'))
   && /const isOpen = \(run\) => NAV\.isOpen\(SAVE\.done, run\);/.test(gameJs)
   && !/open\.abram = true; open\.samson = true/.test(gameJs));
 check('strict locking: ?l= and ?dev= jumps are QA (?bot) only',
@@ -350,7 +350,7 @@ check('dialog semantics + focus trap/restore on modal screens',
   (indexHtml.match(/role="dialog" aria-modal="true"/g) || []).length >= 11
   && /const DIALOG_IDS =/.test(gameJs) && /function topUiScreen\(\)/.test(gameJs)
   && /e\.key === 'Tab'/.test(gameJs) && /_focusReturn\[id\]/.test(gameJs)
-  && /aria-labelledby="card-who" aria-describedby="card-text"/.test(indexHtml));
+  && /aria-labelledby="card-who" aria-describedby="card-text card-verse card-ref card-tips"/.test(indexHtml));
 check('reduced motion setting governs hit-stop, slow-mo, flash and shake',
   /reducedMotion: bool\(s\.reducedMotion/.test(read('js/core/save.js')) && /id="set-motion"/.test(indexHtml)
   && /SETTINGS\.shake && !reducedMotion\(\)/.test(gameJs)
@@ -461,7 +461,7 @@ check('save upgrade tracks clamped to panel caps; stale execute press cannot fir
     !/addEventListener\('install'[\s\S]*?skipWaiting\(\)[\s\S]*?\}\);/.test(sw.split("addEventListener('message'")[0])
     && /SKIP_WAITING/.test(sw) && /SKIP_WAITING/.test(pwa)
     && sw.includes(`elah-__ELAH_CACHE_HASH__-${pkg.version}`)
-    && /mode === 'navigate'/.test(sw) && /caches\.match\('\.\/index\.html'\)/.test(sw)
+    && /mode === 'navigate'/.test(sw) && /cache\.match\(shell \? '\.\/index\.html' : e\.request\)/.test(sw)
     && /update-banner/.test(indexHtml) && /controllerchange/.test(pwa));
   check('install prompt reaches handler; dismissed/standalone/native honoured',
     /beforeinstallprompt/.test(pwa) && /deferredInstall\.prompt\(\)|promptEvent\.prompt\(\)/.test(pwa)

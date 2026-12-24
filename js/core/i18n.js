@@ -220,7 +220,7 @@ const en = {
   'settings.sprintMode': 'Attack Sprint',
   'settings.hold': 'HOLD',
   'settings.toggle': 'TOGGLE',
-  'settings.holdToggleNote': 'Hold keeps push/sprint on while pressed. Toggle: press once to start, press again to stop.',
+  'settings.holdToggleNote': 'Hold keeps push/sprint on while pressed. Toggle push: press once to start, again to stop. Toggle sprint (escape only): tap Attack while moving to start; tap again, stop, hide or tire to end it.',
   'settings.touchDefault': 'DEFAULT',
   'settings.touchLarge': 'LARGE',
   'settings.touchSouthpaw': 'SOUTHPAW',
@@ -358,6 +358,20 @@ const en = {
   'level.lockedTitle': 'LEVEL {level} · LOCKED',
   'level.lockedText': 'Level {level} unlocks when you finish {name} (Level {prev}).',
   'level.back': 'BACK',
+
+  // Story/verse/boss framing labels only; names/prose/scripture stay EN.
+  'story.sequence': 'SEQUENCE {n} OF {total}',
+  'story.seqTag': 'SEQ {n}/{total} · ',
+  'story.verseRef': '{ref}',
+  'announce.sequence': 'Sequence {n} of {total}: {title}',
+  'boss.introTell': 'Watch the dashed ring close — dodge or parry the committed strike.',
+  'boss.phase': '{name} · PHASE {phase}',
+  'boss.phase2Tell': 'He presses harder — watch the tell.',
+  'boss.phase3Tell': 'Final fury — dodge, parry, finish him.',
+  'hud.sprint': 'SPRINT',
+  'hud.hide': 'HIDE',
+  'hud.roll': 'ROLL',
+  'hud.stamina': 'STAMINA',
 };
 
 // DRAFT Yorùbá — delight / native-speaker review required for every line.
@@ -545,7 +559,7 @@ const yo = {
   'settings.sprintMode': 'Sísá kíákíá nípa ìkọlù',
   'settings.hold': 'DÌ MÚ',
   'settings.toggle': 'TẸ̀ LÁTI YÍ PADÀ',
-  'settings.holdToggleNote': 'Dì mú ń pa ìtì/sísá mọ́ nígbà tí o bá tẹ̀ ẹ́. Tẹ̀ láti yí padà: tẹ̀ lẹ́ẹ̀kan láti bẹ̀rẹ̀, tún tẹ̀ láti dá dúró.',
+  'settings.holdToggleNote': 'Dì mú ń pa ìtì/sísá mọ́ nígbà tí o bá tẹ̀ ẹ́. Ìtì tẹ̀-láti-yí-padà: tẹ̀ lẹ́ẹ̀kan láti bẹ̀rẹ̀, tún tẹ̀ láti dá dúró. Sísá tẹ̀-láti-yí-padà (ní sísá kúrò nìkan): tẹ̀ Ìkọlù nígbà tí o bá ń rìn láti bẹ̀rẹ̀; tún tẹ̀, dúró, farapamọ́ tàbí rẹ̀ láti parí rẹ̀.',
   'settings.touchDefault': 'ÌBẸ̀RẸ̀',
   'settings.touchLarge': 'TÓ TÓBI',
   'settings.touchSouthpaw': 'ỌWỌ́ ÒSÌ',
@@ -679,6 +693,20 @@ const yo = {
   'level.lockedTitle': 'ÌPELE {level} · Ó TI SÉ',
   'level.lockedText': 'Ìpele {level} yóò ṣí nígbà tí o bá parí {name} (Ìpele {prev}).',
   'level.back': 'PADÀ SẸ́YÌN',
+
+  // DRAFT Yorùbá framing (docs/YORUBA-REVIEW.md); placeholders stay as-is.
+  'story.sequence': 'APÁ {n} NÍNÚ {total}',
+  'story.seqTag': 'APÁ {n}/{total} · ',
+  'story.verseRef': 'Ìwé Mímọ́ · {ref}',
+  'announce.sequence': 'Apá {n} nínú {total}: {title}',
+  'boss.introTell': 'Wo ìyípo àmì náà bí ó ṣe ń súnmọ́ — yẹ̀ tàbí dènà ìkọlù náà.',
+  'boss.phase': '{name} · ÌPELE {phase}',
+  'boss.phase2Tell': 'Ó ń tẹ̀ síwájú púpọ̀ — wo àmì ìkìlọ̀ náà.',
+  'boss.phase3Tell': 'Ìbínú ìkẹyìn — yẹ̀, dènà, parí ìjà náà.',
+  'hud.sprint': 'SÁ KÍÁKÍÁ',
+  'hud.hide': 'FARAPAMỌ́',
+  'hud.roll': 'YÍPO',
+  'hud.stamina': 'AGBÁRA ÌSÁ',
 };
 
 export const STRINGS = Object.freeze({ en: Object.freeze(en), yo: Object.freeze(yo) });

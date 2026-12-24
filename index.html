@@ -157,7 +157,7 @@
     <div class="srow"><label for="set-touch-opacity" id="set-touch-opacity-label">Touch Button Opacity</label><input type="range" id="set-touch-opacity" aria-label="Touch button opacity" min="30" max="100" step="5"><b id="set-touch-opacity-value">100%</b></div>
     <div class="srow"><label id="set-push-mode-label">Push Pillars</label><div class="seg" id="set-push-mode" role="group" aria-labelledby="set-push-mode-label"><button data-push-mode="hold">HOLD</button><button data-push-mode="toggle">TOGGLE</button></div></div>
     <div class="srow"><label id="set-sprint-mode-label">Attack Sprint</label><div class="seg" id="set-sprint-mode" role="group" aria-labelledby="set-sprint-mode-label"><button data-sprint-mode="hold">HOLD</button><button data-sprint-mode="toggle">TOGGLE</button></div></div>
-    <div class="snote" id="set-hold-toggle-note">Hold keeps push/sprint on while pressed. Toggle: press once to start, press again to stop.</div>
+    <div class="snote" id="set-hold-toggle-note">Hold keeps push/sprint on while pressed. Toggle push: press once to start, again to stop. Toggle sprint (escape only): tap Attack while moving to start; tap again, stop, hide or tire to end it.</div>
     <div class="snote" id="beta-session-summary" aria-live="polite"></div>
     <details class="beta-box" id="beta-box">
       <summary id="beta-summary">BETA FEEDBACK &amp; DIAGNOSTICS</summary>
@@ -195,7 +195,7 @@
   <div class="tcontrols" id="tcontrols"></div>
 </div>
 
-<div id="card" class="screen" role="dialog" aria-modal="true" aria-labelledby="card-who" aria-describedby="card-text" tabindex="-1">
+<div id="card" class="screen" role="dialog" aria-modal="true" aria-labelledby="card-who" aria-describedby="card-text card-verse card-ref card-tips" tabindex="-1">
   <div class="cardbox">
     <div class="cwho" id="card-who"></div>
     <div class="ctext" id="card-text"></div>

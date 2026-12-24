@@ -17,7 +17,10 @@
   function dismissedRecently() {
     try {
       var at = Number(localStorage.getItem('elah-pwa-dismissed-at') || 0);
-      if (at && Date.now() - at < 30 * 24 * 60 * 60 * 1000) return true;
+      var age = Date.now() - at;
+      // A future timestamp (clock was set ahead, then corrected) has a
+      // negative age and would suppress the prompt forever.
+      if (at && age >= 0 && age < 30 * 24 * 60 * 60 * 1000) return true;
       // Legacy permanent-dismiss flag from earlier builds: honour it once,
       // then let the 30-day rule above take over.
       return localStorage.getItem('elah-pwa-dismissed') === '1' && !at;
