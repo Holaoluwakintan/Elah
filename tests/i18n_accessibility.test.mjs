@@ -40,7 +40,7 @@ test('every English key has a non-empty Yoruba draft (parity)', () => {
 });
 
 test('dictionary covers menus, objectives, endless, settings, accessibility', () => {
-  const groups = ['menu.', 'endless.', 'objective.', 'prompt.', 'settings.', 'a11y.', 'caption.', 'announce.', 'action.', 'hud.', 'pause.', 'win.', 'lose.', 'leaderboard.'];
+  const groups = ['menu.', 'endless.', 'objective.', 'prompt.', 'settings.', 'a11y.', 'caption.', 'announce.', 'action.', 'hud.', 'pause.', 'win.', 'lose.', 'leaderboard.', 'level.'];
   for (const g of groups) {
     assert.ok(Object.keys(STRINGS.en).some((k) => k.startsWith(g)), `missing group ${g}`);
   }
@@ -159,7 +159,7 @@ test('applyLanguage wiring targets exist and referenced-key floor holds', async 
   for (const id of new Set(ids)) assert.ok(html.includes(`id="${id}"`), `missing #${id} in index.html`);
   const referenced = new Set([...game.matchAll(/'([a-z]+\.[a-zA-Z0-9_.]+)'/g)].map((m) => m[1])
     .filter((k) => STRINGS.en[k]));
-  assert.ok(referenced.size >= 90, `referenced i18n keys ${referenced.size} below floor 90`);
+  assert.ok(referenced.size >= 110, `referenced i18n keys ${referenced.size} below floor 110`);
 });
 
 test('static surface: dialogs labelled, decorative layers hidden, security meta parity', async () => {
@@ -413,4 +413,61 @@ test('P1-5 leftovers: MP mode radios, leaderboard tabs, level-card state', async
   assert.ok(css.includes('.mp-mode-card[aria-checked="true"]{'), 'checked card styled');
   assert.ok(css.includes('.lb-tab[aria-selected="true"]'), 'selected tab in forced-colors');
   assert.ok(css.includes('.srow label[for]{cursor:pointer}'), 'toggle labels look clickable');
+});
+
+test('level-card state words localized EN/Yoruba-draft; strict locking intact', async () => {
+  const keys = ['level.card', 'level.completed', 'level.locked', 'level.lockedFinishFirst',
+    'level.selected', 'level.finishLevel', 'level.lockedTitle', 'level.lockedText', 'level.back'];
+  for (const key of keys) {
+    assert.ok(STRINGS.en[key], `en ${key}`);
+    assert.ok(STRINGS.yo[key], `yo ${key} (draft)`);
+    assert.deepEqual(placeholders(STRINGS.yo[key]), placeholders(STRINGS.en[key]), key);
+    assert.notEqual(STRINGS.yo[key], STRINGS.en[key], `${key} yo is a real draft, not English`);
+  }
+  // English copy is byte-identical to the previously hard-coded strings.
+  assert.equal(STRINGS.en['level.card'], 'Level {level}: {name}, {place}');
+  assert.equal(STRINGS.en['level.completed'], 'completed');
+  assert.equal(STRINGS.en['level.locked'], 'locked');
+  assert.equal(STRINGS.en['level.lockedFinishFirst'], 'locked — finish Level {level} first');
+  assert.equal(STRINGS.en['level.selected'], 'selected');
+  assert.equal(STRINGS.en['level.finishLevel'], 'Finish Level {level}');
+  assert.equal(STRINGS.en['level.lockedTitle'], 'LEVEL {level} · LOCKED');
+  assert.equal(STRINGS.en['level.lockedText'], 'Level {level} unlocks when you finish {name} (Level {prev}).');
+  assert.equal(STRINGS.en['level.back'], 'BACK');
+  // Composed accessible name matches the old format exactly in English,
+  // and carries the draft state words (name/place stay proper nouns) in Yoruba.
+  const compose = (lang) => [
+    translate(lang, 'level.card', { level: 3, name: 'Abram', place: 'Hobah' }),
+    translate(lang, 'level.completed'),
+    translate(lang, 'level.lockedFinishFirst', { level: 2 }),
+    translate(lang, 'level.selected'),
+  ].join(', ');
+  assert.equal(compose('en'), 'Level 3: Abram, Hobah, completed, locked — finish Level 2 first, selected');
+  assert.match(compose('yo'), /^Ìpele 3: Abram, Hobah, /);
+  assert.match(compose('yo'), /Ìpele 2/);
+  assert.equal(translate('en', 'level.finishLevel', { level: 2 }), 'Finish Level 2');
+  assert.match(translate('yo', 'level.finishLevel', { level: 2 }), /Ìpele 2/);
+  assert.equal(
+    translate('en', 'level.lockedText', { level: 3, name: '<b>Samson</b>', prev: 2 }),
+    'Level 3 unlocks when you finish <b>Samson</b> (Level 2).',
+  );
+
+  const fs = await import('node:fs');
+  const game = fs.readFileSync(new URL('../js/game.js', import.meta.url), 'utf8');
+  // levelCardState routes aria-label + visible lock line through i18n,
+  // with the old English as the pre-load / load-failure fallback.
+  for (const key of keys) assert.ok(game.includes(`'${key}'`), `game.js references ${key}`);
+  assert.match(game, /t\('level\.card', \{ level: NUM\(l\), name: o\.name, place: o\.place \}\)/);
+  assert.match(game, /locked && \(prev \? t\('level\.lockedFinishFirst', \{ level: NUM\(prev\.run\) \}\) : t\('level\.locked'\)\)/);
+  assert.match(game, /em\.textContent = '🔒 ' \+ \(I18N \? t\('level\.finishLevel', \{ level: NUM\(prev\.run\) \}\) : `Finish Level \$\{NUM\(prev\.run\)\}`\)/);
+  assert.match(game, /if \(!I18N\) ensureI18n\(\);\s*\n\s*const lang = SETTINGS\.lang \|\| 'en', t = \(k, p\) => i18n\(lang, k, p\);/);
+  // Language switch re-renders card states (aria-labels + lock lines).
+  assert.match(game, /function applyLanguage\(\)\{[\s\S]*?document\.querySelectorAll\('\.lvc:not\(\.soon\)'\)\.forEach\(levelCardState\);\s*\n\}/);
+  // Locked dialog waits for the dictionary, then localizes title/text/back;
+  // strict locking unchanged (locked card only explains, never switches).
+  assert.match(game, /if \(!isOpen\(l\)\) \{\s*\n\s*\/\/ Strict locking: a locked card only explains the requirement\.\s*\n\s*await ensureI18n\(\);/);
+  assert.match(game, /i18n\(lang, 'level\.lockedTitle', \{ level: NUM\(l\) \}\)/);
+  assert.match(game, /i18n\(lang, 'level\.lockedText', \{ level: NUM\(l\), name: `<b>\$\{prev\.name\}<\/b>`, prev: NUM\(prev\.run\) \}\)/);
+  assert.match(game, /btn: i18n\(lang, 'level\.back'\)/);
+  assert.match(game, /show\('title'\); return;\s*\n\s*\}\s*\n\s*switchLevel\(l\);/);
 });

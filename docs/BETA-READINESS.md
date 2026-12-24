@@ -259,7 +259,7 @@ Controller / touch polish:
   Settings, persisted in `normalizeSettings` (`js/core/save.js:11-24`).
   Remapping can wait for evidence. Acceptance: sensitivity change is
   felt immediately in drag and right-stick, survives reload.
-- [ ] **P1-8 · Touch camera vs buttons contention.** Camera drag listens
+- [x] **P1-8 · Touch camera vs buttons contention.** *(Code closed 2026-12-24: stick, each combat button and camera drag own separate pointerIds with capture; cancel/capture-loss/blur release holds without cancelling another finger; a second finger never steals the camera; controls line documents drag-to-turn + hold-attack-to-sprint. Unit wiring test + `tests/touch_multitouch_browser.js` synthetic-pointer acceptance exist — real-device probe per script §4 still required, synthetic events are not a device claim.)* Camera drag listens
   on canvas (`js/game.js:2557-2561`) while stick zone owns left 45%
   (`style.css:39`) and action buttons stop propagation
   (`js/game.js:2553-2556`); a right-thumb drag starting on a button
@@ -297,7 +297,7 @@ Save / diagnostics / feedback (beyond P0):
   "paste save text" field beside Import (same `decodeSaveText` path,
   same confirm + backup-before-import). Acceptance: tester can restore
   from a WhatsApp message by copy-paste without a file manager.
-- [ ] **P1-12 · Session summary for the facilitator.** Endless already
+- [x] **P1-12 · Session summary for the facilitator.** *(Closed 2026-12-24: Settings shows `#beta-session-summary` — chapters done/score/wave plus this page-load's session time, chapters attempted/won, deaths, endless runs, quality and FPS — and the same line is in the copy/download diagnostics export. Session counters are page-load only, never sent.)* Endless already
   summarises runs/best/parries (`js/game.js:6650`); campaign has no
   equivalent "your beta session" readout (levels done, deaths, time,
   quality, fps). The P0-1 export covers it if fields below are included;
@@ -307,21 +307,29 @@ Save / diagnostics / feedback (beyond P0):
 
 ### P2 — polish, after beta evidence
 
-- [ ] Subtitle size/background options; HUD text scaling.
-- [ ] Colour-vision check of enemy telegraphs / vulnerable / parry cues
-  beyond text badges; consider shape/icon redundancy.
-- [ ] Keyboard/gamepad remapping; left-stick camera option; invert-Y.
+- [ ] Subtitle size/background options; HUD text scaling. *(Partly shipped 2026-12-24: Subtitle Size NORMAL/LARGE/XL in Settings scales story/cinema/toast/prompt/sound-caption text, story+cinema text has a dark backing panel, High Contrast HUD gives toast/prompt/captions solid black backing. Still open: scaling the HUD itself — wave/goal/badges do not follow subtitle size.)*
+- [x] Colour-vision check of enemy telegraphs / vulnerable / parry cues
+  beyond text badges; consider shape/icon redundancy. *(Code closed 2026-12-24: shape+motion redundancy on the existing tell ring — dashed ring shrinking = melee windup / parry timing, 3/4 arc slowly turning = archer aim, square ring breathing = vulnerable/execute window, alongside the existing VULNERABLE text, EXECUTE button and boss badge; boss slam already pairs a fixed outer ring with an expanding fill; boss intro now says "dashed ring", not "red". Reduced Motion / Reduce Flashes stop the pulse and rotation, leaving static distinct shapes. Still required: a human colour-vision check on a real device in bright scenes — code shape alone is not that evidence.)*
+- [ ] Keyboard/gamepad remapping; left-stick camera option; invert-Y. *(Partly shipped 2026-12-24: keyboard remapping in Settings. Still open: gamepad remapping, left-stick camera, invert-Y.)*
 - [ ] `user-select:none` + `touch-action:none` globally (`style.css:2`)
   blocks text selection in report/feedback fields — exempt inputs/
-  textareas when P0-1 lands.
+  textareas when P0-1 lands. *(Partly shipped 2026-12-24: inputs/textareas
+  get `user-select:text`; global `touch-action:none` still applies to them,
+  so touch text-selection in report fields needs a device check.)*
 - [ ] Narrator toggle present but no recordings ship
   (`js/game.js:7060`) — consider hiding until recordings exist, to avoid
-  a dead-feeling control in beta feedback.
-- [ ] Yorùbá toggle is draft (`js/core/save.js:22`) — label as draft in
+  a dead-feeling control in beta feedback. *(Note shipped 2026-12-24:
+  Settings now states no synthetic voices and no recordings ship yet.
+  Toggle still shown — hiding it remains delight's call, so left open.)*
+- [x] Yorùbá toggle is draft (`js/core/save.js:22`) — label as draft in
   Settings note (`#set-lang-note`, `index.html:120`) so beta feedback
-  judges it as draft.
-- [ ] FPS dot: add numeric label option or remove colour-only meaning
-  (`style.css:854-868`).
+  judges it as draft. *(Closed 2026-12-24: button reads YORÙBÁ (DRAFT) and
+  the note says it covers key menus/objectives pending delight /
+  native-speaker review. Yorùbá itself remains DRAFT.)*
+- [x] FPS dot: add numeric label option or remove colour-only meaning
+  (`style.css:854-868`). *(Closed 2026-12-24: always-visible numeric FPS
+  pill — number plus warn/crit colour, aria-label with the value, F9 detail
+  HUD unchanged; readable on touch without F9.)*
 
 ---
 
@@ -505,3 +513,7 @@ P1-2/P1-3/P1-6/P1-10 closed in code (see notes on each item); P1-5 narrowed to f
 ## Implementation update — 2026-12-24 P1-5 + integrity batch
 
 P1-5 closed in code (see item). Store/moderation/save-import integrity hardened (report eviction/dedupe, per-chapter leaderboard retention, persist rollback, anti-spoofing, junk-key filtering). Human/device/SR evidence still required; Yorùbá remains DRAFT.
+
+## Implementation update — 2026-12-24 colour-vision cues + doc truth
+
+Enemy tell/vulnerable/parry cues gained shape+motion redundancy (see P2 colour-vision item); P1-8/P1-12, Yorùbá draft label and numeric FPS closed in code with device caveats on each item; subtitle size/backing, keyboard remap, input text-selection and narrator note annotated as partly shipped with the genuinely open remainder left unchecked. Human/device/colour-vision evidence still required before launch claims.

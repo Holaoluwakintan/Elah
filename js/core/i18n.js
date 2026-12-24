@@ -293,6 +293,19 @@ const en = {
   'leaderboard.empty': 'No warriors recorded yet. Be the first!',
   'leaderboard.unavailable': 'Chronicles unavailable — the server must be running locally.',
   'leaderboard.kills': '{count} kills',
+
+  // ---- level cards (state words; {name}/{place} stay proper nouns) ----
+  // Composed in game.js levelCardState() as
+  // "Level N: name, place[, completed][, locked …][, selected]".
+  'level.card': 'Level {level}: {name}, {place}',
+  'level.completed': 'completed',
+  'level.locked': 'locked',
+  'level.lockedFinishFirst': 'locked — finish Level {level} first',
+  'level.selected': 'selected',
+  'level.finishLevel': 'Finish Level {level}',
+  'level.lockedTitle': 'LEVEL {level} · LOCKED',
+  'level.lockedText': 'Level {level} unlocks when you finish {name} (Level {prev}).',
+  'level.back': 'BACK',
 };
 
 // DRAFT Yorùbá — delight / native-speaker review required for every line.
@@ -553,6 +566,18 @@ const yo = {
   'leaderboard.empty': 'Kò sí akíkanjú tí a kọ sílẹ̀ síbẹ̀. Jẹ́ ẹni àkọ́kọ́!',
   'leaderboard.unavailable': 'Ìtàn náà kò sí ní ìsinsìnyí — server náà gbọ́dọ̀ máa ṣiṣẹ́ níbí.',
   'leaderboard.kills': 'ọ̀tá {count} tí a ṣẹ́gun',
+
+  // DRAFT Yorùbá level-card state words — delight / native-speaker
+  // review required (see docs/YORUBA-REVIEW.md, level-card section).
+  'level.card': 'Ìpele {level}: {name}, {place}',
+  'level.completed': 'ó ti parí',
+  'level.locked': 'ó ti sé',
+  'level.lockedFinishFirst': 'ó ti sé — parí Ìpele {level} ní àkọ́kọ́',
+  'level.selected': 'tí a ti yàn',
+  'level.finishLevel': 'Parí Ìpele {level}',
+  'level.lockedTitle': 'ÌPELE {level} · Ó TI SÉ',
+  'level.lockedText': 'Ìpele {level} yóò ṣí nígbà tí o bá parí {name} (Ìpele {prev}).',
+  'level.back': 'PADÀ SẸ́YÌN',
 };
 
 export const STRINGS = Object.freeze({ en: Object.freeze(en), yo: Object.freeze(yo) });

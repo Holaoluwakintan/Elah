@@ -2510,7 +2510,7 @@ function bossPhase(e,phase,name){
 }
 function bossIntro(e,name){
   if(!e)return;SFX.horn&&SFX.horn();shake(reducedMotion()?0.12:0.45);
-  announceSr('announce.bossIntro',{name},true); soundCaption('caption.bossTell'); toast(`<b>⚔ ${name.toUpperCase()}</b><br><i>Watch the red tell ring — dodge or parry the committed strike.</i>`,3400);
+  announceSr('announce.bossIntro',{name},true); soundCaption('caption.bossTell'); toast(`<b>⚔ ${name.toUpperCase()}</b><br><i>Watch the dashed ring close — dodge or parry the committed strike.</i>`,3400);
   flashAt(e.pos.clone().setY(e.pos.y+2.2),3.2,0.5,0xffd98a);
   if(!reducedMotion()){const hp=e.headPos(new THREE.Vector3());G.cine={pos:new THREE.Vector3(e.pos.x+2.6,e.pos.y+2.1,e.pos.z+5.2),look:hp,snap:false};after(1500,()=>{if(G.phase==='play')G.cine=null;});}
 }
@@ -3574,6 +3574,9 @@ function breakShield(e) {
 // ------------------------------------------------------------------ Philistines
 let attackers = 0;
 function releaseAttackToken(e) { if (e && e.attacking) { attackers = Math.max(0, attackers - 1); e.attacking = false; } }
+// Shape+motion cues, not hue alone: dashed shrinking ring=melee windup
+// (parry as it closes), 3/4 arc turning=archer aim, square ring=vulnerable.
+const TELL_GEO=[];function tellGeo(k){if(!TELL_GEO[k]){const g=new THREE.RingGeometry(.62,.78,k>1?4:28,1,0,k===1?4.71:6.29).rotateX(-Math.PI/2);if(!k){const a=g.index.array,b=[];for(let i=0;i<a.length;i+=12)b.push(...a.slice(i,i+6));g.setIndex(b);}TELL_GEO[k]=g;}return TELL_GEO[k];}
 function spawnEnemy(kind, x, z, delay = 0) {
   const LM = kind === 'lionman', ak = LM ? 'captain' : kind;   // the two lionlike men of Moab fight like captains, bigger and tougher
   const e = new Actor(ak, LM ? STORY_L4.lionman.scale : kind === 'captain' || kind === 'shield' ? 1.07 : 0.98 + Math.random() * 0.06, LM ? 'lionman' : LEVEL === 3 ? 'e_' + kind : LEVEL === 4 ? 'm_' + kind : LEVEL === 5 ? 'k_' + kind : undefined);
@@ -3586,7 +3589,7 @@ function spawnEnemy(kind, x, z, delay = 0) {
   if (LEVEL === 6 && G.horde) { e.maxHp = e.hp = e.maxHp * STORY_L6.horde.hp; }
   e.radius = 0.4; e.atkCd = 1 + Math.random() * 1.5; e.state = 'spawn'; e.st = -delay; e.obj.visible = delay <= 0; e.bar = makeBar(LM ? 1.1 : 0.8, { captain: 0xe0a030, shield: 0x6a9ae8, lionman: 0xff7a20 }[kind] || 0xd8392a);
   e.strafe = Math.random() < 0.5 ? 1 : -1; e.play('Walk_Loop', { ts: 0.9 });
-  e.tell=new THREE.Mesh(new THREE.RingGeometry(0.62,0.78,28).rotateX(-Math.PI/2),new THREE.MeshBasicMaterial({color:kind==='archer'?0xffb03a:0xff3a22,transparent:true,opacity:0,depthWrite:false,side:THREE.DoubleSide}));e.tell.position.y=0.06;e.obj.add(e.tell);
+  e.tell=new THREE.Mesh(tellGeo(kind==='archer'?1:0),new THREE.MeshBasicMaterial({color:kind==='archer'?0xffb03a:0xff3a22,transparent:true,opacity:0,depthWrite:false,side:THREE.DoubleSide}));e.tell.position.y=0.06;e.obj.add(e.tell);
   G.enemies.push(e); return e;
 }
 function hurtEnemy(e, dmg, dir, src, crit = false, from = P) {
@@ -3632,7 +3635,7 @@ function hurtEnemy(e, dmg, dir, src, crit = false, from = P) {
 }
 function killEnemy(e) {
   const wasGrowthBoss=!!e.growthBoss; e.alive = false; if(wasGrowthBoss){G.growthBossRef=null;for(const o of G.enemies)if(o!==e&&o.alive){o.state='flee';o.fleeing=true;o.fleeX=o.pos.x*0.6;o.st=0;releaseAttackToken(o);}toastText('The champion falls — his host routs!',2600);LOG('growth_boss_rout',{level:LEVEL});} e.state = 'dead'; e.st = 0; G.kills++; cvOnKill(e); releaseAttackToken(e); gainSpirit(10); if (WORLD === 'lehi') onLehiKill(e);
-  e.play('Death01', { loop: false, ts: 1.1, fade: 0.1, restart: true }); e.bar.visible = false; LOG('enemy_dead', { kind: e.kind });
+  e.play('Death01', { loop: false, ts: 1.1, fade: 0.1, restart: true }); e.bar.visible = false; if(e.tell)e.tell.material.opacity=0; LOG('enemy_dead', { kind: e.kind });
   if (!NET.isMultiplayer && !G.boss && G.enemies.every(x => !x.alive) && captivesLeft() === 0 && LEVEL !== 6) finisher(e, false);
 }
 const sepV = new THREE.Vector3();
@@ -3708,7 +3711,7 @@ function updateEnemy(e, dt) {
   ground(e); e.update(dt);
   // bar
   e.bar.visible = e.alive && e.obj.visible; if (e.bar.visible) { e.bar.position.set(e.pos.x, e.pos.y + 2.25 * e.scale, e.pos.z); e.bar.quaternion.copy(camera.quaternion); e.bar.userData.fg.scale.x = Math.max(0.001, e.hp / e.maxHp); }
-  if(e.tell){const winding=e.state==='attack'&&e.st<e.hitT,aiming=e.state==='aim';e.tell.material.opacity=winding?0.35+0.55*(e.st/Math.max(0.01,e.hitT)):aiming?0.55:Math.max(0,e.tell.material.opacity-dt*4);const ts=winding?1.25-0.35*(e.st/Math.max(0.01,e.hitT)):1;e.tell.scale.setScalar(ts);}
+  if(e.tell){const winding=e.state==='attack'&&e.st<e.hitT,aiming=e.state==='aim',vuln=!!e.vulnerable,calm=reducedMotion()||SETTINGS.flashReduction,k=winding?e.st/Math.max(.01,e.hitT):0;e.tell.geometry=tellGeo(vuln?2:aiming?1:0);e.tell.material.opacity=vuln?.85:winding?.35+.55*k:aiming?.55:Math.max(0,e.tell.material.opacity-dt*4);e.tell.scale.setScalar(vuln?1.45+(calm?0:.18*Math.sin(now()*6)):winding?1.25-.35*k:1);e.tell.rotation.y=calm?.78:(aiming||vuln)?now()*(vuln?1.2:.8):0;}
 }
 
 function archerAI(e, dt, d, dx, dz, face, playerDown) {
@@ -4231,7 +4234,7 @@ function card({ who, text = '', verse = '', ref = '', tips = '', btn = 'CONTINUE
     $('card-who').textContent = who; $('card-text').innerHTML = text; $('card-verse').innerHTML = verse; $('card-ref').textContent = ref; $('card-tips').innerHTML = tips;
     $('card-verse').style.display = verse ? '' : 'none'; $('card-ref').style.display = ref ? '' : 'none';
     $('card-btn').textContent = btn; show('card'); const b2 = $('card-btn2'); b2.style.display = btn2 ? '' : 'none'; b2.textContent = btn2 || '';
-    const story = !/^(COMING SOON|LEVEL )/.test(who); if (story) narrPlay(who, text, verse);
+    const story = !/^(COMING SOON|LEVEL |ÌPELE )/.test(who); if (story) narrPlay(who, text, verse);
     const done = (v = true) => { if ((G.flowId || 0) !== flow) return; show('card', false); $('card-btn').onclick = null; b2.onclick = null; try { if (story) narrStop(); } finally { res(v); } };
     $('card-btn').onclick = () => { audioInit(); done(true); }; b2.onclick = () => done(false);
     if (BOT) after(900, done);
@@ -6908,6 +6911,7 @@ function applyLanguage(){
   {const bs=$('beta-summary');if(bs)bs.textContent=lang==='yo'?tr(lang,'feedback')+' & '+tr(lang,'diagnostics'):'BETA FEEDBACK & DIAGNOSTICS';const bc=$('beta-checklist');if(bc&&bc.querySelector('b'))bc.querySelector('b').textContent=lang==='yo'?tr(lang,'betaChecklist'):'Beta checklist';}
   document.querySelectorAll('#set-lang button').forEach(b=>{b.classList.toggle('on',b.dataset.lang===lang);b.setAttribute('aria-pressed',String(b.dataset.lang===lang))});
   const note=$('set-lang-note');if(note)note.textContent=i18n(lang,'settings.languageDraftNote');
+  document.querySelectorAll('.lvc:not(.soon)').forEach(levelCardState);
 }
 document.querySelectorAll('#set-lang button').forEach(b=>b.onclick=()=>{SETTINGS.lang=b.dataset.lang;saveSettings();applyLanguage();renderGrowthSummary();});
 function renderNextGoal(){
@@ -7382,10 +7386,21 @@ function levelCardState(b) {
   const l = +b.dataset.l, o = ORD(l); if (!o) return;
   const done = !!SAVE.done[l], locked = !isOpen(l), sel = l === LEVEL, prev = PREV(l);
   b.classList.toggle('sel', sel); b.classList.toggle('locked', locked); b.classList.toggle('done', done);
-  b.setAttribute('aria-label', `Level ${NUM(l)}: ${o.name}, ${o.place}`
-    + (done ? ', completed' : '')
-    + (locked && prev ? `, locked — finish Level ${NUM(prev.run)} first` : locked ? ', locked' : '')
-    + (sel ? ', selected' : ''));
+  // State words localize via i18n.js (Yorùbá DRAFT); English fallback
+  // until the lazy dictionary loads, then applyLanguage() re-renders.
+  if (!I18N) ensureI18n();
+  const lang = SETTINGS.lang || 'en', t = (k, p) => i18n(lang, k, p);
+  b.setAttribute('aria-label', I18N
+    ? [t('level.card', { level: NUM(l), name: o.name, place: o.place }),
+       done && t('level.completed'),
+       locked && (prev ? t('level.lockedFinishFirst', { level: NUM(prev.run) }) : t('level.locked')),
+       sel && t('level.selected')].filter(Boolean).join(', ')
+    : `Level ${NUM(l)}: ${o.name}, ${o.place}`
+      + (done ? ', completed' : '')
+      + (locked && prev ? `, locked — finish Level ${NUM(prev.run)} first` : locked ? ', locked' : '')
+      + (sel ? ', selected' : ''));
+  const em = b.querySelector('em');
+  if (em && prev) em.textContent = '🔒 ' + (I18N ? t('level.finishLevel', { level: NUM(prev.run) }) : `Finish Level ${NUM(prev.run)}`);
   if (sel) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current');
 }
 function renderTitle() {
@@ -7451,8 +7466,14 @@ function switchLevel(l) {
         const l = o.run; audioInit();
         if (!isOpen(l)) {
           // Strict locking: a locked card only explains the requirement.
+          await ensureI18n();
+          const lang = SETTINGS.lang || 'en';
           show('title', false);
-          await card({ who: `LEVEL ${NUM(l)} · LOCKED`, text: `Level ${NUM(l)} unlocks when you finish <b>${prev.name}</b> (Level ${NUM(prev.run)}).`, btn: 'BACK' });
+          await card(I18N
+            ? { who: i18n(lang, 'level.lockedTitle', { level: NUM(l) }),
+                text: i18n(lang, 'level.lockedText', { level: NUM(l), name: `<b>${prev.name}</b>`, prev: NUM(prev.run) }),
+                btn: i18n(lang, 'level.back') }
+            : { who: `LEVEL ${NUM(l)} · LOCKED`, text: `Level ${NUM(l)} unlocks when you finish <b>${prev.name}</b> (Level ${NUM(prev.run)}).`, btn: 'BACK' });
           show('title'); return;
         }
         switchLevel(l);

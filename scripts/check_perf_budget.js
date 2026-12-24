@@ -186,8 +186,12 @@ const shellGzip = shell.reduce((n, f) => n + gzipBytes(f), 0);
 // minimal raise only, no new assets/requests.
 // +Save-import integrity (2026-12-24): junk-key filtering before caps
 // in js/core/save.js +231B raw; minimal raise only.
-budget('initial shell+code raw', shellRaw, 1834300);
-budget('initial shell+code gzip', shellGzip, 505600);
+// +Level-card i18n + colour-vision tell shapes (2026-12-24): localized
+// card state/lock dialog wiring + dashed/arc/square tell geometries in
+// js/game.js +~1.8KB raw/+~0.8KB gzip; minimal raise only, no new
+// assets/requests/draw calls. Yoruba strings stay lazy in i18n.js.
+budget('initial shell+code raw', shellRaw, 1836300);
+budget('initial shell+code gzip', shellGzip, 506500);
 budget('initial static modules', graph.size, 20, 'files');
 if ([...graph].some(f => f.includes('postprocessing'))) { console.error('  ✗ post-processing leaked into static import graph (Low must not download it)'); errors++; }
 else console.log('  ✓ post-processing is dynamic-import only (Low initial graph excludes it)');
@@ -219,7 +223,7 @@ function swList(name) {
   return block ? [...block[1].matchAll(/'\.\/([^']+)'/g)].map(m => m[1]).filter(f => fs.existsSync(path.join(ROOT, f))) : [];
 }
 const precache = swList('PRECACHE');
-budget('service-worker critical precache raw', precache.reduce((n, f) => n + fileBytes(f), 0), 1906500); // +P1-5 a11y leftovers shell growth above; +vendor addons already downloaded at boot; precache only stores them; +3KB for leaderboard i18n/focus trap above; +0.5KB aria i18n above
+budget('service-worker critical precache raw', precache.reduce((n, f) => n + fileBytes(f), 0), 1909600); // +level-card i18n strings in lazy i18n.js (precached) + tell shapes above; +P1-5 a11y leftovers shell growth above; +vendor addons already downloaded at boot; precache only stores them; +3KB for leaderboard i18n/focus trap above; +0.5KB aria i18n above
 budget('service-worker critical precache files', precache.length, 24, 'files'); // +3 statically-imported vendor addons (offline boot)
 const precacheOptional = swList('PRECACHE_OPTIONAL');
 budget('service-worker optional precache raw (hero/icons/post, post-load)', precacheOptional.reduce((n, f) => n + fileBytes(f), 0), 1850000); // raw ceiling unchanged: +27KB post chain fits inside it

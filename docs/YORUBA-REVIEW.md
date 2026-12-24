@@ -107,6 +107,28 @@ Please pay special attention to:
 | 57 | `personalBest` | Personal Best | Àmì tó dára jùlọ fún ọ | Long; shorter alternative welcome. | ☐ Approve ☐ Correct: |
 | 58 | `newRecord` | New Record! | Àkọsílẹ̀ tuntun tó ga jùlọ! | Check naturalness; alternative wording welcome. | ☐ Approve ☐ Correct: |
 
+## Level-card state words (added 2026-12-24, `js/core/i18n.js` `level.*`)
+
+Level-select cards now localize their state words (accessible name,
+visible lock line, locked-card dialog) through `js/core/i18n.js`.
+Level names and places stay as proper nouns. Every Yorùbá line below
+is a **DRAFT** for delight / native-speaker review, same as the rest
+of this sheet — especially check `ó ti sé` for "locked" (consistent
+with the existing `menu.locked` draft) and `tí a ti yàn` for
+"selected" as a screen-reader fragment after the level name.
+
+| Key | English | Draft Yorùbá (DRAFT) | Delight decision |
+|---|---|---|---|
+| `level.card` | Level {level}: {name}, {place} | Ìpele {level}: {name}, {place} | ☐ Approve ☐ Correct: |
+| `level.completed` | completed | ó ti parí | ☐ Approve ☐ Correct: |
+| `level.locked` | locked | ó ti sé | ☐ Approve ☐ Correct: |
+| `level.lockedFinishFirst` | locked — finish Level {level} first | ó ti sé — parí Ìpele {level} ní àkọ́kọ́ | ☐ Approve ☐ Correct: |
+| `level.selected` | selected | tí a ti yàn | ☐ Approve ☐ Correct: |
+| `level.finishLevel` | Finish Level {level} | Parí Ìpele {level} | ☐ Approve ☐ Correct: |
+| `level.lockedTitle` | LEVEL {level} · LOCKED | ÌPELE {level} · Ó TI SÉ | ☐ Approve ☐ Correct: |
+| `level.lockedText` | Level {level} unlocks when you finish {name} (Level {prev}). | Ìpele {level} yóò ṣí nígbà tí o bá parí {name} (Ìpele {prev}). | ☐ Approve ☐ Correct: |
+| `level.back` | BACK | PADÀ SẸ́YÌN | ☐ Approve ☐ Correct: |
+
 ## Open questions for delight
 
 1. Should UI Yorùbá use full diacritics everywhere, even on small buttons,

@@ -686,3 +686,23 @@ separate launch blocker if that preview ships publicly.
   associated (label for + aria-labelledby); clicking label toggles.
 - Perf ceilings minimally raised for P1-5 + save-import shell growth;
   no new assets/requests. SR/device pass still outstanding.
+
+## 31. Level-card i18n + colour-vision tell shapes
+
+- Level-card state words localized EN/Yorùbá DRAFT (9 `level.*` keys):
+  aria-label completed/locked/selected, visible lock line and the
+  locked-card dialog; `applyLanguage()` re-renders card states on
+  language switch. English copy byte-identical; strict locking
+  untouched. Yorùbá wording listed in docs/YORUBA-REVIEW.md for
+  delight/native review.
+- Colour-vision cues: enemy tell identity is now shape, not hue —
+  dashed shrinking ring = melee windup/parry timing, turning ¾ arc =
+  archer aim, breathing square ring = vulnerable/execute (persistent
+  marker for the full window). Reduced Motion / Reduce Flashes stop
+  pulse/rotation, leaving static distinct shapes. No new assets or
+  draw calls. Human CVD/device check still required.
+- Beta-readiness doc corrected: P1-8, P1-12, colour-vision, Yorùbá
+  DRAFT label and numeric FPS checked with dated device caveats;
+  partly-shipped items annotated, genuinely open items left open.
+- Perf ceilings minimally raised (+~1.8KB raw/+~0.8KB gzip shell,
+  +3.1KB precache for lazy i18n strings) with reasons recorded.

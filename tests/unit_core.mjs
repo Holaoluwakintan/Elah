@@ -334,3 +334,20 @@ test('imported save: junk keys/rows cannot evict real progress at the caps', () 
   assert.deepEqual(s.growth.groupScores, [{ name: 'Eve', score: 9, wave: 9 }, { name: 'Adam', score: 7, wave: 3 }]);
   assert.deepEqual(s.growth.analytics.map(a => a.type), ['ok']);
 });
+
+test('colour-vision cues: tell shape/motion, not hue alone', () => {
+  const game = fs.readFileSync(new URL('../js/game.js', import.meta.url), 'utf8');
+  // 0=dashed melee/parry ring, 1=3/4 archer arc, 2=square vulnerable ring,
+  // all shared geometry on the existing tell mesh/material (no new draw call).
+  assert.match(game, /function tellGeo\(k\)/);
+  assert.match(game, /k>1\?4:28,1,0,k===1\?4\.71:6\.29/);
+  assert.match(game, /i\+=12\)b\.push\(\.\.\.a\.slice\(i,i\+6\)\)/); // alternate quads = dashes
+  assert.match(game, /tellGeo\(kind==='archer'\?1:0\)/);
+  assert.match(game, /e\.tell\.geometry=tellGeo\(vuln\?2:aiming\?1:0\)/);
+  // Reduced motion / Reduce Flashes: no breathing pulse or rotation.
+  assert.match(game, /calm=reducedMotion\(\)\|\|SETTINGS\.flashReduction/);
+  assert.match(game, /vuln\?1\.45\+\(calm\?0:/);
+  assert.match(game, /e\.tell\.rotation\.y=calm\?\.78:/);
+  assert.ok(game.includes('Watch the dashed ring close'), 'boss intro names the shape, not the colour');
+  assert.ok(!game.includes('Watch the red tell ring'));
+});
