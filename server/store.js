@@ -16,6 +16,31 @@ const crypto = require('crypto');
 //   as .bak;
 // - a corrupt main file falls back to .bak; if both are corrupt the
 //   store fails closed (throws) instead of silently resetting history.
+// Retention is per chapter, not one global top-500: boards are queried
+// per level, and a global kills-sorted cap would evict every low-kill
+// chapter (e.g. Stephen's non-combat endurance) once 500 high-kill
+// scores exist. 36 chapters x 100 = 3600 rows worst case, still bounded.
+const MAX_PER_LEVEL = 100;
+const MAX_STORE_BYTES = 8 * 1024 * 1024;
+const MAX_NONCES = 10000;
+function compareScores(a, b) {
+  return b.kills - a.kills || a.time - b.time || String(a.date).localeCompare(String(b.date));
+}
+function retainScores(scores, perLevel = MAX_PER_LEVEL) {
+  const kept = [];
+  const counts = new Map();
+  for (const score of scores.slice().sort(compareScores)) {
+    const n = counts.get(score.level) || 0;
+    if (n >= perLevel) continue;
+    counts.set(score.level, n + 1);
+    kept.push(score);
+  }
+  return kept;
+}
+function clampLimit(limit, fallback, max) {
+  return Number.isFinite(limit) ? Math.min(max, Math.max(1, Math.floor(limit))) : fallback;
+}
+
 class LeaderboardStore {
   constructor(dataDir) {
     this.dir = dataDir;
@@ -34,19 +59,47 @@ class LeaderboardStore {
         !data.usedNonces || typeof data.usedNonces !== 'object' || Array.isArray(data.usedNonces)) {
       throw new Error('leaderboard store has unexpected shape');
     }
-    data.scores = data.scores.filter(s => s && typeof s === 'object' &&
-      typeof s.id === 'string' && typeof s.name === 'string' &&
-      Number.isInteger(s.level) && Number.isInteger(s.kills) && Number.isInteger(s.time));
+    const seenIds = new Set();
+    data.scores = retainScores(data.scores.filter(s => {
+      if (!s || typeof s !== 'object' || typeof s.id !== 'string' || !s.id || s.id.length > 64 ||
+        typeof s.name !== 'string' || !s.name || s.name.length > 40 ||
+        !Number.isInteger(s.level) || s.level < 1 || s.level > 36 ||
+        !Number.isInteger(s.kills) || s.kills < 0 || s.kills > 1000 ||
+        !Number.isInteger(s.time) || s.time < 0 || s.time > 7200) return false;
+      if (seenIds.has(s.id)) return false; // duplicate ids corrupt rank/hide lookups
+      seenIds.add(s.id);
+      return true;
+    }));
+    // Nonces: only unexpired, bounded keys survive a reload.
+    const nowMs = Date.now();
+    data.usedNonces = Object.fromEntries(Object.entries(data.usedNonces)
+      .filter(([k, exp]) => k.length <= 128 && Number.isFinite(exp) && exp > nowMs)
+      .sort((a, b) => b[1] - a[1]).slice(0, MAX_NONCES));
     return data;
   }
 
+  _readBounded(file) {
+    if (fs.statSync(file).size > MAX_STORE_BYTES) throw new Error('leaderboard store exceeds size bound');
+    return fs.readFileSync(file, 'utf8');
+  }
   _load() {
     fs.mkdirSync(this.dir, { recursive: true, mode: 0o700 });
     let mainErr = null;
-    try { return this._parse(fs.readFileSync(this.file, 'utf8')); }
+    try { return this._parse(this._readBounded(this.file)); }
     catch (e) { if (e.code === 'ENOENT') return this._empty(); mainErr = e; }
-    try { return this._parse(fs.readFileSync(this.backup, 'utf8')); }
+    try { return this._parse(this._readBounded(this.backup)); }
     catch { throw new Error(`leaderboard store corrupt and backup unreadable: ${mainErr.message}`); }
+  }
+  // Snapshot-rollback mutation: if persist fails, in-memory state must
+  // match disk exactly (evicted scores / pruned nonces included), or the
+  // running server silently diverges from what a restart would load.
+  _mutate(fn) {
+    if (this.loadError) throw this.loadError;
+    const before = JSON.stringify(this.data);
+    const result = fn();
+    try { this._persist(); }
+    catch (e) { this.data = JSON.parse(before); throw e; }
+    return result;
   }
 
   get healthy() { return !this.loadError; }
@@ -60,7 +113,7 @@ class LeaderboardStore {
       fs.writeFileSync(fd, payload);
       fs.fsyncSync(fd);
     } finally { fs.closeSync(fd); }
-    try { fs.copyFileSync(this.file, this.backup); } catch (e) { if (e.code !== 'ENOENT') throw e; }
+    try { fs.copyFileSync(this.file, this.backup); fs.chmodSync(this.backup, 0o600); } catch (e) { if (e.code !== 'ENOENT') throw e; }
     fs.renameSync(tmp, this.file);
     try {
       const dirFd = fs.openSync(this.dir, 'r');
@@ -72,35 +125,33 @@ class LeaderboardStore {
     const nonces = this.data.usedNonces;
     for (const k of Object.keys(nonces)) if (!(nonces[k] > nowMs)) delete nonces[k];
     const keys = Object.keys(nonces);
-    if (keys.length > 10000) {
+    if (keys.length > MAX_NONCES) {
       keys.sort((a, b) => nonces[a] - nonces[b]);
-      for (const k of keys.slice(0, keys.length - 10000)) delete nonces[k];
+      for (const k of keys.slice(0, keys.length - MAX_NONCES)) delete nonces[k];
     }
   }
 
   // Returns false if the nonce was already consumed (replay).
   consumeNonce(nonceHash, expiresAtMs, nowMs) {
     if (this.loadError) throw this.loadError;
-    this._pruneNonces(nowMs);
     if (this.data.usedNonces[nonceHash]) return false;
-    this.data.usedNonces[nonceHash] = expiresAtMs;
-    try { this._persist(); }
-    catch (e) { delete this.data.usedNonces[nonceHash]; throw e; }
-    return true;
+    return this._mutate(() => {
+      this._pruneNonces(nowMs);
+      this.data.usedNonces[nonceHash] = expiresAtMs;
+      return true;
+    });
   }
 
   addScore(entry) {
     if (this.loadError) throw this.loadError;
-    this.data.scores.push(entry);
-    this.data.scores.sort((a, b) => b.kills - a.kills || a.time - b.time || String(a.date).localeCompare(String(b.date)));
-    this.data.scores = this.data.scores.slice(0, 500);
-    try { this._persist(); }
-    catch (e) {
-      this.data.scores = this.data.scores.filter(s => s.id !== entry.id);
-      throw e;
-    }
-    const rank = this.data.scores.findIndex(s => s.id === entry.id) + 1;
-    return rank || null;
+    // Idempotent on id: a retried submission must not duplicate the row.
+    const existing = this.data.scores.findIndex(s => s.id === entry.id);
+    if (existing !== -1) return existing + 1;
+    return this._mutate(() => {
+      this.data.scores = retainScores([...this.data.scores, entry]);
+      const rank = this.data.scores.findIndex(s => s.id === entry.id) + 1;
+      return rank || null; // null: below its chapter's retention cut
+    });
   }
 
   listScores({ limit = 50, level = null } = {}) {
@@ -108,7 +159,7 @@ class LeaderboardStore {
     return this.data.scores
       .filter(s => !s.hidden)
       .filter(s => level === null || s.level === level)
-      .slice(0, limit)
+      .slice(0, clampLimit(limit, 50, 500))
       .map(s => ({
         name: s.name, hero: s.hero, level: s.level, kills: s.kills,
         time: s.time, verified: true, date: s.date,
@@ -116,18 +167,17 @@ class LeaderboardStore {
   }
   adminListScores(limit = 200) {
     if (this.loadError) throw this.loadError;
-    return this.data.scores.slice(0, limit).map(s => ({ ...s }));
+    return this.data.scores.slice(0, clampLimit(limit, 200, 1000)).map(s => ({ ...s }));
   }
   setScoreHidden(id, hidden) {
     if (this.loadError) throw this.loadError;
-    const score = this.data.scores.find(s => s.id === id);
-    if (!score) return null;
-    const before = !!score.hidden;
-    score.hidden = !!hidden;
-    try { this._persist(); }
-    catch (e) { score.hidden = before; throw e; }
-    return { ...score };
+    if (!this.data.scores.some(s => s.id === id)) return null;
+    return this._mutate(() => {
+      const score = this.data.scores.find(s => s.id === id);
+      score.hidden = !!hidden;
+      return { ...score };
+    });
   }
 }
 
-module.exports = { LeaderboardStore };
+module.exports = { LeaderboardStore, retainScores, compareScores, MAX_PER_LEVEL };

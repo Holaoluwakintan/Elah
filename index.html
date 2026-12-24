@@ -110,23 +110,23 @@
     <div class="snote" id="set-qnote"></div>
     <div class="srow"><label for="set-music" id="set-music-label">Music</label><input type="range" id="set-music" aria-label="Music volume" min="0" max="100" step="5"></div>
     <div class="srow"><label for="set-sfx" id="set-sfx-label">Sound</label><input type="range" id="set-sfx" aria-label="Sound volume" min="0" max="100" step="5"></div>
-    <div class="srow"><label id="set-vib-label">Vibration</label><button class="tog" id="set-vib" aria-label="Vibration" aria-pressed="false"></button></div>
-    <div class="srow"><label id="set-narr-label">Narrator</label><button class="tog" id="set-narr" aria-label="Narrator" aria-pressed="false"></button></div>
+    <div class="srow"><label for="set-vib" id="set-vib-label">Vibration</label><button class="tog" id="set-vib" aria-labelledby="set-vib-label" aria-pressed="false"></button></div>
+    <div class="srow"><label for="set-narr" id="set-narr-label">Narrator</label><button class="tog" id="set-narr" aria-labelledby="set-narr-label" aria-pressed="false"></button></div>
     <div class="snote" id="set-nnote"></div>
-    <div class="srow"><label id="set-motion-label">Reduced Motion</label><button class="tog" id="set-motion" aria-label="Reduced motion" aria-pressed="false"></button></div>
+    <div class="srow"><label for="set-motion" id="set-motion-label">Reduced Motion</label><button class="tog" id="set-motion" aria-labelledby="set-motion-label" aria-pressed="false"></button></div>
     <div class="snote" id="set-motion-note">Reduced Motion softens hit-stop, slow motion, flashes and camera shake.</div>
-    <div class="srow"><label id="set-shake-label">Camera Shake</label><button class="tog" id="set-shake" aria-label="Camera shake" aria-pressed="false"></button></div>
-    <div class="srow"><label id="set-gyro-label">Gyro Aim</label><button class="tog" id="set-gyro" aria-label="Gyro aim" aria-pressed="false"></button></div>
-    <div class="srow"><label id="set-subs-label">Subtitles</label><button class="tog" id="set-subs" aria-label="Subtitles" aria-pressed="false"></button></div>
+    <div class="srow"><label for="set-shake" id="set-shake-label">Camera Shake</label><button class="tog" id="set-shake" aria-labelledby="set-shake-label" aria-pressed="false"></button></div>
+    <div class="srow"><label for="set-gyro" id="set-gyro-label">Gyro Aim</label><button class="tog" id="set-gyro" aria-labelledby="set-gyro-label" aria-pressed="false"></button></div>
+    <div class="srow"><label for="set-subs" id="set-subs-label">Subtitles</label><button class="tog" id="set-subs" aria-labelledby="set-subs-label" aria-pressed="false"></button></div>
     <div class="snote" id="set-subs-note">Subtitles cover story text and verses. Gameplay toasts and prompts always stay visible.</div>
     <div class="srow"><label id="set-difficulty-label">Difficulty</label><div class="seg" id="set-difficulty" role="group" aria-labelledby="set-difficulty-label"><button data-difficulty="story">STORY</button><button data-difficulty="warrior">WARRIOR</button><button data-difficulty="mighty">MIGHTY</button></div></div>
     <div class="snote" id="set-difficulty-note">Story softens damage taken; Mighty is for mastery runs. Progress and unlocks are the same.</div>
     <div class="srow"><label for="set-camera" id="set-camera-label">Camera Sensitivity</label><input type="range" id="set-camera" aria-label="Camera sensitivity" min="40" max="200" step="5"><b id="set-camera-value">100%</b></div>
     <div class="srow"><label id="set-subsize-label">Subtitle Size</label><div class="seg" id="set-subsize" role="group" aria-labelledby="set-subsize-label"><button data-subsize="normal">NORMAL</button><button data-subsize="large">LARGE</button><button data-subsize="xlarge">XL</button></div></div>
-    <div class="srow"><label id="set-contrast-label">High Contrast HUD</label><button class="tog" id="set-contrast" aria-label="High contrast HUD" aria-pressed="false"></button></div>
-    <div class="srow"><label id="set-flash-label">Reduce Flashes</label><button class="tog" id="set-flash" aria-label="Reduce flashes" aria-pressed="false"></button></div>
+    <div class="srow"><label for="set-contrast" id="set-contrast-label">High Contrast HUD</label><button class="tog" id="set-contrast" aria-labelledby="set-contrast-label" aria-pressed="false"></button></div>
+    <div class="srow"><label for="set-flash" id="set-flash-label">Reduce Flashes</label><button class="tog" id="set-flash" aria-labelledby="set-flash-label" aria-pressed="false"></button></div>
     <div class="snote" id="set-flash-note">Softens bright flashes. Turn this on if flashing light troubles you.</div>
-    <div class="srow"><label id="set-captions-label">Sound Captions</label><button class="tog" id="set-captions" aria-label="Sound captions" aria-pressed="false"></button></div>
+    <div class="srow"><label for="set-captions" id="set-captions-label">Sound Captions</label><button class="tog" id="set-captions" aria-labelledby="set-captions-label" aria-pressed="false"></button></div>
     <div class="snote" id="set-captions-note">Shows important sounds as text, like a boss tell or an incoming attack.</div>
     <details class="beta-box" id="remap-box"><summary id="remap-summary">KEYBOARD CONTROLS · TAP TO REMAP</summary><div class="snote" id="remap-note">Choose an action, then press a key. Escape cancels. Movement stays WASD/arrows; Q/E turn camera.</div><div class="remap-grid" id="remap-grid"></div><button id="remap-reset" type="button">RESET KEYS</button></details>
     <div class="snote build-version" data-build-version>ELAH WARRIOR v2.0.0-beta.1</div>
@@ -313,18 +313,18 @@
         <input type="text" id="mp-name-input" maxlength="15" value="David" placeholder="Your Name" />
       </div>
 
-      <div class="mp-mode-cards">
-        <div class="mp-mode-card active" data-mode="coop" id="card-mode-coop">
+      <div class="mp-mode-cards" role="radiogroup" aria-label="Multiplayer mode">
+        <div class="mp-mode-card active" data-mode="coop" id="card-mode-coop" role="radio" aria-checked="true" tabindex="0">
           <div class="mp-mode-badge">CO-OPERATIVE</div>
           <h3>BROTHERS IN ARMS</h3>
           <p>2–4 players together as David in the Valley of Elah: server-led waves, then Goliath.</p>
         </div>
-        <div class="mp-mode-card" data-mode="coop-endless" id="card-mode-endless">
+        <div class="mp-mode-card" data-mode="coop-endless" id="card-mode-endless" role="radio" aria-checked="false" tabindex="-1">
           <div class="mp-mode-badge">INVITE / DEV ONLY</div>
           <h3>MIGHTY MEN · LAST STAND TOGETHER</h3>
           <p>Private co-op endless: server-led waves, a champion every 5 waves, shared blessings and revives. Online is not public yet.</p>
         </div>
-        <div class="mp-mode-card" data-mode="pvp" id="card-mode-pvp">
+        <div class="mp-mode-card" data-mode="pvp" id="card-mode-pvp" role="radio" aria-checked="false" tabindex="-1">
           <div class="mp-mode-badge">PVP DUEL</div>
           <h3>TRIAL OF CHAMPIONS</h3>
           <p>1v1 duel in the Valley of Elah. Strike, dodge, parry, and unleash divine power against your rival.</p>
@@ -409,11 +409,11 @@
       <button id="lb-close" aria-label="Close leaderboard" style="background:none;border:none;color:#d8c6aa;font-size:22px;cursor:pointer;min-width:44px;min-height:44px;">✕</button>
     </div>
     <div style="font-size:12px;color:#d8c6aa;margin-bottom:14px;text-align:center;letter-spacing:.08em;">"The LORD is a man of war." — Exodus 15:3</div>
-    <div id="lb-tabs" style="display:flex;gap:8px;margin-bottom:16px;">
-      <button class="lb-tab active" data-tab="kills" style="flex:1;padding:7px;min-height:44px;border:1px solid rgba(220,170,80,0.35);border-radius:7px;background:rgba(255,211,106,0.12);color:#ffd36a;font-size:12px;letter-spacing:.08em;cursor:pointer;">⚔️ MOST KILLS</button>
-      <button class="lb-tab" data-tab="speed" style="flex:1;padding:7px;min-height:44px;border:1px solid rgba(255,255,255,0.1);border-radius:7px;background:rgba(255,255,255,0.03);color:#a09070;font-size:12px;letter-spacing:.08em;cursor:pointer;">⚡ SPEED RUN</button>
+    <div id="lb-tabs" role="tablist" aria-labelledby="lb-title" style="display:flex;gap:8px;margin-bottom:16px;">
+      <button class="lb-tab active" id="lb-tab-kills" data-tab="kills" role="tab" aria-selected="true" aria-controls="lb-list" tabindex="0" style="flex:1;padding:7px;min-height:44px;border:1px solid rgba(220,170,80,0.35);border-radius:7px;background:rgba(255,211,106,0.12);color:#ffd36a;font-size:12px;letter-spacing:.08em;cursor:pointer;">⚔️ MOST KILLS</button>
+      <button class="lb-tab" id="lb-tab-speed" data-tab="speed" role="tab" aria-selected="false" aria-controls="lb-list" tabindex="-1" style="flex:1;padding:7px;min-height:44px;border:1px solid rgba(255,255,255,0.1);border-radius:7px;background:rgba(255,255,255,0.03);color:#a09070;font-size:12px;letter-spacing:.08em;cursor:pointer;">⚡ SPEED RUN</button>
     </div>
-    <div id="lb-list" style="min-height:200px;">
+    <div id="lb-list" role="tabpanel" aria-labelledby="lb-tab-kills" tabindex="0" style="min-height:200px;">
       <div style="text-align:center;color:#c9b896;padding:40px;">Loading the chronicles…</div>
     </div>
     <div id="lb-my-rank" style="margin-top:14px;padding:10px 14px;background:rgba(255,211,106,0.07);border:1px solid rgba(220,170,80,0.2);border-radius:8px;font-size:12px;color:#c8b98a;text-align:center;display:none;"></div>

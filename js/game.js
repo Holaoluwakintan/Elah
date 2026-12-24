@@ -6904,7 +6904,7 @@ function applyLanguage(){
   seg('#set-q button',{auto:'settings.graphicsAuto',low:'settings.graphicsLow',med:'settings.graphicsMedium',high:'settings.graphicsHigh'});
   seg('#set-subsize button',{normal:'a11y.subtitleNormal',large:'a11y.subtitleLarge',xlarge:'a11y.subtitleXLarge'});
   const skip=$('story-skip');if(skip)skip.textContent=i18n(lang,'prompt.tapToSkip');
-  for(const[id,k]of[['b-attack','action.staff'],['b-sling','action.sling'],['b-push','action.pushPillars'],['hub-prompt','action.interact'],['b-dodge','action.dodge'],['b-parry','action.parry'],['b-exec','action.execute'],['b-lock','action.lockOn'],['btn-pause','action.pause'],['btn-mute','action.sound'],['c','hud.gameView'],['angel-ico','hud.angelReady'],['endless-variants','menu.endlessVariants'],['set-music','settings.musicVolume'],['set-sfx','settings.soundVolume'],['set-vib','settings.vibration'],['set-narr','settings.narrator'],['set-motion','a11y.reducedMotion'],['set-shake','settings.cameraShake'],['set-gyro','settings.gyroAim'],['set-subs','a11y.subtitles'],['set-camera','settings.cameraSensitivity'],['set-contrast','a11y.highContrast'],['set-flash','a11y.flashReduction'],['set-captions','a11y.captions']])aria(id,k);
+  for(const[id,k]of[['b-attack','action.staff'],['b-sling','action.sling'],['b-push','action.pushPillars'],['hub-prompt','action.interact'],['b-dodge','action.dodge'],['b-parry','action.parry'],['b-exec','action.execute'],['b-lock','action.lockOn'],['btn-pause','action.pause'],['btn-mute','action.sound'],['c','hud.gameView'],['angel-ico','hud.angelReady'],['endless-variants','menu.endlessVariants'],['set-music','settings.musicVolume'],['set-sfx','settings.soundVolume'],['set-camera','settings.cameraSensitivity']])aria(id,k);
   {const bs=$('beta-summary');if(bs)bs.textContent=lang==='yo'?tr(lang,'feedback')+' & '+tr(lang,'diagnostics'):'BETA FEEDBACK & DIAGNOSTICS';const bc=$('beta-checklist');if(bc&&bc.querySelector('b'))bc.querySelector('b').textContent=lang==='yo'?tr(lang,'betaChecklist'):'Beta checklist';}
   document.querySelectorAll('#set-lang button').forEach(b=>{b.classList.toggle('on',b.dataset.lang===lang);b.setAttribute('aria-pressed',String(b.dataset.lang===lang))});
   const note=$('set-lang-note');if(note)note.textContent=i18n(lang,'settings.languageDraftNote');
@@ -7375,9 +7375,22 @@ function setLevelUI() {
   }
   document.body.dataset.level = LEVEL; lastHud = '';
 }
+// Keep a level card's classes and its accessible name in sync: the done
+// check, lock dimming and selection ring are visual-only, so the button's
+// aria-label must carry completed / locked / selected state for AT.
+function levelCardState(b) {
+  const l = +b.dataset.l, o = ORD(l); if (!o) return;
+  const done = !!SAVE.done[l], locked = !isOpen(l), sel = l === LEVEL, prev = PREV(l);
+  b.classList.toggle('sel', sel); b.classList.toggle('locked', locked); b.classList.toggle('done', done);
+  b.setAttribute('aria-label', `Level ${NUM(l)}: ${o.name}, ${o.place}`
+    + (done ? ', completed' : '')
+    + (locked && prev ? `, locked — finish Level ${NUM(prev.run)} first` : locked ? ', locked' : '')
+    + (sel ? ', selected' : ''));
+  if (sel) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current');
+}
 function renderTitle() {
   $('tsub').innerHTML = (ORD(LEVEL) && ORD(LEVEL).arc ? `<span class="arc-title">${ORD(LEVEL).arc}</span> · ` : '') + ((ORD(LEVEL) && ORD(LEVEL).sub) || '');
-  document.querySelectorAll('.lvc:not(.soon)').forEach(b => { const l = +b.dataset.l; b.classList.toggle('sel', l === LEVEL); b.classList.toggle('locked', !isOpen(l)); b.classList.toggle('done', !!SAVE.done[l]); });
+  document.querySelectorAll('.lvc:not(.soon)').forEach(levelCardState);
   $('tcontrols').innerHTML = LEVEL === 11
     ? (isTouch ? 'Left thumb: move · Right: <b>SWORD</b>, <b>BOW</b>, <b>ANGELIC WRATH</b> · Defend Jerusalem with your royal guard' : 'WASD move · Click / J sword · Right-click / K bow · Space dodge · K Angel of the LORD (Spirit) · Defend the walls until the angel smites the host')
     : LEVEL === 12
@@ -7444,6 +7457,7 @@ function switchLevel(l) {
         }
         switchLevel(l);
       };
+      levelCardState(b);
     }
     box.appendChild(b);
   }
@@ -9188,15 +9202,33 @@ async function initMultiplayerUI() {
   }
 
   if (cardCoop && cardPvp) {
-    const pickMode = (mode, card) => {
-      for (const c of [cardCoop, cardPvp, cardEndless]) if (c) c.classList.toggle('active', c === card);
+    // Mode cards are a radiogroup (index.html): one checked, roving
+    // tabindex, arrows/Home/End move+select, Space/Enter select in place.
+    const modeCards = [cardCoop, cardEndless, cardPvp].filter(Boolean);
+    const pickMode = (mode, card, focus = false) => {
+      for (const c of modeCards) {
+        const on = c === card;
+        c.classList.toggle('active', on);
+        c.setAttribute('aria-checked', String(on));
+        c.tabIndex = on ? 0 : -1;
+      }
       mpSelectedMode = mode;
       $('mp-level-select-wrap').style.display = mode === 'coop' ? 'flex' : 'none';
       const vis = $('mp-visibility'); if (vis && mode === 'coop-endless') vis.value = 'private';
+      if (focus) card.focus({ preventScroll: true });
     };
-    cardCoop.onclick = () => pickMode('coop', cardCoop);
-    cardPvp.onclick = () => pickMode('pvp', cardPvp);
-    if (cardEndless) cardEndless.onclick = () => pickMode('coop-endless', cardEndless);
+    modeCards.forEach((card, i) => {
+      card.onclick = () => pickMode(card.dataset.mode, card);
+      card.onkeydown = (e) => {
+        let j = null;
+        if (e.key === 'ArrowRight' || e.key === 'ArrowDown') j = (i + 1) % modeCards.length;
+        else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') j = (i - 1 + modeCards.length) % modeCards.length;
+        else if (e.key === 'Home') j = 0;
+        else if (e.key === 'End') j = modeCards.length - 1;
+        if (j !== null) { e.preventDefault(); e.stopPropagation(); pickMode(modeCards[j].dataset.mode, modeCards[j], true); }
+        else if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); pickMode(card.dataset.mode, card); }
+      };
+    });
   }
 
   if (btnCreate) {
@@ -10163,21 +10195,32 @@ setTimeout(() => {
       closeHiddenDialog('lb-modal');
     };
   }
-  if (lbTabs) {
-    lbTabs.forEach(tab => {
-      tab.onclick = () => {
-        lbTabs.forEach(t => {
-          t.classList.remove('active');
-          t.style.background = 'rgba(255,255,255,0.03)';
-          t.style.borderColor = 'rgba(255,255,255,0.1)';
-          t.style.color = '#a09070';
-        });
-        tab.classList.add('active');
-        tab.style.background = 'rgba(255,211,106,0.12)';
-        tab.style.borderColor = 'rgba(220,170,80,0.35)';
-        tab.style.color = '#ffd36a';
-        lbCurrentTab = tab.dataset.tab;
-        fetchLeaderboard();
+  if (lbTabs && lbTabs.length) {
+    const selectLbTab = (tab, focus = false) => {
+      lbTabs.forEach(t => {
+        const on = t === tab;
+        t.classList.toggle('active', on);
+        t.setAttribute('aria-selected', String(on));
+        t.tabIndex = on ? 0 : -1;
+        t.style.background = on ? 'rgba(255,211,106,0.12)' : 'rgba(255,255,255,0.03)';
+        t.style.borderColor = on ? 'rgba(220,170,80,0.35)' : 'rgba(255,255,255,0.1)';
+        t.style.color = on ? '#ffd36a' : '#a09070';
+      });
+      lbCurrentTab = tab.dataset.tab;
+      const panel = $('lb-list');
+      if (panel) panel.setAttribute('aria-labelledby', tab.id);
+      if (focus) tab.focus({ preventScroll: true });
+      fetchLeaderboard();
+    };
+    lbTabs.forEach((tab, i) => {
+      tab.onclick = () => selectLbTab(tab);
+      tab.onkeydown = (e) => {
+        let j = null;
+        if (e.key === 'ArrowRight' || e.key === 'ArrowDown') j = (i + 1) % lbTabs.length;
+        else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') j = (i - 1 + lbTabs.length) % lbTabs.length;
+        else if (e.key === 'Home') j = 0;
+        else if (e.key === 'End') j = lbTabs.length - 1;
+        if (j !== null) { e.preventDefault(); e.stopPropagation(); selectLbTab(lbTabs[j], true); }
       };
     });
   }

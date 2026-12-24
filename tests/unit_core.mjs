@@ -322,3 +322,15 @@ test('touch multi-pointer + facilitator session summary wiring (P1-8/P1-12)', ()
   assert.match(game, /sessionSummary', \{[^}]*\}\) \+ ' · ' \+ sessionLine\(\)/s); // visible in Settings
   assert.match(game, /Drag empty screen to turn camera · Hold attack to sprint/);
 });
+
+test('imported save: junk keys/rows cannot evict real progress at the caps', () => {
+  const junk = {}; for (let i = 0; i < 80; i++) junk[`junk${i}`] = true;
+  const s = normalizeSave({ done: { ...junk, 1: true, 36: true },
+    growth: { dailyBest: { '2026-99-99': 5, '2026-12-23': 7 },
+      groupScores: [{ name: 'Eve', score: 5, wave: 9 }, { name: 'Eve', score: 9, wave: 2 }, { name: 'Adam', score: 7, wave: 3 }],
+      analytics: [{ type: '!!!', at: 1 }, { type: 'ok', at: 2 }] } });
+  assert.deepEqual(s.done, { 1: true, 36: true }); // filtered before the 64-key cap
+  assert.deepEqual(s.growth.dailyBest, { '2026-12-23': 7 });
+  assert.deepEqual(s.growth.groupScores, [{ name: 'Eve', score: 9, wave: 9 }, { name: 'Adam', score: 7, wave: 3 }]);
+  assert.deepEqual(s.growth.analytics.map(a => a.type), ['ok']);
+});

@@ -96,3 +96,34 @@ unreachable in the audit environment — CVE status unverified.
 - Leaderboard/run-token level range extended 12 → 36 to match the
   campaign, with per-chapter plausibility ceilings; room (co-op/PvP)
   levels unchanged. Public online remains hidden/fail-closed.
+
+## Addendum 2026-12-24 (store/moderation integrity batch)
+
+- Report-cap eviction (the remaining item above) closed: the 1000-report
+  cap evicts resolved/dismissed reports before open ones, and one open
+  report per reporter→target→reason dedupes, so a single guest flooding
+  reports cannot push other players' open reports out of the queue.
+  Action-history trimming likewise drops expired sanctions and inert
+  unmute/unblock records before anything that enforces or cancels an
+  active mute/block. Score flags are capped (1000, oldest first).
+- Leaderboard retention is per chapter (top 100 × 36) instead of one
+  global top-500, which would have evicted low-kill chapters (Stephen)
+  entirely. Duplicate score ids are idempotent; persist failures roll
+  in-memory state back to exactly what disk holds (scores and nonces).
+- Both JSON stores bound file size on load (8 MiB, backup fallback,
+  fail-closed), validate/bound records on load, clamp snapshot/list
+  limits (`slice(-0)` previously dumped the whole moderation store),
+  fsync the directory and keep `.bak` at 0600.
+- Anti-spoofing: zero-width/bidi-control characters are stripped from
+  chat, moderation notes and report/action fields; duplicate cookies
+  are first-wins so a planted second session cookie cannot override
+  the real one; rate-limiter misconfiguration (NaN window/limit) can
+  no longer wedge or disable a bucket, and expired buckets prune
+  periodically.
+- Imported-save integrity: `done` keys are filtered before the 64-key
+  cap (junk keys could evict real chapter progress), group rows dedupe
+  by name keeping best score/wave before the 50-row cap, daily-best
+  keys must be calendar-shaped dates, junk analytics types drop.
+- Public online remains hidden/fail-closed; realism dev-only; strict
+  locking untouched. Remaining: guest-identity limits of name-based
+  mute/block, three.js/Actions pinning, reset leaving settings/MP lists.

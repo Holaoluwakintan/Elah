@@ -11,7 +11,7 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const { createElahServer, envConfig } = require('../server.js');
-const { LeaderboardStore } = require('../server/store.js');
+const { LeaderboardStore, retainScores } = require('../server/store.js');
 
 const SECRET = 'test-secret-that-is-at-least-32-chars-long';
 
@@ -439,4 +439,30 @@ test('leaderboard covers all 36 chapters (Books II-III run token + score)', asyn
     body: { name: 'Delight', hero: 'stephen', level: 34, kills: 40, time: 60, token: run34.json.token }, cookie })).res.status, 403);
   assert.equal((await api(ctx, 'POST', '/api/score', {
     body: { name: 'Delight', hero: 'stephen', level: 34, kills: 0, time: 60, token: run34.json.token }, cookie })).res.status, 201);
+});
+
+test('store: per-chapter retention, duplicate-id idempotence, persist-failure rollback', t => {
+  // 600 high-kill chapter-1 scores must not evict Stephen's 0-kill board.
+  const rows = Array.from({ length: 600 }, (_, i) => ({ id: `c1-${i}`, level: 1, kills: 100, time: 60, date: '2026-12-23' }));
+  rows.push({ id: 'stephen-1', level: 34, kills: 0, time: 55, date: '2026-12-23' });
+  const kept = retainScores(rows);
+  assert.equal(kept.filter(r => r.level === 1).length, 100);
+  assert.ok(kept.some(r => r.id === 'stephen-1'));
+
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'elah-store-integrity-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const store = new LeaderboardStore(dir);
+  const entry = { id: 'dup-1', name: 'A', hero: 'david', level: 1, kills: 5, time: 60, verified: true, date: '2026-12-23' };
+  assert.equal(store.addScore(entry), 1);
+  assert.equal(store.addScore(entry), 1); // retry does not duplicate
+  assert.equal(store.listScores({}).length, 1);
+  assert.equal(store.listScores({ limit: 0 }).length, 1); // limit clamps, never dumps/empties
+  // Persist failure (main file replaced by a directory) rolls memory back
+  // to exactly what disk holds: no phantom score, nonce not consumed.
+  fs.rmSync(path.join(dir, 'leaderboard.json'));
+  fs.mkdirSync(path.join(dir, 'leaderboard.json'));
+  assert.throws(() => store.addScore({ ...entry, id: 'phantom' }));
+  assert.deepEqual(store.listScores({}).map(s2 => s2.name), ['A']);
+  assert.throws(() => store.consumeNonce('nonce-1', Date.now() + 60000, Date.now()));
+  assert.equal(store.data.usedNonces['nonce-1'], undefined);
 });

@@ -273,15 +273,30 @@ test('settings/angel/group aria-labels localized; live regions atomic; credits p
   const wiring = [
     ['angel-ico', 'hud.angelReady'], ['endless-variants', 'menu.endlessVariants'],
     ['set-music', 'settings.musicVolume'], ['set-sfx', 'settings.soundVolume'],
-    ['set-vib', 'settings.vibration'], ['set-narr', 'settings.narrator'],
-    ['set-motion', 'a11y.reducedMotion'], ['set-shake', 'settings.cameraShake'],
-    ['set-gyro', 'settings.gyroAim'], ['set-subs', 'a11y.subtitles'],
-    ['set-camera', 'settings.cameraSensitivity'], ['set-contrast', 'a11y.highContrast'],
-    ['set-flash', 'a11y.flashReduction'], ['set-captions', 'a11y.captions'],
+    ['set-camera', 'settings.cameraSensitivity'],
   ];
   for (const [id, key] of wiring) {
     assert.ok(game.includes(`['${id}','${key}']`), `${id} -> ${key} wired`);
     assert.ok(html.includes(`id="${id}"`), `#${id} exists`);
+    assert.ok(STRINGS.en[key] && STRINGS.yo[key], `${key} en+yo-draft`);
+    assert.notEqual(STRINGS.yo[key], STRINGS.en[key], `${key} yo is a real draft`);
+  }
+  // Toggle buttons take their name from the programmatically associated
+  // visible <label> (P1-5), whose text applyLanguage localizes — no
+  // duplicate aria-label to drift out of sync with the label.
+  const toggles = [
+    ['set-vib', 'settings.vibration'], ['set-narr', 'settings.narrator'],
+    ['set-motion', 'a11y.reducedMotion'], ['set-shake', 'settings.cameraShake'],
+    ['set-gyro', 'settings.gyroAim'], ['set-subs', 'a11y.subtitles'],
+    ['set-contrast', 'a11y.highContrast'], ['set-flash', 'a11y.flashReduction'],
+    ['set-captions', 'a11y.captions'],
+  ];
+  for (const [id, key] of toggles) {
+    assert.ok(html.includes(`<label for="${id}" id="${id}-label">`), `label for ${id}`);
+    assert.ok(html.includes(`<button class="tog" id="${id}" aria-labelledby="${id}-label" aria-pressed=`), `${id} labelledby`);
+    assert.ok(!new RegExp(`id="${id}" aria-label=`).test(html), `${id} has no duplicate aria-label`);
+    assert.ok(!game.includes(`['${id}','${key}']`), `${id} aria-label wiring removed`);
+    assert.ok(game.includes(`'${id}-label'`), `${id} label text localized`);
     assert.ok(STRINGS.en[key] && STRINGS.yo[key], `${key} en+yo-draft`);
     assert.notEqual(STRINGS.yo[key], STRINGS.en[key], `${key} yo is a real draft`);
   }
@@ -344,4 +359,58 @@ test('accessibility batch: text floor, contrast spots, menu focus, FPS badge, Yo
   assert.match(STRINGS.yo['settings.languageDraftNote'], /Yorùbá \(DRAFT\)/);
   assert.ok(game.includes("i18n(lang,'settings.languageDraftNote')"), 'note wired to i18n draft string');
   assert.match(growth2, /reviewNote:'Yorùbá \(DRAFT\):/);
+});
+
+test('P1-5 leftovers: MP mode radios, leaderboard tabs, level-card state', async () => {
+  const fs = await import('node:fs');
+  const game = fs.readFileSync(new URL('../js/game.js', import.meta.url), 'utf8');
+  const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const css = fs.readFileSync(new URL('../style.css', import.meta.url), 'utf8');
+
+  // MP mode cards: radiogroup, exactly one checked + tabbable (coop default),
+  // the rest aria-checked=false with roving tabindex=-1. Still hidden online.
+  assert.match(html, /<div class="mp-mode-cards" role="radiogroup" aria-label="Multiplayer mode">/);
+  const cards = [...html.matchAll(/<div class="mp-mode-card[^"]*" data-mode="([^"]+)" id="([^"]+)" role="radio" aria-checked="(true|false)" tabindex="(-?\d+)">/g)];
+  assert.deepEqual(cards.map((m) => m[1]), ['coop', 'coop-endless', 'pvp'], 'all 3 mode cards are radios');
+  assert.deepEqual(cards.map((m) => [m[3], m[4]]), [['true', '0'], ['false', '-1'], ['false', '-1']],
+    'one checked/tabbable card, roving tabindex for the rest');
+  assert.match(html, /id="btn-mp" class="gold mp-btn hidden"/, 'online stays hidden');
+  // Keyboard: arrows/Home/End move+select, Space/Enter select; state synced.
+  assert.match(game, /const modeCards = \[cardCoop, cardEndless, cardPvp\]\.filter\(Boolean\);/);
+  assert.match(game, /c\.setAttribute\('aria-checked', String\(on\)\);/);
+  assert.match(game, /c\.tabIndex = on \? 0 : -1;/);
+  assert.match(game, /card\.onkeydown = \(e\) => \{[\s\S]*?'ArrowRight'[\s\S]*?'ArrowLeft'[\s\S]*?'Home'[\s\S]*?'End'[\s\S]*?pickMode\(modeCards\[j\]\.dataset\.mode, modeCards\[j\], true\)/);
+  assert.match(game, /e\.key === ' ' \|\| e\.key === 'Enter'\) \{ e\.preventDefault\(\); e\.stopPropagation\(\); pickMode\(card\.dataset\.mode, card\); \}/);
+  assert.match(game, /card\.onclick = \(\) => pickMode\(card\.dataset\.mode, card\);/, 'click still selects');
+
+  // Leaderboard: tablist/tab/tabpanel with aria-selected, aria-controls,
+  // roving tabindex; panel labelled by the selected tab.
+  assert.match(html, /<div id="lb-tabs" role="tablist" aria-labelledby="lb-title"/);
+  assert.match(html, /<button class="lb-tab active" id="lb-tab-kills" data-tab="kills" role="tab" aria-selected="true" aria-controls="lb-list" tabindex="0"/);
+  assert.match(html, /<button class="lb-tab" id="lb-tab-speed" data-tab="speed" role="tab" aria-selected="false" aria-controls="lb-list" tabindex="-1"/);
+  assert.match(html, /<div id="lb-list" role="tabpanel" aria-labelledby="lb-tab-kills" tabindex="0"/);
+  assert.match(game, /const selectLbTab = \(tab, focus = false\) => \{/);
+  assert.match(game, /t\.setAttribute\('aria-selected', String\(on\)\);/);
+  assert.match(game, /t\.tabIndex = on \? 0 : -1;/);
+  assert.match(game, /panel\.setAttribute\('aria-labelledby', tab\.id\);/);
+  assert.match(game, /tab\.onkeydown = \(e\) => \{[\s\S]*?'ArrowRight'[\s\S]*?'Home'[\s\S]*?'End'[\s\S]*?selectLbTab\(lbTabs\[j\], true\)/);
+  assert.match(game, /tab\.onclick = \(\) => selectLbTab\(tab\);/, 'click still selects');
+  assert.match(html, /id="btn-leaderboard" class="gold hidden"/, 'leaderboard stays hidden');
+
+  // Level cards: done/locked/selected announced in the accessible name, not
+  // just the ::after check / dimming / ring; synced at build + renderTitle.
+  assert.match(game, /function levelCardState\(b\) \{/);
+  assert.match(game, /done \? ', completed' : ''/);
+  assert.match(game, /locked — finish Level \$\{NUM\(prev\.run\)\} first/);
+  assert.match(game, /sel \? ', selected' : ''/);
+  assert.match(game, /if \(sel\) b\.setAttribute\('aria-current', 'true'\); else b\.removeAttribute\('aria-current'\);/);
+  assert.match(game, /document\.querySelectorAll\('\.lvc:not\(\.soon\)'\)\.forEach\(levelCardState\);/);
+  assert.ok((game.match(/levelCardState\(b\);/g) || []).length >= 1, 'build-time card state');
+  // Strict locking untouched.
+  assert.match(game, /if \(!BOT && !isOpen\(l\)\) return;.*strict locking/);
+
+  // CSS: selected state + focus keyed to ARIA, toggle labels clickable.
+  assert.ok(css.includes('.mp-mode-card[aria-checked="true"]{'), 'checked card styled');
+  assert.ok(css.includes('.lb-tab[aria-selected="true"]'), 'selected tab in forced-colors');
+  assert.ok(css.includes('.srow label[for]{cursor:pointer}'), 'toggle labels look clickable');
 });

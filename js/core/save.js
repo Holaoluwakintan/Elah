@@ -38,11 +38,11 @@ export function normalizeSave(raw) {
   // malformed data can never crash isOpen()/winGame() or inject NaN stats.
   const src = (raw && typeof raw === 'object' && !Array.isArray(raw)) ? raw : {};
   const int = (v, d, min, max) => (typeof v === 'number' && Number.isFinite(v)) ? Math.min(max, Math.max(min, Math.floor(v))) : d;
-  const boolMap = (v) => {
+  const boolMap = (v, ok = () => true) => {
     const out = {};
     if (v && typeof v === 'object' && !Array.isArray(v)) {
-      // Filter before slicing: 64 junk keys must not evict later valid ones.
-      for (const [k, val] of Object.entries(v)) { if (Object.keys(out).length >= 64) break; if (/^[a-zA-Z0-9_-]{1,32}$/.test(k) && val) out[k] = true; }
+      // Filter before the cap: 64 junk keys must not evict later valid ones.
+      for (const [k, val] of Object.entries(v)) { if (Object.keys(out).length >= 64) break; if (/^[a-zA-Z0-9_-]{1,32}$/.test(k) && ok(k) && val) out[k] = true; }
     }
     return out;
   };
@@ -59,14 +59,14 @@ export function normalizeSave(raw) {
   const scoreMap=(v,keyOk=()=>true,max=100000000)=>{const out={};if(v&&typeof v==='object'&&!Array.isArray(v))for(const [k,val] of Object.entries(v)){if(Object.keys(out).length>=90)break;if(/^[a-z0-9_-]{1,32}$/i.test(k)&&keyOk(k))out[k]=int(val,0,0,max)}return out};
   const growth={
     bestScore:int(growthSrc.bestScore,0,0,100000000),bestSeconds:int(growthSrc.bestSeconds,0,0,1000000),bestParries:int(growthSrc.bestParries,0,0,1000000),runs:int(growthSrc.runs,0,0,1000000),extractions:int(growthSrc.extractions,0,0,1000000),
-    dailyBest:scoreMap(growthSrc.dailyBest,k=>/^\d{4}-\d{2}-\d{2}$/.test(k)),
+    dailyBest:scoreMap(growthSrc.dailyBest,k=>/^\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])$/.test(k)),
     variantBest:scoreMap(growthSrc.variantBest,k=>['laststand','adullam','valley','lions','jericho','dagon'].includes(k)),
     mastery:scoreMap(growthSrc.mastery,k=>k==='laststand'||(/^(?:[1-9]|[12]\d|3[0-6])$/.test(k)),3), // stars are 0-3 per chapter
     playerName:cleanStr(growthSrc.playerName,24),
     groupName:cleanStr(growthSrc.groupName,32),
     groupCode:typeof growthSrc.groupCode==='string'?growthSrc.groupCode.replace(/[^A-Z0-9-]/gi,'').slice(0,16).toUpperCase():'',
-    groupScores:Array.isArray(growthSrc.groupScores)?growthSrc.groupScores.filter(r=>r&&cleanStr(r.name,24)).slice(0,50).map(r=>({name:cleanStr(r.name,24),score:int(r.score,0,0,100000000),wave:int(r.wave,1,1,100000)})):[],
-    analytics:Array.isArray(growthSrc.analytics)?growthSrc.analytics.filter(e=>e&&typeof e.type==='string').slice(-100).map(e=>({type:e.type.replace(/[^a-z0-9_-]/gi,'').slice(0,40),at:int(e.at,0,0,9999999999),data:(e.data&&typeof e.data==='object'&&!Array.isArray(e.data))?Object.fromEntries(Object.entries(e.data).filter(([k,v])=>/^[a-z0-9_-]{1,24}$/i.test(k)&&(typeof v==='boolean'||(typeof v==='number'&&Number.isFinite(v))||typeof v==='string')).slice(0,12).map(([k,v])=>[k,typeof v==='string'?cleanStr(v,64):v])): {}})):[],
+    groupScores:Array.isArray(growthSrc.groupScores)?[...growthSrc.groupScores.filter(r=>r&&cleanStr(r.name,24)).map(r=>({name:cleanStr(r.name,24),score:int(r.score,0,0,100000000),wave:int(r.wave,1,1,100000)})).reduce((m,r)=>{const p=m.get(r.name);m.set(r.name,p?{name:r.name,score:Math.max(p.score,r.score),wave:Math.max(p.wave,r.wave)}:r);return m},new Map()).values()].sort((a,b)=>b.score-a.score).slice(0,50):[],
+    analytics:Array.isArray(growthSrc.analytics)?growthSrc.analytics.filter(e=>e&&typeof e.type==='string'&&/[a-z0-9_-]/i.test(e.type)).slice(-100).map(e=>({type:e.type.replace(/[^a-z0-9_-]/gi,'').slice(0,40),at:int(e.at,0,0,9999999999),data:(e.data&&typeof e.data==='object'&&!Array.isArray(e.data))?Object.fromEntries(Object.entries(e.data).filter(([k,v])=>/^[a-z0-9_-]{1,24}$/i.test(k)&&(typeof v==='boolean'||(typeof v==='number'&&Number.isFinite(v))||typeof v==='string')).slice(0,12).map(([k,v])=>[k,typeof v==='string'?cleanStr(v,64):v])): {}})):[],
   };
   // Strict locking: no legacy shortcut opens later levels early. A level
   // opens only when the previous level in LEVEL_ORDER is finished (done).
@@ -77,7 +77,7 @@ export function normalizeSave(raw) {
     coins: int(src.coins, 0, 0, 1000000),
     armour: int(src.armour, 0, 0, 1000000),
     up,
-    done: Object.fromEntries(Object.entries(boolMap(src.done)).filter(([k])=>k==='adullam_forge'||/^(?:[1-9]|[12]\d|3[0-6])$/.test(k))),
+    done: boolMap(src.done, k=>k==='adullam_forge'||/^(?:[1-9]|[12]\d|3[0-6])$/.test(k)),
     level: int(src.level, 1, 1, 36),
     highKills: int(src.highKills, 0, 0, 1000000),
     highWave: int(src.highWave, 0, 0, 100000),

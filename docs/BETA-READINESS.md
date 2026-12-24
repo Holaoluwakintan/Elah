@@ -216,7 +216,7 @@ Accessibility:
   a backing panel / size step if beta readers struggle. Acceptance:
   subtitles OFF → story verses hidden, toasts and prompts still visible;
   subtitles ON → all readable over bright scenes.
-- [ ] **P1-5 · ARIA gaps outside the main dialogs.** *(Mostly closed since audit: mp/lb are labelled dialogs with focus trap, inputs labelled, save-backup group labelled, lb close/tabs 44px, decorative/duplicate HUD text aria-hidden. Still open, needs `js/game.js`: MP mode cards are click-only divs (no keyboard/pressed state), leaderboard tabs don't expose selected state, level cards don't announce done state, toggle labels aren't programmatically associated. Must land before online is unhidden.)* `#mp-modal`
+- [x] **P1-5 · ARIA gaps outside the main dialogs.** *(Closed 2026-12-24: labelled dialogs + focus trap, MP mode radiogroup with keyboard pattern/aria-checked, leaderboard tablist with aria-selected/roving tabindex, level cards announce completed/locked/selected, settings toggle labels programmatically associated. SR/device pass still outstanding; online remains hidden.)* `#mp-modal`
   (`index.html:263`) and `#lb-modal` (`index.html:363`) have no
   `role="dialog"`/`aria-modal`/`aria-labelledby`, are not in
   `DIALOG_IDS` (`js/game.js:2805`), so no focus trap/restore; lb-close
@@ -501,3 +501,7 @@ Visible `2.0.0-beta.1`, local error ring in diagnostics, 44px chrome targets, su
 ## Implementation update — 2026-12-24 a11y/environment batch
 
 P1-2/P1-3/P1-6/P1-10 closed in code (see notes on each item); P1-5 narrowed to four `js/game.js` wiring items (MP mode-card keyboard/state, leaderboard tab selected state, level-card done announcement, toggle label association) that must land before online is ever unhidden. Yorùbá remains DRAFT. This batch was byte-negative in the shell (dead overridden CSS removed); perf ceilings were not raised.
+
+## Implementation update — 2026-12-24 P1-5 + integrity batch
+
+P1-5 closed in code (see item). Store/moderation/save-import integrity hardened (report eviction/dedupe, per-chapter leaderboard retention, persist rollback, anti-spoofing, junk-key filtering). Human/device/SR evidence still required; Yorùbá remains DRAFT.

@@ -180,8 +180,14 @@ const shellGzip = shell.reduce((n, f) => n + gzipBytes(f), 0);
 // NaN/Infinity guards in math/timers/input/growth: +~2.3KB raw.
 // +Touch multi-touch/session summary + prefers-contrast (2026-12-24):
 // net +~1.0KB raw/+~0.5KB gzip after dead-code reclaim; minimal raise.
-budget('initial shell+code raw', shellRaw, 1830800);
-budget('initial shell+code gzip', shellGzip, 504400);
+// +P1-5 a11y leftovers (2026-12-24): MP mode radiogroup keyboard pattern,
+// leaderboard tab semantics, level-card completed/locked/selected names,
+// settings toggle label association: +~3.4KB raw/+~1.0KB gzip shell;
+// minimal raise only, no new assets/requests.
+// +Save-import integrity (2026-12-24): junk-key filtering before caps
+// in js/core/save.js +231B raw; minimal raise only.
+budget('initial shell+code raw', shellRaw, 1834300);
+budget('initial shell+code gzip', shellGzip, 505600);
 budget('initial static modules', graph.size, 20, 'files');
 if ([...graph].some(f => f.includes('postprocessing'))) { console.error('  ✗ post-processing leaked into static import graph (Low must not download it)'); errors++; }
 else console.log('  ✓ post-processing is dynamic-import only (Low initial graph excludes it)');
@@ -213,7 +219,7 @@ function swList(name) {
   return block ? [...block[1].matchAll(/'\.\/([^']+)'/g)].map(m => m[1]).filter(f => fs.existsSync(path.join(ROOT, f))) : [];
 }
 const precache = swList('PRECACHE');
-budget('service-worker critical precache raw', precache.reduce((n, f) => n + fileBytes(f), 0), 1902900); // +vendor addons already downloaded at boot; precache only stores them; +3KB for leaderboard i18n/focus trap above; +0.5KB aria i18n above
+budget('service-worker critical precache raw', precache.reduce((n, f) => n + fileBytes(f), 0), 1906500); // +P1-5 a11y leftovers shell growth above; +vendor addons already downloaded at boot; precache only stores them; +3KB for leaderboard i18n/focus trap above; +0.5KB aria i18n above
 budget('service-worker critical precache files', precache.length, 24, 'files'); // +3 statically-imported vendor addons (offline boot)
 const precacheOptional = swList('PRECACHE_OPTIONAL');
 budget('service-worker optional precache raw (hero/icons/post, post-load)', precacheOptional.reduce((n, f) => n + fileBytes(f), 0), 1850000); // raw ceiling unchanged: +27KB post chain fits inside it

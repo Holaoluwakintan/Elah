@@ -1,6 +1,6 @@
 'use strict';
 const crypto = require('crypto');
-const { containsBlockedTerm, isReservedName } = require('./moderation');
+const { containsBlockedTerm, isReservedName, stripSpoof } = require('./moderation');
 
 // Campaign is 36 chapters. The client submits the first token of the
 // chapter/hero display name, so Books II-III chapter tokens (moses, the,
@@ -38,7 +38,9 @@ function cleanDisplayName(value, fallback = 'Warrior') {
 }
 function cleanChatText(value) {
   if (typeof value !== 'string') return null;
-  const text = value.normalize('NFC').trim().replace(/\s+/g, ' ');
+  // Strip zero-width/bidi controls: they reorder or hide rendered text
+  // (spoofing other players / moderators) and have no legit chat use here.
+  const text = stripSpoof(value.normalize('NFC')).trim().replace(/\s+/g, ' ');
   if (!text || text.length > 240 || /[\u0000-\u001f\u007f]/.test(text) || containsBlockedTerm(text)) return null;
   return text;
 }
@@ -66,10 +68,21 @@ class RateLimiter {
     this.now = now;
     this.maxKeys = maxKeys;
     this.buckets = new Map();
+    this.lastPrune = 0;
   }
   // Fixed-window limiter. Returns {ok, retryAfterSec, remaining}.
   hit(key, limit, windowMs) {
+    // A misconfigured limit/window must never wedge a bucket forever
+    // (NaN resetAt) or silently disable limiting.
+    limit = Number.isFinite(limit) ? Math.max(0, Math.floor(limit)) : 0;
+    windowMs = Number.isFinite(windowMs) && windowMs > 0 ? windowMs : 60_000;
     const t = this.now();
+    // Reclaim expired buckets periodically, not only at the hard cap,
+    // so a long-running server does not sit on 10k dead keys.
+    if (this.buckets.size > 1024 && t - this.lastPrune >= 60_000) {
+      this.lastPrune = t;
+      this.prune(t);
+    }
     let b = this.buckets.get(key);
     if (!b || t >= b.resetAt) {
       if (!b && this.buckets.size >= this.maxKeys) this.prune(t);
@@ -122,7 +135,9 @@ function parseCookies(header) {
     if (i <= 0) continue;
     const k = part.slice(0, i).trim();
     const v = part.slice(i + 1).trim();
-    if (/^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/.test(k) && v.length <= 1024) out[k] = v;
+    // First value wins: a duplicated session cookie (proxy smuggling or
+    // a planted second cookie) must not override the real one.
+    if (/^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/.test(k) && v.length <= 1024 && !(k in out)) out[k] = v;
   }
   return out;
 }

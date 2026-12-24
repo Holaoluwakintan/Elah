@@ -651,3 +651,38 @@ separate launch blocker if that preview ships publicly.
   Synthetic multi-touch browser test 18/18 (not a real-device claim).
   Perf ceilings minimally raised (+1.2KB raw/+0.6KB gzip) after
   dead-code reclaim; no new assets/requests.
+
+## 29. Store/moderation/save integrity batch (hidden-online hardening)
+
+- Moderation: report cap evicts closed before open + one-open-report
+  dedupe per reporter→target→reason (flood cannot evict others' open
+  reports); action trimming preserves active mute/block and the
+  unmute/unblock cancelling them; score flags capped; snapshot limit
+  clamped (`slice(-0)` dumped the store).
+- Leaderboard: per-chapter retention (top 100 × 36) replaces global
+  top-500 that would evict low-kill chapters; duplicate-id submissions
+  idempotent; persist-failure rollback exact for scores/nonces; both
+  stores size-bounded/validated on load, `.bak` 0600, directory fsync.
+- Anti-spoofing: zero-width/bidi controls stripped from chat/notes/
+  report fields; duplicate cookies first-wins; rate limiter survives
+  NaN limit/window and prunes expired buckets periodically.
+- Save import: junk `done` keys filtered before the cap so they cannot
+  evict real progress; group rows dedupe best-per-name before cap;
+  daily-best dates calendar-shaped; junk analytics dropped.
+- No `js/game.js`/`index.html`/`style.css` changes (parallel P1-5 work);
+  `js/core/save.js` +231 B shell for the import fixes — perf ceilings
+  are the coordinator's integration call, as in §27. Online stays
+  hidden/fail-closed, realism dev-only, strict locking unchanged.
+
+## 30. P1-5 accessibility close-out
+
+- MP mode cards: radiogroup/radio semantics, aria-checked, roving
+  tabindex, Arrow/Home/End/Space/Enter keyboard pattern.
+- Leaderboard: tablist/tab/tabpanel, aria-selected, roving tabindex,
+  automatic activation. Dialogs remain unreachable while online hidden.
+- Level cards announce completed/locked/selected (aria-label +
+  aria-current); strict locking untouched.
+- Settings toggles: visible localized labels programmatically
+  associated (label for + aria-labelledby); clicking label toggles.
+- Perf ceilings minimally raised for P1-5 + save-import shell growth;
+  no new assets/requests. SR/device pass still outstanding.
