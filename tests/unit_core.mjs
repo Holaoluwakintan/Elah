@@ -297,3 +297,28 @@ test('math/timers/input: non-finite values cannot hang or lose the actor', async
   pq.press('__proto__'); pq.press('nope'); assert.equal(pq.take('nope'), false);
   pq.press('attack'); t = 9; assert.equal(pq.take('attack'), false); // clock went backwards
 });
+
+test('touch multi-pointer + facilitator session summary wiring (P1-8/P1-12)', () => {
+  const game = fs.readFileSync(new URL('../js/game.js', import.meta.url), 'utf8');
+  // Buttons/stick/camera each own their pointerIds; cancel + capture-loss
+  // release holds, and no pointerleave can cancel a held sprint/push.
+  assert.match(game, /const holdBtn = \(id, onDown, sync\)/);
+  assert.match(game, /ids\.delete\(e\.pointerId\)/);
+  assert.match(game, /lostpointercapture', release/);
+  assert.match(game, /lostpointercapture', endStick/);
+  assert.match(game, /canvas\.addEventListener\('pointercancel', endDrag\(false\)\)/);
+  assert.match(game, /if \(did !== null \|\| \(e\.pointerType === 'mouse' && e\.button === 1\)\) return;/);
+  assert.ok(!game.includes("addEventListener('pointerleave'"), 'pointerleave must not cancel held touch buttons');
+  // Gamepad LT writes its own source, never overwriting touch push.
+  assert.match(game, /IN\.pushPad = !!\(gp\.buttons\[6\]/);
+  assert.ok(!/IN\.push = gp\.buttons/.test(game));
+  // Blur/backgrounding clears stuck inputs.
+  assert.match(game, /addEventListener\('blur', resetTouch\)/);
+  // Session summary: attempted/won/deaths/endless hooks + export line.
+  for (const hook of ['SESSION.tried.add(LEVEL); SESSION.attempts++', 'SESSION.won.add(LEVEL)', 'SESSION.deaths++', 'SESSION.endless++'])
+    assert.ok(game.includes(hook), `missing session hook ${hook}`);
+  assert.match(game, /chapters attempted \$\{list\(SESSION\.tried\)\}/);
+  assert.match(game, /`session: \$\{sessionLine\(true\)\}`/); // in betaDiagnostics export/copy
+  assert.match(game, /sessionSummary', \{[^}]*\}\) \+ ' · ' \+ sessionLine\(\)/s); // visible in Settings
+  assert.match(game, /Drag empty screen to turn camera · Hold attack to sprint/);
+});

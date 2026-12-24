@@ -310,3 +310,33 @@ Run: `node --test tests/i18n_accessibility.test.mjs` → 12/12 pass.
 - Still open: §2 P1/P2 remainder (remap collisions, one-hand mode,
   contrast measurement on device, SR device pass §6), Yorùbá native
   review (§7), prompt templating replacing `localizePrompt()` swaps.
+
+## 10. Batch 2026-12-24 (P1-2/3/5/6/10 close-out, static surface)
+
+- `style.css`: `prefers-contrast: more` now ships (the §8 budget cut is
+  reversed by deleting dead overridden CSS — old FPS-dot rules, dead
+  cinema-blink keyframes, duplicate cinema/PWA/gyro overrides — so the
+  batch is byte-negative and no perf ceiling was raised). OS
+  more-contrast gets solid black/white/gold toast/prompt/caption/
+  next-goal backing, undimmed notes/footer/credits/level-card text and
+  a 4px white focus ring. Gold buttons get a white+dark double focus
+  ring (gold-on-gold was the P1-6 remainder; menu PLAY focus for
+  keyboard/gamepad already existed in `js/game.js`).
+- P1-2 remainder closed: story-skip, verse-card ref, sequence number,
+  level-card arc chip and all hidden-online multiplayer labels/badges
+  are now 12px. Remaining sub-12px is deliberate: 10px touch-button
+  labels inside fixed circular buttons and the decorative logo
+  sub-line clamp.
+- `index.html`: save-backup segment is a labelled group like every
+  other settings segment; leaderboard close/tabs meet 44px targets;
+  decorative PWA icons, the duplicate HP badge (progressbar carries
+  the value) and the stale combo counter are `aria-hidden`.
+- P1-10 verified: `npm run test:short-height` passes at 640×360,
+  740×360, 844×390, 915×412 (PLAY visible/hittable, no scroll).
+- Still open (needs `js/game.js`, not static): MP mode cards are
+  click-only divs with no keyboard path or pressed state; leaderboard
+  tabs don't expose selected state; level cards announce locked (lock
+  line is in the button name) but not done; settings toggle labels
+  aren't programmatically associated (buttons carry aria-labels).
+  Screen-reader/device pass (§6) and Yorùbá native review (§7) remain
+  outstanding; Yorùbá stays DRAFT.

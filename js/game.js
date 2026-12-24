@@ -2691,7 +2691,9 @@ const IN = { x: 0, y: 0, kx: 0, ky: 0, q: null, keys: {}, push: false };
 let _lastInputKind = '';
 addEventListener('keydown', () => { _lastInputKind = 'keyboard'; }, true);
 addEventListener('pointerdown', (e) => { _lastInputKind = e.pointerType || 'pointer'; }, true);
-const pushHeld = () => IN.push || !!IN.keys[SETTINGS.remap.push] || (BOT && BOTI.push);
+const pushHeld = () => IN.push || IN.pushPad || !!IN.keys[SETTINGS.remap.push] || (BOT && BOTI.push);
+// Facilitator session summary (P1-12): this page-load only, never sent.
+const SESSION = { t0: Date.now(), tried: new Set(), won: new Set(), attempts: 0, deaths: 0, endless: 0 };
 const now = () => performance.now() / 1000;
 const _pressQ = createPressQueue(now); IN.q = _pressQ.q;
 function press(k) { _pressQ.press(k); if (!BOT) audioInit(); }
@@ -2721,26 +2723,43 @@ document.addEventListener('keydown', (e) => {
 
 function setupInput() {
   const stick = $('stick'), knob = $('knob'), zone = $('stick-zone'); let sid = null, cx = 0, cy = 0; const R = 52;
+  const cap = (el, id) => { try { el.setPointerCapture(id); } catch (e) { /* synthetic/inactive pointer */ } };
   const homeStick = () => { stick.style.right = 'auto'; stick.style.left = (SETTINGS.touchLayout === 'left' || SETTINGS.touchLayout === 'left-large') ? 'calc(100% - 110px)' : '110px'; stick.style.top = 'calc(100% - 110px)'; knob.style.transform = ''; stick.classList.remove('active'); };
-  zone.addEventListener('pointerdown', (e) => { if (sid !== null) return; sid = e.pointerId; zone.setPointerCapture(sid); cx = e.clientX; cy = e.clientY; stick.style.left = cx + 'px'; stick.style.top = cy + 'px'; stick.classList.add('active'); audioInit(); e.preventDefault(); });
+  zone.addEventListener('pointerdown', (e) => { if (sid !== null) return; sid = e.pointerId; cap(zone, sid); cx = e.clientX; cy = e.clientY; stick.style.left = cx + 'px'; stick.style.top = cy + 'px'; stick.classList.add('active'); audioInit(); e.preventDefault(); });
   zone.addEventListener('pointermove', (e) => { if (e.pointerId !== sid) return; let dx = e.clientX - cx, dy = e.clientY - cy; const d = Math.hypot(dx, dy); if (d > R) { dx *= R / d; dy *= R / d; } knob.style.transform = `translate(${dx}px,${dy}px)`; IN.x = dx / R; IN.y = dy / R; });
-  const end = (e) => { if (e.pointerId !== sid) return; sid = null; IN.x = IN.y = 0; homeStick(); };
-  zone.addEventListener('pointerup', end); zone.addEventListener('pointercancel', end);
-  for (const [id, k] of [['b-attack', 'attack'], ['b-sling', 'sling'], ['b-dodge', 'dodge'], ['b-parry', 'parry'], ['b-exec', 'execute']]) {
-    const b = $(id); b.addEventListener('pointerdown', (e) => { press(k); b.classList.add('down'); e.preventDefault(); e.stopPropagation(); });
-const up = () => b.classList.remove('down'); b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); b.addEventListener('pointerleave', up);
-  }
-  { const b = $('b-attack'); b.addEventListener('pointerdown', () => { IN.sprintBtn = true; }); const up = () => { IN.sprintBtn = false; }; b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); b.addEventListener('pointerleave', up); }
+  const endStick = (e) => { if (e.pointerId !== sid) return; sid = null; IN.x = IN.y = 0; homeStick(); };
+  zone.addEventListener('pointerup', endStick); zone.addEventListener('pointercancel', endStick); zone.addEventListener('lostpointercapture', endStick);
+  // Combat buttons track every holding finger (P1-8): one finger lifting
+  // or sliding off must not cancel another finger's hold (sprint/push),
+  // and a press on a button never becomes a camera drag.
+  const held = new Map();
+  const holdBtn = (id, onDown, sync) => {
+    const b = $(id), ids = new Set(); held.set(id, ids);
+    const release = (e) => { if (!ids.delete(e.pointerId)) return; if (!ids.size) b.classList.remove('down'); if (sync) sync(ids.size > 0); };
+    b.addEventListener('pointerdown', (e) => { if (ids.has(e.pointerId)) return; ids.add(e.pointerId); cap(b, e.pointerId); b.classList.add('down'); onDown(); if (sync) sync(true); e.preventDefault(); e.stopPropagation(); });
+    b.addEventListener('pointerup', release); b.addEventListener('pointercancel', release); b.addEventListener('lostpointercapture', release);
+  };
+  for (const [id, k] of [['b-attack', 'attack'], ['b-sling', 'sling'], ['b-dodge', 'dodge'], ['b-parry', 'parry'], ['b-exec', 'execute']])
+    holdBtn(id, () => press(k), id === 'b-attack' ? (v) => { IN.sprintBtn = v; } : null);
   const bLock = $('b-lock'); if (bLock) bLock.addEventListener('pointerdown', (e) => { toggleLockOn(); e.preventDefault(); e.stopPropagation(); });
   $('story').addEventListener('pointerdown', (e) => { if (G.skipStory) G.skipStory(); e.preventDefault(); });
   $('story').addEventListener('click', (e) => { if (e.detail === 0 && G.skipStory) G.skipStory(); }); // keyboard Enter/Space on the skip button
-  { const b = $('b-push'); b.addEventListener('pointerdown', (e) => { IN.push = true; b.classList.add('down'); audioInit(); e.preventDefault(); e.stopPropagation(); }); const up = () => { IN.push = false; b.classList.remove('down'); }; b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); b.addEventListener('pointerleave', up); }
-  // camera drag (touch on right side / mouse anywhere on canvas)
-  let did = null, lx = 0, moved = 0, downBtn = 0;
-  canvas.addEventListener('pointerdown', (e) => { did = e.pointerId; lx = e.clientX; moved = 0; downBtn = e.button; canvas.setPointerCapture(did); audioInit(); });
-  canvas.addEventListener('pointermove', (e) => { if (e.pointerId !== did) return; const dx = e.clientX - lx; lx = e.clientX; moved += Math.abs(dx); if (moved > 6) { CAM.yaw -= dx * 0.006 * SETTINGS.cameraSens; CAM.lastDrag = now(); } });
-  canvas.addEventListener('pointerup', (e) => { if (e.pointerId !== did) return; did = null; if (e.pointerType === 'mouse' && moved <= 6 && G.phase === 'play') press(downBtn === 2 ? 'sling' : 'attack'); });
+  holdBtn('b-push', () => audioInit(), (v) => { IN.push = v; });
+  // Camera drag (touch on empty screen / mouse on canvas): the first
+  // canvas finger owns it until release/cancel; a second finger, the
+  // stick or a combat button never steals or resets it.
+  let did = null, lx = 0, sx = 0, dragging = false, downBtn = 0;
+  canvas.addEventListener('pointerdown', (e) => { if (did !== null || (e.pointerType === 'mouse' && e.button === 1)) return; did = e.pointerId; lx = sx = e.clientX; dragging = false; downBtn = e.button; cap(canvas, did); audioInit(); });
+  canvas.addEventListener('pointermove', (e) => { if (e.pointerId !== did) return; const dx = e.clientX - lx; lx = e.clientX; if (!dragging && Math.abs(e.clientX - sx) <= 6) return; CAM.yaw -= (dragging ? dx : e.clientX - sx) * 0.006 * SETTINGS.cameraSens; dragging = true; CAM.lastDrag = now(); });
+  const endDrag = (click) => (e) => { if (e.pointerId !== did) return; did = null; if (click && e.pointerType === 'mouse' && !dragging && G.phase === 'play') press(downBtn === 2 ? 'sling' : 'attack'); };
+  canvas.addEventListener('pointerup', endDrag(true));
+  canvas.addEventListener('pointercancel', endDrag(false));
+  canvas.addEventListener('lostpointercapture', endDrag(false));
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+  // Blur/backgrounding can swallow pointerup: never leave stuck inputs.
+  const resetTouch = () => { sid = null; did = null; IN.x = IN.y = 0; IN.push = false; IN.sprintBtn = false; IN.keys = {}; held.forEach((ids) => ids.clear()); document.querySelectorAll('#touch .down').forEach((b) => b.classList.remove('down')); homeStick(); };
+  addEventListener('blur', resetTouch);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) resetTouch(); });
   addEventListener('keydown', (e) => {
     if (isTypingTarget(e)) return; // typing a name/chat/room code must not attack/dodge/pause
     IN.keys[e.code] = true; audioInit();
@@ -2788,7 +2807,7 @@ window.addEventListener('gamepadconnected', (e) => {
   SFX.shofar && SFX.shofar();
 });
 window.addEventListener('gamepaddisconnected', () => {
-  GP.connected = false; GP.lastButtons={}; IN.kx=0; IN.ky=0; IN.push=false;
+  GP.connected = false; GP.lastButtons={}; IN.kx=0; IN.ky=0; IN.pushPad=false;
   const wasPlaying=typeof G!=='undefined'&&(G.phase==='play'||G.phase==='adullam')&&!G.paused;
   if(wasPlaying)togglePause(true);
   toast(wasPlaying?'🎮 CONTROLLER DISCONNECTED — PAUSED':'🎮 CONTROLLER DISCONNECTED', 3500); announceSr('announce.controllerDisconnected',{},true);
@@ -2836,7 +2855,7 @@ function pollGamepad(dt = 1 / 60) {
   // pauses/resumes. Gameplay buttons never leak through a dialog.
   const ui = topUiScreen();
   if (ui || G.paused || (G.phase !== 'play' && G.phase !== 'adullam')) {
-    IN.kx = 0; IN.ky = 0; IN.push = false;
+    IN.kx = 0; IN.ky = 0; IN.pushPad = false;
     const root = ui || $('paused');
     const items = visibleFocusables(root);
     const moveFocus = (dx, dy) => {
@@ -2906,7 +2925,7 @@ function pollGamepad(dt = 1 / 60) {
   if (isPress(5)) { toggleLockOn && toggleLockOn(); }
 
   // Button 6 (LT / L2 trigger): Push pillars / Secondary
-  IN.push = gp.buttons[6] && (typeof gp.buttons[6] === 'object' ? gp.buttons[6].value > 0.4 : gp.buttons[6] > 0.4);
+  IN.pushPad = !!(gp.buttons[6] && (typeof gp.buttons[6] === 'object' ? gp.buttons[6].value > 0.4 : gp.buttons[6] > 0.4));
 
   // Button 7 (RT / R2 trigger): Heavy attack / Sling release
   if (isPress(7)) { press('sling'); }
@@ -3100,7 +3119,7 @@ function damagePlayer(dmg, from) {
   dmgText(P.headPos(new THREE.Vector3()), '-' + Math.round(dmg));
   const st = STATS();
   if (P.hp <= st.maxHp * 0.25 && !G.angelUsed && P.hp > -999) { if (P.hp < 1) P.hp = 1; startAngel(); return; }
-  if (P.hp <= 0) { G.deaths=(G.deaths||0)+1; P.hp = 0; P.state = 'dead'; P.st = 0; P.play('Death01', { loop: false, fade: 0.1 }); LOG('player_dead'); announceSr('announce.defeat',{},true); after(2200, () => { if (P.state === 'dead') { G.phase = 'lost'; if(G.isEndless)return; $('lverse').innerHTML = LEVEL === 1 && G.stage === 'escape' ? '“…and David fled, and escaped that night.”<span>1 Samuel 19:10 (KJV) · Rise and run again</span>' : LEVEL === 6 ? '“For by thee I have run through a troop; and by my God have I leaped over a wall.”<span>Psalm 18:29 (KJV)</span>' : LEVEL === 5 ? '“…is not the LORD gone out before thee?”<span>Judges 4:14 (KJV)</span>' : LEVEL === 4 ? '“Be strong and of a good courage, fear not, nor be afraid of them: for the LORD thy God, he it is that doth go with thee…”<span>Deuteronomy 31:6 (KJV)</span>' : LEVEL === 9 ? '“When thou passest through the waters, I will be with thee.”<span>Isaiah 43:2 (KJV)</span>' : LEVEL === 8 ? '“The LORD is my light and my salvation; whom shall I fear?”<span>Psalm 27:1 (KJV)</span>' : LEVEL === 7 ? '“Be strong and of a good courage; be not afraid…for the LORD thy God is with thee whithersoever thou goest.”<span>Joshua 1:9 (KJV)</span>' : LEVEL === 3 ? '“But thou, O LORD, art a shield for me; my glory, and the lifter up of mine head.”<span>Psalm 3:3 (KJV)</span>' : LEVEL === 2 ? '“Not by might, nor by power, but by my spirit, saith the LORD of hosts.”<span>Zechariah 4:6 (KJV)</span>' : '“The LORD that delivered me out of the paw of the lion, and out of the paw of the bear, he will deliver me out of the hand of this Philistine.”<span>1 Samuel 17:37 (KJV)</span>'; show('lose'); } }); return; }
+  if (P.hp <= 0) { G.deaths=(G.deaths||0)+1; SESSION.deaths++; P.hp = 0; P.state = 'dead'; P.st = 0; P.play('Death01', { loop: false, fade: 0.1 }); LOG('player_dead'); announceSr('announce.defeat',{},true); after(2200, () => { if (P.state === 'dead') { G.phase = 'lost'; if(G.isEndless)return; $('lverse').innerHTML = LEVEL === 1 && G.stage === 'escape' ? '“…and David fled, and escaped that night.”<span>1 Samuel 19:10 (KJV) · Rise and run again</span>' : LEVEL === 6 ? '“For by thee I have run through a troop; and by my God have I leaped over a wall.”<span>Psalm 18:29 (KJV)</span>' : LEVEL === 5 ? '“…is not the LORD gone out before thee?”<span>Judges 4:14 (KJV)</span>' : LEVEL === 4 ? '“Be strong and of a good courage, fear not, nor be afraid of them: for the LORD thy God, he it is that doth go with thee…”<span>Deuteronomy 31:6 (KJV)</span>' : LEVEL === 9 ? '“When thou passest through the waters, I will be with thee.”<span>Isaiah 43:2 (KJV)</span>' : LEVEL === 8 ? '“The LORD is my light and my salvation; whom shall I fear?”<span>Psalm 27:1 (KJV)</span>' : LEVEL === 7 ? '“Be strong and of a good courage; be not afraid…for the LORD thy God is with thee whithersoever thou goest.”<span>Joshua 1:9 (KJV)</span>' : LEVEL === 3 ? '“But thou, O LORD, art a shield for me; my glory, and the lifter up of mine head.”<span>Psalm 3:3 (KJV)</span>' : LEVEL === 2 ? '“Not by might, nor by power, but by my spirit, saith the LORD of hosts.”<span>Zechariah 4:6 (KJV)</span>' : '“The LORD that delivered me out of the paw of the lion, and out of the paw of the bear, he will deliver me out of the hand of this Philistine.”<span>1 Samuel 17:37 (KJV)</span>'; show('lose'); } }); return; }
   if (!P._rage && (P.state !== 'attack' || dmg > 20)) { P.state = 'hit'; P.st = 0; P.play('Hit_Chest', { loop: false, ts: 1.4, restart: true, fade: 0.08 }); }
 }
 function inputVec() {
@@ -4613,16 +4632,6 @@ async function bossFight(isRetry = false) {
 }
 function clearDead() { for (const e of G.enemies) if (!e.gone) { e.remove(); scene.remove(e.bar); } G.enemies = []; attackers = 0; }
 const WIN_TXT = {
-  11: {
-    h2: 'The angel went out that night',
-    verse: '“And it came to pass that night, that the angel of the LORD went out, and smote in the camp of the Assyrians an hundred fourscore and five thousand.”<span>2 Kings 19:35 (KJV)</span>',
-    bridge: 'The angel of the LORD defended Jerusalem and slew the one hundred and eighty-five thousand in a single night. Through the centuries of exile and storm, God proved that salvation belongs to Him alone…'
-  },
-  12: {
-    h2: 'Out of the belly of hell',
-    verse: '“Salvation is of the LORD. And the LORD spake unto the fish, and it vomited out Jonah upon the dry land.”<span>Jonah 2:9–10 (KJV)</span>',
-    bridge: 'Jonah was vomited upon the dry land, alive and delivered from the belly of the deep. His journey revealed that God’s salvation extends from the greatest armies to the darkest abyss of the sea…'
-  },
   10: {
     h2: 'The fire of the LORD fell',
     verse: '“The LORD, he is the God; the LORD, he is the God.”<span>1 Kings 18:39 (KJV)</span>',
@@ -4686,7 +4695,7 @@ const WIN_TXT = {
 };
 function winGame() {
   haptic && haptic('win');
-  G.phase = 'won'; $('boss-wrap').classList.add('hidden'); SFX.win(); if(P&&P.alive)P.play('Dance_Loop',{ts:0.85}); for(const a of ALLIES)if(!a.down)a.play('Dance_Loop',{ts:0.8}); LOG('win', { level: LEVEL });
+  G.phase = 'won'; $('boss-wrap').classList.add('hidden'); SFX.win(); if(P&&P.alive)P.play('Dance_Loop',{ts:0.85}); for(const a of ALLIES)if(!a.down)a.play('Dance_Loop',{ts:0.8}); LOG('win', { level: LEVEL }); SESSION.won.add(LEVEL);
   const FEAT_BY_RUN = { 1:'goliath', 4:'lion_snow', 5:'kishon_flood', 6:'barley_stand', 7:'jericho_shofar', 8:'gideon_torch', 9:'daniel_den', 10:'carmel_fire', 11:'hezekiah_angel', 12:'jonah_deep' };
   if (FEAT_BY_RUN[LEVEL]) unlockFeat(FEAT_BY_RUN[LEVEL]);
   if (LEVEL === 2 && G.kills >= 30) unlockFeat('lehi_heaps');
@@ -6755,7 +6764,7 @@ async function startEndlessHorde(mode='laststand',seed=null,challenge=null,varia
   LEVEL=1;UPG=UPG1;G.coins=SAVE.coins;G.armour=SAVE.armour;G.up=Object.assign(UP0(),SAVE.up);G._joshuaCoins=false;G._jawKills=0;G._chariotT=0;G._brookStoneReady=false;
   G.isEndless=true;G.endlessMode=mode;G.weeklyBossKind=mode==='weekly'?weeklyBoss().kind:null;G.endlessSeed=seed||(mode==='daily'?dailySeed():mode==='weekly'?weeklyBoss().seed:`laststand-${Date.now()}`);
   G.hordeWave=1;G.kills=0;G.parries=0;G.deaths=0;G.relics=[];G.covenant=null;G.blessings=[];G.blessingMods={dmg:1,spirit:1,cd:1,parry:0,maxHp:0};G.extracted=false;G.endlessT0=now();G.t0=now();G.phase='play';
-  if(!SAVE.growth)SAVE=normalizeSave(SAVE);SAVE.growth.runs++;trackGrowth('endless_start',{mode,seed:G.endlessSeed});
+  if(!SAVE.growth)SAVE=normalizeSave(SAVE);SAVE.growth.runs++;SESSION.endless++;trackGrowth('endless_start',{mode,seed:G.endlessSeed});
   buildWorld(variant.world);makeHero();if(P.look!==variant.hero){P.remove();P=new Actor(variant.hero,1.02,variant.hero);P.pos.set(0,0,10);ground(P);P.yaw=Math.PI;P.play('Idle_Loop');}setLevelUI();$('who-name').textContent=mode==='daily'?`DAILY · ${variant.short}`:mode==='weekly'?'WEEKLY BOSS':variant.short;updateHeroArmorVisuals();spawnAllies(variant.allies);toast(`<b>${variant.name.toUpperCase()}</b><br>${variant.objective}<br><i>${variant.hazard}</i>`,4200);
   $('hud').classList.remove('hidden');if(isTouch||BOT)$('touch').classList.remove('hidden');
   if(G.challengeTarget)toastText(`Friend challenge: beat ${G.challengeTarget.score.toLocaleString()} by ${G.challengeTarget.name}`,4200);
@@ -6826,6 +6835,7 @@ function betaDiagnostics(){
     `version: ${BUILD_VERSION} · chapters: 36 · online: hidden/disabled by default · realism: dev-only, not in public build`,
     `date/time: ${new Date().toISOString()} · wave: ${G.hordeWave||G.wave||'-'} · endless variant: ${G.endlessVariant||'-'} · boss: ${G.boss?G.boss.kind||'boss':'-'}`,
     `level/world: ${LEVEL}/${WORLD} · phase: ${G.phase} · stage: ${G.stage || '-'} · chapters done: ${done}/36`,
+    `session: ${sessionLine(true)}`,
     `fps: ${G.fps || 0} · quality: ${QUALITY} · DPR: ${DPR.toFixed(2)} · draw calls: ${renderer.info.render.calls} · tris: ${renderer.info.render.triangles}`,
     `cpu update/render ms: ${(G.cpuU || 0).toFixed(1)}/${(G.cpuR || 0).toFixed(1)} · frame median/p95/long/worst: ${perfSummary(G.frameMs||[]).medianMs}/${perfSummary(G.frameMs||[]).p95Ms}/${perfSummary(G.frameMs||[]).longFrames}/${perfSummary(G.frameMs||[]).worstMs}ms · load ms: ${nav ? Math.round(nav.duration) : 'n/a'}`,
     `device: touch=${isTouch} cores=${navigator.hardwareConcurrency || '?'} memoryGB=${navigator.deviceMemory || '?'} screen=${innerWidth}x${innerHeight} standalone=${!!(window.matchMedia && matchMedia('(display-mode: standalone)').matches)} input=${isTouch ? 'touch' : 'keyboard/mouse'} ua=${navigator.userAgent}`,
@@ -6836,13 +6846,17 @@ function betaDiagnostics(){
   ].join('\n');
 }
 function renderDiagnostics(){ const el = $('beta-diagnostics'); if (el) el.textContent = betaDiagnostics(); }
+function sessionLine(best) {
+  const s = Math.floor((Date.now() - SESSION.t0) / 1000), list = (a) => [...a].sort((x, y) => x - y).join(',') || 'none';
+  return `session ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')} · chapters attempted ${list(SESSION.tried)} (${SESSION.attempts} starts/retries) · won ${list(SESSION.won)} · deaths ${SESSION.deaths} · endless runs ${SESSION.endless}` + (best ? ` · endless best ${(SAVE.growth?.bestScore || 0).toLocaleString()} (wave ${SAVE.highWave || 0})` : '') + ` · ${QUALITY} · ${G.fps || 0}fps`;
+}
 function renderSessionSummary(){
   const el = $('beta-session-summary'); if (!el) return;
   if (!I18N) ensureI18n();
   const done = Object.keys(SAVE.done || {}).filter(k => SAVE.done[k]).length;
   el.textContent = i18n(SETTINGS.lang || 'en', 'settings.sessionSummary', {
     done, score: (SAVE.growth?.bestScore || 0).toLocaleString(), wave: SAVE.highWave || 0,
-  });
+  }) + ' · ' + sessionLine();
 }
 async function copyBetaReport(){
   const text = betaDiagnostics();
@@ -7293,7 +7307,7 @@ function startLevel() {
   requestRunToken();
   show('title', false); show('win', false); $('hud').classList.remove('hidden'); if (isTouch || BOT) $('touch').classList.remove('hidden');
   SAVE.level = LEVEL; writeSave(); G.cine = null; if(LEVEL===1&&!Object.keys(SAVE.done||{}).length&&!BOT)after(900,()=>toast(`<b>${tr(SETTINGS.lang,'firstFight')}</b>`,4200));
-  resetRun(true); if(LEVEL<=12)book1Dressing(); MOSES.play('Idle_Loop'); MOSES.obj.visible = true; LOG('level_start', { level: LEVEL });
+  resetRun(true); if(LEVEL<=12)book1Dressing(); MOSES.play('Idle_Loop'); MOSES.obj.visible = true; SESSION.tried.add(LEVEL); SESSION.attempts++; LOG('level_start', { level: LEVEL });
   if (LEVEL === 2 && BOT && Q.get('dev') === 'temple') { resetRun(false); finale(true); } else if (LEVEL === 3 && BOT && Q.get('dev') === 'king') { G.t0 = now(); kingFight(); } else if (LEVEL === 3 && BOT && Q.get('dev') === 'end') { G.t0 = now(); endingL3(); } else if (LEVEL === 3) flow3(); else if (LEVEL === 4 && BOT && Q.get('dev') === 'pit') { G.t0 = now(); pitFight(); } else if (LEVEL === 4 && BOT && Q.get('dev') === 'egypt') { G.t0 = now(); egyptFight(); } else if (LEVEL === 4) flow4(); else if (LEVEL === 5 && BOT && Q.get('dev') === 'chariots') { G.t0 = now(); chariotSeq(); } else if (LEVEL === 5 && BOT && Q.get('dev') === 'river') { G.t0 = now(); riverSeq(); } else if (LEVEL === 5 && BOT && Q.get('dev') === 'pursue') { G.t0 = now(); pursueSisera(); } else if (LEVEL === 5) flow5(); else if (LEVEL === 6 && BOT && Q.get('dev') === 'barley') { G.t0 = now(); barleySeq(); } else if (LEVEL === 6 && BOT && Q.get('dev') === 'lentil') { G.t0 = now(); lentilSeq(); } else if (LEVEL === 6 && BOT && Q.get('dev') === 'well') { G.t0 = now(); wellSeq(); } else if (LEVEL === 6) flow6(); else if (LEVEL>=13) flowGrowthChapter(); else if (LEVEL === 7) flow7(); else if (LEVEL === 11) flow11(); else if (LEVEL === 12) flow12(); else if (LEVEL === 10) flow10(); else if (LEVEL === 9) flow9(); else if (LEVEL === 8) flow8(); else if (LEVEL === 2) flow2(); else if (BOT && Q.get('dev') === 'escape') { G.t0 = now(); runEscape(false); } else if (BOT && Q.get('dev') === 'jub') { G.t0 = now(); afterGoliath(); } else { cinemaIntro().then(() => flow()); }
 }
 $('btn-start').onclick = async () => {
@@ -7303,7 +7317,7 @@ $('btn-start').onclick = async () => {
 };
 $('btn-again').onclick = () => { buildWorld(WORLD_OF(LEVEL)); startLevel(); };
 $('btn-next').onclick = () => { const nx = NEXT_RUN(LEVEL); if (nx) { switchLevel(nx); startLevel(); } else goTitle(); };
-$('btn-retry').onclick = () => { bumpFlow(); const esc = LEVEL === 1 && G.stage === 'escape'; show('lose', false); resetRun(false); if (esc) { runEscape(true); return; } G.phase = 'play'; if (LEVEL <= 6 && (G.resumeWave ?? 0) < curWaves().length) runWaves(G.resumeWave ?? 0); else if (LEVEL === 4) { if (G.resumeWave >= 4) egyptFight(); else pitFight(); } else if (LEVEL === 5) { if (G.resumeWave >= 4) pursueSisera(); else if (G.resumeWave >= 3) riverSeq(); else chariotSeq(); } else if (LEVEL === 6) { if (G.resumeWave >= 4) wellSeq(); else if (G.resumeWave >= 3) lentilSeq(); else barleySeq(); } else if (LEVEL>=13) { flowGrowthChapter(true); return; } else if (LEVEL === 11) { flow11(); return; } else if (LEVEL === 12) { flow12(); return; } else if (LEVEL === 10) { flow10(); return; } else if (LEVEL === 9) { flow9(); return; } else if (LEVEL === 8) { flow8(); return; } else if (LEVEL === 7) { flow7(); return; } else if (LEVEL === 2) finale(true); else if (LEVEL === 3) { if (G.resumeWave >= 4) chaseToHobah(); else kingFight(); } else { G.bossRetrying = true; bossFight(true); } };
+$('btn-retry').onclick = () => { bumpFlow(); SESSION.tried.add(LEVEL); SESSION.attempts++; const esc = LEVEL === 1 && G.stage === 'escape'; show('lose', false); resetRun(false); if (esc) { runEscape(true); return; } G.phase = 'play'; if (LEVEL <= 6 && (G.resumeWave ?? 0) < curWaves().length) runWaves(G.resumeWave ?? 0); else if (LEVEL === 4) { if (G.resumeWave >= 4) egyptFight(); else pitFight(); } else if (LEVEL === 5) { if (G.resumeWave >= 4) pursueSisera(); else if (G.resumeWave >= 3) riverSeq(); else chariotSeq(); } else if (LEVEL === 6) { if (G.resumeWave >= 4) wellSeq(); else if (G.resumeWave >= 3) lentilSeq(); else barleySeq(); } else if (LEVEL>=13) { flowGrowthChapter(true); return; } else if (LEVEL === 11) { flow11(); return; } else if (LEVEL === 12) { flow12(); return; } else if (LEVEL === 10) { flow10(); return; } else if (LEVEL === 9) { flow9(); return; } else if (LEVEL === 8) { flow8(); return; } else if (LEVEL === 7) { flow7(); return; } else if (LEVEL === 2) finale(true); else if (LEVEL === 3) { if (G.resumeWave >= 4) chaseToHobah(); else kingFight(); } else { G.bossRetrying = true; bossFight(true); } };
 $('btn-pause').onclick = () => togglePause();
 $('btn-resume').onclick = () => togglePause(false);
 $('btn-restart').onclick = () => { location.reload(); };
@@ -7387,7 +7401,7 @@ function renderTitle() {
     : LEVEL === 2
     ? (isTouch ? 'Left thumb: move · Right: <b>JAWBONE</b>, <b>SPIRIT</b>, <b>DODGE</b> · <b>PUSH</b> at the pillars' : 'WASD move · Click / J jawbone · Right-click / K Spirit · Space dodge · Hold R to push the pillars')
     : (isTouch ? 'Left thumb: move · Right: <b>STAFF</b>, <b>SLING</b>, <b>DODGE</b> · In the escape: <b>SPRINT</b>, <b>HIDE</b>, <b>ROLL</b>' : 'WASD move · Click / J staff · Right-click / K sling · Space dodge · Escape: Shift sprint, C hide · Q/E camera');
-  $('tcontrols').innerHTML += (isTouch ? ' · <b>PARRY</b> as the blow lands · <b>LOCK</b> a target · <b>EXECUTE</b> when vulnerable' : ' · F parry as the blow lands · X execute when vulnerable · Tab lock-on · Esc pause') + ' · Controller: D-pad/stick menus · A confirm · B back · Start pause';
+  $('tcontrols').innerHTML += (isTouch ? ' · <b>PARRY</b> as the blow lands · <b>LOCK</b> a target · <b>EXECUTE</b> when vulnerable · Drag empty screen to turn camera · Hold attack to sprint' : ' · F parry as the blow lands · X execute when vulnerable · Tab lock-on · Esc pause') + ' · Controller: D-pad/stick menus · A confirm · B back · Start pause';
 }
 function makeHero() {
   if (P) P.remove();
@@ -7516,7 +7530,7 @@ $('set-narr').onclick = () => { SETTINGS.narr = !SETTINGS.narr; saveSettings(); 
 $('btn-reset').onclick = async e => { e.preventDefault(); await ensureI18n(); if (!confirm(I18N ? i18n(SETTINGS.lang || 'en', 'menu.resetConfirm') : 'Reset all saved progress? This cannot be undone.')) return; try { for (const k of [SAVE_KEY, SAVE_KEY_V1, SAVE_KEY + '-backup-before-import', SAVE_KEY + '-quarantine']) localStorage.removeItem(k); } catch (e) { } location.href = location.pathname; };
 
 // QA hook
-window.__elah = { G, camera, scene, version:BUILD_VERSION, settings:()=>SETTINGS, errors:()=>ERROR_RING.slice(), diagnostics: () => betaDiagnostics(), overlay: () => BOOK2_OVERLAY ? { terrain: BOOK2_OVERLAY.userData.terrain, stats: BOOK2_OVERLAY.userData.stats, hazardZones: BOOK2_OVERLAY.userData.hazardZones } : null, growth: () => ({ mode:G.endlessMode, variant:G.endlessVariant, nonCombat:!!G.nonCombat, seed:G.endlessSeed, wave:G.hordeWave, score:typeof endlessScore==='function'?endlessScore(!!G.extracted):0, challenge:typeof currentChallenge==='function'?currentChallenge():null, card:typeof makeRecordCard==='function'?(()=>{const c=makeRecordCard();return {w:c.width,h:c.height,data:c.toDataURL('image/png').length}})():null, save:SAVE.growth, objective:G.objective||null, perf:perfSummary(G.frameMs||[]) }), get calls() { G.wantCalls = true; return G.calls || null; }, get quality() { return QUALITY; }, bindStats() { let a = null; BASE.traverse(o => { if (o.isSkinnedMesh && o.name === 'SuperHero_Male') a = o.geometry.attributes.aBind; }); const rows = {}; for (let i = 0; i < a.count; i++) { const y = a.getY(i), z = a.getZ(i), x = a.getX(i); if (y < 1.45 || Math.abs(x) > 0.12) continue; const k = y.toFixed(2); const r = rows[k] || (rows[k] = { zmax: -9, zmin: 9, xmax: 0, n: 0 }); r.zmax = Math.max(r.zmax, z); r.zmin = Math.min(r.zmin, z); r.xmax = Math.max(r.xmax, Math.abs(x)); r.n++; } return rows; }, faceshot(kind, look, sc) {
+window.__elah = { G, camera, scene, version:BUILD_VERSION, settings:()=>SETTINGS, errors:()=>ERROR_RING.slice(), diagnostics: () => betaDiagnostics(), session: () => sessionLine(true), input: () => ({ x: IN.x, y: IN.y, push: !!pushHeld(), sprint: !!IN.sprintBtn, yaw: CAM.yaw }), overlay: () => BOOK2_OVERLAY ? { terrain: BOOK2_OVERLAY.userData.terrain, stats: BOOK2_OVERLAY.userData.stats, hazardZones: BOOK2_OVERLAY.userData.hazardZones } : null, growth: () => ({ mode:G.endlessMode, variant:G.endlessVariant, nonCombat:!!G.nonCombat, seed:G.endlessSeed, wave:G.hordeWave, score:typeof endlessScore==='function'?endlessScore(!!G.extracted):0, challenge:typeof currentChallenge==='function'?currentChallenge():null, card:typeof makeRecordCard==='function'?(()=>{const c=makeRecordCard();return {w:c.width,h:c.height,data:c.toDataURL('image/png').length}})():null, save:SAVE.growth, objective:G.objective||null, perf:perfSummary(G.frameMs||[]) }), get calls() { G.wantCalls = true; return G.calls || null; }, get quality() { return QUALITY; }, bindStats() { let a = null; BASE.traverse(o => { if (o.isSkinnedMesh && o.name === 'SuperHero_Male') a = o.geometry.attributes.aBind; }); const rows = {}; for (let i = 0; i < a.count; i++) { const y = a.getY(i), z = a.getZ(i), x = a.getX(i); if (y < 1.45 || Math.abs(x) > 0.12) continue; const k = y.toFixed(2); const r = rows[k] || (rows[k] = { zmax: -9, zmin: 9, xmax: 0, n: 0 }); r.zmax = Math.max(r.zmax, z); r.zmin = Math.min(r.zmin, z); r.xmax = Math.max(r.xmax, Math.abs(x)); r.n++; } return rows; }, faceshot(kind, look, sc) {
     // QA: one character, close on the face, in this world's light
     if (window._fs) window._fs.remove(); if (window._vs) { window._vs.forEach(x => x.remove()); window._vs = null; } const a = new Actor(kind, sc || 1, look); window._fs = a; a.pos.set(P.pos.x + 30, 0, P.pos.z); a.pos.y = groundMin(a.pos.x, a.pos.z, 0.4 * (sc || 1)); a.yaw = 0; a.play('Idle_Loop'); a.update(0.6);
     const h = a.headPos(new THREE.Vector3()); G.phase = 'cine'; const d = (window._fsd || 0.5) * (sc || 1); G.cine = { pos: new THREE.Vector3(h.x + d * 0.3, h.y + (window._fsy || 0) * (sc || 1), h.z + d), look: h.clone().add(new THREE.Vector3(0, -0.07 * (sc || 1) + (window._fsy || 0) * 0.5 * (sc || 1), 0)), snap: true }; return h.toArray(); },

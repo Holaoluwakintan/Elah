@@ -181,7 +181,7 @@ Accessibility:
   non-combat controls; keep visual size if desired. Acceptance: every
   tappable element outside combat measures ≥44×44 CSS px hit area on a
   360px-wide phone.
-- [ ] **P1-2 · Small text.** 9–11px is pervasive: touch labels 9px
+- [x] **P1-2 · Small text.** *(Code floor closed 2026-12-24: 12px for read-to-act text incl. story-skip, verse refs, level-card arc chip and hidden-online MP labels; touch-button labels stay 10px inside fixed circular buttons, decorative logo sub-line can clamp to 11px. Arm's-length check on the smallest real device still required.)* 9–11px is pervasive: touch labels 9px
   (`style.css:45`), parry/lock labels 8px (`style.css:464,489`), settings
   labels/notes 11px (`style.css:226,230`), segmented 10px
   (`style.css:228`), goal 11px (`style.css:171`), wave 12px
@@ -192,7 +192,7 @@ Accessibility:
   grow or are accepted as icon+position cues only after beta evidence
   that players learn them. Acceptance: settings + story card + pause
   readable at arm's length on the smallest matrix device (script §6).
-- [ ] **P1-3 · Contrast weak spots.** Core text passes (above), but:
+- [x] **P1-3 · Contrast weak spots.** *(Closed in code 2026-12-24: named colours raised, HUD pills, 27/27 contrast-gate pairs, `prefers-contrast: more` now gets solid black/white/gold backing and undimmed notes. Brightest-level screenshot spot-check on device still required.)* Core text passes (above), but:
   PWA dismiss `#6a5a40` ≈2.99:1 (`style.css:704`), cinema location
   `#806040` ≈3.67:1 (`style.css:624-629`), cinema-skip white at 30–70%
   opacity (`style.css:646-656`), `.tfoot` at 55% opacity
@@ -216,7 +216,7 @@ Accessibility:
   a backing panel / size step if beta readers struggle. Acceptance:
   subtitles OFF → story verses hidden, toasts and prompts still visible;
   subtitles ON → all readable over bright scenes.
-- [ ] **P1-5 · ARIA gaps outside the main dialogs.** `#mp-modal`
+- [ ] **P1-5 · ARIA gaps outside the main dialogs.** *(Mostly closed since audit: mp/lb are labelled dialogs with focus trap, inputs labelled, save-backup group labelled, lb close/tabs 44px, decorative/duplicate HUD text aria-hidden. Still open, needs `js/game.js`: MP mode cards are click-only divs (no keyboard/pressed state), leaderboard tabs don't expose selected state, level cards don't announce done state, toggle labels aren't programmatically associated. Must land before online is unhidden.)* `#mp-modal`
   (`index.html:263`) and `#lb-modal` (`index.html:363`) have no
   `role="dialog"`/`aria-modal`/`aria-labelledby`, are not in
   `DIALOG_IDS` (`js/game.js:2805`), so no focus trap/restore; lb-close
@@ -237,7 +237,7 @@ Accessibility:
   class applied at `js/game.js:6962`). Acceptance: keyboard + screen
   reader pass over menu → levels → settings → pause with no unlabelled
   control; mp/lb pass before online gate opens.
-- [ ] **P1-6 · Focus visibility in menus.** `:focus-visible` exists
+- [x] **P1-6 · Focus visibility in menus.** *(Closed: PLAY is focused on menu show only when last input was keyboard/gamepad; `:focus-visible` covers button/a/input/select/textarea/summary/[tabindex]; gold buttons get a white+dark double ring so focus doesn't vanish on gold.)* `:focus-visible` exists
   (`style.css:922`) but menu/title are not dialogs, so initial focus on
   load is body; a keyboard/gamepad player must Tab/D-pad to discover
   focus. Gamepad handles this (`focusFirstIn`, `js/game.js:2660-2695`);
@@ -278,7 +278,7 @@ Controller / touch polish:
   in Settings when a pad is connected. Acceptance: yank pad mid-fight →
   game paused, reconnect → resume works, no stuck inputs
   (`IN.kx/ky/push` cleared — cf. dialog branch `js/game.js:2656`).
-- [ ] **P1-10 · Menu density at short heights.** Menu stacks Play,
+- [x] **P1-10 · Menu density at short heights.** *(Verified 2026-12-24: `npm run test:short-height` passes — PLAY fully visible/hittable without scroll at 640×360, 740×360, 844×390, 915×412 in the public bundle, headless Chromium. Real-device pass still required.)* Menu stacks Play,
   Last Stand, Daily, 5 variant ghosts, next-goal, growth summary,
   Season, Adullam, continue line, Levels/Feats/Settings/Realism,
   footer (`index.html:86-102`) with height-based compression
@@ -497,3 +497,7 @@ from recorded attempts/deaths, one variable at a time, retest fresh.
 ## Implementation update — 2026-12-23 sequential build
 
 Visible `2.0.0-beta.1`, local error ring in diagnostics, 44px chrome targets, subtitle/toast decoupling, subtitle size/high-contrast, camera sensitivity, keyboard remapping, difficulty options and gamepad-disconnect auto-pause are implemented and covered by unit/project/browser checks where available. Remaining P1/P2 items above still require human/device evidence before launch claims.
+
+## Implementation update — 2026-12-24 a11y/environment batch
+
+P1-2/P1-3/P1-6/P1-10 closed in code (see notes on each item); P1-5 narrowed to four `js/game.js` wiring items (MP mode-card keyboard/state, leaderboard tab selected state, level-card done announcement, toggle label association) that must land before online is ever unhidden. Yorùbá remains DRAFT. This batch was byte-negative in the shell (dead overridden CSS removed); perf ceilings were not raised.

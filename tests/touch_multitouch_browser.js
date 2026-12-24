@@ -1,0 +1,166 @@
+// P1-8/P1-12 browser acceptance: simultaneous stick + combat-button hold +
+// camera drag must not fight; a second finger never steals the camera or
+// cancels another finger's sprint/push hold; cancel/blur clear stuck input.
+// Also checks the facilitator session summary is visible in Settings and
+// included in the copy/download diagnostics export.
+// Serves the dev source (window.__elah QA hook); synthetic PointerEvents
+// stand in for fingers, labelled as such — not a real-device claim.
+// Usage: node tests/touch_multitouch_browser.js
+const fs = require('fs');
+const http = require('http');
+const os = require('os');
+const path = require('path');
+const { spawn } = require('child_process');
+
+const ROOT = path.join(__dirname, '..');
+const CHROME_CANDIDATES = [process.env.ELAH_CHROME, path.join(process.env.HOME || '', '.cache/elah-chrome/chrome-linux64/chrome'), '/opt/meta-chromium/chrome', 'chromium', 'chromium-browser', 'google-chrome', 'google-chrome-stable'].filter(Boolean);
+const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml', '.jpg': 'image/jpeg', '.png': 'image/png', '.glb': 'model/gltf-binary', '.mp3': 'audio/mpeg' };
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+function serve() {
+  return new Promise(resolve => {
+    const server = http.createServer((req, res) => {
+      const rel = decodeURIComponent(req.url.split('?')[0]).replace(/^\//, '') || 'index.html';
+      const file = path.join(ROOT, rel);
+      if (!file.startsWith(ROOT) || !fs.existsSync(file) || !fs.statSync(file).isFile()) { res.writeHead(404); res.end(); return; }
+      res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-store' });
+      fs.createReadStream(file).pipe(res);
+    });
+    server.listen(0, '127.0.0.1', () => resolve({ server, port: server.address().port }));
+  });
+}
+
+async function launchChrome() {
+  const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'elah-touch-chrome-'));
+  for (const bin of CHROME_CANDIDATES) {
+    const proc = spawn(bin, ['--headless=new', '--no-sandbox', '--disable-dev-shm-usage', '--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required', '--mute-audio', '--window-size=960,540', '--remote-debugging-port=0', `--user-data-dir=${userData}`, 'about:blank'], { stdio: ['ignore', 'pipe', 'pipe'] });
+    const wsUrl = await new Promise(resolve => {
+      let buf = '';
+      const to = setTimeout(() => resolve(null), 15000);
+      proc.stderr.on('data', d => { buf += d; const m = buf.match(/DevTools listening on (ws:\/\/\S+)/); if (m) { clearTimeout(to); resolve(m[1]); } });
+      proc.on('error', () => { clearTimeout(to); resolve(null); });
+      proc.on('exit', () => { clearTimeout(to); resolve(null); });
+    });
+    if (wsUrl) return { proc, wsUrl, userData };
+    try { proc.kill('SIGKILL'); } catch {}
+  }
+  throw new Error(`No usable Chromium found. Tried: ${CHROME_CANDIDATES.join(', ')}. Set ELAH_CHROME.`);
+}
+
+class CDP {
+  constructor(ws) { this.ws = ws; this.id = 0; this.pending = new Map(); this.handlers = [];
+    ws.addEventListener('message', ev => { const msg = JSON.parse(ev.data);
+      if (msg.id && this.pending.has(msg.id)) { const { resolve, reject } = this.pending.get(msg.id); this.pending.delete(msg.id); msg.error ? reject(new Error(JSON.stringify(msg.error))) : resolve(msg.result); }
+      else if (msg.method) this.handlers.forEach(h => h(msg)); }); }
+  send(method, params = {}, sessionId) { const id = ++this.id;
+    return new Promise((resolve, reject) => { this.pending.set(id, { resolve, reject }); this.ws.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) })); }); }
+  on(fn) { this.handlers.push(fn); }
+}
+
+const SCENARIO = `(() => {
+  const ev = (id, type, pointerId, x, y) => document.getElementById(id)
+    .dispatchEvent(new PointerEvent(type, { pointerId, pointerType: 'touch', isPrimary: pointerId === 11, clientX: x, clientY: y, bubbles: true, cancelable: true }));
+  const inp = () => window.__elah.input();
+  const out = {};
+  // Finger 11: joystick pushed right.
+  ev('stick-zone', 'pointerdown', 11, 100, 300); ev('stick-zone', 'pointermove', 11, 145, 300);
+  out.stickX = +inp().x.toFixed(2);
+  // Second finger in the stick zone must not steal it.
+  ev('stick-zone', 'pointerdown', 19, 60, 300); ev('stick-zone', 'pointermove', 19, 20, 300);
+  out.stickXAfterStealTry = +inp().x.toFixed(2);
+  // Fingers 12+13 both hold attack (sprint); lifting 12 keeps sprint.
+  ev('b-attack', 'pointerdown', 12, 880, 450); ev('b-attack', 'pointerdown', 13, 880, 450);
+  ev('b-attack', 'pointerup', 12, 880, 450);
+  out.sprintAfterOneLift = inp().sprint;
+  // Sliding off the button must not cancel the hold either.
+  ev('b-attack', 'pointerleave', 13, 700, 450);
+  out.sprintAfterSlideOff = inp().sprint;
+  // Finger 14 drags the camera on empty canvas while stick+attack held.
+  const yaw0 = inp().yaw;
+  ev('c', 'pointerdown', 14, 600, 200); ev('c', 'pointermove', 14, 500, 200);
+  out.yawDeltaDrag = +(inp().yaw - yaw0).toFixed(3);
+  out.stickXDuringDrag = +inp().x.toFixed(2);
+  out.sprintDuringDrag = inp().sprint;
+  // Finger 15 lands on canvas: must not steal/reset the drag.
+  ev('c', 'pointerdown', 15, 700, 200); ev('c', 'pointermove', 15, 600, 200);
+  out.yawDeltaStealTry = +(inp().yaw - yaw0).toFixed(3);
+  ev('c', 'pointermove', 14, 450, 200);
+  out.yawDeltaAfterStealTry = +(inp().yaw - yaw0).toFixed(3);
+  ev('c', 'pointerup', 15, 600, 200); ev('c', 'pointercancel', 14, 450, 200);
+  const yaw1 = inp().yaw;
+  ev('c', 'pointermove', 14, 300, 200);
+  out.yawDeltaAfterCancel = +(inp().yaw - yaw1).toFixed(3);
+  // Push: two fingers, lift one, cancel the other.
+  ev('b-push', 'pointerdown', 16, 850, 300); ev('b-push', 'pointerdown', 17, 850, 300);
+  ev('b-push', 'pointerup', 16, 850, 300);
+  out.pushAfterOneLift = inp().push;
+  ev('b-push', 'pointercancel', 17, 850, 300);
+  out.pushAfterCancel = inp().push;
+  // Release stick + attack; then blur with fresh holds clears everything.
+  ev('stick-zone', 'pointercancel', 11, 145, 300); ev('b-attack', 'pointerup', 13, 880, 450);
+  out.afterRelease = { x: inp().x, sprint: inp().sprint };
+  ev('stick-zone', 'pointerdown', 21, 100, 300); ev('stick-zone', 'pointermove', 21, 145, 300);
+  ev('b-attack', 'pointerdown', 22, 880, 450);
+  window.dispatchEvent(new Event('blur'));
+  out.afterBlur = { x: inp().x, sprint: inp().sprint };
+  // Facilitator session summary (P1-12): Settings text + export contents.
+  out.summaryText = document.getElementById('beta-session-summary').textContent;
+  out.session = window.__elah.session();
+  out.diagnosticsHasSession = window.__elah.diagnostics().includes('session: session ');
+  return out;
+})()`;
+
+async function main() {
+  const { server, port } = await serve();
+  const chrome = await launchChrome();
+  const errors = [];
+  let ws;
+  try {
+    ws = new WebSocket(chrome.wsUrl);
+    await new Promise((res, rej) => { ws.addEventListener('open', res); ws.addEventListener('error', rej); });
+    const cdp = new CDP(ws);
+    const { targetId } = await cdp.send('Target.createTarget', { url: 'about:blank' });
+    const { sessionId } = await cdp.send('Target.attachToTarget', { targetId, flatten: true });
+    const S = (m, p) => cdp.send(m, p, sessionId);
+    await S('Page.enable'); await S('Runtime.enable'); await S('Log.enable');
+    cdp.on(msg => { if (msg.sessionId === sessionId && msg.method === 'Runtime.exceptionThrown') errors.push('exception'); });
+    const evaluate = async expr => { const r = await S('Runtime.evaluate', { expression: expr, returnByValue: true, awaitPromise: true }); if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 500)); return r.result.value; };
+    await S('Page.navigate', { url: `http://127.0.0.1:${port}/` });
+    const t0 = Date.now();
+    while (!(await evaluate(`!!(window.__elah && window.__elah.input && document.getElementById('menu')?.classList.contains('show'))`))) {
+      if (Date.now() - t0 > 120000) throw new Error('menu timeout');
+      await sleep(400);
+    }
+    const r = await evaluate(SCENARIO);
+    const near = (a, b) => Math.abs(a - b) < 0.02;
+    const checks = {
+      stickMoved: r.stickX > 0.5,
+      stickNotStolen: near(r.stickXAfterStealTry, r.stickX),
+      sprintSurvivesOneLift: r.sprintAfterOneLift === true,
+      sprintSurvivesSlideOff: r.sprintAfterSlideOff === true,
+      cameraDragged: near(r.yawDeltaDrag, 0.6), // 100px * 0.006 * sens(1)
+      stickHeldDuringDrag: near(r.stickXDuringDrag, r.stickX),
+      sprintHeldDuringDrag: r.sprintDuringDrag === true,
+      cameraNotStolen: near(r.yawDeltaStealTry, 0.6),
+      cameraContinuesAfterStealTry: near(r.yawDeltaAfterStealTry, 0.9),
+      cameraStopsAfterCancel: r.yawDeltaAfterCancel === 0,
+      pushSurvivesOneLift: r.pushAfterOneLift === true,
+      pushClearsOnCancel: r.pushAfterCancel === false,
+      releaseClears: r.afterRelease.x === 0 && r.afterRelease.sprint === false,
+      blurClears: r.afterBlur.x === 0 && r.afterBlur.sprint === false,
+      summaryVisible: /chapters attempted/.test(r.summaryText) && /deaths \d+/.test(r.summaryText),
+      sessionLine: /session \d+:\d{2} · chapters attempted/.test(r.session) && /endless best/.test(r.session),
+      diagnosticsExport: r.diagnosticsHasSession === true,
+      noExceptions: errors.length === 0,
+    };
+    const failed = Object.entries(checks).filter(([, v]) => !v).map(([k]) => k);
+    console.log(JSON.stringify({ ok: failed.length === 0, checks, result: r, errors }, null, 2));
+    if (failed.length) throw new Error('failed checks: ' + failed.join(', '));
+  } finally {
+    try { if (ws) ws.close(); } catch {}
+    try { chrome.proc.kill('SIGKILL'); } catch {}
+    server.close();
+    fs.rmSync(chrome.userData, { recursive: true, force: true });
+  }
+}
+main().catch(e => { console.error(e); process.exit(1); });

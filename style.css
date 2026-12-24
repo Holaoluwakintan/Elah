@@ -146,7 +146,7 @@ body.cine #hud,body.cine #touch{opacity:0;pointer-events:none}
 #vcard{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:6vh 12vw;z-index:60;pointer-events:none;opacity:0;transition:opacity 1.2s ease;text-align:center}
 #vcard.on{opacity:1}
 #vcard .vtext{font-family:Georgia,'Times New Roman',serif;font-style:italic;color:#2a1a0c;font-size:clamp(16px,3.1vw,30px);line-height:1.45;max-width:900px;text-shadow:0 1px 0 rgba(255,240,210,.6)}
-#vcard .vref{margin-top:1.2em;letter-spacing:.3em;font-weight:700;color:#7a4a1a;font-size:clamp(11px,1.5vw,15px)}
+#vcard .vref{margin-top:1.2em;letter-spacing:.3em;font-weight:700;color:#7a4a1a;font-size:clamp(12px,1.5vw,15px)}
 
 /* ---- Level 1 story: cinematic captions, sequence banner, escape HUD */
 #story{position:fixed;inset:0;z-index:9;display:none;flex-direction:column;justify-content:flex-end;align-items:center;padding:0 6vw calc(9vh + 14px);cursor:pointer;-webkit-tap-highlight-color:transparent}
@@ -157,7 +157,7 @@ body.cine #hud,body.cine #touch{opacity:0;pointer-events:none}
 #s-head{font:700 clamp(12px,2.1vw,18px) system-ui,sans-serif;letter-spacing:.24em;text-transform:uppercase;color:var(--gold);text-shadow:0 2px 6px #000}
 #s-text{margin-top:6px;font:italic clamp(15px,2.8vw,26px)/1.35 Georgia,'Times New Roman',serif;color:#fff4dc;text-shadow:0 2px 8px #000,0 0 2px #000}
 #s-ref{margin-top:5px;font:700 clamp(9px,1.3vw,12px) system-ui,sans-serif;letter-spacing:.2em;color:#e8c27a;opacity:.85;text-shadow:0 1px 4px #000}
-#story .sskip{position:absolute;top:calc(9vh + 10px);right:16px;font:700 11px system-ui,sans-serif;letter-spacing:.16em;color:#f3e2c0;background:rgba(0,0,0,.45);border:1px solid rgba(232,194,122,.5);border-radius:16px;padding:6px 12px;min-height:44px;min-width:44px;cursor:pointer}
+#story .sskip{position:absolute;top:calc(9vh + 10px);right:16px;font:700 12px system-ui,sans-serif;letter-spacing:.16em;color:#f3e2c0;background:rgba(0,0,0,.45);border:1px solid rgba(232,194,122,.5);border-radius:16px;padding:6px 12px;min-height:44px;min-width:44px;cursor:pointer}
 #story .sskip:focus-visible{outline:3px solid #ffe9a8;outline-offset:2px}
 body.vision #c{filter:grayscale(.9) sepia(.35) contrast(1.18) brightness(.62)}
 body.vision #vignette{background:radial-gradient(ellipse at center,rgba(60,0,0,0) 35%,rgba(70,6,0,.75) 100%)}
@@ -167,7 +167,7 @@ body.dark #vignette{background:radial-gradient(ellipse at center,rgba(0,0,0,0) 3
 #seq{position:fixed;left:50%;top:36%;transform:translate(-50%,-50%);z-index:9;text-align:center;pointer-events:none;opacity:0}
 #seq.on{animation:seqin 2.8s ease forwards}
 @keyframes seqin{0%{opacity:0;letter-spacing:.6em}15%{opacity:1;letter-spacing:.32em}75%{opacity:1}100%{opacity:0}}
-#seq-n{font:700 clamp(11px,1.8vw,15px) system-ui,sans-serif;letter-spacing:.32em;color:var(--gold);text-shadow:0 2px 6px #000}
+#seq-n{font:700 clamp(12px,1.8vw,15px) system-ui,sans-serif;letter-spacing:.32em;color:var(--gold);text-shadow:0 2px 6px #000}
 #seq-t{font:700 clamp(24px,5vw,46px) Georgia,serif;color:#fff2d6;text-shadow:0 3px 12px #000,0 0 30px rgba(255,170,60,.35);margin-top:4px}
 #goal{position:absolute;top:30px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:8px;padding:4px 12px;border-radius:14px;background:rgba(15,8,2,.55);border:1px solid rgba(232,194,122,.4);font:700 11px system-ui,sans-serif;letter-spacing:.14em;color:#f3e2c0;white-space:nowrap}
 #goal.hidden{display:none}
@@ -622,9 +622,9 @@ body.post:not(.vision):not(.dark) #vignette{background:none}
   transform: translateY(0);
 }
 .cinema-location {
-  font-size: 11px;
+  font-size: 12px;
   letter-spacing: 0.22em;
-  color: #806040;
+  color: #e8cfa0;
   margin-bottom: 20px;
   text-transform: uppercase;
 }
@@ -638,7 +638,7 @@ body.post:not(.vision):not(.dark) #vignette{background:none}
   font-family: 'Georgia', serif;
 }
 .cinema-ref {
-  font-size: 11px;
+  font-size: 12px;
   letter-spacing: 0.14em;
   color: #ffd36a;
   font-style: normal;
@@ -648,15 +648,11 @@ body.post:not(.vision):not(.dark) #vignette{background:none}
   bottom: 16vh;
   left: 50%;
   transform: translateX(-50%);
-  font-size: 11px;
+  font-size: 12px;
   letter-spacing: 0.14em;
-  color: rgba(255,255,255,0.3);
+  color: #f3e2c0;
   z-index: 2003;
   animation: cinema-blink 2.4s infinite;
-}
-@keyframes cinema-blink {
-  0%, 100% { opacity: 0.3; }
-  50%       { opacity: 0.7; }
 }
 
 /* ── PWA Install Banner ──────────────────────────────────── */
@@ -683,7 +679,7 @@ body.post:not(.vision):not(.dark) #vignette{background:none}
 .pwa-banner-icon { font-size: 28px; flex-shrink: 0; }
 .pwa-banner-text { flex: 1; min-width: 0; }
 .pwa-banner-text b { display: block; font-size: 13px; color: #ffd36a; letter-spacing: 0.1em; }
-.pwa-banner-text span { font-size: 11px; color: #a09070; }
+.pwa-banner-text span { font-size: 12px; color: #d8c6aa; }
 .pwa-install-btn {
   flex-shrink: 0;
   padding: 8px 16px;
@@ -724,8 +720,6 @@ body.post:not(.vision):not(.dark) #vignette{background:none}
   top: 8px;
   right: 60px;
   z-index: 400;
-  font-size: 11px;
-  color: rgba(220,170,80,0.5);
   letter-spacing: 0.08em;
   pointer-events: none;
 }
@@ -853,20 +847,7 @@ body.post:not(.vision):not(.dark) #vignette{background:none}
 .mp-copy-invite-btn:hover { background: rgba(100, 65, 20, 0.95); }
 
 /* ── FPS Performance Badge (top-right, non-intrusive) ──────── */
-#fps-badge {
-  position: fixed;
-  top: 8px;
-  right: 8px;
-  z-index: 400;
-  width: 8px; height: 8px;
-  border-radius: 50%;
-  background: #44ff88;
-  box-shadow: 0 0 5px rgba(68,255,136,0.6);
-  pointer-events: none;
-  transition: background .6s, box-shadow .6s;
-}
-#fps-badge.warn { background: #ffcc44; box-shadow: 0 0 5px rgba(255,204,68,0.6); }
-#fps-badge.crit { background: #ff4444; box-shadow: 0 0 5px rgba(255,68,68,0.6); }
+#fps-badge{position:fixed;z-index:400;pointer-events:none}
 
 /* ── Full FPS HUD overlay ──────────────────────────────────── */
 #fps-hud { font: 700 11px/1.6 monospace !important; }
@@ -957,7 +938,7 @@ body.reduced-motion *,body.reduced-motion *::before,body.reduced-motion *::after
 #topbtns button,.back,.pwa-dismiss-btn,.mp-close-btn{min-width:44px;min-height:44px;width:44px;height:44px}
 .ghost-sm,.lo-social button,.save-seg button{min-height:44px}
 .seg button,.tog{font-size:12px}.snote,.beta-label{font-size:12px;line-height:1.45}.build-version{font:800 12px system-ui,sans-serif;letter-spacing:.08em;color:#ffe2a0}
-.pwa-dismiss-btn{color:#f1e1bf}.tfoot{opacity:.92}.cinema-location{color:#e8cfa0}
+.pwa-dismiss-btn{color:#f1e1bf}.tfoot{opacity:.92}
 body.subs-large #s-text,body.subs-large .cinema-verse,body.subs-large #toast,body.subs-large #prompt{font-size:1.18em;line-height:1.45}
 body.subs-xlarge #s-text,body.subs-xlarge .cinema-verse,body.subs-xlarge #toast,body.subs-xlarge #prompt{font-size:1.38em;line-height:1.5}
 #s-text,.cinema-verse{background:rgba(8,4,1,.58);border-radius:10px;padding:.35em .55em}
@@ -1002,14 +983,10 @@ body.reduced-motion #b-push.on,body.reduced-motion #b-exec,body.reduced-motion #
 
 .pause-recap{max-width:min(92vw,560px);margin:4px auto;color:#f4e7c8;font-size:clamp(13px,2.4vw,17px);line-height:1.35;text-align:center}
 
-/* Accessibility batch (beta P1-2/P1-3/P1-10 + FPS badge): 12px floor for
-   text a player must read to act. Touch-button labels stay at 10px only
-   where the fixed circular buttons cannot fit 12px. This block is last so
-   it wins over the older small-text and short-height rules above. */
+/* P1-2/P1-3/P1-10: 12px read-to-act floor (touch labels 10px exception); last block wins. */
 .srow label{font-size:12px;letter-spacing:.16em}
 #goal,.splabel{font-size:12px}
 #s-ref{font-size:clamp(12px,1.3vw,13px)}
-.cinema-location,.cinema-ref,.cinema-skip{font-size:12px}
 #menu .mtag{font-size:clamp(12px,1.4vw,13px);letter-spacing:.34em;padding-left:.34em;opacity:.92}
 .brand,.tbrand{font-size:12px;letter-spacing:.42em}
 .tsub{font-size:clamp(12px,1.8vw,15px);letter-spacing:.5em}
@@ -1019,7 +996,7 @@ body.reduced-motion #b-push.on,body.reduced-motion #b-exec,body.reduced-motion #
 .lvc b{font-size:12px;letter-spacing:.18em}
 .lvc i{font-size:12px}
 .lvc em{font-size:12px}
-.lvc-arc{font-size:11px;letter-spacing:.12em}
+.lvc-arc{font-size:12px;letter-spacing:.12em}
 .fcard-ds,.fcard-ref{font-size:12px}
 .cvc-keep,.cvc-verse span,.rlc-ref{font-size:12px}
 .next-goal,.growth-summary{font-size:12px}
@@ -1030,16 +1007,14 @@ body.reduced-motion #b-push.on,body.reduced-motion #b-exec,body.reduced-motion #
 #combo span,#ltip span{font-size:12px}
 .credits{font-size:12px;opacity:.85}
 .tfoot,#menu .tfoot{font-size:12px;opacity:.92}
-.pwa-banner-text span{font-size:12px;color:#d8c6aa}
 #fps-hud{font-size:12px!important}
 .act span{font-size:10px;letter-spacing:.1em}
 #b-push span,#b-parry span,#b-lock span{font-size:10px}
 #b-exec span{font-size:10px;letter-spacing:.12em}
 
-/* P1-3 contrast weak spots: skip hint no longer fades to 30% white, HUD
-   gold text gets the same dark pill backing over bright scenes, and
-   dimmed locked/feat cards stay readable (art/border still signal state). */
+.cinema-location,.cinema-ref,.cinema-skip{font-size:12px}
 .cinema-skip{color:#f3e2c0}
+/* P1-3: dark pill backing for HUD gold text; dimmed cards stay readable. */
 @keyframes cinema-blink{0%,100%{opacity:.75}50%{opacity:1}}
 #wave{padding:4px 12px;border-radius:14px;background:rgba(15,8,2,.78);border:1px solid rgba(232,194,122,.4)}
 #goal{top:42px;background:rgba(15,8,2,.78)}
@@ -1053,8 +1028,7 @@ body.reduced-motion #b-push.on,body.reduced-motion #b-exec,body.reduced-motion #
 .lo-info small{font-size:.75rem;color:#a8b8c8}
 .lo-card.claimed .lo-info small{color:#7ee2a8}
 
-/* FPS badge: numeric pill (not colour-only), clear of the pause/mute
-   buttons it used to overlap. Text/border colour still signal state. */
+/* FPS badge: numeric pill, not colour-only. */
 #fps-badge{top:60px;right:max(12px,env(safe-area-inset-right));width:auto;height:auto;border-radius:999px;background:rgba(15,8,2,.78);border:1px solid rgba(68,255,136,.65);color:#44ff88;font:800 12px/1.4 ui-monospace,monospace;letter-spacing:.04em;padding:2px 9px;box-shadow:none}
 #fps-badge.warn{background:rgba(15,8,2,.78);border-color:rgba(255,204,68,.75);color:#ffcc44;box-shadow:none}
 #fps-badge.crit{background:rgba(15,8,2,.78);border-color:rgba(255,119,119,.8);color:#ff7777;box-shadow:none}
@@ -1063,9 +1037,7 @@ body.high-contrast #fps-badge{background:#000}
   #fps-badge,#wave,.bname{background:Canvas;color:CanvasText;border:1px solid CanvasText}
 }
 
-/* P1-10 short-height menu: footer flows after the buttons instead of
-   pinning over them, the column widens so variant buttons wrap less, and
-   PLAY stays in the first screenful at 640x360-class landscape sizes. */
+/* P1-10 short-height menu: footer flows, column widens, PLAY first screenful. */
 @media (max-height:760px){#menu .tfoot{position:static}}
 @media (max-height:520px){
   #menu{padding-top:6px}
@@ -1080,4 +1052,14 @@ body.high-contrast #fps-badge{background:#000}
   .growth-summary{line-height:1.3;margin:1px auto}
   #menu .mcont{margin:1px 0 3px}
   #menu .tfoot{margin-top:5px}
+}
+/* P1-2: hidden-online MP text floor too (fix before any unhide). */
+.mp-name-bar label,.mp-mode-badge,.mp-rooms-header,.mp-mode-tag,.mp-lobby-cols h4,.mp-p-hero,.mp-p-badge,.mp-hero-card b,.mp-hero-card span,.mp-select-group label,.mp-hud-p-name{font-size:12px}
+/* P1-6: gold outline vanishes on gold buttons; white+dark double ring. */
+button.gold:focus-visible,a.ghost:focus-visible{outline-color:#fff;box-shadow:0 0 0 5px #2a1a07}
+/* P1-3: OS more-contrast gets the High Contrast HUD treatment + undimmed notes. */
+@media (prefers-contrast:more){
+#toast,#prompt,#sound-caption,#next-goal{background:#000;color:#fff;border:2px solid #ffd36a}
+.snote,.tfoot,.credits,.lvc i{opacity:1}
+:focus-visible{outline:4px solid #fff;outline-offset:2px}
 }

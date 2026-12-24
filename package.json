@@ -36,7 +36,8 @@
     "test:character-compare": "node tests/character_compare_browser.js",
     "test:public-bundle": "node tests/public_bundle_browser.js",
     "test:david-goliath": "node tests/david_goliath_browser.js",
-    "test:short-height": "node tests/short_height_browser.js"
+    "test:short-height": "node tests/short_height_browser.js",
+    "test:touch": "node tests/touch_multitouch_browser.js"
   },
   "keywords": [
     "threejs",

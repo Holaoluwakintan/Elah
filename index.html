@@ -26,7 +26,7 @@
 <canvas id="c" role="img" aria-label="ELAH WARRIOR 3D game view"></canvas>
 <!-- PWA Install Banner -->
 <div id="pwa-banner" class="pwa-banner hidden">
-  <div class="pwa-banner-icon">⚔️</div>
+  <div class="pwa-banner-icon" aria-hidden="true">⚔️</div>
   <div class="pwa-banner-text">
     <b>ELAH WARRIOR</b>
     <span id="pwa-install-note">Install for a home-screen icon; downloaded levels keep working offline</span>
@@ -36,7 +36,7 @@
 </div>
 <!-- Update Banner: shown only when a new service worker is waiting -->
 <div id="update-banner" class="pwa-banner hidden" role="status">
-  <div class="pwa-banner-icon">✦</div>
+  <div class="pwa-banner-icon" aria-hidden="true">✦</div>
   <div class="pwa-banner-text">
     <b id="update-title">A NEW VERSION IS READY</b>
     <span id="update-note">Reload to update now, or keep playing and it applies next launch</span>
@@ -53,7 +53,7 @@
   <div id="fps-badge" role="img" aria-label="Performance: measuring frames per second" title="Frames per second — press F9 for performance details">– FPS</div>
   <div id="mp-hud-roster" class="hidden"></div>
   <div id="hp-wrap">
-    <div class="who"><span id="who-name">DAVID</span> <span id="angel-ico" role="img" aria-label="Angel rescue ready">✦</span> <span id="hp-badge" class="hp-badge">♥ 100 HP</span></div>
+    <div class="who"><span id="who-name">DAVID</span> <span id="angel-ico" role="img" aria-label="Angel rescue ready">✦</span> <span id="hp-badge" class="hp-badge" aria-hidden="true">♥ 100 HP</span></div>
     <div class="hpbar" id="hp-bar" role="progressbar" aria-label="Health" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><div id="hp-fill"></div><div id="hp-ghost"></div></div>
     <div id="sp-wrap" class="hidden"><div class="splabel">SPIRIT</div><div class="spbar"><div id="sp-fill"></div></div></div>
     <div id="purse"><span class="coin"></span><b id="coins">0</b><span class="armour"></span><b id="armour">0</b></div>
@@ -64,7 +64,7 @@
   <div id="boss-wrap" class="hidden"><div class="bname" id="bname">GOLIATH OF GATH</div><div class="hpbar boss" id="boss-bar" role="progressbar" aria-label="Boss health" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><div id="boss-fill"></div></div><div id="boss-badge" class="boss-badge">👑 PHASE 1 · ARMOURED</div></div>
   <div id="topbtns"><button id="btn-mute" aria-label="Sound">♪</button><button id="btn-pause" aria-label="Pause">❚❚</button></div>
   <div id="prompt" aria-live="polite" aria-atomic="true"></div><div id="sound-caption" aria-live="polite" aria-atomic="true"></div>
-  <div id="combo"><b>×2</b><span>COMBO</span></div>
+  <div id="combo" aria-hidden="true"><b>×2</b><span>COMBO</span></div>
 </div>
 
 <!-- Touch controls -->
@@ -134,7 +134,7 @@
     <div class="srow"><label id="set-touch-label">Touch Controls</label><div class="seg" id="set-touch-layout" role="group" aria-labelledby="set-touch-label"><button data-tl="standard">DEFAULT</button><button data-tl="large">LARGE</button><button data-tl="left">SOUTHPAW</button><button data-tl="left-large">SOUTHPAW + LARGE</button></div></div>
     <div class="srow save-backup-row">
       <label id="set-save-label">Save Backup</label>
-      <div class="seg save-seg">
+      <div class="seg save-seg" role="group" aria-labelledby="set-save-label">
         <button id="set-export-save">📤 EXPORT</button>
         <button id="set-import-save">📥 IMPORT</button>
       </div>
@@ -406,12 +406,12 @@
         <div style="font-size:12px;letter-spacing:.18em;color:#d8c6aa;margin-bottom:4px;">BLOSSOM PRESENTS</div>
         <div id="lb-title" style="font-size:22px;font-weight:bold;color:#ffd36a;letter-spacing:.12em;">🏆 HALL OF VALOR</div>
       </div>
-      <button id="lb-close" aria-label="Close leaderboard" style="background:none;border:none;color:#d8c6aa;font-size:22px;cursor:pointer;">✕</button>
+      <button id="lb-close" aria-label="Close leaderboard" style="background:none;border:none;color:#d8c6aa;font-size:22px;cursor:pointer;min-width:44px;min-height:44px;">✕</button>
     </div>
     <div style="font-size:12px;color:#d8c6aa;margin-bottom:14px;text-align:center;letter-spacing:.08em;">"The LORD is a man of war." — Exodus 15:3</div>
     <div id="lb-tabs" style="display:flex;gap:8px;margin-bottom:16px;">
-      <button class="lb-tab active" data-tab="kills" style="flex:1;padding:7px;border:1px solid rgba(220,170,80,0.35);border-radius:7px;background:rgba(255,211,106,0.12);color:#ffd36a;font-size:12px;letter-spacing:.08em;cursor:pointer;">⚔️ MOST KILLS</button>
-      <button class="lb-tab" data-tab="speed" style="flex:1;padding:7px;border:1px solid rgba(255,255,255,0.1);border-radius:7px;background:rgba(255,255,255,0.03);color:#a09070;font-size:12px;letter-spacing:.08em;cursor:pointer;">⚡ SPEED RUN</button>
+      <button class="lb-tab active" data-tab="kills" style="flex:1;padding:7px;min-height:44px;border:1px solid rgba(220,170,80,0.35);border-radius:7px;background:rgba(255,211,106,0.12);color:#ffd36a;font-size:12px;letter-spacing:.08em;cursor:pointer;">⚔️ MOST KILLS</button>
+      <button class="lb-tab" data-tab="speed" style="flex:1;padding:7px;min-height:44px;border:1px solid rgba(255,255,255,0.1);border-radius:7px;background:rgba(255,255,255,0.03);color:#a09070;font-size:12px;letter-spacing:.08em;cursor:pointer;">⚡ SPEED RUN</button>
     </div>
     <div id="lb-list" style="min-height:200px;">
       <div style="text-align:center;color:#c9b896;padding:40px;">Loading the chronicles…</div>

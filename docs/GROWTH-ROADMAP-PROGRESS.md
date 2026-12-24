@@ -622,3 +622,32 @@ separate launch blocker if that preview ships publicly.
   browser pass (`tests/short_height_browser.js`) verifies PLAY fully
   visible/hittable without scroll at 640x360/740x360/844x390/915x412;
   real-device pass still needed.
+
+## 28. A11y/environment close-out (P1-2/3/6/10; P1-5 narrowed)
+
+- `prefers-contrast: more` shipped (solid backing, undimmed notes,
+  stronger focus ring) funded by deleting dead overridden CSS; batch
+  is byte-negative in `index.html`+`style.css`, no perf ceiling raised.
+- 12px text floor completed incl. story-skip, verse refs, level-card
+  arc chip and hidden-online MP labels (10px touch labels and
+  decorative logo clamp remain deliberate exceptions); gold-button
+  focus ring fixed; save-backup group labelled; leaderboard
+  close/tabs 44px; decorative/duplicate HUD text aria-hidden.
+- P1-10 short-height menu re-verified (`test:short-height` pass,
+  640×360–915×412, headless). Contrast gate 27/27.
+- P1-5 remainder is `js/game.js` wiring only: MP mode-card
+  keyboard/pressed state, leaderboard tab selected state, level-card
+  done announcement, toggle label association — required before
+  online is ever unhidden. Yorùbá remains DRAFT; SR/device pass and
+  native review still outstanding. Strict locking and hidden online
+  unchanged; nothing merged/deployed/signed/submitted.
+- Gameplay/beta (P1-8/P1-12): first canvas finger owns camera drag
+  (later fingers cannot steal), pointercancel/lost-capture handled,
+  combat/push holds track pointerId sets so one lift/slide-off cannot
+  cancel another finger, gamepad push no longer overwrites touch push,
+  blur clears stuck inputs. Facilitator session summary tracks chapters
+  attempted/won, starts/retries, deaths, endless runs, elapsed, quality/
+  fps in Settings + beta diagnostics export (page-load only, never sent).
+  Synthetic multi-touch browser test 18/18 (not a real-device claim).
+  Perf ceilings minimally raised (+1.2KB raw/+0.6KB gzip) after
+  dead-code reclaim; no new assets/requests.
