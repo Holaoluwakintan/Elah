@@ -827,7 +827,7 @@ body.post:not(.vision):not(.dark) #vignette{background:none}
 #touch.touch-one.touch-left #b-sling{left:calc(max(14px,env(safe-area-inset-left)) + 74px);right:auto}
 #touch.touch-one.touch-left #b-dodge{left:calc(max(14px,env(safe-area-inset-left)) + 132px);right:auto}
 #touch.touch-one.touch-left #b-parry{left:calc(max(14px,env(safe-area-inset-left)) + 138px);right:auto}
-#touch.touch-one.touch-left #b-lock{left:calc(max(14px,env(safe-area-inset-left)) + 190px);right:auto}
+#touch.touch-one.touch-left #b-lock{left:calc(max(14px,env(safe-area-inset-left)) + 167px);right:auto}
 #touch.touch-one.touch-left #b-push{left:calc(max(14px,env(safe-area-inset-left)) + 116px);right:auto}
 }
 
@@ -1167,4 +1167,62 @@ canvas#c,#touch,#touch button,#stick-zone{touch-action:none}
 @media (forced-colors: active){
   #confirm-dialog{background:Canvas;color:CanvasText}
   #confirm-dialog .cardbox{background:Canvas;color:CanvasText;border:1px solid CanvasText}
+}
+
+/* §41 settings groups, first-run setup, text scaling, one-hand+large */
+:root{--text-scale:1}
+.setbox h4{margin:16px 0 4px;font-size:calc(14px*var(--text-scale));letter-spacing:.18em;color:var(--gold);text-align:left}
+.setup-banner{text-align:left!important;border:1px solid rgba(232,194,122,.55);border-radius:12px;padding:10px 12px;margin:8px 0;background:rgba(60,38,10,.55);opacity:1!important}
+.gold{font-size:calc(14px*var(--text-scale))}.ghost{font-size:calc(12px*var(--text-scale))}
+#menu #btn-play{font-size:calc(16px*var(--text-scale))}
+.next-goal,.growth-summary{font-size:calc(12px*var(--text-scale))}
+.setbox h3{font-size:calc(22px*var(--text-scale))}
+.srow label,.seg button,.snote,.beta-label,.beta-check,.build-version{font-size:calc(12px*var(--text-scale))}
+.beta-box summary{font-size:calc(12px*var(--text-scale))}
+#toast{font-size:calc(14px*var(--text-scale))}#toast i{font-size:calc(12px*var(--text-scale))}
+#prompt{font-size:calc(clamp(16px,3.2vw,26px)*var(--text-scale))}
+body.subs-large #toast{font-size:calc(14px*var(--text-scale)*1.18)}body.subs-xlarge #toast{font-size:calc(14px*var(--text-scale)*1.38)}
+body.subs-large #prompt{font-size:calc(clamp(16px,3.2vw,26px)*var(--text-scale)*1.18)}body.subs-xlarge #prompt{font-size:calc(clamp(16px,3.2vw,26px)*var(--text-scale)*1.38)}
+.ctext{font-size:calc(15px*var(--text-scale))}.cverse{font-size:calc(16px*var(--text-scale))}.ctips{font-size:calc(13px*var(--text-scale))}
+.cwho,.cref{font-size:calc(12px*var(--text-scale))}
+.upsub{font-size:calc(13px*var(--text-scale))}.upc .nm{font-size:calc(13px*var(--text-scale))}.upc .ds,.upc .lv{font-size:calc(12px*var(--text-scale))}.upc .cost{font-size:calc(13px*var(--text-scale))}
+.fsub,.fstats,.fcard-ds,.fcard-ref{font-size:calc(12px*var(--text-scale))}.fcard-nm{font-size:calc(13px*var(--text-scale))}
+.lo-verse{font-size:calc(.85rem*var(--text-scale))}.lo-gl-title{font-size:calc(.75rem*var(--text-scale))}.lo-prog-text{font-size:calc(.78rem*var(--text-scale))}.lo-medals{font-size:calc(.9rem*var(--text-scale))}
+.lo-info b{font-size:calc(.95rem*var(--text-scale))}.lo-info span{font-size:calc(.82rem*var(--text-scale))}.lo-info small{font-size:calc(.72rem*var(--text-scale))}
+.lo-social{font-size:calc(13px*var(--text-scale));line-height:1.45;text-align:left}.lo-social label{display:block;margin:8px 0}.lo-social input{width:100%;box-sizing:border-box;margin-top:4px;padding:9px;border-radius:8px}
+.wstats,.wnext{font-size:calc(13px*var(--text-scale))}.tcontrols{font-size:calc(12px*var(--text-scale))}
+.mtag{font-size:calc(12px*var(--text-scale))}.tfoot,#menu .tfoot{font-size:calc(12px*var(--text-scale))}
+.lvc b{font-size:calc(12px*var(--text-scale))}.lvc span{font-size:calc(clamp(12px,1.5vw,16px)*var(--text-scale))}.lvc i,.lvc em,.lvc-arc{font-size:calc(12px*var(--text-scale))}
+#win h2,#lose h2,#paused h2{font-size:calc(clamp(26px,5vw,44px)*var(--text-scale))}.pause-recap{font-size:calc(clamp(13px,2.4vw,17px)*var(--text-scale))}
+#confirm-text{font-size:calc(14px*var(--text-scale))}.cvtitle,.rltitle{font-size:calc(20px*var(--text-scale))}.cvsub,.rlsub{font-size:calc(13px*var(--text-scale))}
+#beta-diagnostics{font-size:calc(11px*var(--text-scale))}.setbox input,.setbox select,.setbox textarea,.lo-social input{font-size:calc(13px*var(--text-scale))}
+.dmg{font-size:calc(18px*min(var(--text-scale),1.2))}.dmg.crit{font-size:calc(26px*min(var(--text-scale),1.2))}.dmg.coin{font-size:calc(15px*min(var(--text-scale),1.2))}
+/* One-hand + large: bigger thumb arc, centres stay on the chosen side. */
+#touch.touch-one-large #stick{width:148px;height:148px;margin:-74px 0 0 -74px}
+#touch.touch-one-large #knob{width:62px;height:62px;margin:-31px 0 0 -31px}
+#touch.touch-one.touch-one-large #b-attack{width:104px;height:104px;bottom:184px}
+#touch.touch-one.touch-one-large #b-sling{width:82px;height:82px;right:calc(max(14px,env(safe-area-inset-right)) + 103px);bottom:208px}
+#touch.touch-one.touch-one-large #b-dodge{width:74px;height:74px;right:calc(max(14px,env(safe-area-inset-right)) + 184px);bottom:188px}
+#touch.touch-one.touch-one-large #b-parry{width:74px;height:74px;right:calc(max(14px,env(safe-area-inset-right)) + 204px);bottom:112px}
+#touch.touch-one.touch-one-large #b-lock{width:58px;height:58px;right:calc(max(14px,env(safe-area-inset-right)) + 257px);bottom:216px}
+#touch.touch-one.touch-one-large #b-exec{width:76px;height:76px;bottom:296px}
+#touch.touch-one.touch-one-large #b-push{width:108px;height:108px;right:calc(max(14px,env(safe-area-inset-right)) + 167px);bottom:6px}
+#touch.touch-one.touch-one-large.touch-left #b-sling{left:calc(max(14px,env(safe-area-inset-left)) + 103px);right:auto}
+#touch.touch-one.touch-one-large.touch-left #b-dodge{left:calc(max(14px,env(safe-area-inset-left)) + 184px);right:auto}
+#touch.touch-one.touch-one-large.touch-left #b-parry{left:calc(max(14px,env(safe-area-inset-left)) + 204px);right:auto}
+#touch.touch-one.touch-one-large.touch-left #b-lock{left:calc(max(14px,env(safe-area-inset-left)) + 257px);right:auto}
+#touch.touch-one.touch-one-large.touch-left #b-push{left:calc(max(14px,env(safe-area-inset-left)) + 190px);right:auto}
+@media (max-height:430px){
+#touch.touch-one.touch-one-large #b-attack{width:84px;height:84px;bottom:132px}
+#touch.touch-one.touch-one-large #b-sling{width:64px;height:64px;right:calc(max(14px,env(safe-area-inset-right)) + 88px);bottom:142px}
+#touch.touch-one.touch-one-large #b-dodge{width:60px;height:60px;right:calc(max(14px,env(safe-area-inset-right)) + 160px);bottom:140px}
+#touch.touch-one.touch-one-large #b-parry{width:60px;height:60px;right:calc(max(14px,env(safe-area-inset-right)) + 166px);bottom:76px}
+#touch.touch-one.touch-one-large #b-lock{width:50px;height:50px;right:calc(max(14px,env(safe-area-inset-right)) + 222px);bottom:104px}
+#touch.touch-one.touch-one-large #b-exec{width:64px;height:64px;bottom:218px}
+#touch.touch-one.touch-one-large #b-push{width:72px;height:72px;right:calc(max(14px,env(safe-area-inset-right)) + 132px);bottom:8px}
+#touch.touch-one.touch-one-large.touch-left #b-sling{left:calc(max(14px,env(safe-area-inset-left)) + 88px);right:auto}
+#touch.touch-one.touch-one-large.touch-left #b-dodge{left:calc(max(14px,env(safe-area-inset-left)) + 160px);right:auto}
+#touch.touch-one.touch-one-large.touch-left #b-parry{left:calc(max(14px,env(safe-area-inset-left)) + 166px);right:auto}
+#touch.touch-one.touch-one-large.touch-left #b-lock{left:calc(max(14px,env(safe-area-inset-left)) + 222px);right:auto}
+#touch.touch-one.touch-one-large.touch-left #b-push{left:calc(max(14px,env(safe-area-inset-left)) + 132px);right:auto}
 }

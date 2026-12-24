@@ -221,7 +221,16 @@ async function main() {
     await screenshot('flash-warning.png');
     await clickVisible('#confirm-cancel');
     await waitFor(`!document.getElementById('confirm-dialog').classList.contains('show')`, 10000, 'flash warning dismissed');
-    report.flashWarning.after = await evaluate(`(() => { try { const s = JSON.parse(localStorage.getItem('elah-settings') || '{}'); return { seen: s.flashWarningSeen, flashReduction: !!s.flashReduction }; } catch { return null; } })()`);
+    // §41 first-run setup: Settings opens with banner, language focused.
+    await waitFor(`document.getElementById('settings').classList.contains('show') && !document.getElementById('setup-banner').hidden`, 10000, 'first-run setup');
+    report.setup = await evaluate(`(() => ({ banner: document.getElementById('setup-banner').textContent, focusedLang: document.activeElement && document.activeElement.dataset && document.activeElement.dataset.lang, order: ['set-save-label','play-title','a11y-title','controls-title','graphics-title','set-erase-all'].map(id => document.getElementById(id).getBoundingClientRect().y + document.querySelector('#settings .setbox').scrollTop) }))()`);
+    await clickVisible('#set-done');
+    await waitFor(`!document.getElementById('settings').classList.contains('show') && document.getElementById('menu').classList.contains('show')`, 10000, 'setup done');
+    report.flashWarning.after = await evaluate(`(() => { try { const s = JSON.parse(localStorage.getItem('elah-settings') || '{}'); return { seen: s.flashWarningSeen, flashReduction: !!s.flashReduction, setupDone: s.setupDone }; } catch { return null; } })()`);
+    report.setup.ok = /choose language/.test(report.setup.banner) && report.setup.focusedLang === 'en'
+      && report.setup.order.every((v, i) => i === 0 || v > report.setup.order[i - 1])
+      && report.flashWarning.after && report.flashWarning.after.setupDone === true;
+    if (!report.setup.ok) throw new Error('first-run setup evidence failed: ' + JSON.stringify(report.setup));
     report.flashWarning.ok = /Flashing lights warning/.test(report.flashWarning.title)
       && report.flashWarning.ok === 'Reduce Flashes' && report.flashWarning.cancel === 'CONTINUE'
       && report.flashWarning.role === 'alertdialog' && report.flashWarning.focused === 'confirm-cancel'

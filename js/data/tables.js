@@ -3,40 +3,40 @@
 // game.js for now: their hooks close over game state, and their availability
 // is a pending delight decision, so they are not pure data yet.
 export const UPG1 = [
-  { k: 'staff', ic: '🪵', nm: 'SHEPHERD’S STAFF', ds: '+30% staff damage', cost: { coin: 5 }, max: 3 },
-  { k: 'sling', ic: '🪨', nm: 'SMOOTH STONES', ds: '+40% sling damage, faster reload', cost: { coin: 5 }, max: 3 },
-  { k: 'bronze', ic: '🛡️', nm: 'PHILISTINE BRONZE', ds: '+30 max health, full heal', cost: { armour: 2 }, max: 3 },
+  { k: 'staff', ic: '🪵', nm: 'SHEPHERD’S STAFF', ds: '+30% staff damage', dsKey: 'upgrade.desc.staffDamage', cost: { coin: 5 }, max: 3 },
+  { k: 'sling', ic: '🪨', nm: 'SMOOTH STONES', ds: '+40% sling damage, faster reload', dsKey: 'upgrade.desc.slingDamage', cost: { coin: 5 }, max: 3 },
+  { k: 'bronze', ic: '🛡️', nm: 'PHILISTINE BRONZE', ds: '+30 max health, full heal', dsKey: 'upgrade.desc.bronzeHeal', cost: { armour: 2 }, max: 3 },
 ];
 export const UPG2 = [
-  { k: 'jaw', ic: '🦴', nm: 'THE JAWBONE', ds: '+30% jawbone damage', cost: { coin: 7 }, max: 3 },
-  { k: 'spirit', ic: '🔥', nm: 'THE NAZARITE VOW', ds: 'Spirit fills faster, stronger shockwave and heave', cost: { coin: 8 }, max: 3 },
-  { k: 'bronze', ic: '🛡️', nm: 'PHILISTINE BRONZE', ds: '+30 max health, full heal (carries over)', cost: { armour: 3 }, max: 5 },
+  { k: 'jaw', ic: '🦴', nm: 'THE JAWBONE', ds: '+30% jawbone damage', dsKey: 'upgrade.desc.jawDamage', cost: { coin: 7 }, max: 3 },
+  { k: 'spirit', ic: '🔥', nm: 'THE NAZARITE VOW', ds: 'Spirit fills faster, stronger shockwave and heave', dsKey: 'upgrade.desc.spiritShockwave', cost: { coin: 8 }, max: 3 },
+  { k: 'bronze', ic: '🛡️', nm: 'PHILISTINE BRONZE', ds: '+30 max health, full heal (carries over)', dsKey: 'upgrade.desc.bronzeHealCarry', cost: { armour: 3 }, max: 5 },
 ];
 export const UPG3 = [
-  { k: 'sword', ic: '⚔️', nm: 'ABRAM’S SWORD', ds: '+30% sword damage', cost: { coin: 6 }, max: 3 },
-  { k: 'bow', ic: '🏹', nm: 'THE BOW', ds: '+40% arrow damage, faster draw', cost: { coin: 6 }, max: 3 },
-  { k: 'men', ic: '🔥', nm: 'TRAINED SERVANTS', ds: 'Your servants hit harder and stand longer', cost: { coin: 7 }, max: 3 },
-  { k: 'bronze', ic: '🛡️', nm: 'BRONZE OF ELAM', ds: '+30 max health, full heal (carries over)', cost: { armour: 3 }, max: 5 },
+  { k: 'sword', ic: '⚔️', nm: 'ABRAM’S SWORD', ds: '+30% sword damage', dsKey: 'upgrade.desc.swordDamage', cost: { coin: 6 }, max: 3 },
+  { k: 'bow', ic: '🏹', nm: 'THE BOW', ds: '+40% arrow damage, faster draw', dsKey: 'upgrade.desc.bowDamage', cost: { coin: 6 }, max: 3 },
+  { k: 'men', ic: '🔥', nm: 'TRAINED SERVANTS', ds: 'Your servants hit harder and stand longer', dsKey: 'upgrade.desc.servants', cost: { coin: 7 }, max: 3 },
+  { k: 'bronze', ic: '🛡️', nm: 'BRONZE OF ELAM', ds: '+30 max health, full heal (carries over)', dsKey: 'upgrade.desc.bronzeHealCarry', cost: { armour: 3 }, max: 5 },
 ];
 export const UPG5 = [
-  { k: 'sword', ic: '⚔️', nm: 'BARAK’S SWORD', ds: '+30% sword damage', cost: { coin: 6 }, max: 3 },
-  { k: 'bow', ic: '🏹', nm: 'THE BOW', ds: '+40% arrow damage, faster draw', cost: { coin: 6 }, max: 3 },
-  { k: 'men', ic: '🛡️', nm: 'TEN THOUSAND MEN', ds: 'Your men hit harder and stand longer', cost: { coin: 7 }, max: 3 },
-  { k: 'bronze', ic: '🛡️', nm: 'BRONZE OF ISRAEL', ds: '+30 max health, full heal (carries over)', cost: { armour: 3 }, max: 5 },
+  { k: 'sword', ic: '⚔️', nm: 'BARAK’S SWORD', ds: '+30% sword damage', dsKey: 'upgrade.desc.swordDamage', cost: { coin: 6 }, max: 3 },
+  { k: 'bow', ic: '🏹', nm: 'THE BOW', ds: '+40% arrow damage, faster draw', dsKey: 'upgrade.desc.bowDamage', cost: { coin: 6 }, max: 3 },
+  { k: 'men', ic: '🛡️', nm: 'TEN THOUSAND MEN', ds: 'Your men hit harder and stand longer', dsKey: 'upgrade.desc.men', cost: { coin: 7 }, max: 3 },
+  { k: 'bronze', ic: '🛡️', nm: 'BRONZE OF ISRAEL', ds: '+30 max health, full heal (carries over)', dsKey: 'upgrade.desc.bronzeHealCarry', cost: { armour: 3 }, max: 5 },
 ];
 export const UPG7 = [
-  { k: 'sword', ic: '⚔️', nm: 'JOSHUA\'S SWORD', ds: '+30% sword damage', cost: { coin: 6 }, max: 3 },
-  { k: 'bow', ic: '🏹', nm: 'THE BOW', ds: '+40% arrow damage, faster draw', cost: { coin: 6 }, max: 3 },
-  { k: 'men', ic: '🛡️', nm: 'MEN OF ISRAEL', ds: 'Your men hit harder and stand longer', cost: { coin: 7 }, max: 3 },
-  { k: 'spirit', ic: '🔥', nm: 'THE ARK\'S POWER', ds: 'Spirit fills 25% faster per level', cost: { coin: 8 }, max: 3 },
-  { k: 'bronze', ic: '🛡️', nm: 'BRONZE OF CANAAN', ds: '+30 max health, full heal', cost: { armour: 3 }, max: 5 },
+  { k: 'sword', ic: '⚔️', nm: 'JOSHUA\'S SWORD', ds: '+30% sword damage', dsKey: 'upgrade.desc.swordDamage', cost: { coin: 6 }, max: 3 },
+  { k: 'bow', ic: '🏹', nm: 'THE BOW', ds: '+40% arrow damage, faster draw', dsKey: 'upgrade.desc.bowDamage', cost: { coin: 6 }, max: 3 },
+  { k: 'men', ic: '🛡️', nm: 'MEN OF ISRAEL', ds: 'Your men hit harder and stand longer', dsKey: 'upgrade.desc.men', cost: { coin: 7 }, max: 3 },
+  { k: 'spirit', ic: '🔥', nm: 'THE ARK\'S POWER', ds: 'Spirit fills 25% faster per level', dsKey: 'upgrade.desc.spiritFaster', cost: { coin: 8 }, max: 3 },
+  { k: 'bronze', ic: '🛡️', nm: 'BRONZE OF CANAAN', ds: '+30 max health, full heal', dsKey: 'upgrade.desc.bronzeHeal', cost: { armour: 3 }, max: 5 },
 ];
 export const UPG8 = [
-  { k: 'sword', ic: '⚔️', nm: 'GIDEON\'S SWORD', ds: '+30% sword damage', cost: { coin: 6 }, max: 3 },
-  { k: 'bow', ic: '🏹', nm: 'THE BOW', ds: '+40% arrow damage, faster draw', cost: { coin: 6 }, max: 3 },
-  { k: 'men', ic: '🛡️', nm: 'THE THREE HUNDRED', ds: 'Your men hit harder and stand longer', cost: { coin: 7 }, max: 3 },
-  { k: 'spirit', ic: '🔥', nm: 'TORCH OF THE LORD', ds: 'Spirit fills 25% faster per level', cost: { coin: 8 }, max: 3 },
-  { k: 'bronze', ic: '🛡️', nm: 'BRONZE OF MIDIAN', ds: '+30 max health, full heal', cost: { armour: 3 }, max: 5 },
+  { k: 'sword', ic: '⚔️', nm: 'GIDEON\'S SWORD', ds: '+30% sword damage', dsKey: 'upgrade.desc.swordDamage', cost: { coin: 6 }, max: 3 },
+  { k: 'bow', ic: '🏹', nm: 'THE BOW', ds: '+40% arrow damage, faster draw', dsKey: 'upgrade.desc.bowDamage', cost: { coin: 6 }, max: 3 },
+  { k: 'men', ic: '🛡️', nm: 'THE THREE HUNDRED', ds: 'Your men hit harder and stand longer', dsKey: 'upgrade.desc.men', cost: { coin: 7 }, max: 3 },
+  { k: 'spirit', ic: '🔥', nm: 'TORCH OF THE LORD', ds: 'Spirit fills 25% faster per level', dsKey: 'upgrade.desc.spiritFaster', cost: { coin: 8 }, max: 3 },
+  { k: 'bronze', ic: '🛡️', nm: 'BRONZE OF MIDIAN', ds: '+30 max health, full heal', dsKey: 'upgrade.desc.bronzeHeal', cost: { armour: 3 }, max: 5 },
 ];
 export const WAVES = [
   { name: 'WAVE 1 · PHILISTINE ADVANCE SCOUTS', list: [['phil', -3, -12], ['phil', 3, -14], ['phil', 0, -20]] },
@@ -62,35 +62,35 @@ export const WAVES6 = [
   { name: 'THEY COME ON IN THEIR HUNDREDS', horde: true, list: [['phil', -12, -19], ['phil', -8, -21], ['phil', -4, -22], ['phil', 0, -22], ['phil', 4, -22], ['phil', 8, -21], ['phil', 12, -19], ['captain', -6, -22], ['captain', 6, -22], ['shield', 0, -20], ['phil', -25, -2], ['phil', 25, -2], ['phil', -25, 8], ['phil', 25, 8], ['archer', 14, -21], ['archer', -16, -20]] },
 ];
 export const UPG6 = [
-  { k: 'sword', ic: '⚔️', nm: 'DAVID’S SWORD', ds: '+30% sword damage', cost: { coin: 6 }, max: 3 },
-  { k: 'bow', ic: '🏹', nm: 'A BOW OF STEEL', ds: '+40% arrow damage, faster draw', cost: { coin: 6 }, max: 3 },
-  { k: 'men', ic: '🛡️', nm: 'THE MIGHTY MEN', ds: 'Adino, Eleazar and Shammah hit harder and stand longer', cost: { coin: 7 }, max: 3 },
-  { k: 'bronze', ic: '🛡️', nm: 'BRONZE OF ISRAEL', ds: '+30 max health, full heal (carries over)', cost: { armour: 3 }, max: 5 },
+  { k: 'sword', ic: '⚔️', nm: 'DAVID’S SWORD', ds: '+30% sword damage', dsKey: 'upgrade.desc.swordDamage', cost: { coin: 6 }, max: 3 },
+  { k: 'bow', ic: '🏹', nm: 'A BOW OF STEEL', ds: '+40% arrow damage, faster draw', dsKey: 'upgrade.desc.bowDamage', cost: { coin: 6 }, max: 3 },
+  { k: 'men', ic: '🛡️', nm: 'THE MIGHTY MEN', ds: 'Adino, Eleazar and Shammah hit harder and stand longer', dsKey: 'upgrade.desc.mightyMen', cost: { coin: 7 }, max: 3 },
+  { k: 'bronze', ic: '🛡️', nm: 'BRONZE OF ISRAEL', ds: '+30 max health, full heal (carries over)', dsKey: 'upgrade.desc.bronzeHealCarry', cost: { armour: 3 }, max: 5 },
 ];
 export const WAVES5 = [
   { name: 'THE HOST OF SISERA', list: [['phil', -10, -15], ['phil', 9, -16], ['phil', -2, -18], ['archer', 5, -20], ['phil', -24, 0], ['phil', 24, 2], ['captain', 0, -17]] },
   { name: 'THEY GATHER AT KISHON', list: [['shield', -6, -16], ['shield', 7, -16], ['captain', 0, -18], ['archer', -14, -17], ['archer', 14, -17], ['phil', -24, 4], ['phil', 24, 6], ['phil', -22, -10], ['phil', 22, -10]] },
 ];
 export const UPG9 = [
-  { k: 'spirit', ic: '🙏', nm: 'PRAYER OF DANIEL', ds: 'Spirit fills 25% faster per level', cost: { coin: 6 }, max: 3 },
-  { k: 'bronze', ic: '🛡️', nm: 'FAITH OF DANIEL', ds: '+30 max health, full heal', cost: { armour: 2 }, max: 5 },
+  { k: 'spirit', ic: '🙏', nm: 'PRAYER OF DANIEL', ds: 'Spirit fills 25% faster per level', dsKey: 'upgrade.desc.spiritFaster', cost: { coin: 6 }, max: 3 },
+  { k: 'bronze', ic: '🛡️', nm: 'FAITH OF DANIEL', ds: '+30 max health, full heal', dsKey: 'upgrade.desc.bronzeHeal', cost: { armour: 2 }, max: 5 },
 ];
 export const UPG10 = [
-  { k: 'spirit', ic: '🔥', nm: 'MANTLE OF THE TISHBITE', ds: 'Spirit fills 25% faster per level', cost: { coin: 7 }, max: 3 },
-  { k: 'staff', ic: '🪵', nm: 'PROPHETIC STAFF', ds: '+30% staff strike damage', cost: { coin: 6 }, max: 3 },
-  { k: 'bronze', ic: '🛡️', nm: 'FAITH OF CARMEL', ds: '+30 max health, full heal', cost: { armour: 3 }, max: 5 },
+  { k: 'spirit', ic: '🔥', nm: 'MANTLE OF THE TISHBITE', ds: 'Spirit fills 25% faster per level', dsKey: 'upgrade.desc.spiritFaster', cost: { coin: 7 }, max: 3 },
+  { k: 'staff', ic: '🪵', nm: 'PROPHETIC STAFF', ds: '+30% staff strike damage', dsKey: 'upgrade.desc.staffStrike', cost: { coin: 6 }, max: 3 },
+  { k: 'bronze', ic: '🛡️', nm: 'FAITH OF CARMEL', ds: '+30 max health, full heal', dsKey: 'upgrade.desc.bronzeHeal', cost: { armour: 3 }, max: 5 },
 ];
 export const UPG12 = [
-  { k: 'staff', ic: '🗡️', nm: 'LEVIATHAN BONE BLADE', ds: '+30% bone blade slash damage', cost: { coin: 6 }, max: 3 },
-  { k: 'spirit', ic: '🙏', nm: 'CRY FROM THE DEEP', ds: 'Spirit fills 25% faster per level', cost: { coin: 7 }, max: 3 },
-  { k: 'bronze', ic: '🛡️', nm: 'FAITH IN AFFLICTION', ds: '+30 max health, full heal', cost: { armour: 2 }, max: 5 },
+  { k: 'staff', ic: '🗡️', nm: 'LEVIATHAN BONE BLADE', ds: '+30% bone blade slash damage', dsKey: 'upgrade.desc.boneBlade', cost: { coin: 6 }, max: 3 },
+  { k: 'spirit', ic: '🙏', nm: 'CRY FROM THE DEEP', ds: 'Spirit fills 25% faster per level', dsKey: 'upgrade.desc.spiritFaster', cost: { coin: 7 }, max: 3 },
+  { k: 'bronze', ic: '🛡️', nm: 'FAITH IN AFFLICTION', ds: '+30 max health, full heal', dsKey: 'upgrade.desc.bronzeHeal', cost: { armour: 2 }, max: 5 },
 ];
 export const UPG11 = [
-  { k: 'sword', ic: '⚔️', nm: 'SWORD OF THE HOUSE OF DAVID', ds: '+30% sword strike damage', cost: { coin: 6 }, max: 3 },
-  { k: 'bow', ic: '🏹', nm: 'BOWMEN OF JUDAH', ds: '+40% arrow damage, faster draw', cost: { coin: 6 }, max: 3 },
-  { k: 'men', ic: '🛡️', nm: 'ROYAL GUARD OF ZION', ds: 'Your royal guard hits harder and stands longer', cost: { coin: 7 }, max: 3 },
-  { k: 'spirit', ic: '✨', nm: 'ZEAL OF THE LORD OF HOSTS', ds: 'Spirit fills 25% faster per level', cost: { coin: 8 }, max: 3 },
-  { k: 'bronze', ic: '🛡️', nm: 'BRONZE OF THE TEMPLE', ds: '+30 max health, full heal', cost: { armour: 3 }, max: 5 },
+  { k: 'sword', ic: '⚔️', nm: 'SWORD OF THE HOUSE OF DAVID', ds: '+30% sword strike damage', dsKey: 'upgrade.desc.swordStrike', cost: { coin: 6 }, max: 3 },
+  { k: 'bow', ic: '🏹', nm: 'BOWMEN OF JUDAH', ds: '+40% arrow damage, faster draw', dsKey: 'upgrade.desc.bowDamage', cost: { coin: 6 }, max: 3 },
+  { k: 'men', ic: '🛡️', nm: 'ROYAL GUARD OF ZION', ds: 'Your royal guard hits harder and stands longer', dsKey: 'upgrade.desc.royalGuard', cost: { coin: 7 }, max: 3 },
+  { k: 'spirit', ic: '✨', nm: 'ZEAL OF THE LORD OF HOSTS', ds: 'Spirit fills 25% faster per level', dsKey: 'upgrade.desc.spiritFaster', cost: { coin: 8 }, max: 3 },
+  { k: 'bronze', ic: '🛡️', nm: 'BRONZE OF THE TEMPLE', ds: '+30 max health, full heal', dsKey: 'upgrade.desc.bronzeHeal', cost: { armour: 3 }, max: 5 },
 ];
 
 // Run -> upgrade table. Run 4 (Benaiah) intentionally falls back to UPG1,

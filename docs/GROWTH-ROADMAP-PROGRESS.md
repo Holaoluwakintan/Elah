@@ -982,3 +982,62 @@ landed after §39; its top findings fixed here. No character work.
   (prompts/toasts/Live-Ops/Feats/Upgrade panels), hold-to-attack /
   auto-lock, settings reorder/first-run setup, text scaling beyond
   subtitles, one-hand+large combination. Yorùbá remains DRAFT.
+
+## 41. Instruction i18n + controls/a11y completion (2026-12-24)
+
+Remaining §40 items built. No character work, spend, contact, merge,
+deploy, sign, submit, public online, or P0-6 decision.
+
+- **Instruction-string i18n subset:** prompts, core toasts, Live-Ops,
+  Feats and Upgrade panels localized EN/Yorùbá DRAFT. Dictionary
+  354 → **499 keys** (145 net new; obsolete `menu.season` removed so the
+  Live-Ops button no longer flip-flops between two English labels).
+  Feat/upgrade descriptions use explicit keys; dictionary English is
+  byte-identical to source data (unit-tested). Feat/upgrade names, KJV
+  refs, season/boss/modifier/objective names, story and scripture stay
+  English. `docs/YORUBA-REVIEW.md` regenerated (499 keys). The settings
+  language note still says "key menus and objectives" — widening that
+  claim is delight's copy decision, flagged not silently rewritten.
+  Also fixed: game `prompt()` shadowed `window.prompt`, so copy-challenge
+  fallback and MP quick-chat could never open a native dialog; fallback
+  is now a localized toast, MP chat uses `window.prompt` (online hidden).
+- **Hold to Attack (default off):** direct held-state checks at the same
+  attack decision points as tap buffering (idle/move, attack/dodge/parry
+  recovery), so maximum DPS is unchanged and release stops immediately —
+  no queued repeat presses. Fresh press during play required; holding
+  through menu/pause/dialog/push/spirit/hit/escape/non-combat disarms.
+  Touch, remapped key, Enter and gamepad; mouse stays click-to-attack.
+- **Auto Lock-On (default off):** nearest target within 22, retained to
+  34, silent retarget on death/range, manual Lock release suppresses
+  auto-acquire for 5s. Audit fixes: delayed-spawn/invisible/gone enemies are no longer
+  targetable (`isTargetable`); fleeing enemies remain hittable but are
+  not lockable (`isLockable`), stale lock cleared
+  on wave clear/reset, `#b-lock` exposes `aria-pressed`, no auto-acquire
+  in cinematic/escape. Stephen/non-combat lock remains available for
+  camera/dodge framing.
+- **Settings reorder + first-run setup:** Save Backup stays at top, then
+  Play, Accessibility, Controls, Graphics & Sound, beta, erase-all last
+  (no longer beside Export/Import), DONE. Fresh profiles get flash
+  warning → setup Settings (banner, language focused) → DONE persists
+  `setupDone`; existing users default `setupDone=true` from
+  `flashWarningSeen` and are not trapped; interrupted setup resumes.
+- **Text Size 90–140%:** `--text-scale` across menus, level cards,
+  Settings, panels, prompts/toasts (combined multiplicatively with
+  Subtitle Size), pause/win/lose/confirm, covenant/relic/blessing,
+  beta diagnostics/inputs, damage text capped at 120%. Subtitle Size
+  and HUD Size remain separate.
+- **One-hand + large:** `one-right-large`/`one-left-large` thumb arcs;
+  geometry reworked so centres stay on the chosen side at 640px width,
+  EXECUTE clears top buttons just above the short-height breakpoint,
+  and push/parry no longer overlap. Browser-asserted both hands at
+  960×540 and 640×360 (synthetic/headless only).
+- **Cross-tab settings:** adopting settings now applies touch layout,
+  latch visuals, clears held attack, and clears lock if auto-lock was
+  turned off; device reduced-motion/shake defaults preserved on erase.
+- Perf ceilings minimally raised with recorded justification (§41
+  shell +~21.6KB raw/+~4.9KB gzip, precache +~45.3KB incl. dictionary;
+  no new files/assets/requests/draw calls).
+- Still open: bespoke combat/story instruction toasts, blessing panel,
+  Live-Ops modifier/season-objective names, covenant/relic/Adullam/
+  endless summary/share-card text (Tier B); Yorùbá native review;
+  real-device thumb-reach/text-scale/hold/auto-lock judgement.

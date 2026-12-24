@@ -85,7 +85,17 @@ boss attempts, angel rescue used?, spoils earned/spent, confusion.
 - [ ] Screen-reader announcements (pause/wave/boss/victory) on device
 - [ ] One-hand L/R, southpaw, HUD size, remap (keyboard + gamepad),
       hold/toggle push+sprint, settings summaries reachable by Tab
-- [ ] Yorùbá (DRAFT) toggle: menus/objectives switch, draft label clear
+- [ ] Yorùbá (DRAFT) toggle: menus/objectives/prompts/toasts/Live-Ops/
+      Feats/Upgrade switch, draft label clear, names/story English
+- [ ] First-run setup (fresh profile): flash warning → language/
+      difficulty/text/controls → DONE; does not reappear
+- [ ] Text Size 90%/140% (+ Subtitle Large): no clipped menu/settings/
+      panels/toast/prompt; HUD Size still separate
+- [ ] Hold to Attack on/off (touch/key/pad): repeats while held, stops
+      on release, no attack after pause/menu hold-through
+- [ ] Auto Lock-On on/off: acquires/retargets, manual Lock releases
+      briefly, no lock on invisible/fleeing enemies
+- [ ] One-hand R/L + LARGE: thumb reach, EXECUTE clears top buttons
 
 ### Performance / stability (per device)
 - [ ] FPS feel in combat (smooth / playable / slideshow) + quality tier

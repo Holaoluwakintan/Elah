@@ -92,6 +92,8 @@ async function main() {
     // it like a player (CONTINUE) before measuring PLAY hittability.
     await evaluate(`(() => { const d = document.getElementById('confirm-dialog'); if (d && d.classList.contains('show')) document.getElementById('confirm-cancel').click(); return true; })()`);
     await sleep(300);
+    await evaluate(`(() => { if (document.getElementById('settings').classList.contains('show')) document.getElementById('set-done').click(); return true; })()`);
+    await sleep(300);
     for (const [width, height] of [[640,360],[740,360],[844,390],[915,412]]) {
       await S('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: true });
       await sleep(700);

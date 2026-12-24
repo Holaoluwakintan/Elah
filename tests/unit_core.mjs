@@ -12,6 +12,8 @@ import { createFlowTimers } from '../js/core/timers.js';
 import { QP, ARENA_BY, PITH, MUSIC_CFG } from '../js/data/config.js';
 import { UPG1, UPG7, WAVES, upgradeTableForRun, wavesForRun } from '../js/data/tables.js';
 import { BIOMES, biomeFor, chapterCardArt, motifFor, STRINGS, t, nextGoal, masteryTitle } from '../js/core/growth2.js';
+import { STRINGS as I18N_STRINGS } from '../js/core/i18n.js';
+import { FEATS } from '../js/data/feats.js';
 
 test('normalizeSave coerces malformed saves to safe shape', () => {
   const bad = normalizeSave({ _v: 99, open: 'yes', done: [1, 2], coins: NaN, armour: -5, up: { staff: 'x', bronze: 999 }, level: 999, unlocked: 'x', feats: null, relics: ['ok_id', 42, 'BAD ID!'], activeHero: '<script>' });
@@ -596,5 +598,39 @@ test('net client: close-before-open rejects (no hung connect), corrupt storage s
   } finally {
     delete globalThis.localStorage; delete globalThis.sessionStorage;
     delete globalThis.location; delete globalThis.fetch; delete globalThis.WebSocket;
+  }
+});
+
+test('§41 settings: text scale, hold/auto-lock, setup migration, one-hand+large', () => {
+  const d = normalizeSettings({}, {});
+  assert.equal(d.textScale, 1); assert.equal(d.holdAttack, false); assert.equal(d.autoLock, false); assert.equal(d.setupDone, false);
+  assert.equal(normalizeSettings({ textScale: 9 }, {}).textScale, 1.4);
+  assert.equal(normalizeSettings({ textScale: 0.1 }, {}).textScale, 0.9);
+  assert.equal(normalizeSettings({ textScale: 'big' }, {}).textScale, 1);
+  assert.equal(normalizeSettings({ textScale: NaN }, {}).textScale, 1);
+  assert.equal(normalizeSettings({ holdAttack: true, autoLock: true }, {}).holdAttack, true);
+  assert.equal(normalizeSettings({ holdAttack: 'yes', autoLock: 1 }, {}).autoLock, false);
+  assert.equal(normalizeSettings({ touchLayout: 'one-right-large' }, {}).touchLayout, 'one-right-large');
+  assert.equal(normalizeSettings({ touchLayout: 'one-left-large' }, {}).touchLayout, 'one-left-large');
+  // Existing users (flash warning already seen) skip setup; explicit
+  // false (interrupted setup) resumes; corrupt values cannot skip it.
+  assert.equal(normalizeSettings({ flashWarningSeen: true }, {}).setupDone, true);
+  assert.equal(normalizeSettings({ flashWarningSeen: true, setupDone: false }, {}).setupDone, false);
+  assert.equal(normalizeSettings({ setupDone: true }, {}).setupDone, true);
+  assert.equal(normalizeSettings({ setupDone: 'yes', flashWarningSeen: 'yes' }, {}).setupDone, false);
+});
+
+test('§41 upgrade/feat descriptions: dsKey wired, dictionary EN byte-identical', () => {
+  const rows = [];
+  for (let run = 1; run <= 12; run++) rows.push(...upgradeTableForRun(run));
+  assert.ok(rows.length >= 41, `upgrade rows ${rows.length}`);
+  for (const u of rows) {
+    assert.ok(u.dsKey, `dsKey for ${u.k}`);
+    assert.equal(I18N_STRINGS.en[u.dsKey], u.ds, u.dsKey);
+    assert.ok(I18N_STRINGS.yo[u.dsKey] && I18N_STRINGS.yo[u.dsKey] !== u.ds, `${u.dsKey} yo draft`);
+  }
+  for (const f of FEATS) {
+    assert.equal(I18N_STRINGS.en[`feat.${f.id}.desc`], f.desc, f.id);
+    assert.ok(I18N_STRINGS.yo[`feat.${f.id}.desc`] !== f.desc, `${f.id} yo draft`);
   }
 });

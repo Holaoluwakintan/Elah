@@ -166,7 +166,16 @@ const SCENARIO = `(async () => {
   out.oneRight = centres(); out.oneRightSetting = window.__elah.settings().touchLayout;
   document.querySelector('#set-touch-layout button[data-tl="one-left"]').click();
   out.oneLeft = centres(); out.oneLeftSetting = window.__elah.settings().touchLayout;
+  document.querySelector('#set-touch-layout button[data-tl="one-right-large"]').click();
+  out.oneRightLarge = centres(); out.oneRightLargeSetting = window.__elah.settings().touchLayout;
+  out.execTopLarge = Math.round(document.getElementById('b-exec').getBoundingClientRect().y);
+  document.querySelector('#set-touch-layout button[data-tl="one-left-large"]').click();
+  out.oneLeftLarge = centres(); out.oneLeftLargeSetting = window.__elah.settings().touchLayout;
   out.mid = Math.round(innerWidth / 2);
+  const ts = document.getElementById('set-textscale'); ts.value = '140'; ts.dispatchEvent(new Event('input', { bubbles: true }));
+  out.textScale = window.__elah.settings().textScale;
+  out.textScaleVar = getComputedStyle(document.documentElement).getPropertyValue('--text-scale').trim();
+  ts.value = '100'; ts.dispatchEvent(new Event('input', { bubbles: true }));
   document.querySelector('#set-touch-layout button[data-tl="standard"]').click();
   document.getElementById('b-push').classList.remove('on');
   document.getElementById('b-exec').classList.add('hidden');
@@ -209,10 +218,14 @@ async function main() {
       const right = geo();
       document.querySelector('#set-touch-layout button[data-tl="one-left"]').click();
       const left = geo();
+      document.querySelector('#set-touch-layout button[data-tl="one-right-large"]').click();
+      const rightLarge = geo();
+      document.querySelector('#set-touch-layout button[data-tl="one-left-large"]').click();
+      const leftLarge = geo();
       document.querySelector('#set-touch-layout button[data-tl="standard"]').click();
       document.getElementById('b-push').classList.remove('on');
       document.getElementById('b-exec').classList.add('hidden');
-      return { right, left, mid: Math.round(innerWidth / 2), h: innerHeight };
+      return { right, left, rightLarge, leftLarge, mid: Math.round(innerWidth / 2), h: innerHeight };
     })()`);
     await S('Emulation.clearDeviceMetricsOverride', {});
     const near = (a, b) => Math.abs(a - b) < 0.02;
@@ -244,6 +257,11 @@ async function main() {
       oneHandLeftCluster: r.oneLeftSetting === 'one-left' && r.oneLeft.every(x => x < r.mid),
       oneHandShortRight: Object.values(r.shortOne.right).every(g => g.cx > r.shortOne.mid) && r.shortOne.right['b-exec'].top > 60,
       oneHandShortLeft: Object.values(r.shortOne.left).every(g => g.cx < r.shortOne.mid) && r.shortOne.left['b-exec'].top > 60,
+      oneHandLargeRight: r.oneRightLargeSetting === 'one-right-large' && r.oneRightLarge.every(x => x > r.mid) && r.execTopLarge > 60,
+      oneHandLargeLeft: r.oneLeftLargeSetting === 'one-left-large' && r.oneLeftLarge.every(x => x < r.mid),
+      oneHandLargeShortRight: Object.values(r.shortOne.rightLarge).every(g => g.cx > r.shortOne.mid) && r.shortOne.rightLarge['b-exec'].top > 60,
+      oneHandLargeShortLeft: Object.values(r.shortOne.leftLarge).every(g => g.cx < r.shortOne.mid) && r.shortOne.leftLarge['b-exec'].top > 60,
+      textScale140: r.textScale === 1.4 && r.textScaleVar === '1.4',
       noExceptions: errors.length === 0,
     };
     const failed = Object.entries(checks).filter(([, v]) => !v).map(([k]) => k);

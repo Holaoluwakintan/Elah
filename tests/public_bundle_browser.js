@@ -179,6 +179,10 @@ async function main() {
     check('first-run flash warning shown', flash.shown && /Flashing lights warning/.test(flash.title || ''), flash);
     await clickVisible('#confirm-cancel');
     await waitFor(`!document.getElementById('confirm-dialog').classList.contains('show')`, 'flash warning dismissed');
+    await waitFor(`document.getElementById('settings').classList.contains('show') && !document.getElementById('setup-banner').hidden`, 'first-run setup');
+    check('first-run setup shown after flash warning', true);
+    await clickVisible('#set-done');
+    await waitFor(`!document.getElementById('settings').classList.contains('show') && document.getElementById('menu').classList.contains('show')`, 'setup done');
 
     // Strict locking on a fresh save: locked level card explains + BACK only.
     await clickVisible('#btn-levels');

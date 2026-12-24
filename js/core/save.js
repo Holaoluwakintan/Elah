@@ -47,7 +47,7 @@ export function normalizeSettings(raw, defaults = {}) {
     auto: ['low', 'med', 'high'].includes(s.auto) ? s.auto : null,
     shake: bool(s.shake, !!defaults.shake), gyro: bool(s.gyro, false), subs: bool(s.subs, true),
     reducedMotion: bool(s.reducedMotion, !!defaults.reducedMotion),
-    touchLayout: ['standard', 'large', 'left', 'left-large', 'one-right', 'one-left'].includes(s.touchLayout) ? s.touchLayout : 'standard',
+    touchLayout: ['standard', 'large', 'left', 'left-large', 'one-right', 'one-left', 'one-right-large', 'one-left-large'].includes(s.touchLayout) ? s.touchLayout : 'standard',
     lang: ['en', 'yo'].includes(s.lang) ? s.lang : 'en', // Yoruba draft strings await delight review
     difficulty: ['story','warrior','mighty'].includes(s.difficulty)?s.difficulty:'warrior',
     cameraSens: (typeof s.cameraSens==='number'&&Number.isFinite(s.cameraSens))?Math.min(2,Math.max(.4,s.cameraSens)):1,
@@ -61,6 +61,14 @@ export function normalizeSettings(raw, defaults = {}) {
     pushMode: ['hold','toggle'].includes(s.pushMode)?s.pushMode:'hold',
     sprintMode: ['hold','toggle'].includes(s.sprintMode)?s.sprintMode:'hold',
     gyroSens: (typeof s.gyroSens==='number'&&Number.isFinite(s.gyroSens))?Math.min(2,Math.max(.4,s.gyroSens)):1,
+    // Text scaling beyond subtitles (menus/settings/panels/prompts).
+    textScale: (typeof s.textScale==='number'&&Number.isFinite(s.textScale))?Math.min(1.4,Math.max(.9,s.textScale)):1,
+    holdAttack: bool(s.holdAttack,false), // repeat attack while held (touch/key/pad)
+    autoLock: bool(s.autoLock,false), // acquire/retarget lock-on automatically
+    // First-run setup: existing users who already saw the flash warning
+    // are not trapped in setup on upgrade; an explicit false (setup
+    // interrupted) is respected and setup resumes next launch.
+    setupDone: bool(s.setupDone, bool(s.flashWarningSeen,false)),
   };
 }
 

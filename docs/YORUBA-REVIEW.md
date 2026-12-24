@@ -24,7 +24,7 @@ speaker / pastor / hymn-Bible wording check. Watch diacritics (tone
 marks and underdots ẹ ọ ṣ change meaning), loanwords, and Bible/hymn
 phrasing delight wants echoed.
 
-## All 354 keys
+## All 499 keys
 
 | Key | English | Yorùbá (draft) | Delight decision |
 |---|---|---|---|
@@ -147,6 +147,26 @@ phrasing delight wants echoed.
 | `endless.variant.valley.objective` | Hold the brook line against Philistine waves. | Dúró ní ìlà odò náà sí àwọn ìgbì Filistini. |  |
 | `endless.wave` | Wave {wave} | Ìgbì {wave} |  |
 | `endless.weeklyBossTag` | WEEKLY BOSS | Ọ̀GÁ Ọ̀SẸ̀ |  |
+| `feat.adullam_sanctum.desc` | Enter and inspect the sanctum within the Cave of Adullam. | Wọlé kí o sì wo ibi mímọ́ nínú Ihò Adullam. |  |
+| `feat.barley_stand.desc` | Stand alone in the plot of ground with Shammah. | Dúró nìkan nínú ilẹ̀ náà pẹ̀lú Shammah. |  |
+| `feat.carmel_fire.desc` | Call down divine fire upon the altar at Mount Carmel. | Pe iná Ọlọ́run sọ̀kalẹ̀ sórí pẹpẹ ní Òkè Carmel. |  |
+| `feat.covenant_vow.desc` | Choose a Divine Covenant to bless your crusade. | Yan Májẹ̀mú Ọlọ́run láti bùkún ìjà rẹ. |  |
+| `feat.daniel_den.desc` | Survive the den of lions through faithful prayer. | Yè nínú ihò kìnìún nípa àdúrà ìgbàgbọ́. |  |
+| `feat.gideon_torch.desc` | Shatter the pitchers and rout the Midianites at night. | Fọ́ àwọn ìṣà náà kí o sì lé àwọn Midiani ní òru. |  |
+| `feat.goliath.desc` | Defeat Goliath of Gath and finish the valley of Elah. | Borí Goliath ti Gath kí o sì parí àfonífojì Elah. |  |
+| `feat.hezekiah_angel.desc` | Witness the angel smite the Assyrian siege at Jerusalem. | Rí áńgẹ́lì bí ó ṣe kọlu ìdógun Asiria ní Jerusalem. |  |
+| `feat.horde_100.desc` | Reach 100 kills in David’s Ten Thousands Endless Horde. | Dé ìpàkú 100 nínú Ẹgbẹ́ Àìlópin Ẹgbẹ̀rún Mẹ́wàá Dafidi. |  |
+| `feat.jericho_shofar.desc` | Sound the ram’s horn and breach the fortress with Joshua. | Fun ìwo àgbò kí o sì fọ́ odi náà pẹ̀lú Joshua. |  |
+| `feat.jonah_deep.desc` | Ascend from the belly of the great fish to dry land. | Gòkè láti inú ẹja ńlá náà sí ilẹ̀ gbígbẹ. |  |
+| `feat.kishon_flood.desc` | Shatter Sisera’s iron chariot division in the flash flood. | Fọ́ ẹgbẹ́ kẹ̀kẹ́ irin Sisera nínú ìṣàn omi náà. |  |
+| `feat.lehi_heaps.desc` | Slay 30 Philistines in a single battle with the jawbone. | Pa àwọn Filistini 30 nínú ìjà kan pẹ̀lú egungun ẹ̀rẹ̀kẹ́. |  |
+| `feat.lion_snow.desc` | Descend and slay the lion in the pit as Benaiah. | Sọ̀kalẹ̀ kí o sì pa kìnìún nínú ihò náà gẹ́gẹ́ bí Benaiah. |  |
+| `feat.parry_master.desc` | Perform a precision Sekiro deflection against an enemy strike. | Ṣe ìdènà pípé Sekiro lòdì sí ìkọlù ọ̀tá. |  |
+| `feat.relic_keeper.desc` | Claim a holy relic of the prophets and kings. | Gba ohun mímọ́ àwọn wòlíì àti ọba. |  |
+| `feats.close` | CLOSE SCROLL | PA ÌWÉ NÁÀ |  |
+| `feats.stats` | Unlocked: {unlocked} / {total} · Record Kills: {kills} | Tí ó ṣí: {unlocked} / {total} · Ìkọsílẹ̀ ìpàkú: {kills} |  |
+| `feats.title` | SCROLL OF MIGHTY ACTS | ÌWÉ ÀWỌN IṢẸ́ ŃLÁ |  |
+| `feats.unlockedToast` | 🏆 FEAT UNLOCKED: {name} · {desc} | 🏆 ÀṢEYỌRÍ TI ṢÍ: {name} · {desc} |  |
 | `goal.books.detail` | Books II–III await: Exodus to New Jerusalem. | Ìwé II–III ń dúró: láti Eksodu dé Jerúsálẹ́mù Tuntun. |  |
 | `goal.books.label` | Continue the Chronicles · {finished}/36 chapters | Tẹ̀síwájú nínú Àwọn Ìtàn · {finished}/36 ìpele |  |
 | `goal.campaign.detail` | Strict locking: each victory opens the next battle. | Ìtìpa tó le: ìṣẹ́gun kọ̀ọ̀kan ń ṣí ìjà tó kàn sílẹ̀. |  |
@@ -207,6 +227,40 @@ phrasing delight wants echoed.
 | `level.lockedText` | Level {level} unlocks when you finish {name} (Level {prev}). | Ìpele {level} yóò ṣí nígbà tí o bá parí {name} (Ìpele {prev}). |  |
 | `level.lockedTitle` | LEVEL {level} · LOCKED | ÌPELE {level} · Ó TI SÉ |  |
 | `level.selected` | selected | tí a ti yàn |  |
+| `liveops.boardEmpty` | Local leaderboard: finish a Last Stand run to place your first record. | Àtòjọ orúkọ agbègbè: parí Ìdúró Ìkẹyìn láti fi ìkọsílẹ̀ àkọ́kọ́ rẹ sílẹ̀. |  |
+| `liveops.boardRow` | {rank}. {name} — {score} (wave {wave}) | {rank}. {name} — {score} (ìgbì {wave}) |  |
+| `liveops.boardTitle` | Local leaderboard: {rows} | Àtòjọ orúkọ agbègbè: {rows} |  |
+| `liveops.challengeCodeInvalid` | That challenge code is not valid. | Kóòdù ìpèníjà náà kò tọ́. |  |
+| `liveops.challengeLabel` | Paste a friend challenge code or link | Lẹ̀ kóòdù tàbí ìjápọ̀ ìpèníjà ọ̀rẹ́ |  |
+| `liveops.copyGroup` | COPY GROUP EXPORT | DÀKỌ ÌKÓJÁDE ẸGBẸ́ |  |
+| `liveops.cosmeticObjectives` | Cosmetic title: {title} · Season objectives: {objectives} | Orúkọ ẹ̀ṣọ́: {title} · Àwọn ète àsìkò: {objectives} |  |
+| `liveops.fightWeekly` | FIGHT WEEKLY BOSS · {name} · {variant} | JÀ OLÓRÍ Ọ̀SẸ̀ · {name} · {variant} |  |
+| `liveops.funnelLine` | Local funnel (this device only): chapter clears {clears} · endless starts {starts} · finishes {finishes} ({finishRate}%) · extractions {extractions} · shares/challenges {shares} ({shareRate}% of finishes) · challenge imports {imports} · group saves {groupSaves}. | Ìṣàn agbègbè (ẹ̀rọ yìí nìkan): ìparí orí {clears} · ìbẹ̀rẹ̀ àìlópin {starts} · ìparí {finishes} ({finishRate}%) · ìjáde {extractions} · ìpín/ìpèníjà {shares} ({shareRate}% ìparí) · ìkó ìpèníjà wọlé {imports} · ìfipamọ́ ẹgbẹ́ {groupSaves}. |  |
+| `liveops.groupCode` | Group code | Kóòdù ẹgbẹ́ |  |
+| `liveops.groupCodeInvalid` | That group code is not valid. | Kóòdù ẹgbẹ́ náà kò tọ́. |  |
+| `liveops.groupDataLabel` | Group export / import code | Kóòdù ìkójáde / ìkó ẹgbẹ́ wọlé |  |
+| `liveops.groupExportCopied` | Group export copied. | Ìkójáde ẹgbẹ́ ti dàkọ. |  |
+| `liveops.groupExportSelect` | Select and copy the group export. | Yan kí o sì dà ìkójáde ẹgbẹ́ kọ. |  |
+| `liveops.groupLabel` | Group / church / clan | Ẹgbẹ́ / ìjọ / ìdílé |  |
+| `liveops.groupMerged` | Group records merged on this device. | Àwọn ìkọsílẹ̀ ẹgbẹ́ ti dapọ̀ lórí ẹ̀rọ yìí. |  |
+| `liveops.groupSaved` | Group saved on this device. | Ẹgbẹ́ ti fipamọ́ lórí ẹ̀rọ yìí. |  |
+| `liveops.importGroup` | IMPORT / MERGE GROUP | KÓ ẸGBẸ́ WỌLÉ / DAPỌ̀ MỌ́ |  |
+| `liveops.info` | {season} · ends {ends}. Weekly boss: {boss} in {variant} ({modifier}). Public online stays off; group records below live on this device until delight approves accounts/hosting/moderation. | {season} · ó parí {ends}. Olórí ọ̀sẹ̀: {boss} nínú {variant} ({modifier}). Ayélujára gbogbo ènìyàn kò ṣiṣẹ́; àwọn ìkọsílẹ̀ ẹgbẹ́ wà lórí ẹ̀rọ yìí títí delight yóò fi fọwọ́ sí àkọọ́lẹ̀/ìgbàlejò/ìdarí. |  |
+| `liveops.openChallenge` | OPEN CHALLENGE | ṢÍ ÌPÈNÍJÀ |  |
+| `liveops.personalBestLine` | Personal best {score} · longest {time} · perfect parries {parries} · runs {runs} · extractions {extractions} · local analytics events {events} (never sent automatically). | Ìkọsílẹ̀ ara ẹni tó dára jùlọ {score} · tó pẹ́ jùlọ {time} · ìdènà pípé {parries} · ìsáré {runs} · ìjáde {extractions} · ìṣẹ̀lẹ̀ àyẹ̀wò agbègbè {events} (a kò fi ránṣẹ́ fúnra rẹ̀). |  |
+| `liveops.progressText` | {xp} / {top} MEDALS ({percent}%) · EARNED ON THIS DEVICE FROM YOUR KILLS AND FINISHED LEVELS | ÀMÌ {xp} / {top} ({percent}%) · TÍ A GBÀ LÓRÍ Ẹ̀RỌ YÌÍ LÁTI ÌPÀKÚ RẸ ÀTI ÀWỌN ÌPELE TÍ O PARÍ |  |
+| `liveops.progressTitle` | YOUR WAR BOND PROGRESS | ÌTẸ̀SÍWÁJÚ ÌDÈ ÒGUN RẸ |  |
+| `liveops.rankReached` | ✓ RANK REACHED | ✓ IPÒ TI DÉ |  |
+| `liveops.rankTitleReward` | Rank title: {title} (honour shown here) | Orúkọ ipò: {title} (ọlá tí a fi hàn níbí) |  |
+| `liveops.requiresMedals` | Requires {count} Medals | Ó nílò Àmì {count} |  |
+| `liveops.returnBattle` | RETURN TO BATTLE | PADÀ SÍ ÌJÀ |  |
+| `liveops.saveGroup` | SAVE GROUP | FI ẸGBẸ́ PAMỌ́ |  |
+| `liveops.seasonEnds` | {season} · ENDS {ends} | {season} · Ó PARÍ {ends} |  |
+| `liveops.socialHeading` | ⚔ MIGHTY MEN · GROUP & WEEKLY BOSS | ⚔ ÀWỌN AKÍKANJÚ · ẸGBẸ́ ÀTI OLÓRÍ Ọ̀SẸ̀ |  |
+| `liveops.title` | CHRONICLES OF THE COVENANT | ÌTÀN MÁJẸ̀MÚ NÁÀ |  |
+| `liveops.warBondMedals` | {count} WAR BOND MEDALS | ÀMÌ ÌDÈ ÒGUN {count} |  |
+| `liveops.warriorName` | Warrior name | Orúkọ akíkanjú |  |
+| `liveops.yourRank` | YOUR RANK: | IPÒ RẸ: |  |
 | `lose.encouragement` | Rise again — the LORD is still with you. | Dìde lẹ́ẹ̀kan sí — OLÚWA ṣì wà pẹ̀lú rẹ. |  |
 | `lose.riseAgain` | RISE AGAIN | DÌDE LẸ́Ẹ̀KAN SÍ |  |
 | `lose.title` | You have fallen | O ti ṣubú |  |
@@ -243,7 +297,6 @@ phrasing delight wants echoed.
 | `menu.resetProgress` | Reset progress | Pa ìtẹ̀síwájú rẹ́ |  |
 | `menu.returnAdullam` | RETURN TO ADULLAM | PADÀ SÍ ADULLAM |  |
 | `menu.rotate` | Turn your phone sideways to play | Yí fóònù rẹ sí ẹ̀gbẹ́ láti ṣeré |  |
-| `menu.season` | SEASON 1 · RELIC WAR BONDS | ÀSÌKÒ 1 · ÀWỌN ÌDÈ ÒGUN ÌṢÚRA |  |
 | `menu.settings` | SETTINGS | ÈTÒ |  |
 | `menu.tapToBegin` | TAP TO BEGIN | TẸ̀ LÁTI BẸ̀RẸ̀ |  |
 | `menu.unlocked` | Unlocked | Ó ti ṣí |  |
@@ -255,6 +308,7 @@ phrasing delight wants echoed.
 | `objective.bossIncoming` | {name} approaches — watch the tell, dodge or parry! | {name} ń bọ̀ — wo àmì ìkìlọ̀ náà, yẹ̀ tàbí dènà! |  |
 | `objective.defeatAll` | Defeat all enemies | Ṣẹ́gun gbogbo ọ̀tá |  |
 | `objective.endurance` | Stand and witness | Dúró kí o sì jẹ́rìí |  |
+| `objective.faceBoss` | Face {name} · {pattern} | Dojú kọ {name} · {pattern} |  |
 | `objective.firstFight` | Your first fight: move, strike, dodge. David stands with you. | Ìjà àkọ́kọ́ rẹ: rìn, lù, yẹ̀. Dáfídì wà pẹ̀lú rẹ. |  |
 | `objective.hold` | Hold the marked ground or rout the host | Dúró ní ilẹ̀ tí a ṣàmì sí tàbí lé àwọn ọ̀tá sá |  |
 | `objective.label` | Objective | Èrò |  |
@@ -270,21 +324,47 @@ phrasing delight wants echoed.
 | `pause.resume` | RESUME | TẸ̀SÍWÁJÚ |  |
 | `pause.settings` | SETTINGS | ÈTÒ |  |
 | `pause.title` | Paused | Dúró díẹ̀ |  |
+| `prompt.ambushRevealed` | {name}: ambush revealed — break the flankers · {stage} | {name}: ìbùba hàn — fọ́ àwọn tó ń wá láti ẹ̀gbẹ́ · {stage} |  |
 | `prompt.betweenPillars` | GO BETWEEN THE PILLARS · HOLD PUSH | LỌ LÁÀRÍN ÀWỌN Ọ̀PỌ̀ NÁÀ · DÌ Í MÚ KÍ O TÌ Í |  |
+| `prompt.betweenPillarsKey` | GO BETWEEN THE PILLARS · HOLD {key} | LỌ SÍ ÀÀRÍN ÀWỌN ÒPÓ · MÚ {key} DÚRÓ |  |
+| `prompt.breakHostMomentum` | {name}: break the host · momentum {momentum}/{target} · {stage} | {name}: fọ́ ogun náà · agbára ìtẹ̀síwájú {momentum}/{target} · {stage} |  |
 | `prompt.checkpoint` | CHECKPOINT · {name} | IBI ÌDÚRÓ · {name} |  |
+| `prompt.cuttingCords` | CUTTING {name}’S CORDS… | Ń GÉ ÒKÙN {name}… |  |
+| `prompt.dazedStrike` | IT IS DAZED — STRIKE! | Ó DÀRÚ — KỌLÙ! |  |
 | `prompt.dodgeNow` | INCOMING — DODGE! | Ó Ń BỌ̀ — YẸ̀! |  |
+| `prompt.drawingWater` | DRAWING WATER… | Ń FA OMI… |  |
+| `prompt.enragedDodgeThrows` | {name} IS ENRAGED — DODGE HIS THROWS! | {name} BÍNÚ — YẸ̀ ÀWỌN ÌSỌ RẸ̀! |  |
+| `prompt.flankersClosing` | {name}: flankers closing — watch both sides · {stage} | {name}: àwọn ẹ̀gbẹ́ ń súnmọ́ — ṣọ́ ẹ̀gbẹ́ méjèèjì · {stage} |  |
 | `prompt.heCharges` | HE CHARGES — DODGE! | Ó Ń SÁ BỌ̀ — YẸ̀! |  |
 | `prompt.hidden` | HIDDEN · THEY CANNOT SEE YOU | O TI FARAPAMỌ́ · WỌN KÒ RÍ Ọ |  |
 | `prompt.hideBesideRock` | GET BESIDE A ROCK TO HIDE | DÚRÓ LẸ́GBẸ̀Ẹ́ ÀPÁTA LÁTI FARAPAMỌ́ |  |
+| `prompt.holdRingContested` | {name}: hold the ring {percent}% or rout the host · contested — clear them out · {stage} | {name}: mú ìyípo náà dúró {percent}% tàbí lé ogun náà · wọ́n ń jà fún un — lé wọn kúrò · {stage} |  |
+| `prompt.holdRingHeld` | {name}: hold the ring {percent}% or rout the host · ground held · {stage} | {name}: mú ìyípo náà dúró {percent}% tàbí lé ogun náà · ilẹ̀ náà dúró · {stage} |  |
+| `prompt.holdRingReturn` | {name}: hold the ring {percent}% or rout the host · return to the ring · {stage} | {name}: mú ìyípo náà dúró {percent}% tàbí lé ogun náà · padà sí ìyípo náà · {stage} |  |
+| `prompt.holdsStone` | HE HOLDS THE STONE — DODGE OR STRIKE WITH YOUR STAFF! | Ó MÚ ÒKÚTA NÁÀ — YẸ̀ TÀBÍ KỌLÙ PẸ̀LÚ Ọ̀PÁ RẸ! |  |
+| `prompt.lionsEndure` | Lions’ Den: endure {seconds}s · no weapons | Ihò Kìnìún: fara dà á fún ìṣẹ́jú {seconds} · kò sí ohun ìjà |  |
+| `prompt.pressSpiritBreakCords` | PRESS {key} — BREAK THE CORDS | TẸ {key} — FỌ́ ÀWỌN ÒKÙN NÁÀ |  |
+| `prompt.protectCompanions` | {name}: protect companions {standing}/{total} standing · {stage} | {name}: dáàbò bo àwọn ẹlẹgbẹ́ {standing}/{total} tí ó dúró · {stage} |  |
+| `prompt.protectRally` | {name}: protect companions {standing}/{total} standing · stand by the fallen to rally {percent}% · {stage} | {name}: dáàbò bo àwọn ẹlẹgbẹ́ {standing}/{total} tí ó dúró · dúró lẹ́gbẹ̀ẹ́ ẹni tó ṣubú láti gbé e dìde {percent}% · {stage} |  |
 | `prompt.slingForehead` | HE STUMBLES — SLING HIS FOREHEAD! | Ó Ń TÀSẸ̀ — TA ÒKÚTA SÍ IWÁJÚ ORÍ RẸ̀! |  |
+| `prompt.slingForeheadNow` | NOW — SLING HIS FOREHEAD! | NÍSINSÌNYÍ — TA ÒKÚTA SÍ IWÁJÚ RẸ̀! |  |
+| `prompt.standBarley` | STAND IN THE BARLEY | DÚRÓ NÍNÚ ỌKÀ BÁLÌ NÁÀ |  |
+| `prompt.stephenEndureRing` | Stephen: endure {seconds}s · composure {composure}% · in the prayer ring · do not strike back | Stephen: fara dà á fún ìṣẹ́jú {seconds} · ìfaradà {composure}% · nínú ìyípo àdúrà · má ṣe kọlù padà |  |
+| `prompt.stephenReturnRing` | Stephen: endure {seconds}s · composure {composure}% · return to the ring · do not strike back | Stephen: fara dà á fún ìṣẹ́jú {seconds} · ìfaradà {composure}% · padà sí ìyípo náà · má ṣe kọlù padà |  |
+| `prompt.strikeHim` | NOW — STRIKE HIM! | NÍSINSÌNYÍ — KỌLÙ Ú! |  |
 | `prompt.strikeNow` | NOW — STRIKE! | NÍSINSÌNYÍ — LÙ! |  |
+| `prompt.stumblesStrikeHim` | HE STUMBLES — STRIKE HIM! | Ó KỌSẸ̀ — KỌLÙ Ú! |  |
 | `prompt.takeJawbone` | TAKE UP THE JAWBONE | GBÉ EGBUN Ẹ̀RẸ̀KẸ́ NÁÀ |  |
+| `prompt.tapSpiritBreakCords` | TAP SPIRIT — BREAK THE CORDS | TẸ Ẹ̀MÍ — FỌ́ ÀWỌN ÒKÙN NÁÀ |  |
 | `prompt.tapToSkip` | TAP TO SKIP ▸ | TẸ̀ LÁTI KỌJÁ ▸ |  |
 | `remap.reserved` | That key is reserved for a fixed control. Choose another key. | Bọ́tìnì yẹn wà fún ìdarí tí kò yí padà. Yan ẹlòmíràn. |  |
+| `settings.autoLock` | Auto Lock-On | Ìdìmọ́ fúnra rẹ̀ |  |
+| `settings.autoLockNote` | Automatically lock the nearest enemy and retarget when it falls. Press Lock to release it for a few seconds. | Dìmọ́ ọ̀tá tó súnmọ́ jùlọ fúnra rẹ̀, kí o sì yí ìfojúsùn padà nígbà tó bá ṣubú. Tẹ Ìdìmọ́ láti tú u sílẹ̀ fún ìṣẹ́jú díẹ̀. |  |
 | `settings.betaChecklist` | Beta Checklist | Àkójọ ìdánwò Beta |  |
 | `settings.betaPrivacyNote` | Nothing is sent automatically. Copy or download a report and share it with the Blossom team yourself. | Kò sí ohun tí a fi ránṣẹ́ fúnra rẹ̀. Da ìròyìn kọ tàbí gbà á, kí o sì pín in pẹ̀lú ẹgbẹ́ Blossom fúnra rẹ. |  |
 | `settings.cameraSensitivity` | Camera Sensitivity | Ìmọ̀lára kámẹ́rà |  |
 | `settings.cameraShake` | Camera Shake | Ìmì kámẹ́rà |  |
+| `settings.controls` | Controls | Àwọn ìdarí |  |
 | `settings.copyReport` | COPY REPORT | DAKỌ ÌRÒYÌN |  |
 | `settings.diagnostics` | Diagnostics | Àyẹ̀wò ẹ̀rọ |  |
 | `settings.difficulty` | Difficulty | Ìṣòro |  |
@@ -303,12 +383,15 @@ phrasing delight wants echoed.
 | `settings.graphicsHigh` | HIGH | GÍGA |  |
 | `settings.graphicsLow` | LOW | KÉKERÉ |  |
 | `settings.graphicsMedium` | MEDIUM | ÀÀRÍN |  |
+| `settings.graphicsSound` | Graphics & Sound | Àwòrán àti ohùn |  |
 | `settings.gyroAim` | Gyro Aim | Ìfojúsùn nípa ìyípo ẹ̀rọ |  |
 | `settings.gyroCalibrate` | CALIBRATE GYRO | ṢÀTÚNṢE ÌYÍPO Ẹ̀RỌ |  |
 | `settings.gyroCalibrated` | Gyro calibrated to how you are holding the device now. | A ti ṣàtúnṣe ìyípo ẹ̀rọ sí bí o ṣe dì í mú nísinsìnyí. |  |
 | `settings.gyroDenied` | Motion permission was not granted. Turn Gyro Aim off and on to try again. | A kò gba ìyọ̀nda ìṣípò. Pa ìfojúsùn ìyípo ẹ̀rọ, kí o sì tún tan án láti gbìyànjú lẹ́ẹ̀kan sí i. |  |
 | `settings.gyroSensitivity` | Gyro Sensitivity | Ìmọ̀lára ìyípo ẹ̀rọ |  |
 | `settings.hold` | HOLD | DÌ MÚ |  |
+| `settings.holdAttack` | Hold to Attack | Dúró mú ìkọlù |  |
+| `settings.holdAttackNote` | Keep Attack held to keep striking. Sprint, push and Stephen’s non-combat witness are unchanged. | Mú Ìkọlù dúró láti máa kọlù. Ìsáré, ìtì àti ẹ̀rí Stephen láìsí ìjà kò yí padà. |  |
 | `settings.holdToggleNote` | Hold keeps push/sprint on while pressed. Toggle push: press once to start, again to stop. Toggle sprint (escape only): tap Attack while moving to start; tap again, stop, hide or tire to end it. | Dì mú ń pa ìtì/sísá mọ́ nígbà tí o bá tẹ̀ ẹ́. Ìtì tẹ̀-láti-yí-padà: tẹ̀ lẹ́ẹ̀kan láti bẹ̀rẹ̀, tún tẹ̀ láti dá dúró. Sísá tẹ̀-láti-yí-padà (ní sísá kúrò nìkan): tẹ̀ Ìkọlù nígbà tí o bá ń rìn láti bẹ̀rẹ̀; tún tẹ̀, dúró, farapamọ́ tàbí rẹ̀ láti parí rẹ̀. |  |
 | `settings.hudScale` | HUD Size | Ìtóbi HUD |  |
 | `settings.importCancelled` | Import cancelled — progress unchanged | A fagilé kíkó wọlé — ìtẹ̀síwájú kò yí padà |  |
@@ -333,6 +416,7 @@ phrasing delight wants echoed.
 | `settings.pasteSave` | PASTE SAVE TEXT | LẸ̀ ÌFIPAMỌ́ SÍBÍ |  |
 | `settings.pasteSaveLabel` | Paste an exported save from WhatsApp or notes: | Lẹ̀ ìfipamọ́ tí a kó jáde láti WhatsApp tàbí àkọsílẹ̀ síbí: |  |
 | `settings.pasteSavePlaceholder` | Paste save text here | Lẹ̀ ọ̀rọ̀ ìfipamọ́ síbí |  |
+| `settings.play` | Play | Ṣeré |  |
 | `settings.pushMode` | Push Pillars | Tí àwọn ọ̀pọ̀ náà |  |
 | `settings.refreshDiagnostics` | REFRESH DIAGNOSTICS | TÚN ÀYẸ̀WÒ ṢE |  |
 | `settings.remapDone` | {action} is now {key} | {action} ti di {key} nísinsìnyí |  |
@@ -351,17 +435,22 @@ phrasing delight wants echoed.
 | `settings.saveImported` | Save imported! Reloading… | A ti kó ìfipamọ́ náà wọlé! À ń tún gbé e wọlé… |  |
 | `settings.saveNote` | Export before updating, changing device or clearing browser data. Import replaces progress on this device only. | Kó o jáde ṣáájú àtúnṣe, kí o tó yí ẹ̀rọ padà tàbí pa dátà ẹ̀rọ aṣàwárí rẹ́. Kíkó wọlé ń rọ́pò ìtẹ̀síwájú lórí ẹ̀rọ yìí nìkan. |  |
 | `settings.sessionSummary` | Progress: {done}/36 chapters · Last Stand best {score} · Wave {wave} | Ìtẹ̀síwájú: {done}/36 ìpele · Àmì Last Stand tó dára jùlọ {score} · Ìgbì {wave} |  |
+| `settings.setupBanner` | Welcome — choose language, difficulty, text size and controls. You can change everything later in Settings. | Káàbọ̀ — yan èdè, ìṣòro, ìwọ̀n ọ̀rọ̀ àti ìdarí. O lè yí gbogbo rẹ̀ padà lẹ́yìn náà nínú Ètò. |  |
 | `settings.shareReport` | SHARE REPORT | PÍN ÌRÒYÌN |  |
 | `settings.sound` | Sound | Ohùn |  |
 | `settings.soundVolume` | Sound volume | Ìró ohùn |  |
 | `settings.sprintMode` | Attack Sprint | Sísá kíákíá nípa ìkọlù |  |
+| `settings.textScale` | Text Size | Ìwọ̀n ọ̀rọ̀ |  |
+| `settings.textScaleNote` | Scales menus, Settings, panels, prompts and toasts. Subtitle Size and HUD Size stay separate. | Ó ń mú àwọn àkójọ, Ètò, pánẹ́lì, ìtọ́ni àti ìránnilétí tóbi. Ìwọ̀n Àkọlé Ìsàlẹ̀ àti Ìwọ̀n HUD yàtọ̀. |  |
 | `settings.title` | SETTINGS | ÈTÒ |  |
 | `settings.toggle` | TOGGLE | TẸ̀ LÁTI YÍ PADÀ |  |
 | `settings.touchControls` | Touch Controls | Ìdarí ìfọwọ́kàn |  |
 | `settings.touchDefault` | DEFAULT | ÌBẸ̀RẸ̀ |  |
 | `settings.touchLarge` | LARGE | TÓ TÓBI |  |
 | `settings.touchOneLeft` | ONE-HAND L | ỌWỌ́ KAN ÒSÌ |  |
+| `settings.touchOneLeftLarge` | ONE-HAND L + LARGE | ỌWỌ́ KAN ÒSÌ + NǸLÁ |  |
 | `settings.touchOneRight` | ONE-HAND R | ỌWỌ́ KAN Ọ̀TÚN |  |
+| `settings.touchOneRightLarge` | ONE-HAND R + LARGE | ỌWỌ́ KAN Ọ̀TÚN + NǸLÁ |  |
 | `settings.touchOpacity` | Touch Button Opacity | Ìfarahàn bọ́tìnì ìfọwọ́kàn |  |
 | `settings.touchSouthpaw` | SOUTHPAW | ỌWỌ́ ÒSÌ |  |
 | `settings.touchSouthpawLarge` | SOUTHPAW + LARGE | ÒSÌ + ŃLÁ |  |
@@ -380,6 +469,62 @@ phrasing delight wants echoed.
 | `title.thumbLeft` | Left | Òsì |  |
 | `title.thumbOne` | One | Ẹyọ kan |  |
 | `title.thumbRight` | Right | Ọ̀tún |  |
+| `toast.ambushRead` | Ambush read — Spirit rises. | Ìbùba ti hàn — Ẹ̀mí ń dìde. |  |
+| `toast.betaCopied` | ✅ Beta report copied — paste it to the Blossom team. | ✅ Ìròyìn beta ti dàkọ — lẹ̀ ẹ́ sí ẹgbẹ́ Blossom. |  |
+| `toast.betaCopyBlocked` | Copy blocked — diagnostics selected; copy manually or download. | Ìdàkọ kò ṣiṣẹ́ — a ti yan àyẹ̀wò náà; dà á kọ fúnra rẹ. |  |
+| `toast.betaDownloaded` | ✅ Beta report downloaded. | ✅ Ìròyìn beta ti gbà. |  |
+| `toast.challengeCopied` | Challenge link copied. | Ìjápọ̀ ìpèníjà ti dàkọ. |  |
+| `toast.challengeCopyManual` | Copy blocked — open Live-Ops and paste a friend challenge there, or try COPY CHALLENGE again. | Ìdàkọ kò ṣiṣẹ́ — ṣí Live-Ops kí o sì lẹ̀ ìpèníjà ọ̀rẹ́ síbẹ̀, tàbí tún gbìyànjú DÀKỌ ÌPÈNÍJÀ. |  |
+| `toast.clipCancelled` | Clip recording was cancelled or unavailable. | Ìgbàsílẹ̀ fídíò kúkúrú ti fagilé tàbí kò sí. |  |
+| `toast.clipDownloaded` | Clip downloaded — share it on WhatsApp Status. | Fídíò kúkúrú ti gbà — pín in lórí WhatsApp Status. |  |
+| `toast.companionsDown` | Your companions are down — stand beside one to rally them. | Àwọn ẹlẹgbẹ́ rẹ ṣubú — dúró lẹ́gbẹ̀ẹ́ ọ̀kan láti gbé e dìde. |  |
+| `toast.companionsProtected` | Companions protected · +{reward} spoils | Àwọn ẹlẹgbẹ́ ní ààbò · +{reward} ìkógun |  |
+| `toast.controllerDisconnected` | 🎮 CONTROLLER DISCONNECTED | 🎮 ÌDARÍ TI YÀ KÚRÒ |  |
+| `toast.controllerDisconnectedPaused` | 🎮 CONTROLLER DISCONNECTED — PAUSED | 🎮 ÌDARÍ TI YÀ KÚRÒ — Ó DÚRÓ |  |
+| `toast.controllerReady` | 🎮 {name} READY | 🎮 {name} TI ṢETÁN |  |
+| `toast.difficulty` | Difficulty: {label} | Ìṣòro: {label} |  |
+| `toast.exportFailed` | Export failed: {error} | Ìkójáde kùnà: {error} |  |
+| `toast.friendChallenge` | Friend challenge: beat {score} by {name} | Ìpèníjà ọ̀rẹ́: borí {score} láti ọwọ́ {name} |  |
+| `toast.hostBreaks` | The host breaks — you held your ground. | Ogun náà fọ́ — o mú ilẹ̀ rẹ dúró. |  |
+| `toast.importFailed` | ❌ Import failed: {error} | ❌ Ìkó wọlé kùnà: {error} |  |
+| `toast.importTooLarge` | ❌ Import failed: save file too large | ❌ Ìkó wọlé kùnà: fáìlì ìfipamọ́ tóbi jù |  |
+| `toast.importUnreadable` | ❌ Import failed: could not read that file | ❌ Ìkó wọlé kùnà: a kò lè ka fáìlì náà |  |
+| `toast.installed` | ⚔️ ELAH WARRIOR installed! Find it on your home screen. | ⚔️ ELAH WARRIOR ti fi sí ẹ̀rọ! Wá a lórí ojú ìbẹ̀rẹ̀ rẹ. |  |
+| `toast.jaelCave` | You now fight as Jael in the cave! Campaign battles keep their own hero. | Nísinsìnyí o ń jà gẹ́gẹ́ bí Jael nínú ihò náà! Àwọn ìjà ìtàn ní akíkanjú tiwọn. |  |
+| `toast.lockOff` | LOCK-ON DISENGAGED | ÌDÌMỌ́ TI TÚ SÍLẸ̀ |  |
+| `toast.momentum` | Momentum — the host recoils. | Agbára ìtẹ̀síwájú — ogun náà padà sẹ́yìn. |  |
+| `toast.noTarget` | NO TARGET IN RANGE | KÒ SÍ ÌFOJÚSÙN NÍ ÌTÒSÍ |  |
+| `toast.pillarsTremble` | The pillars tremble — keep moving! | Àwọn òpó ń mì — máa lọ! |  |
+| `toast.qualityBloomOff` | ⚡ Quality: bloom disabled for smooth play | ⚡ Dídára: a ti pa ìmọ́lẹ̀ bloom láti jẹ́ kí eré rọrùn |  |
+| `toast.rallied` | Rallied — your companion rises sooner. | Ó ti dìde — ẹlẹgbẹ́ rẹ yóò dìde kíákíá. |  |
+| `toast.recordCardDownloaded` | Record card downloaded — share it on WhatsApp Status. | Káàdì ìkọsílẹ̀ ti gbà — pín in lórí WhatsApp Status. |  |
+| `toast.recordingClip` | 🎬 Recording 6 seconds — fight on, Mighty Man! | 🎬 Ń gba ìṣẹ́jú mẹ́fà sílẹ̀ — tẹ̀síwájú jà, Akíkanjú! |  |
+| `toast.targetLocked` | TARGET LOCKED: {kind} | ÌFOJÚSÙN TI DÌMỌ́: {kind} |  |
+| `toast.trainingParry` | TRAINING: Watch for the gold flash, then tap PARRY (or press {key}) to deflect! | ÌDÁNILẸ́KỌ̀Ọ́: Wo ìmọ́lẹ̀ wúrà náà, lẹ́yìn náà tẹ DÈNÀ (tàbí tẹ {key}) láti yí ìkọlù padà! |  |
+| `toast.weaponsForged` | ⚒️ WEAPONS FORGED · Explore the Cave of Adullam | ⚒️ OHUN ÌJÀ TI RỌ · Ṣàwárí Ihò Adullam |  |
+| `upgrade.desc.boneBlade` | +30% bone blade slash damage | +30% ìbàjẹ́ ìgé abẹ egungun |  |
+| `upgrade.desc.bowDamage` | +40% arrow damage, faster draw | +40% ìbàjẹ́ ọfà, ìfà kíákíá |  |
+| `upgrade.desc.bronzeHeal` | +30 max health, full heal | +30 ìlera tó pọ̀ jùlọ, ìwòsàn pípé |  |
+| `upgrade.desc.bronzeHealCarry` | +30 max health, full heal (carries over) | +30 ìlera tó pọ̀ jùlọ, ìwòsàn pípé (ó ń tẹ̀síwájú) |  |
+| `upgrade.desc.jawDamage` | +30% jawbone damage | +30% ìbàjẹ́ egungun ẹ̀rẹ̀kẹ́ |  |
+| `upgrade.desc.men` | Your men hit harder and stand longer | Àwọn ọkùnrin rẹ ń kọlù lágbára jù wọ́n sì ń dúró pẹ́ jù |  |
+| `upgrade.desc.mightyMen` | Adino, Eleazar and Shammah hit harder and stand longer | Adino, Eleazar àti Shammah ń kọlù lágbára jù wọ́n sì ń dúró pẹ́ jù |  |
+| `upgrade.desc.royalGuard` | Your royal guard hits harder and stands longer | Ẹ̀ṣọ́ ọba rẹ ń kọlù lágbára jù ó sì ń dúró pẹ́ jù |  |
+| `upgrade.desc.servants` | Your servants hit harder and stand longer | Àwọn ìránṣẹ́ rẹ ń kọlù lágbára jù wọ́n sì ń dúró pẹ́ jù |  |
+| `upgrade.desc.slingDamage` | +40% sling damage, faster reload | +40% ìbàjẹ́ kànnàkànnà, ìtúnṣe kíákíá |  |
+| `upgrade.desc.spiritFaster` | Spirit fills 25% faster per level | Ẹ̀mí ń kún 25% kíákíá fún ìpele kọ̀ọ̀kan |  |
+| `upgrade.desc.spiritShockwave` | Spirit fills faster, stronger shockwave and heave | Ẹ̀mí ń kún kíákíá, ìgbì agbára àti ìtì tó lágbára jù |  |
+| `upgrade.desc.staffDamage` | +30% staff damage | +30% ìbàjẹ́ ọ̀pá |  |
+| `upgrade.desc.staffStrike` | +30% staff strike damage | +30% ìbàjẹ́ ìkọlù ọ̀pá |  |
+| `upgrade.desc.swordDamage` | +30% sword damage | +30% ìbàjẹ́ idà |  |
+| `upgrade.desc.swordStrike` | +30% sword strike damage | +30% ìbàjẹ́ ìkọlù idà |  |
+| `upgrade.enterWave` | ENTER WAVE {wave} | WỌ ÌGBÌ {wave} |  |
+| `upgrade.level` | Level {level} / {max} | Ìpele {level} / {max} |  |
+| `upgrade.max` | MAX | Ó PÉ |  |
+| `upgrade.nextWave` | NEXT WAVE | ÌGBÌ TÓ KÀN |  |
+| `upgrade.returnCave` | RETURN TO CAVE | PADÀ SÍ IHÒ |  |
+| `upgrade.spend` | Spend what you gathered. | Lo ohun tí o kó jọ. |  |
+| `upgrade.title` | SPOILS OF THE FALLEN | ÌKÓGUN ÀWỌN TÍ Ó ṢUBÚ |  |
 | `win.byGrace` | The battle is the LORD’S | Ogun náà jẹ́ ti OLÚWA |  |
 | `win.title` | VICTORY | ÌṢẸ́GUN |  |
 
@@ -387,7 +532,7 @@ phrasing delight wants echoed.
 
 - **Status: DRAFT — shipped as labelled draft, pending delight /
   native-speaker review. Not approved, not final.**
-- Coverage: all 354 dictionary keys listed above.
+- Coverage: all 499 dictionary keys listed above.
 - Next step: delight corrects/approves each row (or marks rows for a
   second native reviewer); approved wording lands in `js/core/i18n.js`
   in a separate reviewed change, then this sheet is regenerated.

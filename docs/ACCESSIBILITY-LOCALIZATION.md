@@ -1,8 +1,8 @@
 # ELAH — Accessibility & Localization Audit + Expansion
 
 > **Update (2026-12-24, i18n/a11y completion batch):** every one of
-> the `js/core/i18n.js` keys (354 at §40; count grows with features) is wired to a real surface
-> (256 literal references plus the `goal.*` and `endless.variant.*`
+> the `js/core/i18n.js` keys (499 at §41; count grows with features) is wired to a real surface
+> (literal references plus the `goal.*`, `endless.variant.*`, `feat.*.desc` and upgrade `dsKey`
 > template families; ratchet test fails if a key becomes
 > unreferenced). English copy is byte-identical where it already
 > existed; Yorùbá remains **DRAFT**. The `localizePrompt` word-swap
@@ -411,3 +411,17 @@ Run: `node --test tests/i18n_accessibility.test.mjs` → 12/12 pass.
   focus the segmented control. Device contrast measurement,
   screen-reader device pass and Yorùbá native review remain
   outstanding. Yorùbá stays DRAFT; no WCAG claim.
+
+## 12. Batch 2026-12-24 (§41 instruction i18n + controls)
+
+- Prompts/core toasts/Live-Ops/Feats/Upgrade localized EN/Yorùbá DRAFT
+  (499 keys, ratchet-tested, English byte-identical on migrated
+  surfaces; names/story/scripture English). Yorùbá stays DRAFT.
+- Hold to Attack and Auto Lock-On options (both default off);
+  settings grouped Play/Accessibility/Controls/Graphics & Sound with
+  erase-all last; first-run setup after the flash warning (existing
+  users skip via `flashWarningSeen` migration).
+- Text Size 90–140% beyond subtitles, combined with Subtitle Size on
+  toast/prompt; one-hand+large layouts. Real-device thumb-reach,
+  140% clipping, screen-reader and Yorùbá native review outstanding;
+  no WCAG claim.

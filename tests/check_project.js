@@ -311,7 +311,7 @@ check('parry deflects real damage inside its window',
 check('combat overhaul (lock reticle/vulnerable timers/execute button) runs in frame loop',
   /updateCombatOverhaul\(dt\)/.test(gameJs.split('function frame()')[1].split('function boot')[0] || ''));
 check('lock-on target is preferred by pickTarget',
-  /LOCKED_TARGET\.alive && LOCKED_TARGET\.pos\.distanceTo\(P\.pos\) <= maxD\) return LOCKED_TARGET/.test(gameJs));
+  /isLockable\(LOCKED_TARGET\) && LOCKED_TARGET\.pos\.distanceTo\(P\.pos\) <= maxD\) return LOCKED_TARGET/.test(gameJs));
 check('execution kills through killEnemy and cannot target bosses',
   /killEnemy\(e\);/.test(gameJs.split('async function triggerExecution')[1].split('function updateCombatOverhaul')[0] || '')
   && /!e\.isBoss && e\.vulnerable/.test(gameJs)
@@ -367,7 +367,14 @@ check('one-hand touch layouts cluster stick+buttons one side, tap attacks',
   /data-tl="one-right"/.test(read('index.html')) && /data-tl="one-left"/.test(read('index.html'))
   && /#touch\.touch-one #b-attack/.test(read('style.css'))
   && /#touch\.touch-one\.touch-left #b-push/.test(read('style.css'))
-  && /touch-one/.test(gameJs) && /one-right' \|\| SETTINGS\.touchLayout === 'one-left'\) press\('attack'\)/.test(gameJs));
+  && /touch-one/.test(gameJs) && /isOneHandLayout\(\)\) press\('attack'\)/.test(gameJs));
+check('§41 hold/auto-lock/setup/text-scale/one-hand+large wired',
+  /data-tl="one-right-large"/.test(read('index.html')) && /data-tl="one-left-large"/.test(read('index.html'))
+  && /touch-one-large/.test(gameJs) && /#touch\.touch-one\.touch-one-large #b-attack/.test(read('style.css'))
+  && /const takeAttack =/.test(gameJs) && /isTargetable/.test(gameJs)
+  && /setupDone/.test(read('js/core/save.js')) && /--text-scale/.test(read('style.css'))
+  && /id="set-textscale"/.test(read('index.html')) && /id="set-holdattack"/.test(read('index.html'))
+  && /id="set-autolock"/.test(read('index.html')));
 check('visible HUD/combat labels localize via i18n keys',
   /hud\.hpCritical/.test(gameJs) && /boss\.phaseArmoured/.test(gameJs)
   && /syncCombatLabels/.test(gameJs) && /endless\.championTag/.test(gameJs));

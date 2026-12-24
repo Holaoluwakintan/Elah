@@ -155,6 +155,8 @@ test('applyLanguage wiring targets exist and every i18n key is referenced (ratch
   const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   const growth = fs.readFileSync(new URL('../js/core/growth.js', import.meta.url), 'utf8');
   const growth2 = fs.readFileSync(new URL('../js/core/growth2.js', import.meta.url), 'utf8');
+  const tables = fs.readFileSync(new URL('../js/data/tables.js', import.meta.url), 'utf8');
+  const feats = fs.readFileSync(new URL('../js/data/feats.js', import.meta.url), 'utf8');
   const ids = [...game.matchAll(/(?:setI|aria)\('([a-z0-9-]+)'/g)].map((m) => m[1])
     .concat([...game.matchAll(/\['([a-z0-9-]+)','[a-z]+\.[a-zA-Z0-9_.]+'\]/g)].map((m) => m[1]));
   assert.ok(ids.length > 40, `wiring ids ${ids.length}`);
@@ -177,9 +179,14 @@ test('applyLanguage wiring targets exist and every i18n key is referenced (ratch
   const variantIds = [...variantBlock.matchAll(/\{id:'([a-z]+)'/g)].map((m) => m[1]);
   assert.deepEqual(variantIds, ['laststand', 'adullam', 'valley', 'lions', 'jericho', 'dagon']);
   for (const id of variantIds) for (const part of ['name', 'objective', 'hazard']) referenced.add(`endless.variant.${id}.${part}`);
+  // §41 dynamic families: feat.<id>.desc (template + FEATS ids) and
+  // upgrade.desc.* via explicit dsKey literals in tables.js.
+  assert.ok(game.includes("'feat.'+f.id+'.desc'"), 'feat desc template');
+  for (const m of feats.matchAll(/id:\s*'([a-z0-9_]+)'/g)) referenced.add(`feat.${m[1]}.desc`);
+  for (const m of tables.matchAll(/dsKey:\s*'([^']+)'/g)) referenced.add(m[1]);
   const unreferenced = Object.keys(STRINGS.en).filter((k) => !referenced.has(k)).sort();
   assert.deepEqual(unreferenced, [], `unreferenced i18n keys: ${unreferenced.join(', ')}`);
-  assert.ok(referenced.size >= 300, `referenced i18n keys ${referenced.size} below ratchet 300`);
+  assert.ok(referenced.size >= 490, `referenced i18n keys ${referenced.size} below ratchet 490`);
   // Templated prompts replaced the word-swap localizer for good.
   assert.ok(!game.includes('localizePrompt'), 'word-swap localizer retired');
   for (const key of ['prompt.dodgeNow', 'prompt.strikeNow', 'prompt.slingForehead', 'prompt.heCharges',
@@ -322,7 +329,9 @@ test('in-game confirm dialog + first-run flash warning', async () => {
   assert.equal(normalizeSettings({}).flashWarningSeen, false);
   assert.equal(normalizeSettings({ flashWarningSeen: true }).flashWarningSeen, true);
   assert.equal(normalizeSettings({ flashWarningSeen: 'yes' }).flashWarningSeen, false, 'corrupt value cannot suppress the warning');
-  assert.match(game, /if\(BOT\|\|SETTINGS\.flashWarningSeen\)return;/);
+  assert.match(game, /if\(BOT\)return;/);
+  assert.match(game, /if\(!SETTINGS\.flashWarningSeen\)\{/);
+  assert.match(game, /if\(!SETTINGS\.setupDone && typeof openSettings==='function'\) openSettings\('menu',true\);/);
   assert.match(game, /SETTINGS\.flashWarningSeen=true;/);
   assert.match(game, /if\(reduce\)\{SETTINGS\.flashReduction=true;applyAccessibilitySettings\(\);\}/);
   assert.ok(game.includes("'a11y.flashWarningTitle'") && game.includes("'a11y.flashWarning'"));
@@ -779,4 +788,51 @@ test('audit §40: summary focusable, generated hints, stable beta id, review she
   const sheet = fs.readFileSync(new URL('../docs/YORUBA-REVIEW.md', import.meta.url), 'utf8');
   for (const k of Object.keys(STRINGS.en)) assert.ok(sheet.includes('`' + k + '`'), `review sheet missing ${k}`);
   assert.match(sheet, /shipped as labelled draft/);
+});
+
+test('§41 instruction i18n + hold/auto-lock + setup + text scale + one-hand+large', async () => {
+  const fs = await import('node:fs');
+  const game = fs.readFileSync(new URL('../js/game.js', import.meta.url), 'utf8');
+  const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const css = fs.readFileSync(new URL('../style.css', import.meta.url), 'utf8');
+  const groups = ['prompt.', 'toast.', 'liveops.', 'feats.', 'feat.', 'upgrade.'];
+  for (const g of groups) assert.ok(Object.keys(STRINGS.en).some(k => k.startsWith(g)), g);
+  assert.equal(Object.keys(STRINGS.en).length, 499);
+  assert.deepEqual(Object.keys(STRINGS.yo).sort(), Object.keys(STRINGS.en).sort());
+  for (const k of ['settings.play','settings.controls','settings.graphicsSound','settings.setupBanner','settings.textScale','settings.holdAttack','settings.autoLock','settings.touchOneRightLarge','settings.touchOneLeftLarge','liveops.title','feats.title','upgrade.title','toast.lockOff','prompt.slingForeheadNow']) {
+    assert.ok(STRINGS.en[k] && STRINGS.yo[k] && STRINGS.yo[k] !== STRINGS.en[k], k);
+    assert.deepEqual(placeholders(STRINGS.yo[k]), placeholders(STRINGS.en[k]), k);
+  }
+  // EN byte-identical spot checks on migrated surfaces.
+  assert.equal(STRINGS.en['feats.title'], 'SCROLL OF MIGHTY ACTS');
+  assert.equal(STRINGS.en['upgrade.nextWave'], 'NEXT WAVE');
+  assert.equal(STRINGS.en['toast.lockOff'], 'LOCK-ON DISENGAGED');
+  assert.ok(html.includes('SCROLL OF MIGHTY ACTS'));
+  // Hold-to-attack: direct held-state at attack decision points, fresh
+  // press only, no queued repeat presses.
+  assert.match(game, /const takeAttack =/);
+  assert.match(game, /_holdAttackArmed = holdAttackValid\(\)/);
+  assert.ok(!game.includes("press('attack'); _holdAttackNext"), 'no buffered hold repeats');
+  assert.ok((game.match(/takeAttack\(0\./g) || []).length >= 4);
+  // Auto-lock validity: delayed/fleeing/gone excluded, aria-pressed synced.
+  assert.match(game, /const isTargetable =/);
+  assert.match(game, /const isLockable =/); assert.match(game, /e\.state !== 'flee' && !e\.fleeing/);
+  assert.match(game, /bLock\.setAttribute\('aria-pressed'/);
+  assert.ok(html.includes('id="b-lock" aria-label="Lock on target" aria-pressed="false"'));
+  // Settings order: Save Backup, Play, Accessibility, Controls,
+  // Graphics & Sound; erase-all last (not beside Export/Import).
+  const order = ['set-save-label','play-title','a11y-title','controls-title','graphics-title','set-erase-all','set-done'].map(id => html.indexOf(`id="${id}"`));
+  assert.ok(order.every((v, i) => v >= 0 && (i === 0 || v > order[i - 1])), `settings order ${order}`);
+  assert.ok(html.includes('id="setup-banner" role="status" hidden'));
+  assert.match(game, /querySelector\('#set-lang button\.on'\)/);
+  // Text scaling variable + combined subtitle scaling.
+  assert.match(game, /--text-scale/);
+  assert.match(css, /body\.subs-large #toast\{font-size:calc\(14px\*var\(--text-scale\)\*1\.18\)\}/);
+  assert.match(css, /\.lvc span\{font-size:calc/);
+  // One-hand+large wiring.
+  for (const tl of ['one-right-large','one-left-large']) assert.ok(html.includes(`data-tl="${tl}"`), tl);
+  assert.match(game, /touch-one-large/);
+  assert.match(css, /#touch\.touch-one\.touch-one-large #b-lock/);
+  // Cross-tab settings apply touch layout + clear held/lock state.
+  assert.match(game, /applyTouchLayout\(\);if\(typeof syncLatchVisuals/);
 });
