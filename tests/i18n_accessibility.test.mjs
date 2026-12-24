@@ -110,7 +110,7 @@ test('coverage reports presence, not review approval', () => {
   assert.equal(yo.translated, yo.total);
   assert.deepEqual(yo.missing, []);
   assert.equal(yo.draft, true, '100% key coverage must not imply reviewed Yoruba');
-  assert.ok(yo.total >= 222, `expanded dictionary, got ${yo.total} keys`);
+  assert.ok(yo.total >= 288, `expanded dictionary, got ${yo.total} keys`);
   assert.equal(coverage('nonsense').locale, 'en');
 });
 
@@ -149,17 +149,158 @@ test('gameplay announcements + southpaw-large keys exist in both locales', () =>
   assert.match(translate('en','announce.bossIntro',{name:'Goliath'}),/Goliath/);
 });
 
-test('applyLanguage wiring targets exist and referenced-key floor holds', async () => {
+test('applyLanguage wiring targets exist and every i18n key is referenced (ratchet)', async () => {
   const fs = await import('node:fs');
   const game = fs.readFileSync(new URL('../js/game.js', import.meta.url), 'utf8');
   const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const growth = fs.readFileSync(new URL('../js/core/growth.js', import.meta.url), 'utf8');
+  const growth2 = fs.readFileSync(new URL('../js/core/growth2.js', import.meta.url), 'utf8');
   const ids = [...game.matchAll(/(?:setI|aria)\('([a-z0-9-]+)'/g)].map((m) => m[1])
     .concat([...game.matchAll(/\['([a-z0-9-]+)','[a-z]+\.[a-zA-Z0-9_.]+'\]/g)].map((m) => m[1]));
   assert.ok(ids.length > 40, `wiring ids ${ids.length}`);
   for (const id of new Set(ids)) assert.ok(html.includes(`id="${id}"`), `missing #${id} in index.html`);
-  const referenced = new Set([...game.matchAll(/'([a-z]+\.[a-zA-Z0-9_.]+)'/g)].map((m) => m[1])
+  // Literal references in game.js...
+  const referenced = new Set([...game.matchAll(/'([a-z0-9]+\.[a-zA-Z0-9_.-]+)'/g)].map((m) => m[1])
     .filter((k) => STRINGS.en[k]));
-  assert.ok(referenced.size >= 110, `referenced i18n keys ${referenced.size} below floor 110`);
+  // ...plus the two dynamic template families, expanded only because the
+  // templates and the id lists they iterate are both present in source:
+  // goal.<id>.label/detail (nextGoal ids in growth2.js) and
+  // endless.variant.<id>.name/objective/hazard (ENDLESS_VARIANTS ids).
+  assert.ok(game.includes('`goal.${goal.id}.label`') && game.includes('`goal.${goal.id}.detail`'), 'goal templates');
+  const goalIds = [...growth2.matchAll(/id: '([a-z0-9-]+)', label:/g)].map((m) => m[1]);
+  assert.deepEqual(goalIds.sort(), ['books', 'campaign', 'daily', 'first-fight', 'laststand', 'mastery', 'wave5']);
+  for (const id of goalIds) { referenced.add(`goal.${id}.label`); referenced.add(`goal.${id}.detail`); }
+  for (const part of ['name', 'objective', 'hazard']) {
+    assert.ok(new RegExp(`'endless\\.variant\\.'\\+[^']+\\+'\\.${part}'`).test(game), `variant ${part} template`);
+  }
+  const variantBlock = growth.slice(growth.indexOf('ENDLESS_VARIANTS'), growth.indexOf('endlessVariant='));
+  const variantIds = [...variantBlock.matchAll(/\{id:'([a-z]+)'/g)].map((m) => m[1]);
+  assert.deepEqual(variantIds, ['laststand', 'adullam', 'valley', 'lions', 'jericho', 'dagon']);
+  for (const id of variantIds) for (const part of ['name', 'objective', 'hazard']) referenced.add(`endless.variant.${id}.${part}`);
+  const unreferenced = Object.keys(STRINGS.en).filter((k) => !referenced.has(k)).sort();
+  assert.deepEqual(unreferenced, [], `unreferenced i18n keys: ${unreferenced.join(', ')}`);
+  assert.ok(referenced.size >= 288, `referenced i18n keys ${referenced.size} below ratchet 288`);
+  // Templated prompts replaced the word-swap localizer for good.
+  assert.ok(!game.includes('localizePrompt'), 'word-swap localizer retired');
+  for (const key of ['prompt.dodgeNow', 'prompt.strikeNow', 'prompt.slingForehead', 'prompt.heCharges',
+    'prompt.hidden', 'prompt.hideBesideRock', 'prompt.takeJawbone', 'prompt.betweenPillars', 'prompt.checkpoint']) {
+    assert.ok(game.includes(`promptKey('${key}'`) || game.includes(`'${key}'`), `prompt key ${key} wired`);
+  }
+});
+
+test('English copy byte-identical on migrated surfaces', async () => {
+  const fs = await import('node:fs');
+  const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const game = fs.readFileSync(new URL('../js/game.js', import.meta.url), 'utf8');
+  // Dictionary English matches the static HTML it now drives.
+  const surfaces = [
+    ['menu.playCampaign', 'PLAY CAMPAIGN'], ['menu.levels', 'LEVELS'], ['menu.settings', 'SETTINGS'],
+    ['menu.chooseBattle', 'CHOOSE YOUR BATTLE'], ['menu.tapToBegin', 'TAP TO BEGIN'],
+    ['menu.loading', 'Loading the valley…'], ['menu.credits', 'Credits'],
+    ['menu.needsJavaScript', 'This game needs JavaScript.'],
+    ['pause.title', 'Paused'], ['pause.resume', 'RESUME'], ['pause.restart', 'RESTART GAME'],
+    ['win.byGrace', 'The battle is the LORD’S'], ['lose.title', 'You have fallen'],
+    ['lose.encouragement', 'Rise again — the LORD is still with you.'],
+    ['settings.title', 'SETTINGS'], ['a11y.title', 'Accessibility'],
+    ['hud.spirit', 'SPIRIT'], ['menu.done', 'DONE'], ['menu.continue', 'CONTINUE'],
+  ];
+  for (const [key, copy] of surfaces) {
+    assert.equal(STRINGS.en[key], copy, key);
+    assert.ok(html.includes(copy), `static HTML keeps ${copy}`);
+    assert.ok(game.includes(`'${key}'`), `game wires ${key}`);
+  }
+  assert.equal(translate('en', 'menu.dailyTrial'), 'DAILY TRIAL · SAME SEED FOR EVERYONE');
+  assert.ok(html.includes('☀ DAILY TRIAL · SAME SEED FOR EVERYONE'));
+  assert.equal(translate('en', 'menu.continueLevel', { level: 2, name: 'Samson' }), 'Continue · Level 2 · Samson');
+  assert.equal(translate('en', 'menu.levelComplete', { level: 2 }), 'LEVEL 2 COMPLETE');
+  assert.equal(translate('en', 'menu.nextLevel', { level: 3 }), 'PLAY LEVEL 3');
+  assert.equal(translate('en', 'menu.nextUnlocked', { name: 'SAMSON', level: 2 }), 'NEXT: SAMSON · Level 2 is unlocked');
+  assert.equal(translate('en', 'objective.stage', { stage: '2/3' }), 'Stage 2/3');
+  assert.equal(translate('en', 'endless.wave', { wave: 4 }), 'Wave 4');
+  // Yorùbá remains draft everywhere it is offered.
+  assert.equal(LOCALE_META.yo.draft, true);
+  assert.match(STRINGS.en['settings.languageDraftNote'], /draft/);
+});
+
+test('serial queue: bounded, deduped, full dwell, no overwrite loss', async () => {
+  const { createSerialQueue } = await import('../js/core/timers.js');
+  const shown = [], timers = [];
+  const q = createSerialQueue({
+    max: 2,
+    schedule: (fn, ms) => { timers.push({ fn, ms }); return timers.length; },
+    clearSchedule: () => {},
+    onShow: (item) => shown.push(item.key),
+    onHide: () => {},
+  });
+  assert.equal(q.push({ key: 'a', ms: 100 }), true);
+  assert.equal(q.push({ key: 'a', ms: 100 }), false, 'duplicate of showing item deduped');
+  assert.equal(q.push({ key: 'b', ms: 100 }), true);
+  assert.equal(q.push({ key: 'b', ms: 100 }), false, 'duplicate of waiting item deduped');
+  assert.equal(q.push({ key: 'c', ms: 100 }), true);
+  assert.equal(q.push({ key: 'd', ms: 100 }), true, 'overflow drops oldest waiting (b), keeps showing a');
+  assert.equal(q.size, 3, 'bounded: 1 showing + max 2 waiting');
+  assert.deepEqual(shown, ['a'], 'nothing overwrites the showing item');
+  timers.shift().fn(); assert.deepEqual(shown, ['a', 'c']);
+  timers.shift().fn(); assert.deepEqual(shown, ['a', 'c', 'd']);
+  q.clear(); assert.equal(q.size, 0);
+  assert.equal(q.push({ key: 'e', ms: 50 }), true, 'queue reusable after clear');
+  assert.deepEqual(shown, ['a', 'c', 'd', 'e']);
+});
+
+test('toast/caption/SR queues + caption-announce completion wired', async () => {
+  const fs = await import('node:fs');
+  const game = fs.readFileSync(new URL('../js/game.js', import.meta.url), 'utf8');
+  assert.match(game, /const toastQueue=createSerialQueue\(\{max:4,/);
+  assert.match(game, /const captionQueue=createSerialQueue\(\{max:3,/);
+  assert.match(game, /polite:createSerialQueue\(\{max:4,/);
+  assert.match(game, /assertive:createSerialQueue\(\{max:4,/);
+  assert.ok(!/toastT -=/.test(game), 'frame loop no longer expires toasts under the queue');
+  assert.ok(game.includes('function clearToasts(){toastQueue.clear();}'));
+  // Remaining gameplay events now caption and/or announce.
+  for (const key of ['caption.horn', 'caption.checkpoint', 'caption.objectiveComplete',
+    'caption.speakerLine', 'caption.bossPhase', 'caption.angelRescue', 'caption.spiritReady',
+    'caption.featUnlocked', 'caption.blessing', 'caption.parry', 'caption.executeReady', 'caption.combo',
+    'announce.checkpoint', 'announce.objectiveComplete', 'announce.angelRescue', 'announce.spiritReady',
+    'announce.featUnlocked', 'announce.blessing', 'announce.executeReady', 'announce.endlessOver']) {
+    assert.ok(game.includes(`'${key}'`), `event wired ${key}`);
+    assert.ok(STRINGS.en[key] && STRINGS.yo[key], `${key} en+yo-draft`);
+    if (key !== 'caption.speakerLine') assert.notEqual(STRINGS.yo[key], STRINGS.en[key], `${key} yo is a real draft`); // speakerLine is a pure {speaker}: {line} template in both locales
+  }
+});
+
+test('in-game confirm dialog + first-run flash warning', async () => {
+  const fs = await import('node:fs');
+  const game = fs.readFileSync(new URL('../js/game.js', import.meta.url), 'utf8');
+  const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const { normalizeSettings } = await import('../js/core/save.js');
+  // No native confirm anywhere in game code.
+  assert.ok(!/(?<![\w.])confirm\s*\(/.test(game), 'native confirm retired');
+  assert.ok(!game.includes('window.confirm'));
+  // Alertdialog semantics, in the shared focus trap, Escape = cancel.
+  assert.match(html, /id="confirm-dialog" class="screen" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-text" tabindex="-1"/);
+  assert.match(game, /'paused', 'confirm-dialog'\]/);
+  assert.match(game, /'confirm-dialog': 'confirm-cancel'/);
+  // Safe choice takes initial focus; opener focus restored via show().
+  assert.match(game, /const cancelBtn=\$\('confirm-cancel'\);if\(cancelBtn\)cancelBtn\.focus/);
+  assert.match(game, /show\('confirm-dialog',false\);res\(v\);/);
+  // Reset/import/erase all route through it with localized copy keys.
+  for (const key of ['menu.resetConfirm', 'settings.importConfirm', 'settings.eraseConfirm', 'dialog.cancel']) {
+    assert.ok(game.includes(`'${key}'`), `confirm copy ${key}`);
+  }
+  assert.ok((game.match(/confirmDialog\(\{/g) || []).length >= 4, 'reset+import+erase+flash use the dialog');
+  // Flash warning: once, persisted, localized, offers Reduce Flashes,
+  // QA bot skips without marking seen.
+  assert.equal(normalizeSettings({}).flashWarningSeen, false);
+  assert.equal(normalizeSettings({ flashWarningSeen: true }).flashWarningSeen, true);
+  assert.equal(normalizeSettings({ flashWarningSeen: 'yes' }).flashWarningSeen, false, 'corrupt value cannot suppress the warning');
+  assert.match(game, /if\(BOT\|\|SETTINGS\.flashWarningSeen\)return;/);
+  assert.match(game, /SETTINGS\.flashWarningSeen=true;/);
+  assert.match(game, /if\(reduce\)\{SETTINGS\.flashReduction=true;applyAccessibilitySettings\(\);\}/);
+  assert.ok(game.includes("'a11y.flashWarningTitle'") && game.includes("'a11y.flashWarning'"));
+  assert.ok(game.includes("okKey:'a11y.flashReduction'"), 'offers Reduce Flashes');
+  assert.ok(game.includes('maybeFlashWarning();'), 'shown after boot menu render');
+  assert.notEqual(STRINGS.yo['a11y.flashWarning'], STRINGS.en['a11y.flashWarning']);
+  assert.match(STRINGS.en['a11y.flashWarning'], /Reduce Flashes/);
 });
 
 test('static surface: dialogs labelled, decorative layers hidden, security meta parity', async () => {
@@ -544,4 +685,39 @@ test('beta partly-shipped close-out: HUD size, gamepad remap/invert/left-stick, 
   assert.match(STRINGS.en['settings.narratorNote'], /unavailable for now: no recordings ship yet/);
   assert.match(STRINGS.en['settings.narratorNote'], /return when real recordings are added/);
   assert.ok(game.includes("setI('set-nnote','settings.narratorNote')"), 'narrator note localized');
+});
+
+test('controls batch: movement/camera names, touch opacity, hold/toggle, gyro copy + wiring', async () => {
+  const fs = await import('node:fs');
+  const game = fs.readFileSync(new URL('../js/game.js', import.meta.url), 'utf8');
+  const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const css = fs.readFileSync(new URL('../style.css', import.meta.url), 'utf8');
+  for (const key of ['action.forward', 'action.back', 'action.left', 'action.right',
+    'action.cameraLeft', 'action.cameraRight', 'settings.touchOpacity', 'settings.pushMode',
+    'settings.sprintMode', 'settings.hold', 'settings.toggle', 'settings.holdToggleNote',
+    'settings.gyroSensitivity', 'settings.gyroCalibrate', 'settings.gyroDenied', 'settings.gyroCalibrated']) {
+    assert.ok(STRINGS.en[key] && STRINGS.yo[key], `${key} en+yo-draft`);
+    assert.notEqual(STRINGS.yo[key], STRINGS.en[key], `${key} yo is a real draft`);
+  }
+  // Remap grid labels route through the localized action names.
+  for (const a of ['forward', 'back', 'left', 'right', 'cameraLeft', 'cameraRight'])
+    assert.ok(game.includes(`${a}:'action.${a}'`), `remap label ${a}`);
+  // Settings rows exist, are labelled, and localize via applyLanguage.
+  for (const id of ['set-touch-opacity', 'set-push-mode', 'set-sprint-mode', 'set-gyrosens', 'set-gyro-cal'])
+    assert.match(html, new RegExp(`id="${id}"`), id);
+  assert.ok(game.includes("setI('set-touch-opacity-label','settings.touchOpacity')"));
+  assert.ok(game.includes("setI('set-push-mode-label','settings.pushMode')"));
+  assert.ok(game.includes("setI('set-sprint-mode-label','settings.sprintMode')"));
+  assert.ok(game.includes("setI('set-gyrosens-label','settings.gyroSensitivity')"));
+  assert.ok(game.includes("['set-touch-opacity','settings.touchOpacity']"), 'opacity aria localized');
+  // Opacity touches only the touch layer (buttons + stick), not the HUD.
+  assert.ok(css.includes('.act{opacity:var(--touch-opacity)}'));
+  assert.ok(css.includes('opacity:calc(.75*var(--touch-opacity))'));
+  assert.ok(!/#hud\{[^}]*--touch-opacity/.test(css), 'HUD unaffected by touch opacity');
+  // Gyro: single named listener, removed on off, honest N/A, calibrate+sens.
+  assert.equal((game.match(/addEventListener\('deviceorientation'/g) || []).length, 1, 'one gyro listener site');
+  assert.match(game, /removeEventListener\('deviceorientation', onDeviceOrientation, true\)/);
+  assert.match(game, /GYRO\.permission = 'na'/);
+  assert.match(game, /function calibrateGyro\(\)/);
+  assert.match(game, /SETTINGS\.gyroSens \?\? 1/);
 });

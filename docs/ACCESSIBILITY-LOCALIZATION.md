@@ -1,5 +1,26 @@
 # ELAH — Accessibility & Localization Audit + Expansion
 
+> **Update (2026-12-24, i18n/a11y completion batch):** every one of
+> the 288 `js/core/i18n.js` keys is now wired to a real surface
+> (256 literal references plus the `goal.*` and `endless.variant.*`
+> template families; ratchet test fails if a key becomes
+> unreferenced). English copy is byte-identical where it already
+> existed; Yorùbá remains **DRAFT**. The `localizePrompt` word-swap
+> is retired in favour of templated prompt/objective keys (bespoke
+> story/verse/boss-name copy still shows English in Yorùbá mode).
+> Added: a once-only persisted first-run flashing-lights warning
+> offering Reduce Flashes; bounded serial toast (4), caption (3) and
+> screen-reader announcement (4+4) queues with dedupe, so messages
+> no longer overwrite each other; caption/announcement completion
+> for horn, checkpoint, objective complete, story speaker lines,
+> boss phase, angel rescue, Spirit ready, feat unlocked, blessing,
+> perfect parry, execute-ready, combo milestones and endless
+> run-over; and an in-game `alertdialog` confirm (focus trap,
+> Escape cancels, focus restored, safe choice first, localized)
+> replacing native `confirm()` for reset/import/erase. Still no
+> WCAG conformance claim; real assistive-tech testing and delight's
+> Yorùbá review remain outstanding.
+
 > **Update (2026-12-23, §21):** `js/core/i18n.js` is now imported by
 > the game (212 EN/Yorùbá-draft keys, 74 referenced, ratchet-tested),
 > tests are wired into `package.json`, Reduce Flashes caps bloom/

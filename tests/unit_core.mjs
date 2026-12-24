@@ -75,6 +75,34 @@ test('normalizeSettings validates and clamps', () => {
   assert.equal(normalizeSettings({invertY:true,leftStickCamera:'yes'},{}).leftStickCamera,false);
 });
 
+test('controls batch: movement/camera remap, touch opacity, hold/toggle, gyro sens', () => {
+  // Existing save (no movement keys stored) keeps WASD + Q/E, and the
+  // shared cameraRight/interact E pair exactly as before.
+  const legacy=normalizeSettings({remap:{attack:'KeyU',push:'KeyR'}},{}).remap;
+  assert.deepEqual([legacy.forward,legacy.back,legacy.left,legacy.right,legacy.cameraLeft,legacy.cameraRight],
+    ['KeyW','KeyS','KeyA','KeyD','KeyQ','KeyE']);
+  assert.equal(legacy.interact,'KeyE'); assert.equal(legacy.attack,'KeyU');
+  assert.deepEqual(normalizeSettings({},{}).remap,{...DEFAULT_REMAP});
+  // Custom movement/camera bindings persist; a swapped pair (attack on W,
+  // forward on J) survives normalisation instead of being rejected.
+  const swapped=normalizeSettings({remap:{forward:'KeyJ',attack:'KeyW',cameraLeft:'ArrowLeft'}},{}).remap;
+  assert.equal(swapped.forward,'KeyJ'); assert.equal(swapped.attack,'KeyW'); assert.equal(swapped.cameraLeft,'ArrowLeft');
+  // Junk duplicates repair to a unique map except the one shared E pair;
+  // fixed keys C/L/Enter/Escape can never be assigned.
+  const junk=normalizeSettings({remap:{forward:'KeyC',back:'KeyL',left:'Enter',attack:'KeyE',sling:'KeyE'}},{}).remap;
+  assert.equal(junk.forward,'KeyW'); assert.equal(junk.back,'KeyS'); assert.equal(junk.left,'KeyA');
+  const counts={}; for(const c of Object.values(junk))counts[c]=(counts[c]||0)+1;
+  assert.deepEqual(Object.entries(counts).filter(([,n])=>n>1),[['KeyE',2]],'only cameraRight/interact share');
+  // Touch opacity clamps to 30-100%, modes validate, gyro sens clamps.
+  assert.equal(normalizeSettings({touchOpacity:0},{}).touchOpacity,.3);
+  assert.equal(normalizeSettings({touchOpacity:5},{}).touchOpacity,1);
+  assert.equal(normalizeSettings({touchOpacity:'x'},{}).touchOpacity,1);
+  assert.equal(normalizeSettings({pushMode:'toggle',sprintMode:'toggle'},{}).pushMode,'toggle');
+  assert.equal(normalizeSettings({pushMode:'x',sprintMode:1},{}).sprintMode,'hold');
+  assert.equal(normalizeSettings({gyroSens:9},{}).gyroSens,2);
+  assert.equal(normalizeSettings({gyroSens:0},{}).gyroSens,.4);
+});
+
 test('strict locking: previous level done only, SAVE.open grants nothing', () => {
   const nav = createLevelNav(LEVEL_ORDER);
   assert.equal(nav.PLAYABLE.length, 36);

@@ -233,6 +233,13 @@ check('CSP frame-src parity across meta/server/vercel', [read('index.html'), rea
   check('normalizeSave coerces malformed saves to safe shape', normOk, normDetail);
 
   check('default parry/execute keys are remappable, Q/E camera preserved', /parry:'KeyF'/.test(read('js/core/save.js')) && /execute:'KeyX'/.test(read('js/core/save.js')) && /remap\.parry/.test(gameJs) && /remap\.execute/.test(gameJs));
+  check('controls batch: movement/camera remap + arrows alias + touch opacity + hold/toggle + gyro guard',
+    /forward:'KeyW'/.test(read('js/core/save.js')) && /cameraRight:'KeyE'/.test(read('js/core/save.js'))
+    && /k\[remap\.forward\] \|\| arrow\('ArrowUp'\)/.test(gameJs) && /assigned\.has\(code\)/.test(gameJs)
+    && /--touch-opacity/.test(gameJs) && /id="set-touch-opacity"/.test(indexHtml)
+    && /pushMode === 'toggle' \? IN\.pushLatch/.test(gameJs) && /sprintMode === 'toggle' \? IN\.sprintLatch/.test(gameJs)
+    && /function onDeviceOrientation/.test(gameJs) && /GYRO\.listening/.test(gameJs) && /removeEventListener\('deviceorientation', onDeviceOrientation/.test(gameJs)
+    && /touchOpacity=\$\{SETTINGS\.touchOpacity\}/.test(gameJs));
   check('camera rotation is delta-time + sensitivity based', /CAM\.yaw \+= 1\.8 \* SETTINGS\.cameraSens \* dt/.test(gameJs) && /CAM\.yaw -= rx \* 2\.7 \* SETTINGS\.cameraSens \* dt/.test(gameJs) && /0\.006 \* SETTINGS\.cameraSens/.test(gameJs));
   check('game keys ignored while typing', /export const isTypingTarget/.test(read('js/core/input.js')) && (gameJs.match(/isTypingTarget\(e\)/g) || []).length >= 3);
   check('attacker token release is centralised with safety net',
@@ -623,7 +630,7 @@ check('beta P1: visible version, local errors, 44px chrome, difficulty/remap/dis
 check('beta feedback/diagnostics/checklist wired, nothing auto-sent', /betaDiagnostics/.test(gameJs) && /beta-feedback/.test(indexHtml) && /Nothing is sent automatically/.test(indexHtml) && /downloadBetaReport/.test(gameJs));
 check('premium character pass 2 + trails + boss phases', /this\.variation\.accessory/.test(gameJs) && /this\.trail/.test(gameJs) && /bossPhase/.test(gameJs) && /impactT/.test(gameJs));
 check('terrain hazard zones + book1 dressing', /hazardZones/.test(read('js/core/biome-kit.js')) && /book1Dressing/.test(gameJs) && /terrainSlow/.test(gameJs));
-check('yoruba expanded settings/objectives/results', /localizePrompt/.test(gameJs) && /diagnostics/.test(read('js/core/growth2.js')) && exists('docs/YORUBA-REVIEW.md'));
+check('yoruba expanded settings/objectives/results', /promptKey/.test(gameJs) && !/localizePrompt/.test(gameJs) && /objective\.stage/.test(gameJs) && /confirmDialog/.test(gameJs) && /maybeFlashWarning/.test(gameJs) && /createSerialQueue/.test(gameJs) && exists('docs/YORUBA-REVIEW.md'));
 check('store prep assets/docs present, not published', exists('docs/STORE-LAUNCH-PREP.md') && exists('docs/store-assets/feature-graphic.svg') && exists('docs/BETA-READINESS.md'));
 check('P0 beta report fields/category/save prominence/reset export-first/erase-all/helmet finale',
   /beta-category/.test(indexHtml) && /beta-severity/.test(indexHtml) && /report id:/.test(gameJs)

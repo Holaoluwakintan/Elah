@@ -213,6 +213,20 @@ async function main() {
     current = 'menu';
     await navigate(`${base}/?q=${process.env.ELAH_Q || 'low'}&nomusic`);
     await waitFor(`!!window.__elah && document.getElementById('menu').classList.contains('show')`, 60000, 'menu');
+    // First-run flashing-lights warning (fresh profile): it must appear
+    // once over the menu, focus the safe CONTINUE choice, offer Reduce
+    // Flashes, and persist flashWarningSeen after a visible click.
+    await waitFor(`document.getElementById('confirm-dialog').classList.contains('show')`, 10000, 'flash warning');
+    report.flashWarning = await evaluate(`(() => ({ title: document.getElementById('confirm-title').textContent, text: document.getElementById('confirm-text').textContent, ok: document.getElementById('confirm-ok').textContent, cancel: document.getElementById('confirm-cancel').textContent, role: document.getElementById('confirm-dialog').getAttribute('role'), focused: document.activeElement && document.activeElement.id }))()`);
+    await screenshot('flash-warning.png');
+    await clickVisible('#confirm-cancel');
+    await waitFor(`!document.getElementById('confirm-dialog').classList.contains('show')`, 10000, 'flash warning dismissed');
+    report.flashWarning.after = await evaluate(`(() => { try { const s = JSON.parse(localStorage.getItem('elah-settings') || '{}'); return { seen: s.flashWarningSeen, flashReduction: !!s.flashReduction }; } catch { return null; } })()`);
+    report.flashWarning.ok = /Flashing lights warning/.test(report.flashWarning.title)
+      && report.flashWarning.ok === 'Reduce Flashes' && report.flashWarning.cancel === 'CONTINUE'
+      && report.flashWarning.role === 'alertdialog' && report.flashWarning.focused === 'confirm-cancel'
+      && report.flashWarning.after && report.flashWarning.after.seen === true && report.flashWarning.after.flashReduction === false;
+    if (!report.flashWarning.ok) throw new Error('flash warning evidence failed: ' + JSON.stringify(report.flashWarning));
     report.menu = await evaluate(`(() => { const vis = (id) => { const el = document.getElementById(id); if (!el) return 'missing'; const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(el).display !== 'none'; }; return { play: vis('btn-play'), levels: vis('btn-levels'), multiplayerVisible: vis('btn-mp'), leaderboardVisible: vis('btn-leaderboard'), realismLink: !!document.querySelector('a[href="realism.html"]') }; })()`);
     await sleep(1500); report.menu.perf = netSnapshot('menuReady'); report.menu.state = await state();
     await screenshot('menu.png');

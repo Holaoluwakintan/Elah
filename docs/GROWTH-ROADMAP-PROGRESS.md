@@ -777,3 +777,21 @@ separate launch blocker if that preview ships publicly.
   placeholders, hotfix policy) — nothing decided or deployed.
 - Still delight/device gates: P0-6, human/device beta,
   references/budget/Deborah/mapping, Android/history/online/Yorùbá.
+
+## 35. i18n/a11y completion + controls batch
+
+- All 288 i18n dictionary keys wired to real surfaces (256 literal
+  references + goal/endless template families); `localizePrompt`
+  word-swap retired for templated prompt/objective keys; ratchet test
+  fails on any unreferenced key. English copy preserved; Yorùbá DRAFT.
+  Bespoke story/verse/boss-name copy remains English in Yorùbá mode.
+- First-run flash warning (once, persisted, EN/Yorùbá draft, offers
+  Reduce Flashes), caption/SR completion, bounded toast/caption/SR
+  queues, and in-game accessible confirm dialog replacing native
+  `confirm()` for reset/import/erase.
+- Movement/camera keyboard remapping in the existing grid
+  (swap-on-conflict, reset, reserved fixed keys; arrows/QE defaults
+  preserved), touch opacity slider, hold-vs-toggle push/sprint,
+  gyro single-listener/permission/calibration/sensitivity guard.
+- Device caveats: real assistive-tech, gyro sensor/permission,
+  controller/touch and Yorùbá native review still required.

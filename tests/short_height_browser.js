@@ -88,6 +88,10 @@ async function main() {
     await S('Page.navigate', { url: base + '/' });
     const t0 = Date.now();
     while (!(await evaluate(`document.getElementById('menu')?.classList.contains('show')`))) { if (Date.now()-t0 > 120000) throw new Error('menu timeout'); await sleep(400); }
+    // First-run flash warning overlays the menu on a fresh profile: dismiss
+    // it like a player (CONTINUE) before measuring PLAY hittability.
+    await evaluate(`(() => { const d = document.getElementById('confirm-dialog'); if (d && d.classList.contains('show')) document.getElementById('confirm-cancel').click(); return true; })()`);
+    await sleep(300);
     for (const [width, height] of [[640,360],[740,360],[844,390],[915,412]]) {
       await S('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: true });
       await sleep(700);

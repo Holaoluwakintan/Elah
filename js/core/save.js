@@ -5,8 +5,19 @@ export const SET_KEY = 'elah-settings';
 export const SAVE_KEY = 'elah-save-v2';  // bump on incompatible schema changes
 export const SAVE_KEY_V1 = 'elah-save-v1';  // kept for one-time migration only
 export const UP0 = () => ({ staff: 0, sling: 0, bronze: 0, jaw: 0, spirit: 0, sword: 0, bow: 0, men: 0 });
-export const RESERVED_KEYS = Object.freeze(new Set(['KeyW','KeyA','KeyS','KeyD','KeyQ','KeyE','KeyC','KeyL','Enter','Escape']));
-export const DEFAULT_REMAP = Object.freeze({ attack:'KeyJ', sling:'KeyK', dodge:'Space', parry:'KeyF', execute:'KeyX', interact:'KeyE', push:'KeyR', pause:'KeyP' });
+// Fixed-function keys that can never be assigned: C (sling/hide alias),
+// L (dodge alias), Enter (confirm/attack) and Escape (pause/cancel).
+// WASD/QE used to be reserved; they are now the remappable movement/camera
+// defaults below, so they swap like any other binding instead of stranding
+// a swapped action on a key normalisation would later reject.
+export const RESERVED_KEYS = Object.freeze(new Set(['KeyC','KeyL','Enter','Escape']));
+// Movement/camera first so an existing save (no movement keys stored) keeps
+// WASD + arrows and Q/E exactly as before. cameraRight and interact share
+// KeyE by default, as they always have: E turns the camera in battle and
+// interacts in the Adullam hub (phase-gated in game.js). That one shared
+// pair is the only duplicate normalisation allows; remapping either action
+// away from E simply diverges them.
+export const DEFAULT_REMAP = Object.freeze({ forward:'KeyW', back:'KeyS', left:'KeyA', right:'KeyD', cameraLeft:'KeyQ', cameraRight:'KeyE', attack:'KeyJ', sling:'KeyK', dodge:'Space', parry:'KeyF', execute:'KeyX', interact:'KeyE', push:'KeyR', pause:'KeyP' });
 // Standard-mapping gamepad button indices. D-pad (12-15) stays movement /
 // menu navigation and is never assignable, so a remap cannot strand menus.
 export const DEFAULT_PAD_REMAP = Object.freeze({ attack:0, dodge:1, sling:2, execute:3, parry:4, lock:5, push:6, pause:9 });
@@ -20,7 +31,12 @@ export function normalizeSettings(raw, defaults = {}) {
   const bool = (v, d) => typeof v === 'boolean' ? v : d;
   const remapSrc=(s.remap&&typeof s.remap==='object'&&!Array.isArray(s.remap))?s.remap:{};
   const remap={}; const used=new Set();
-  for(const [action,fallback] of Object.entries(DEFAULT_REMAP)){let code=typeof remapSrc[action]==='string'&&/^(Key[A-Z]|Digit[0-9]|Space|ShiftLeft|ShiftRight|ArrowUp|ArrowDown|ArrowLeft|ArrowRight)$/.test(remapSrc[action])&&!(RESERVED_KEYS.has(remapSrc[action])&&remapSrc[action]!==fallback)?remapSrc[action]:fallback; if(used.has(code))code=fallback; if(used.has(code))code=Object.values(DEFAULT_REMAP).find(c=>!used.has(c))||fallback; remap[action]=code;used.add(code);}
+  // The shared cameraRight/interact default pair may hold one code between
+  // them; every other duplicate is repaired to the action's fallback, then
+  // to any still-unused default (then a spare digit key), so the result is
+  // always a usable map with no two unrelated actions on one key.
+  const sharedPair=(action,code)=>code===DEFAULT_REMAP.cameraRight&&(action==='cameraRight'||action==='interact')&&Object.entries(remap).every(([a,c])=>c!==code||a==='cameraRight'||a==='interact');
+  for(const [action,fallback] of Object.entries(DEFAULT_REMAP)){let code=typeof remapSrc[action]==='string'&&/^(Key[A-Z]|Digit[0-9]|Space|ShiftLeft|ShiftRight|ArrowUp|ArrowDown|ArrowLeft|ArrowRight)$/.test(remapSrc[action])&&!RESERVED_KEYS.has(remapSrc[action])?remapSrc[action]:fallback; if(used.has(code)&&!sharedPair(action,code))code=fallback; if(used.has(code)&&!sharedPair(action,code))code=[...Object.values(DEFAULT_REMAP),'Digit1','Digit2','Digit3','Digit4','Digit5'].find(c=>!used.has(c))||fallback; remap[action]=code;used.add(code);}
   const padSrc=(s.padRemap&&typeof s.padRemap==='object'&&!Array.isArray(s.padRemap))?s.padRemap:{};
   const padRemap={}; const padUsed=new Set();
   for(const [action,fallback] of Object.entries(DEFAULT_PAD_REMAP)){let btn=(Number.isInteger(padSrc[action])&&padSrc[action]>=0&&padSrc[action]<=11)?padSrc[action]:fallback; if(padUsed.has(btn))btn=fallback; if(padUsed.has(btn))btn=Object.values(DEFAULT_PAD_REMAP).find(c=>!padUsed.has(c))??fallback; padRemap[action]=btn;padUsed.add(btn);}
@@ -39,6 +55,12 @@ export function normalizeSettings(raw, defaults = {}) {
     highContrast: bool(s.highContrast,false), flashReduction: bool(s.flashReduction,!!defaults.reducedMotion), soundCaptions: bool(s.soundCaptions,false), remap, padRemap,
     hudScale: (typeof s.hudScale==='number'&&Number.isFinite(s.hudScale))?Math.min(1.5,Math.max(.8,s.hudScale)):1,
     invertY: bool(s.invertY,false), leftStickCamera: bool(s.leftStickCamera,false),
+    flashWarningSeen: bool(s.flashWarningSeen,false), // first-run flashing-lights warning shown once, then persisted
+    // Touch button opacity: 30% floor so controls can never vanish entirely.
+    touchOpacity: (typeof s.touchOpacity==='number'&&Number.isFinite(s.touchOpacity))?Math.min(1,Math.max(.3,s.touchOpacity)):1,
+    pushMode: ['hold','toggle'].includes(s.pushMode)?s.pushMode:'hold',
+    sprintMode: ['hold','toggle'].includes(s.sprintMode)?s.sprintMode:'hold',
+    gyroSens: (typeof s.gyroSens==='number'&&Number.isFinite(s.gyroSens))?Math.min(2,Math.max(.4,s.gyroSens)):1,
   };
 }
 

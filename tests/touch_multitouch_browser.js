@@ -57,7 +57,7 @@ class CDP {
   on(fn) { this.handlers.push(fn); }
 }
 
-const SCENARIO = `(() => {
+const SCENARIO = `(async () => {
   const ev = (id, type, pointerId, x, y) => document.getElementById(id)
     .dispatchEvent(new PointerEvent(type, { pointerId, pointerType: 'touch', isPrimary: pointerId === 11, clientX: x, clientY: y, bubbles: true, cancelable: true }));
   const inp = () => window.__elah.input();
@@ -103,6 +103,50 @@ const SCENARIO = `(() => {
   ev('b-attack', 'pointerdown', 22, 880, 450);
   window.dispatchEvent(new Event('blur'));
   out.afterBlur = { x: inp().x, sprint: inp().sprint };
+  // Controls batch: touch opacity slider affects touch buttons only.
+  const opSlider = document.getElementById('set-touch-opacity');
+  opSlider.value = '50'; opSlider.dispatchEvent(new Event('input', { bubbles: true }));
+  out.touchOpacitySetting = window.__elah.settings().touchOpacity;
+  out.attackOpacity = getComputedStyle(document.getElementById('b-attack')).opacity;
+  out.hudOpacity = getComputedStyle(document.getElementById('hud')).opacity;
+  opSlider.value = '100'; opSlider.dispatchEvent(new Event('input', { bubbles: true }));
+  // Push toggle: tap latches on, second finger does not flip it, tap again off.
+  document.querySelector('#set-push-mode button[data-push-mode="toggle"]').click();
+  ev('b-push', 'pointerdown', 31, 850, 300); ev('b-push', 'pointerup', 31, 850, 300);
+  out.pushLatchedAfterTap = inp().push;
+  ev('b-push', 'pointerdown', 32, 850, 300); ev('b-push', 'pointerdown', 33, 850, 300);
+  ev('b-push', 'pointerup', 32, 850, 300); ev('b-push', 'pointerup', 33, 850, 300);
+  out.pushLatchAfterTwoFingers = inp().pushLatch;
+  ev('b-push', 'pointerdown', 34, 850, 300); ev('b-push', 'pointerup', 34, 850, 300);
+  out.pushRelatchedAfterTap = inp().push;
+  ev('b-push', 'pointerdown', 37, 850, 300); ev('b-push', 'pointerup', 37, 850, 300);
+  out.pushUnlatchedAfterSecondTap = inp().push;
+  document.querySelector('#set-push-mode button[data-push-mode="hold"]').click();
+  // Attack-sprint toggle: tap attack latches sprint, tap again releases.
+  document.querySelector('#set-sprint-mode button[data-sprint-mode="toggle"]').click();
+  ev('b-attack', 'pointerdown', 35, 880, 450); ev('b-attack', 'pointerup', 35, 880, 450);
+  out.sprintLatchedAfterTap = inp().sprint;
+  ev('b-attack', 'pointerdown', 36, 880, 450); ev('b-attack', 'pointerup', 36, 880, 450);
+  out.sprintUnlatchedAfterSecondTap = inp().sprint;
+  document.querySelector('#set-sprint-mode button[data-sprint-mode="hold"]').click();
+  // Movement remap: forward W -> U via the grid; U moves, arrows still move.
+  document.querySelector('#remap-grid button[data-remap="forward"]').click();
+  window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyU', bubbles: true, cancelable: true }));
+  out.remappedForward = window.__elah.settings().remap.forward;
+  window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyU', bubbles: true }));
+  await new Promise(r => setTimeout(r, 150));
+  out.kyRemappedForward = inp().ky;
+  window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyU', bubbles: true }));
+  window.dispatchEvent(new KeyboardEvent('keydown', { code: 'ArrowUp', bubbles: true }));
+  await new Promise(r => setTimeout(r, 150));
+  out.kyArrowAlias = inp().ky;
+  window.dispatchEvent(new KeyboardEvent('keyup', { code: 'ArrowUp', bubbles: true }));
+  document.getElementById('remap-reset').click();
+  out.forwardAfterReset = window.__elah.settings().remap.forward;
+  out.cameraRightAfterReset = window.__elah.settings().remap.cameraRight;
+  // Gyro honest N/A on a sensorless desktop browser.
+  out.gyroBtn = document.getElementById('set-gyro').textContent;
+  out.gyroState = window.__elah.gyro();
   // Facilitator session summary (P1-12): Settings text + export contents.
   out.summaryText = document.getElementById('beta-session-summary').textContent;
   out.session = window.__elah.session();
@@ -151,6 +195,12 @@ async function main() {
       summaryVisible: /chapters attempted/.test(r.summaryText) && /deaths \d+/.test(r.summaryText),
       sessionLine: /session \d+:\d{2} · chapters attempted/.test(r.session) && /endless best/.test(r.session),
       diagnosticsExport: r.diagnosticsHasSession === true,
+      touchOpacityApplied: r.touchOpacitySetting === 0.5 && r.attackOpacity === '0.5' && r.hudOpacity !== '0.5',
+      pushToggleLatches: r.pushLatchedAfterTap === true && r.pushLatchAfterTwoFingers === false && r.pushRelatchedAfterTap === true && r.pushUnlatchedAfterSecondTap === false,
+      sprintToggleLatches: r.sprintLatchedAfterTap === true && r.sprintUnlatchedAfterSecondTap === false,
+      movementRemapWorks: r.remappedForward === 'KeyU' && r.kyRemappedForward === -1 && r.kyArrowAlias === -1,
+      remapResetRestores: r.forwardAfterReset === 'KeyW' && r.cameraRightAfterReset === 'KeyE',
+      gyroHonestNA: r.gyroBtn === 'N/A' && r.gyroState && r.gyroState.listening === false,
       noExceptions: errors.length === 0,
     };
     const failed = Object.entries(checks).filter(([, v]) => !v).map(([k]) => k);

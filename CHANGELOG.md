@@ -6,6 +6,14 @@ every store upload and never decreases. The service-worker cache name
 embeds the version so PWA updates cannot be trapped on a stale build.
 
 ## 2.0.0 — unreleased (roadmap Phases 0–10 + growth build, 2026-12-23)
+- i18n/a11y completion (2026-12-24): all 288 dictionary keys wired to
+  real UI surfaces (ratchet-tested, English byte-identical, Yorùbá
+  still DRAFT), templated prompts replace word-swap localization,
+  first-run flashing-lights warning offering Reduce Flashes,
+  caption/screen-reader completion for remaining gameplay events,
+  bounded toast/caption/announcement queues (no overwrite loss), and
+  an in-game accessible confirm dialog replacing native `confirm()`
+  for reset/import/erase.
 - Public-bundle serving hardened: `server.js`/Docker/Procfile/Vercel now
   serve only the built QA-stripped `dist-web/` (manifest + hash verified,
   fail-closed 503 otherwise); repo source serving needs explicit

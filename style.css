@@ -35,15 +35,17 @@ body.cine #hud,body.cine #touch{opacity:0;pointer-events:none}
 #prompt.on{opacity:1;animation:pulse .7s ease-in-out infinite alternate}
 @keyframes pulse{to{transform:translateX(-50%) scale(1.08)}}
 /* touch */
-#touch{position:fixed;inset:0;z-index:7;pointer-events:none;transition:opacity .4s}
+#touch{position:fixed;inset:0;z-index:7;pointer-events:none;transition:opacity .4s;--touch-opacity:1}
 #stick-zone{position:absolute;left:0;top:18%;bottom:0;width:45%;pointer-events:auto}
-#stick{position:absolute;width:128px;height:128px;margin:-64px 0 0 -64px;border-radius:50%;background:radial-gradient(circle,rgba(255,240,210,.08),rgba(255,240,210,.18));border:2px solid rgba(255,235,200,.35);left:110px;top:calc(100% - 110px);opacity:.75;pointer-events:none;transition:opacity .2s}
-#stick.active{opacity:1}
+#stick{position:absolute;width:128px;height:128px;margin:-64px 0 0 -64px;border-radius:50%;background:radial-gradient(circle,rgba(255,240,210,.08),rgba(255,240,210,.18));border:2px solid rgba(255,235,200,.35);left:110px;top:calc(100% - 110px);opacity:calc(.75*var(--touch-opacity));pointer-events:none;transition:opacity .2s}
+#stick.active{opacity:var(--touch-opacity)}
 #knob{position:absolute;left:50%;top:50%;width:54px;height:54px;margin:-27px 0 0 -27px;border-radius:50%;background:radial-gradient(circle at 40% 35%,#fff6e0,#d6b47a);box-shadow:0 3px 10px rgba(0,0,0,.5)}
 .act{position:absolute;pointer-events:auto;border-radius:50%;background:radial-gradient(circle at 40% 30%,rgba(90,60,30,.85),rgba(30,18,8,.85));border:2px solid rgba(232,194,122,.7);box-shadow:0 4px 14px rgba(0,0,0,.5),inset 0 0 12px rgba(255,200,120,.15);color:var(--gold);display:flex;flex-direction:column;align-items:center;justify-content:center;overflow:hidden}
 .act svg{width:52%;height:52%}
 .act span{font:700 9px system-ui,sans-serif;letter-spacing:.15em;margin-top:1px}
+.act{opacity:var(--touch-opacity)}
 .act.down{transform:scale(.92);border-color:#fff2c8}
+.act.latched{border-color:#fff2c8;box-shadow:0 0 0 3px rgba(255,211,106,.75),0 4px 14px rgba(0,0,0,.5)}
 #b-attack{width:92px;height:92px;right:calc(max(18px,env(safe-area-inset-right)) + 0px);bottom:22px}
 #b-sling{width:78px;height:78px;right:calc(max(18px,env(safe-area-inset-right)) + 104px);bottom:16px}
 #b-dodge{width:66px;height:66px;right:calc(max(18px,env(safe-area-inset-right)) + 14px);bottom:126px}
@@ -1114,3 +1116,18 @@ input,textarea,select,[contenteditable]{touch-action:auto;user-select:text;-webk
 #beta-diagnostics{touch-action:pan-y;user-select:text;-webkit-user-select:text}
 #title .tsel,#title .tsel *{touch-action:pan-x}
 canvas#c,#touch,#touch button,#stick-zone{touch-action:none}
+
+/* i18n/a11y batch: in-game confirm + first-run flash warning dialog
+   (replaces native confirm(); above settings z3100), accessibility
+   settings heading, win/lose encouragement lines. */
+#confirm-dialog{z-index:3200;background:rgba(8,4,1,.72)}
+#confirm-dialog .cardbox{max-width:min(560px,92vw)}
+#confirm-text{margin:10px 0 16px;line-height:1.5}
+#confirm-dialog .cbtns button{min-height:44px}
+#a11y-title{margin:16px 0 4px;font-size:14px;letter-spacing:.18em;color:var(--gold);text-align:left}
+#win-bygrace{margin-bottom:8px;letter-spacing:.22em}
+#lose-encouragement{margin:0 auto 14px}
+@media (forced-colors: active){
+  #confirm-dialog{background:Canvas;color:CanvasText}
+  #confirm-dialog .cardbox{background:Canvas;color:CanvasText;border:1px solid CanvasText}
+}

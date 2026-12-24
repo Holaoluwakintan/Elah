@@ -129,6 +129,38 @@ with the existing `menu.locked` draft) and `tí a ti yàn` for
 | `level.lockedText` | Level {level} unlocks when you finish {name} (Level {prev}). | Ìpele {level} yóò ṣí nígbà tí o bá parí {name} (Ìpele {prev}). | ☐ Approve ☐ Correct: |
 | `level.back` | BACK | PADÀ SẸ́YÌN | ☐ Approve ☐ Correct: |
 
+## Dialog, flash warning, captions, announcements (added 2026-12-24)
+
+The i18n/a11y completion batch wired every dictionary key into a real
+surface and added the keys below for the in-game confirm dialog, the
+first-run flashing-lights warning, and the remaining gameplay
+captions/screen-reader announcements. Every Yorùbá line is a **DRAFT**
+for delight / native-speaker review — especially the flash warning,
+which is safety copy and should be checked for plain, unambiguous
+wording before it is treated as final.
+
+| Key | English | Draft Yorùbá (DRAFT) | Delight decision |
+|---|---|---|---|
+| `dialog.cancel` | Cancel | Fagilé | ☐ Approve ☐ Correct: |
+| `a11y.flashWarningTitle` | Flashing lights warning | Ìkìlọ̀ ìmọ́lẹ̀ tí ń tàn | ☐ Approve ☐ Correct: |
+| `a11y.flashWarning` | ELAH contains bright flashes and fast-moving light that may affect people who are sensitive to flashing light. You can turn on Reduce Flashes now, or change it later in Settings. | ELAH ní ìmọ́lẹ̀ tí ń tàn yòò àti ìmọ́lẹ̀ tí ń yára ṣípò, èyí tí ó lè nípa lórí àwọn ènìyàn tí ìmọ́lẹ̀ tí ń tàn ń yọ lẹ́nu. O lè tan Dín Ìmọ́lẹ̀ Ìjàǹbá Kù nísinsìnyí, tàbí kí o yí i padà ní Ètò nígbà mìíràn. | ☐ Approve ☐ Correct: |
+| `caption.bossPhase` | [{name} — phase {phase}] | [{name} — ìpele {phase}] | ☐ Approve ☐ Correct: |
+| `caption.angelRescue` | [angel rescue] | [ìgbàlà áńgẹ́lì] | ☐ Approve ☐ Correct: |
+| `caption.spiritReady` | [Spirit ready] | [Ẹ̀mí ti ṣetán] | ☐ Approve ☐ Correct: |
+| `caption.featUnlocked` | [feat unlocked: {name}] | [àṣeyọrí ti ṣí: {name}] | ☐ Approve ☐ Correct: |
+| `caption.blessing` | [blessing received: {name}] | [o ti gba ìbùkún: {name}] | ☐ Approve ☐ Correct: |
+| `caption.parry` | [perfect parry] | [ìdènà pípé] | ☐ Approve ☐ Correct: |
+| `caption.executeReady` | [enemy vulnerable — execute] | [ọ̀tá ti ṣeé kọlù — parí ìjà náà] | ☐ Approve ☐ Correct: |
+| `caption.combo` | [combo ×{count}] | [ìlù lẹ́sẹ̀sẹ̀ ×{count}] | ☐ Approve ☐ Correct: |
+| `announce.checkpoint` | Checkpoint: {name} | Ibi ìdúró: {name} | ☐ Approve ☐ Correct: |
+| `announce.objectiveComplete` | Objective complete | Èrò náà ti parí | ☐ Approve ☐ Correct: |
+| `announce.angelRescue` | Angel rescue — you are healed | Ìgbàlà áńgẹ́lì — o ti gba ìwòsàn | ☐ Approve ☐ Correct: |
+| `announce.spiritReady` | Spirit ready | Ẹ̀mí ti ṣetán | ☐ Approve ☐ Correct: |
+| `announce.featUnlocked` | Feat unlocked: {name} | Àṣeyọrí ti ṣí: {name} | ☐ Approve ☐ Correct: |
+| `announce.blessing` | Blessing received: {name} | O ti gba ìbùkún: {name} | ☐ Approve ☐ Correct: |
+| `announce.executeReady` | Enemy vulnerable — execute now | Ọ̀tá ti ṣeé kọlù — parí ìjà náà nísinsìnyí | ☐ Approve ☐ Correct: |
+| `announce.endlessOver` | Run over. Score {score}, wave {wave} | Ìrìn náà ti parí. Àmì {score}, ìgbì {wave} | ☐ Approve ☐ Correct: |
+
 ## Open questions for delight
 
 1. Should UI Yorùbá use full diacritics everywhere, even on small buttons,

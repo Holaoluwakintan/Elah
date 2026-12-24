@@ -173,6 +173,13 @@ async function main() {
     check('online hidden despite ?online=1', boot.multiplayerVisible === false && boot.leaderboardVisible === false, boot);
     await screenshot('public-menu.png');
 
+    // First-run flash warning overlays the menu on a fresh profile (no bot
+    // in the public bundle to skip it): assert + dismiss like a player.
+    const flash = await evaluate(`(() => { const d = document.getElementById('confirm-dialog'); return { shown: !!(d && d.classList.contains('show')), title: document.getElementById('confirm-title')?.textContent }; })()`);
+    check('first-run flash warning shown', flash.shown && /Flashing lights warning/.test(flash.title || ''), flash);
+    await clickVisible('#confirm-cancel');
+    await waitFor(`!document.getElementById('confirm-dialog').classList.contains('show')`, 'flash warning dismissed');
+
     // Strict locking on a fresh save: locked level card explains + BACK only.
     await clickVisible('#btn-levels');
     await waitFor(`document.getElementById('title').classList.contains('show')`, 'level select');
