@@ -5,10 +5,21 @@
  * Require explicit opt-in so an accidental run cannot mutate records:
  *   ELAH_MODERATION_ADMIN=1 node scripts/moderation_admin.js list
  * Optional ELAH_DATA_DIR selects the same data dir as server.js.
+ * Optional ELAH_IDEMPOTENCY_KEY makes a mutation safely retryable:
+ * the same key + same command replays the stored result instead of
+ * applying (and auditing) twice.
+ *
+ * The CLI takes the same instance lock as the server: while a server
+ * process owns the data directory the CLI refuses to run (use the
+ * loopback HTTP admin API instead), so CLI writes can never race or
+ * silently diverge from the server's in-memory stores. Pending
+ * hide/restore intents are reconciled under the lock before acting.
  */
 const path = require('path');
 const { ModerationStore, cleanNote } = require('../server/moderation');
 const { LeaderboardStore } = require('../server/store');
+const { InstanceLock } = require('../server/instance_lock');
+const { executeAdminAction } = require('../server/admin_actions');
 const { cleanDisplayName } = require('../server/security');
 
 if (process.env.ELAH_MODERATION_ADMIN !== '1') {
@@ -16,52 +27,63 @@ if (process.env.ELAH_MODERATION_ADMIN !== '1') {
   process.exit(2);
 }
 const dataDir = process.env.ELAH_DATA_DIR || path.join(__dirname, '..', '.elah-data');
-const moderation = new ModerationStore(dataDir);
-const store = new LeaderboardStore(dataDir);
-if (!moderation.healthy || !store.healthy) {
-  console.error('Moderation/leaderboard storage is corrupt; failing closed.');
+const lock = new InstanceLock(dataDir);
+if (!lock.acquire()) {
+  console.error('Refusing: another ELAH instance owns ' + dataDir +
+    ' (server running?). Use the loopback HTTP admin API, or stop the server first.');
   process.exit(1);
 }
-const [cmd, arg, ...rest] = process.argv.slice(2);
-const note = cleanNote(rest.join(' '));
-if (note === null) { console.error('Invalid note'); process.exit(2); }
+
 function out(value) { console.log(JSON.stringify(value, null, 2)); }
 
+let exitCode = 0;
 try {
-  if (cmd === 'list') {
-    out({ ...moderation.snapshot(200), leaderboard: store.adminListScores(200) });
-  } else if (cmd === 'resolve' || cmd === 'dismiss') {
-    const report = moderation.setReportStatus(arg, cmd === 'resolve' ? 'resolved' : 'dismissed', note, Date.now());
-    if (!report) throw new Error('report not found');
-    moderation.recordAudit({ action: cmd === 'resolve' ? 'resolve_report' : 'dismiss_report', actor: 'local-cli', detail: `report ${report.id}` });
-    out({ report });
-  } else if (['mute', 'unmute', 'block', 'unblock'].includes(cmd)) {
-    // Usage: mute <name> [minutes] [note...]. Name is one shell argument.
-    const name = cleanDisplayName(arg, null);
-    if (!name) throw new Error('invalid warrior name');
-    let minutes = 0;
-    let actionNote = note;
-    if (rest.length && /^\d+$/.test(rest[0])) {
-      minutes = Math.min(525600, Number(rest[0]));
-      actionNote = cleanNote(rest.slice(1).join(' '));
-    }
-    const action = moderation.addAction({ action: cmd, targetName: name, minutes, note: actionNote, at: Date.now(), actor: 'local-cli' });
-    moderation.recordAudit({ action: cmd, actor: 'local-cli', detail: `name ${name}` });
-    out({ action });
-  } else if (cmd === 'hide-score' || cmd === 'restore-score') {
-    const score = store.setScoreHidden(arg, cmd === 'hide-score');
-    if (!score) throw new Error('score not found');
-    moderation.recordAudit({ action: cmd === 'hide-score' ? 'hide_score' : 'restore_score', actor: 'local-cli', detail: `score ${arg}` });
-    out({ score });
-  } else if (cmd === 'flag-score' || cmd === 'unflag-score') {
-    const flag = moderation.setScoreFlag(arg, cmd === 'flag-score', note, Date.now());
-    moderation.recordAudit({ action: cmd === 'flag-score' ? 'flag_score' : 'unflag_score', actor: 'local-cli', detail: `score ${arg}` });
-    out(flag);
+  const moderation = new ModerationStore(dataDir);
+  const store = new LeaderboardStore(dataDir);
+  if (!moderation.healthy || !store.healthy) {
+    console.error('Moderation/leaderboard storage is corrupt; failing closed.');
+    exitCode = 1;
   } else {
-    console.error('Usage: list | resolve <reportId> [note] | dismiss <reportId> [note] | mute|unmute|block|unblock <name> [minutes] [note] | hide-score|restore-score|flag-score|unflag-score <scoreId> [note]');
-    process.exit(2);
+    // Converge any hide/restore interrupted by a crash before acting.
+    moderation.reconcileScoreVisibilityIntents(store);
+    const [cmd, arg, ...rest] = process.argv.slice(2);
+    const note = cleanNote(rest.join(' '));
+    if (note === null) { console.error('Invalid note'); exitCode = 2; }
+    else {
+      const idempotencyKey = process.env.ELAH_IDEMPOTENCY_KEY || '';
+      const act = (fields) => executeAdminAction({
+        moderation, store, note, at: Date.now(), actor: 'local-cli', idempotencyKey, ...fields,
+      }).body;
+      if (cmd === 'list') {
+        out({ ...moderation.snapshot(200), leaderboard: store.adminListScores(200) });
+      } else if (cmd === 'resolve' || cmd === 'dismiss') {
+        out(act({ action: cmd === 'resolve' ? 'resolve_report' : 'dismiss_report', reportId: arg }));
+      } else if (['mute', 'unmute', 'block', 'unblock'].includes(cmd)) {
+        // Usage: mute <name> [minutes] [note...]. Name is one shell argument.
+        const name = cleanDisplayName(arg, null);
+        if (!name) throw new Error('invalid warrior name');
+        let minutes = 0;
+        let actionNote = note;
+        if (rest.length && /^\d+$/.test(rest[0])) {
+          minutes = Math.min(525600, Number(rest[0]));
+          actionNote = cleanNote(rest.slice(1).join(' '));
+          if (actionNote === null) throw new Error('Invalid note');
+        }
+        out(act({ action: cmd, targetName: name, minutes, note: actionNote }));
+      } else if (cmd === 'hide-score' || cmd === 'restore-score') {
+        out(act({ action: cmd === 'hide-score' ? 'hide_score' : 'restore_score', scoreId: arg }));
+      } else if (cmd === 'flag-score' || cmd === 'unflag-score') {
+        out(act({ action: cmd === 'flag-score' ? 'flag_score' : 'unflag_score', scoreId: arg }));
+      } else {
+        console.error('Usage: list | resolve <reportId> [note] | dismiss <reportId> [note] | mute|unmute|block|unblock <name> [minutes] [note] | hide-score|restore-score|flag-score|unflag-score <scoreId> [note]');
+        exitCode = 2;
+      }
+    }
   }
 } catch (e) {
   console.error(e.message);
-  process.exit(1);
+  exitCode = 1;
+} finally {
+  lock.release();
 }
+process.exit(exitCode);

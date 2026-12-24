@@ -495,19 +495,70 @@ test('pvp ranged: server-simulated projectile, no hitscan claim, seq resync/gap'
   void idA;
 });
 
-test('unit: projectile cover — boulder blocks, over/clear pass, ordering by t', () => {
-  // Largest Elah boulder [-22,9] r=1.2 top=1.62.
-  const coverT = MP.segmentCoverT([-26, 1.3, 9], [-18, 1.3, 9]);
+test('unit: projectile cover — terrain-height boulder blocks, over/clear pass, ordering by entry t', () => {
+  // Largest Elah boulder [-22,9] r=1.2; top sits on the terrain there.
+  const ground = MP.elahTerrainHeight(-22, 9);
+  const boulder = MP.ELAH_COVER.find(c => c.x === -22 && c.z === 9);
+  assert.ok(Math.abs(boulder.top - (ground + 1.2)) < 1e-9, 'cover top is terrain + s, as rendered');
+  const chestY = ground + 0.6;
+  const coverT = MP.segmentCoverT([-26, chestY, 9], [-18, chestY, 9]);
   assert.ok(coverT !== null && coverT > 0.3 && coverT < 0.4, `cover entry t=${coverT}`);
-  assert.equal(MP.segmentCoverT([-26, 2.2, 9], [-18, 2.2, 9]), null, 'shot over boulder passes');
-  assert.equal(MP.segmentCoverT([-26, 1.3, 0], [-18, 1.3, 0]), null, 'clear lane passes');
-  assert.equal(MP.segmentCoverT([-26, 1.3, 12], [-18, 1.3, 12]), null, 'grazing outside radius passes');
-  const before = MP.segmentPointHitT([-26, 1.3, 9], [-18, 1.3, 9], [-24.5, 1.25, 9], 1.3);
-  const behind = MP.segmentPointHitT([-26, 1.3, 9], [-18, 1.3, 9], [-19.5, 1.25, 9], 1.3);
-  assert.ok(before !== null && before < coverT, 'target in front of cover is hit first');
-  assert.ok(behind !== null && behind > coverT, 'target behind cover is shielded');
-  assert.equal(MP.segmentPointHitT([-26, 1.3, 9], [-18, 1.3, 9], [-22, 4, 9], 1.3), null, 'high target missed');
+  assert.equal(MP.segmentCoverT([-26, boulder.top + 0.5, 9], [-18, boulder.top + 0.5, 9]), null, 'shot over boulder passes');
+  assert.equal(MP.segmentCoverT([-26, chestY, 0], [-18, chestY, 0]), null, 'clear lane passes');
+  assert.equal(MP.segmentCoverT([-26, chestY, 12], [-18, chestY, 12]), null, 'grazing outside radius passes');
+  // Descending into the top inside the footprint is still stopped.
+  const descending = MP.segmentCoverT([-24, boulder.top + 0.4, 9], [-20, boulder.top - 0.4, 9]);
+  assert.ok(descending !== null && descending > 0.25, 'shot dropping into boulder top is blocked');
+  // Sphere ENTRY ordering: entry before the boulder hits even though
+  // the centre is inside/behind the footprint; entry after is shielded.
+  const entryBefore = MP.segmentSphereEntryT([-26, chestY, 9], [-18, chestY, 9], [-22.8, chestY, 9], 1.4);
+  const entryBehind = MP.segmentSphereEntryT([-26, chestY, 9], [-18, chestY, 9], [-21, chestY, 9], 1.4);
+  assert.ok(entryBefore !== null && entryBefore < coverT, 'sphere entry in front of cover wins');
+  assert.ok(entryBehind !== null && entryBehind > coverT, 'sphere entry behind cover is shielded');
+  assert.equal(MP.segmentSphereEntryT([-26, chestY, 9], [-18, chestY, 9], [-22, chestY + 4, 9], 1.4), null, 'high target missed');
   assert.equal(MP.ELAH_COVER.length, 6, 'six visible Elah boulders, no invisible cover');
+});
+
+test('unit: terrain-height actor centres and gravity/range/terrain projectile step', () => {
+  // Terrain port matches the client heightfield at known points.
+  assert.ok(Math.abs(MP.elahTerrainHeight(0, -12) - -0.318) < 0.01);
+  assert.ok(Math.abs(MP.elahTerrainHeight(0, 10) - -0.549) < 0.01);
+  const enemy = { x: -3, z: -12 };
+  const [sphere] = MP.actorSpheres(enemy, false);
+  assert.ok(Math.abs(sphere.centre[1] - (MP.elahTerrainHeight(-3, -12) + 1.25)) < 1e-9, 'enemy centre rides terrain');
+  const bossSpheres = MP.actorSpheres({ x: 0, z: -12 }, true);
+  assert.equal(bossSpheres.length, 2, 'boss body + head spheres');
+  assert.ok(bossSpheres[1].centre[1] > MP.elahTerrainHeight(0, -12) + 3.4, 'boss head sphere where clients aim');
+
+  const mk = (pos, vel, range = 38) => ({ pos: [...pos], vel: [...vel], travelled: 0, range });
+  // Gravity: the arc drops and vertical velocity decays at the shared rate.
+  const arc = mk([0, 10, 10], [0, 0, -36], 100);
+  assert.equal(MP.stepProjectile(arc, 0.5, []), null);
+  assert.ok(Math.abs(arc.vel[1] - -MP.PROJECTILE_GRAVITY * 0.5) < 1e-9);
+  assert.ok(arc.pos[1] < 10 && arc.pos[1] > 9.5, `arc dropped to ${arc.pos[1]}`);
+  // Range truncation: a target beyond range cannot be hit in the final
+  // tick; the impact is at exactly the range limit.
+  const beyond = { id: 'e_far', ref: {}, spheres: [{ centre: [0, 5, -4], radius: 1.4 }] };
+  const ranged = mk([0, 5, 10], [0, 0, -36], 10);
+  const rangeImpact = MP.stepProjectile(ranged, 1, [beyond]);
+  assert.equal(rangeImpact.reason, 'range');
+  assert.ok(Math.abs(ranged.travelled - 10) < 1e-6, `travelled ${ranged.travelled}`);
+  assert.ok(ranged.pos[2] > -1, 'stopped at range, before the far target');
+  // Terrain: a downward stone ends on the heightfield, not below it.
+  const dropped = mk([0, MP.elahTerrainHeight(0, 0) + 2, 0], [0, -5, 0]);
+  const terrainImpact = MP.stepProjectile(dropped, 1, []);
+  assert.equal(terrainImpact.reason, 'terrain');
+  assert.ok(Math.abs(terrainImpact.pos[1] - MP.elahTerrainHeight(0, 0)) < 0.05);
+  // Cover vs target by sphere entry along the whole step.
+  const ground = MP.elahTerrainHeight(-22, 9);
+  const shielded = { id: 'e_shielded', ref: {}, spheres: [{ centre: [-21, ground + 0.6, 9], radius: 1.4 }] };
+  const blocked = mk([-26, ground + 0.6, 9], [36, 0, 0]);
+  assert.equal(MP.stepProjectile(blocked, 0.3, [shielded]).reason, 'cover');
+  const exposed = { id: 'e_exposed', ref: {}, spheres: [{ centre: [-22.8, ground + 0.6, 9], radius: 1.4 }] };
+  const hitting = mk([-26, ground + 0.6, 9], [36, 0, 0]);
+  const hitImpact = MP.stepProjectile(hitting, 0.3, [exposed]);
+  assert.equal(hitImpact.reason, 'target');
+  assert.equal(hitImpact.target.id, 'e_exposed');
 });
 
 test('ping flood is rate-limited and closes the socket', async t => {
@@ -528,4 +579,204 @@ test('pvp forfeit: leaving mid-duel finishes the room for the remaining player',
   assert.equal(victory.loserId, idB);
   assert.equal(victory.reason, 'forfeit');
   assert.equal([...ctx.app.rooms.values()][0].state, 'finished');
+});
+
+test('peer_block_keys: pairwise HMAC keys delivered per recipient, removed on leave', async t => {
+  const { ctx, a, b, code, idA, idB } = await pair(t);
+  const aKeys = a.messages.filter(m => m.type === 'peer_block_keys');
+  const bKeys = b.messages.filter(m => m.type === 'peer_block_keys');
+  const aKeyForB = aKeys.map(m => m.keys[idB]).find(Boolean);
+  const bKeyForA = bKeys.map(m => m.keys[idA]).find(Boolean);
+  assert.match(aKeyForB, /^[A-Za-z0-9_-]{43}$/);
+  assert.match(bKeyForA, /^[A-Za-z0-9_-]{43}$/);
+  assert.notEqual(aKeyForB, bKeyForA, 'pairwise: each direction has its own key');
+  assert.ok(!aKeys.some(m => m.keys[idA]), 'own key is never delivered');
+  // A third warrior gets a different key for the same target.
+  const c = await wsConnect(ctx, { cookie: await guestCookie(ctx) });
+  t.after(() => c.destroy());
+  c.send({ type: 'join_room', code, name: 'Carol', hero: 'jael' });
+  const joinedC = await c.waitFor(m => m.type === 'room_joined');
+  const cKeys = await c.waitFor(m => m.type === 'peer_block_keys' && m.keys[idB]);
+  assert.notEqual(cKeys.keys[idB], aKeyForB, 'same target, different recipient, different key');
+  const aKeyForC = (await a.waitFor(m => m.type === 'peer_block_keys' && m.keys[joinedC.playerId])).keys[joinedC.playerId];
+  assert.match(aKeyForC, /^[A-Za-z0-9_-]{43}$/);
+  // Leaving removes the mapping (the stored blocked key itself persists
+  // client-side and matches again if the same session rejoins).
+  c.send({ type: 'leave_room' });
+  const removed = await a.waitFor(m => m.type === 'peer_block_keys' && (m.removed || []).includes(joinedC.playerId));
+  assert.ok(removed);
+});
+
+test('seq: fresh-room baseline accepts persisted high seq; resume replay stays duplicate', async t => {
+  const nowRef = { t: Date.now() };
+  const ctx = await startApp(t, CFG, nowRef);
+  const cookieA = await guestCookie(ctx);
+  const cookieB = await guestCookie(ctx);
+  const a = await wsConnect(ctx, { cookie: cookieA });
+  const b = await wsConnect(ctx, { cookie: cookieB });
+  t.after(() => { a.destroy(); b.destroy(); });
+  a.seq = 500000; b.seq = 400000;
+  a.send({ type: 'create_room', name: 'Alice', mode: 'pvp', level: 1, hero: 'david', visibility: 'private', seq: a.seq });
+  const joined = await a.waitFor(m => m.type === 'room_joined');
+  assert.equal(joined.lastSeq, 500000, 'fresh slot baselined to client seq');
+  b.send({ type: 'join_room', code: joined.room.code, name: 'Bob', hero: 'benaiah', seq: b.seq });
+  const joinedB = await b.waitFor(m => m.type === 'room_joined');
+  assert.equal(joinedB.lastSeq, 400000);
+  await a.waitFor(m => m.type === 'player_joined');
+  b.send({ type: 'update_lobby', ready: true });
+  await a.waitFor(m => m.type === 'lobby_updated' && m.room.players.every(p => p.ready));
+  a.send({ type: 'start_game' });
+  await a.waitFor(m => m.type === 'game_started');
+  await b.waitFor(m => m.type === 'game_started');
+  nowRef.t += 1000;
+  const seq1 = a.nextSeq();
+  a.send({ type: 'state', seq: seq1, pos: [0, 0, 9], yaw: Math.PI, anim: 'Jog_Fwd_Loop' });
+  await b.waitFor(m => m.type === 'state' && m.pos[2] === 9);
+  // Resume with a bogus low baseline: ignored, slot lastSeq stands and
+  // replaying seq1 is still a duplicate with no broadcast.
+  a.destroy();
+  await b.waitFor(m => m.type === 'player_disconnected');
+  const a2 = await wsConnect(ctx, { cookie: cookieA });
+  t.after(() => a2.destroy());
+  a2.send({ type: 'resume_room', code: joined.room.code, name: 'Alice', hero: 'david', seq: 0 });
+  const resumed = await a2.waitFor(m => m.type === 'room_resumed');
+  assert.equal(resumed.lastSeq, seq1, 'resume never re-baselines');
+  a2.seq = seq1;
+  nowRef.t += 1000;
+  a2.send({ type: 'state', seq: seq1, pos: [0, 0, 8], yaw: Math.PI, anim: 'Jog_Fwd_Loop' });
+  await sleep(120);
+  assert.ok(!b.messages.some(m => m.type === 'state' && m.pos[2] === 8), 'replayed seq dropped after resume');
+  a2.send({ type: 'state', seq: a2.nextSeq(), pos: [0, 0, 8], yaw: Math.PI, anim: 'Jog_Fwd_Loop' });
+  await b.waitFor(m => m.type === 'state' && m.pos[2] === 8);
+});
+
+test('projectile terminal events: exactly one impact, correlated rejection on cooldown/facing', async t => {
+  const { nowRef, a, b, idB } = await pair(t, 'pvp');
+  a.send({ type: 'start_game' });
+  await a.waitFor(m => m.type === 'game_started');
+  await b.waitFor(m => m.type === 'game_started');
+  // Backwards shot: correlated rejection, no impact.
+  const badSeq = a.nextSeq();
+  a.send({ type: 'shoot_projectile', seq: badSeq, kind: 'stone', dir: [0, 0, 1] });
+  const rejected = await a.waitFor(m => m.type === 'projectile_rejected');
+  assert.equal(rejected.seq, badSeq);
+  assert.equal(rejected.reason, 'facing');
+  await a.waitFor(m => m.type === 'error');
+  // Honest shot: accepted ack to shooter, id-tagged broadcast to peer,
+  // exactly one impact (target) to both, damage applied once.
+  const shotSeq = a.nextSeq();
+  a.send({ type: 'shoot_projectile', seq: shotSeq, kind: 'stone', dir: [0, 0.02, -1] });
+  const accepted = await a.waitFor(m => m.type === 'projectile_accepted');
+  assert.equal(accepted.seq, shotSeq);
+  assert.ok(accepted.projectileId);
+  const peerShot = await b.waitFor(m => m.type === 'shoot_projectile');
+  assert.equal(peerShot.projectileId, accepted.projectileId);
+  assert.equal(peerShot.gravity, MP.PROJECTILE_GRAVITY);
+  // Immediate second shot is on cooldown: correlated rejection, and it
+  // must not produce a second impact.
+  const cdSeq = a.nextSeq();
+  a.send({ type: 'shoot_projectile', seq: cdSeq, kind: 'stone', dir: [0, 0, -1] });
+  const cdRejected = await a.waitFor(m => m.type === 'projectile_rejected' && m.seq === cdSeq);
+  assert.equal(cdRejected.reason, 'cooldown');
+  nowRef.t += 350; await sleep(150); nowRef.t += 350;
+  const impactA = await a.waitFor(m => m.type === 'projectile_impact', 6000);
+  const impactB = await b.waitFor(m => m.type === 'projectile_impact', 6000);
+  assert.equal(impactA.projectileId, accepted.projectileId);
+  assert.equal(impactA.seq, shotSeq);
+  assert.equal(impactA.reason, 'target');
+  assert.equal(impactA.targetId, idB);
+  assert.deepEqual(impactB.pos, impactA.pos);
+  await b.waitFor(m => m.type === 'player_damaged' && m.playerId === idB);
+  await sleep(350);
+  assert.equal(a.drain('projectile_impact').length, 0, 'exactly one impact to shooter');
+  assert.equal(b.drain('projectile_impact').length, 0, 'exactly one impact to peer');
+  assert.equal(b.drain('player_damaged').length, 0, 'damage applied once');
+});
+
+test('coop ranged: stone hits terrain-height enemy centre with one impact', async t => {
+  const { ctx, nowRef, a, b, idA } = await pair(t, 'coop');
+  a.send({ type: 'start_game' });
+  await a.waitFor(m => m.type === 'game_started');
+  await b.waitFor(m => m.type === 'game_started');
+  const wave = await a.waitFor(m => m.type === 'server_wave_spawn');
+  await b.waitFor(m => m.type === 'server_wave_spawn');
+  // Setup only: park wave enemy 0 in Alice's lane; the shot itself is a
+  // normal sequenced intent resolved by the server step.
+  const room = [...ctx.app.rooms.values()][0];
+  const alice = room.players.get(idA);
+  const enemy = room.enemies[0];
+  enemy.x = -3; enemy.z = -2;
+  for (const e of room.enemies.slice(1)) { e.x = 25; e.z = -30; }
+  alice.pos = [-3, 0, 10]; alice.posAt = nowRef.t; alice.yaw = Math.PI;
+  const dy = (MP.elahTerrainHeight(-3, -2) + 1.25) - 1.3;
+  const len = Math.hypot(dy, 12);
+  nowRef.t += 100;
+  a.send({ type: 'shoot_projectile', seq: a.nextSeq(), kind: 'stone', dir: [0, dy / len, -12 / len] });
+  await a.waitFor(m => m.type === 'projectile_accepted');
+  nowRef.t += 200; await sleep(150); nowRef.t += 200;
+  const impact = await b.waitFor(m => m.type === 'projectile_impact', 6000);
+  assert.equal(impact.reason, 'target');
+  assert.equal(impact.targetId, wave.enemies[0].id);
+  const damaged = await b.waitFor(m => m.type === 'enemy_damaged' && m.enemyId === wave.enemies[0].id);
+  assert.equal(damaged.dmg, MP.ATTACKS.stone.dmg);
+  await sleep(300);
+  assert.equal(b.drain('projectile_impact').length, 0, 'exactly one impact');
+});
+
+test('coop-endless extraction: champion-wave only, unanimous, bonus in score', async t => {
+  const { ctx, nowRef, a, b, idA, idB } = await pair(t, 'coop-endless');
+  a.send({ type: 'start_game' });
+  await a.waitFor(m => m.type === 'game_started'); await b.waitFor(m => m.type === 'game_started');
+  await a.waitFor(m => m.type === 'server_wave_spawn'); await b.waitFor(m => m.type === 'server_wave_spawn');
+  const room = [...ctx.app.rooms.values()][0];
+  const alice = room.players.get(idA);
+  const clearWave = async () => {
+    alice.pos = [0, 0, 0]; alice.posAt = nowRef.t;
+    for (const e of room.enemies) { e.hp = 1; e.x = 1; e.z = -1; }
+    if (room.boss) { room.boss.hp = 1; room.boss.x = 1; room.boss.z = -1; }
+    nowRef.t += 9000; // past the 8s spirit cooldown
+    a.send({ type: 'spirit', seq: a.nextSeq() });
+    const choices = await a.waitFor(m => m.type === 'blessing_choices', 6000);
+    await b.waitFor(m => m.type === 'blessing_choices');
+    return choices;
+  };
+  // Wave 1: extraction is not offered and is refused.
+  let choices = await clearWave();
+  assert.equal(choices.wave, 1);
+  assert.equal(choices.extractAvailable, false);
+  assert.ok(choices.blessingMs > 0, 'deadline advertised to client');
+  a.send({ type: 'choose_blessing', seq: a.nextSeq(), blessingId: 'extract' });
+  const err = await a.waitFor(m => m.type === 'error');
+  assert.match(err.message, /champion wave/);
+  a.send({ type: 'choose_blessing', seq: a.nextSeq(), blessingId: choices.choices[0].id });
+  await b.waitFor(m => m.type === 'blessing_chosen' && m.playerId === idA);
+  b.send({ type: 'choose_blessing', seq: b.nextSeq(), blessingId: choices.choices[1].id });
+  await a.waitFor(m => m.type === 'server_wave_spawn' && m.waveIndex === 1, 6000);
+  await b.waitFor(m => m.type === 'server_wave_spawn' && m.waveIndex === 1);
+
+  // Champion wave (setup: waveIndex 4): mixed vote stands and advances.
+  room.waveIndex = 4;
+  choices = await clearWave();
+  assert.equal(choices.wave, 5);
+  assert.equal(choices.extractAvailable, true);
+  assert.equal(choices.extractBonus, 1500 + 5 * 250);
+  a.send({ type: 'choose_blessing', seq: a.nextSeq(), blessingId: 'extract' });
+  const vote = await b.waitFor(m => m.type === 'blessing_chosen' && m.playerId === idA);
+  assert.equal(vote.blessingId, 'extract');
+  b.send({ type: 'choose_blessing', seq: b.nextSeq(), blessingId: choices.choices[0].id });
+  await a.waitFor(m => m.type === 'server_wave_spawn', 6000);
+  await b.waitFor(m => m.type === 'server_wave_spawn');
+  assert.equal(room.state, 'playing', 'one blessing vote means the host stands');
+
+  // Unanimous extract ends the run with the bonus in the final score.
+  room.waveIndex = 4;
+  choices = await clearWave();
+  assert.equal(choices.extractAvailable, true);
+  a.send({ type: 'choose_blessing', seq: a.nextSeq(), blessingId: 'extract' });
+  await b.waitFor(m => m.type === 'blessing_chosen' && m.playerId === idA);
+  b.send({ type: 'choose_blessing', seq: b.nextSeq(), blessingId: 'extract' });
+  const victory = await a.waitFor(m => m.type === 'coop_victory', 6000);
+  assert.equal(victory.extracted, true);
+  assert.ok(victory.score >= 1500 + 5 * 250, `extract bonus in score ${victory.score}`);
+  assert.equal(room.state, 'finished');
 });

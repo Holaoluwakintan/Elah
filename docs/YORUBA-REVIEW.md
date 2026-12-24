@@ -24,7 +24,7 @@ speaker / pastor / hymn-Bible wording check. Watch diacritics (tone
 marks and underdots ẹ ọ ṣ change meaning), loanwords, and Bible/hymn
 phrasing delight wants echoed.
 
-## All 636 keys
+## All 728 keys
 
 | Key | English | Yorùbá (draft) | Delight decision |
 |---|---|---|---|
@@ -46,21 +46,28 @@ phrasing delight wants echoed.
 | `a11y.subtitlesNote` | Subtitles cover story text and verses. Gameplay toasts and prompts always stay visible. | Àkọlé ìsàlẹ̀ bo ọ̀rọ̀ ìtàn àti àwọn ẹsẹ Bíbélì. Àwọn ìfihàn ìṣeré àti ìtọ́ni yóò máa hàn nígbà gbogbo. |  |
 | `a11y.title` | Accessibility | Ìrọ̀rùn ìlò |  |
 | `action.back` | Move back | Padà sẹ́yìn |  |
+| `action.bow` | Bow | Ọfà |  |
 | `action.cameraLeft` | Camera left | Yí kámẹ́rà sí òsì |  |
 | `action.cameraRight` | Camera right | Yí kámẹ́rà sí ọ̀tún |  |
 | `action.dodge` | Dodge | Yẹ̀ |  |
 | `action.execute` | Cinematic execution | Ìparí ìjà ní ọ̀nà ìtàn |  |
 | `action.forward` | Move forward | Rìn síwájú |  |
 | `action.interact` | Interact | Ṣe nǹkan pẹ̀lú rẹ̀ |  |
+| `action.jawbone` | Jawbone attack | Ìkọlù egungun ẹ̀rẹ̀kẹ́ |  |
 | `action.left` | Move left | Rìn sí òsì |  |
 | `action.lockOn` | Lock on target | Tẹjú mọ́ ọ̀tá náà |  |
+| `action.milk` | Milk of sleep | Wàrà oorun |  |
 | `action.parry` | Parry strike | Dènà ìkọlù |  |
 | `action.pause` | Pause | Dá dúró díẹ̀ |  |
 | `action.pushPillars` | Hold to push the pillars | Dì í mú láti ti àwọn ọ̀pọ̀ náà |  |
+| `action.pushPillarsToggle` | Press to start or stop pushing the pillars | Tẹ láti bẹ̀rẹ̀ tàbí dúró títì àwọn ọ̀pọ̀ náà |  |
 | `action.right` | Move right | Rìn sí ọ̀tún |  |
 | `action.sling` | Sling | Kànnàkànnà |  |
 | `action.sound` | Sound | Ohùn |  |
+| `action.spirit` | Spirit power | Agbára Ẹ̀mí |  |
 | `action.staff` | Staff attack | Ìkọlù ọ̀pá |  |
+| `action.sword` | Sword attack | Ìkọlù idà |  |
+| `action.tentpeg` | Tent peg strike | Ìlù èékánná àgọ́ |  |
 | `adullam.advisorDesc` | Seek wise counsel and spiritual courage. | Wá ìmọ̀ràn ọlọ́gbọ́n àti ìgboyà ẹ̀mí. |  |
 | `adullam.amen` | AMEN | ÀMÍN |  |
 | `adullam.counsel` | David, in this cave the broken and distressed gather to be forged into God’s mightiest army. Stand steadfast. | Dáfídì, ní ihò yìí àwọn tí ó bàjẹ́ àti tí wọ́n ní ìpọ́njú ń kóra jọ láti di ọmọ-ogun Ọlọ́run tó lágbára jùlọ. Dúró ṣinṣin. |  |
@@ -132,6 +139,18 @@ phrasing delight wants echoed.
 | `blessing.spoils.desc` | Gain coins and armour for upgrades. | Gba owó àti ìhámọ́ra fún ìgbéga. |  |
 | `blessing.swift.desc` | Sling/bow cooldown 15% faster. | Àkókò ìdúró kànnàkànnà/ọfà 15% yára sí i. |  |
 | `boss.introTell` | Watch the dashed ring close — dodge or parry the committed strike. | Wo ìyípo àmì náà bí ó ṣe ń súnmọ́ — yẹ̀ tàbí dènà ìkọlù náà. |  |
+| `boss.pattern.archer-rain.name` | Archer Rain | Òjò Ọfà |  |
+| `boss.pattern.archer-rain.tell` | Signals archers to loose from the wings. | Ó ń ṣe àmì fún àwọn tafàtafà láti ta láti ẹ̀gbẹ́ méjèèjì. |  |
+| `boss.pattern.charger.name` | Charger | Olùkọlù Ìsáré |  |
+| `boss.pattern.charger.tell` | Lowers his shoulder and rushes the line. | Ó ń tẹ ejika rẹ̀ sílẹ̀, ó sì ń sáré kọlù ìlà náà. |  |
+| `boss.pattern.duelist.name` | Duelist | Olùjà Ẹnìkan |  |
+| `boss.pattern.duelist.tell` | Quickens his committed strikes. | Ó ń mú ìkọlù rẹ̀ tí ó ti pinnu yára sí i. |  |
+| `boss.pattern.guard-caller.name` | Guard Caller | Olùpe Àwọn Olùṣọ́ |  |
+| `boss.pattern.guard-caller.tell` | Calls fresh guards when pressed. | Ó ń pe àwọn olùṣọ́ tuntun nígbà tí a bá tẹ̀ ẹ́. |  |
+| `boss.pattern.shield-wall.name` | Shield Wall | Ògiri Asà |  |
+| `boss.pattern.shield-wall.tell` | Raises shield bearers around him. | Ó ń gbé àwọn oní-asà dìde yí i ká. |  |
+| `boss.pattern.zealot.name` | Zealot | Onítara Ìbínú |  |
+| `boss.pattern.zealot.tell` | Fury makes him faster and heavier. | Ìbínú ń mú un yára àti wúwo sí i. |  |
 | `boss.phase` | {name} · PHASE {phase} | {name} · ÌPELE {phase} |  |
 | `boss.phase2Tell` | He presses harder — watch the tell. | Ó ń tẹ̀ síwájú púpọ̀ — wo àmì ìkìlọ̀ náà. |  |
 | `boss.phase3Tell` | Final fury — dodge, parry, finish him. | Ìbínú ìkẹyìn — yẹ̀, dènà, parí ìjà náà. |  |
@@ -168,6 +187,7 @@ phrasing delight wants echoed.
 | `endless.challengeBeaten` | ✓ CHALLENGE BEATEN | ✓ A TI ṢẸ́GUN ÌPÈNÍJÀ |  |
 | `endless.challengeStands` | Challenge stands | Ìpèníjà ṣì dúró |  |
 | `endless.challengeTarget` | Challenge target | Àmì ìpèníjà |  |
+| `endless.championOfWave` | Champion of Wave {wave} | Akíkanjú Ìgbì {wave} |  |
 | `endless.championTag` | CHAMPION | AṢẸ́GUN |  |
 | `endless.championWave` | A champion comes — hold your ground! | Akíkanjú ọ̀tá kan ń bọ̀ — dúró ṣinṣin! |  |
 | `endless.chooseBlessing` | CHOOSE A BLESSING | YAN ÌBÙKÚN KAN |  |
@@ -221,6 +241,12 @@ phrasing delight wants echoed.
 | `endless.waveLabel` | Wave | Ìgbì |  |
 | `endless.weeklyBoss` | Weekly Boss | Akíkanjú Ọ̀sẹ̀ |  |
 | `endless.weeklyBossTag` | WEEKLY BOSS | Ọ̀GÁ Ọ̀SẸ̀ |  |
+| `escape.runBtn` | RUN | SÁ |  |
+| `escape.tipsKeysHold` | <b>Shift / {attack}</b> (hold) sprint · <b>{dodge}</b> roll · <b>{sling} / C</b> hide beside a rock · Getting caught costs health | <b>Shift / {attack}</b> (dì í mú) sá kíákíá · <b>{dodge}</b> yípo · <b>{sling} / C</b> farapamọ́ lẹ́gbẹ̀ẹ́ òkúta · Bí wọ́n bá mú ọ, ìlera rẹ yóò dín kù |  |
+| `escape.tipsKeysToggle` | <b>Shift</b> (hold) or <b>{attack}</b> (tap while moving; tap again, stop, hide or tire to end it) sprint · <b>{dodge}</b> roll · <b>{sling} / C</b> hide beside a rock · Getting caught costs health | <b>Shift</b> (dì í mú) tàbí <b>{attack}</b> (tẹ ẹ́ nígbà tí o ń rìn; tẹ ẹ́ lẹ́ẹ̀kan sí i, dúró, farapamọ́ tàbí rẹ̀ ọ́ láti parí rẹ̀) sá kíákíá · <b>{dodge}</b> yípo · <b>{sling} / C</b> farapamọ́ lẹ́gbẹ̀ẹ́ òkúta · Bí wọ́n bá mú ọ, ìlera rẹ yóò dín kù |  |
+| `escape.tipsTouchHold` | <b>SPRINT</b> (hold) while stamina lasts · <b>ROLL</b> through their hands · <b>HIDE</b> beside a rock and they lose you · Getting caught costs health | <b>SÁ KÍÁKÍÁ</b> (dì í mú) nígbà tí agbára ìsáré bá wà · <b>YÍPO</b> jáde nínú ọwọ́ wọn · <b>FARAPAMỌ́</b> lẹ́gbẹ̀ẹ́ òkúta, wọn yóò sì pàdánù ọ · Bí wọ́n bá mú ọ, ìlera rẹ yóò dín kù |  |
+| `escape.tipsTouchToggle` | <b>SPRINT</b> (tap while moving; tap again, stop, hide or tire to end it) while stamina lasts · <b>ROLL</b> through their hands · <b>HIDE</b> beside a rock and they lose you · Getting caught costs health | <b>SÁ KÍÁKÍÁ</b> (tẹ ẹ́ nígbà tí o ń rìn; tẹ ẹ́ lẹ́ẹ̀kan sí i, dúró, farapamọ́ tàbí rẹ̀ ọ́ láti parí rẹ̀) nígbà tí agbára ìsáré bá wà · <b>YÍPO</b> jáde nínú ọwọ́ wọn · <b>FARAPAMỌ́</b> lẹ́gbẹ̀ẹ́ òkúta, wọn yóò sì pàdánù ọ · Bí wọ́n bá mú ọ, ìlera rẹ yóò dín kù |  |
+| `escape.toAdullam` | ESCAPE TO ADULLAM | SÁ LỌ SÍ ADULLAM |  |
 | `feat.adullam_sanctum.desc` | Enter and inspect the sanctum within the Cave of Adullam. | Wọlé kí o sì wo ibi mímọ́ nínú Ihò Adullam. |  |
 | `feat.barley_stand.desc` | Stand alone in the plot of ground with Shammah. | Dúró nìkan nínú ilẹ̀ náà pẹ̀lú Shammah. |  |
 | `feat.carmel_fire.desc` | Call down divine fire upon the altar at Mount Carmel. | Pe iná Ọlọ́run sọ̀kalẹ̀ sórí pẹpẹ ní Òkè Carmel. |  |
@@ -256,6 +282,49 @@ phrasing delight wants echoed.
 | `goal.mastery.label` | Chase 3-star mastery and a new Last Stand record | Lépa ìmọ̀ ìràwọ̀ mẹ́ta àti àmì Last Stand tuntun |  |
 | `goal.wave5.detail` | Extract with honour or risk the run for glory. | Jáde pẹ̀lú ọlá tàbí dúró kí o sì wu ewu fún ògo. |  |
 | `goal.wave5.label` | Reach Wave 5 and face a Champion | Dé Ìgbì 5 kí o sì dojú kọ Akíkanjú kan |  |
+| `growth.adullam_defence.objective` | Defend the cave mouth while the four hundred gather. | Dáàbò bo ẹnu ihò náà nígbà tí àwọn irinwó ń kóra jọ. |  |
+| `growth.ai.objective` | Spring the ambush and clear Ai’s ruined streets. | Mú ìbúba náà jáde kí o sì nu àwọn òpópónà Ai tí ó ti bàjẹ́. |  |
+| `growth.beginBtn` | BEGIN | BẸ̀RẸ̀ |  |
+| `growth.caleb.objective` | Take Hebron’s strongholds from the Anakim. | Gba àwọn ibi olódi Hebron lọ́wọ́ àwọn Anakim. |  |
+| `growth.cardWho` | BOOK {book} · LEVEL {level} · {name} | ÌWÉ {book} · ÌPELE {level} · {name} |  |
+| `growth.championPattern` | Champion pattern: {pattern} — {tell} | Ọ̀nà akíkanjú: {pattern} — {tell} |  |
+| `growth.daniel_furnace.hazard` | Furnace heat drives waves of guards forward. | Ooru ìléru iná ń tì àwọn ìgbì olùṣọ́ síwájú. |  |
+| `growth.daniel_furnace.objective` | Stand with the three faithful friends and break the furnace guard. | Dúró pẹ̀lú àwọn ọ̀rẹ́ olóòótọ́ mẹ́ta náà kí o sì fọ́ àwọn olùṣọ́ ìléru iná. |  |
+| `growth.elisha_dothan.hazard` | Syrian archers press the hill road. | Àwọn tafàtafà Syria ń tẹ ọ̀nà òkè náà. |  |
+| `growth.elisha_dothan.objective` | Protect the servant until his eyes are opened to the horses and chariots of fire. | Dáàbò bo ìránṣẹ́ náà títí ojú rẹ̀ yóò fi ṣí sí àwọn ẹṣin àti kẹ̀kẹ́ iná. |  |
+| `growth.esther_palace.hazard` | Palace guards close the court gates. | Àwọn olùṣọ́ ààfin ń ti àwọn ẹnu-ọ̀nà àgbàlá dé. |  |
+| `growth.esther_palace.objective` | Guard the palace court and expose the decree against your people. | Ṣọ́ àgbàlá ààfin kí o sì tú àṣẹ tí ó lòdì sí àwọn ènìyàn rẹ jáde. |  |
+| `growth.ezekiel_bones.hazard` | Dust and despair gather between the bones. | Eruku àti àìnírètí ń kóra jọ láàrín àwọn egungun náà. |  |
+| `growth.ezekiel_bones.objective` | Symbolic trial: prophesy life while despair tries to silence the valley. | Ìdánwò àpẹẹrẹ: sọ ìyè nígbà tí àìnírètí ń gbìyànjú láti pa àfonífojì náà lẹ́nu mọ́. |  |
+| `growth.gibeon.objective` | Fight while the sun stands still over Gibeon. | Jà nígbà tí oòrùn dúró ṣinṣin lórí Gibeon. |  |
+| `growth.hazardLine` | Hazard: {hazard} | Ewu: {hazard} |  |
+| `growth.jehoshaphat.objective` | Singers go before the army; stand and see deliverance. | Àwọn akọrin ń lọ ṣáájú ẹgbẹ́ ogun; dúró kí o sì rí ìgbàlà. |  |
+| `growth.jonah_nineveh.hazard` | Storm gusts and gate guards bar the way. | Ìjì afẹ́fẹ́ àti àwọn olùṣọ́ ẹnu-ọ̀nà ń dí ọ̀nà. |  |
+| `growth.jonah_nineveh.objective` | Survive the storm road and carry the warning through Nineveh. | Yè bọ́ nínú ọ̀nà ìjì náà kí o sì gbé ìkìlọ̀ náà gba Nineveh kọjá. |  |
+| `growth.jonathan.objective` | Climb Michmash and break the outpost. | Gun òkè Michmash kí o sì fọ́ ibùdó ọ̀tá náà. |  |
+| `growth.jordan.objective` | Stand with the Ark bearers in the flood. | Dúró pẹ̀lú àwọn tí ó gbé Àpótí Ẹ̀rí nínú ìkún omi. |  |
+| `growth.keilah.objective` | Rescue Keilah, then escape Saul’s pursuit. | Gba Keilah là, lẹ́yìn náà sá kúrò lọ́wọ́ ìlépa Saul. |  |
+| `growth.moses_nile.objective` | Protect the brickfield families, then answer the burning bush. | Dáàbò bo àwọn ìdílé ibi ìṣe bíríkì, lẹ́yìn náà dáhùn igbó tí ń jó. |  |
+| `growth.nehemiah_wall.hazard` | Raiders strike the unfinished breaches. | Àwọn olè ń kọlù àwọn ibi tí kò tíì parí. |  |
+| `growth.nehemiah_wall.objective` | Defend the builders while the broken wall rises. | Dáàbò bo àwọn olùkọ́lé nígbà tí ògiri tí ó bàjẹ́ ń dìde. |  |
+| `growth.new_jerusalem.hazard` | Shadows gather outside the crystal gates. | Àwọn òjìji ń kóra jọ ní ìta àwọn ẹnu-ọ̀nà kristali. |  |
+| `growth.new_jerusalem.objective` | Symbolic finale: defend the gates of light until the last shadow breaks. | Ìparí àpẹẹrẹ: dáàbò bo àwọn ẹnu-ọ̀nà ìmọ́lẹ̀ títí òjìji ìkẹyìn yóò fi fọ́. |  |
+| `growth.paul_ephesus.hazard` | The mob surges through the theatre exits. | Ẹgbẹ́ ènìyàn ń rú jáde ní àwọn ọ̀nà gbọ̀ngàn ìwòran. |  |
+| `growth.paul_ephesus.objective` | Escape the theatre riot without abandoning your companions. | Sá kúrò nínú ìrúkèrúdò gbọ̀ngàn ìwòran láìfi àwọn alábàáṣiṣẹ́ rẹ sílẹ̀. |  |
+| `growth.paul_shipwreck.hazard` | Waves and wreckers threaten the survivors. | Ìgbì omi àti àwọn afọ́ ọkọ̀ ń halẹ̀ mọ́ àwọn tí ó yè bọ́. |  |
+| `growth.paul_shipwreck.objective` | Protect the shipwreck survivors until all reach shore. | Dáàbò bo àwọn tí ó yè bọ́ nínú ìfọ́ ọkọ̀ títí gbogbo wọn yóò fi dé etí òkun. |  |
+| `growth.peter_prison.hazard` | Guard patrols sweep the prison court. | Àwọn olùṣọ́ ń yí àgbàlá ẹ̀wọ̀n náà ká. |  |
+| `growth.peter_prison.objective` | Escape the prison court and reach the iron gate. | Sá kúrò ní àgbàlá ẹ̀wọ̀n kí o sì dé ẹnu-ọ̀nà irin náà. |  |
+| `growth.red_sea.objective` | Hold the shore while Israel crosses; break the chariot guard. | Dúró ní etí òkun nígbà tí Israel ń kọjá; fọ́ àwọn olùṣọ́ kẹ̀kẹ́ ogun. |  |
+| `growth.seven_churches.hazard` | Trial winds threaten the lampstands. | Afẹ́fẹ́ ìdánwò ń halẹ̀ mọ́ àwọn fìtílà náà. |  |
+| `growth.seven_churches.objective` | Symbolic trial: guard the seven lampstands through three waves of trial. | Ìdánwò àpẹẹrẹ: ṣọ́ fìtílà méje náà nínú ìgbì ìdánwò mẹ́ta. |  |
+| `growth.sinai.objective` | Guard the camp through thunder and rebellion. | Ṣọ́ ibùdó náà nínú àrá àti ìṣọ̀tẹ̀. |  |
+| `growth.stephenWitnessToast` | <b>STEPHEN · WITNESS {seconds}s</b><br>Stand in the prayer ring; dodge, parry, pray — do not strike back. | <b>STEPHEN · Ẹ̀RÍ {seconds}s</b><br>Dúró nínú ìlà àdúrà náà; yẹ̀, dènà, gbàdúrà — má ṣe lu padà. |  |
+| `growth.stephen_witness.hazard` | Stones and guards press in; witness, do not retaliate. | Òkúta àti àwọn olùṣọ́ ń tẹ̀ sí i; jẹ́ ẹ̀rí, má ṣe gbẹ̀san. |  |
+| `growth.stephen_witness.objective` | Non-combat endurance: dodge, parry and stand in prayer; do not strike back. | Ìfaradà láìsí ìjà: yẹ̀, dènà, kí o sì dúró nínú àdúrà; má ṣe lu padà. |  |
+| `growth.tipsCombat` | <b>Sword/staff</b> up close · <b>bow/sling</b> at range · <b>dodge/parry</b> · allies fight beside you. | <b>Idà/ọ̀pá</b> ní ìsúnmọ́ · <b>ọfà/kànnàkànnà</b> ní òkèèrè · <b>yẹ̀/dènà</b> · àwọn alábàáṣiṣẹ́ ń jà lẹ́gbẹ̀ẹ́ rẹ. |  |
+| `growth.tipsNonCombat` | <b>Dodge/parry</b> and endure inside the prayer ring. <b>Do not strike back.</b> | <b>Yẹ̀/dènà</b> kí o sì fara dà á nínú ìlà àdúrà náà. <b>Má ṣe lu padà.</b> |  |
+| `growth.ziklag.objective` | Pursue the raiders and recover all. | Lépa àwọn olè náà kí o sì gba gbogbo rẹ̀ padà. |  |
 | `hazard.glory` | Glory channel: Spirit rises while you stand in the light. | Ọ̀nà ògo: Ẹ̀mí ń pọ̀ sí i nígbà tí o bá dúró nínú ìmọ́lẹ̀. |  |
 | `hazard.heat` | Furnace heat! Move out of the glowing channel. | Ooru ìléru! Jáde kúrò nínú ọ̀nà tí ń tàn náà. |  |
 | `hud.angelReady` | Angel rescue ready | Ìgbàlà áńgẹ́lì ti ṣetán |  |
@@ -280,10 +349,15 @@ phrasing delight wants echoed.
 | `hud.hp` | ♥ {hp} HP | ♥ ÌLERA {hp} |  |
 | `hud.hpCritical` | 🚨 {hp} HP (CRITICAL) | 🚨 ÌLERA {hp} (EWU ŃLÁ) |  |
 | `hud.hpWounded` | ⚠️ {hp} HP (WOUNDED) | ⚠️ ÌLERA {hp} (Ó FARAPA) |  |
+| `hud.push` | PUSH | TÌ |  |
 | `hud.roll` | ROLL | YÍPO |  |
 | `hud.spirit` | SPIRIT | Ẹ̀MÍ |  |
+| `hud.spiritBar` | Spirit | Ẹ̀mí |  |
+| `hud.spiritPercent` | SPIRIT {percent}% | Ẹ̀MÍ {percent}% |  |
+| `hud.spiritReady` | SPIRIT READY | Ẹ̀MÍ TI ṢETÁN |  |
 | `hud.sprint` | SPRINT | SÁ KÍÁKÍÁ |  |
 | `hud.stamina` | STAMINA | AGBÁRA ÌSÁ |  |
+| `hud.staminaBar` | Stamina | Agbára ìsáré |  |
 | `leaderboard.button` | HALL OF VALOR · RANKINGS | GBỌ̀NGÀN ÀWỌN AKÍKANJÚ · ÌTÒ WỌN |  |
 | `leaderboard.empty` | No warriors recorded yet. Be the first! | Kò sí akíkanjú tí a kọ sílẹ̀ síbẹ̀. Jẹ́ ẹni àkọ́kọ́! |  |
 | `leaderboard.kills` | {count} kills | ọ̀tá {count} tí a ṣẹ́gun |  |
@@ -404,6 +478,8 @@ phrasing delight wants echoed.
 | `prompt.ambushRevealed` | {name}: ambush revealed — break the flankers · {stage} | {name}: ìbùba hàn — fọ́ àwọn tó ń wá láti ẹ̀gbẹ́ · {stage} |  |
 | `prompt.betweenPillars` | GO BETWEEN THE PILLARS · HOLD PUSH | LỌ LÁÀRÍN ÀWỌN Ọ̀PỌ̀ NÁÀ · DÌ Í MÚ KÍ O TÌ Í |  |
 | `prompt.betweenPillarsKey` | GO BETWEEN THE PILLARS · HOLD {key} | LỌ SÍ ÀÀRÍN ÀWỌN ÒPÓ · MÚ {key} DÚRÓ |  |
+| `prompt.betweenPillarsKeyToggle` | GO BETWEEN THE PILLARS · PRESS {key} TO START, AGAIN TO STOP | LỌ LÁÀRÍN ÀWỌN Ọ̀PỌ̀ NÁÀ · TẸ {key} LÁTI BẸ̀RẸ̀, TẸ Ẹ́ LẸ́Ẹ̀KAN SÍ I LÁTI DÚRÓ |  |
+| `prompt.betweenPillarsToggle` | GO BETWEEN THE PILLARS · PRESS PUSH TO START, AGAIN TO STOP | LỌ LÁÀRÍN ÀWỌN Ọ̀PỌ̀ NÁÀ · TẸ TÌ LÁTI BẸ̀RẸ̀, TẸ Ẹ́ LẸ́Ẹ̀KAN SÍ I LÁTI DÚRÓ |  |
 | `prompt.breakHostMomentum` | {name}: break the host · momentum {momentum}/{target} · {stage} | {name}: fọ́ ogun náà · agbára ìtẹ̀síwájú {momentum}/{target} · {stage} |  |
 | `prompt.checkpoint` | CHECKPOINT · {name} | IBI ÌDÚRÓ · {name} |  |
 | `prompt.cuttingCords` | CUTTING {name}’S CORDS… | Ń GÉ ÒKÙN {name}… |  |
@@ -454,6 +530,12 @@ phrasing delight wants echoed.
 | `relic.ten_strings.desc` | Your songs calm the enemy. Enemies stagger 20% longer. | Àwọn orin rẹ ń mú ọ̀tá balẹ̀. Àwọn ọ̀tá ń mì 20% pẹ́ sí i. |  |
 | `relic.title` | SACRED RELIC CLAIMED | A TI GBA OHUN MÍMỌ́ |  |
 | `remap.reserved` | That key is reserved for a fixed control. Choose another key. | Bọ́tìnì yẹn wà fún ìdarí tí kò yí padà. Yan ẹlòmíràn. |  |
+| `samson.counselTips` | <b>SPIRIT</b> fills as you fight: loose it to scatter the host and shatter shields. <b>Jawbone</b> up close. <b>Dodge</b> the arrows. Shield captains block from the front: hit their side. | <b>Ẹ̀MÍ</b> ń kún bí o ṣe ń jà: tú u sílẹ̀ láti tú ẹgbẹ́ ogun ká kí o sì fọ́ àwọn asà. <b>Egungun ẹ̀rẹ̀kẹ́</b> ní ìsúnmọ́. <b>Yẹ̀</b> àwọn ọfà. Àwọn olórí oní-asà ń dènà láti iwájú: lu ẹ̀gbẹ́ wọn. |  |
+| `samson.counselWho` | {name} · YOUR ADVISOR | {name} · OLÙDÁMỌ̀RÀN RẸ |  |
+| `samson.finaleTipsHold` | <b>Moses:</b> Stand between the two middle pillars and <b>hold {push}</b>. Guards will tear you away: let go, fight, then push again. <b>SPIRIT</b> while pushing gives a mighty heave. | <b>Moses:</b> Dúró láàrín ọ̀pọ̀ àárín méjèèjì kí o sì <b>dì {push} mú</b>. Àwọn olùṣọ́ yóò fà ọ́ kúrò: fi í sílẹ̀, jà, lẹ́yìn náà tì í padà. <b>Ẹ̀MÍ</b> nígbà tí o ń tì í ń fún ọ ní ìtì ńlá. |  |
+| `samson.finaleTipsToggle` | <b>Moses:</b> Stand between the two middle pillars and <b>press {push} to start pushing; press again to stop</b>. Guards will tear you away: stop, fight, then push again. <b>SPIRIT</b> while pushing gives a mighty heave. | <b>Moses:</b> Dúró láàrín ọ̀pọ̀ àárín méjèèjì kí o sì <b>tẹ {push} láti bẹ̀rẹ̀ títì; tẹ ẹ́ lẹ́ẹ̀kan sí i láti dúró</b>. Àwọn olùṣọ́ yóò fà ọ́ kúrò: dúró, jà, lẹ́yìn náà tì í padà. <b>Ẹ̀MÍ</b> nígbà tí o ń tì í ń fún ọ ní ìtì ńlá. |  |
+| `samson.readyBtn` | I AM READY | MO TI ṢETÁN |  |
+| `samson.takeHoldBtn` | TAKE HOLD | DÌ Í MÚ |  |
 | `settings.autoLock` | Auto Lock-On | Ìdìmọ́ fúnra rẹ̀ |  |
 | `settings.autoLockNote` | Automatically lock the nearest enemy and retarget when it falls. Press Lock to release it for a few seconds. | Dìmọ́ ọ̀tá tó súnmọ́ jùlọ fúnra rẹ̀, kí o sì yí ìfojúsùn padà nígbà tó bá ṣubú. Tẹ Ìdìmọ́ láti tú u sílẹ̀ fún ìṣẹ́jú díẹ̀. |  |
 | `settings.betaChecklist` | Beta Checklist | Àkójọ ìdánwò Beta |  |
@@ -605,6 +687,8 @@ phrasing delight wants echoed.
 | `toast.betaDownloaded` | ✅ Beta report downloaded. | ✅ Ìròyìn beta ti gbà. |  |
 | `toast.challengeCopied` | Challenge link copied. | Ìjápọ̀ ìpèníjà ti dàkọ. |  |
 | `toast.challengeCopyManual` | Copy blocked — open Live-Ops and paste a friend challenge there, or try COPY CHALLENGE again. | Ìdàkọ kò ṣiṣẹ́ — ṣí Live-Ops kí o sì lẹ̀ ìpèníjà ọ̀rẹ́ síbẹ̀, tàbí tún gbìyànjú DÀKỌ ÌPÈNÍJÀ. |  |
+| `toast.championFallen` | ⚡ THE CHAMPION HAS FALLEN! | ⚡ AKÍKANJÚ NÁÀ TI ṢUBÚ! |  |
+| `toast.championFalls` | The champion falls — his host routs! | Akíkanjú náà ṣubú — ẹgbẹ́ ogun rẹ̀ ń sá! |  |
 | `toast.clipCancelled` | Clip recording was cancelled or unavailable. | Ìgbàsílẹ̀ fídíò kúkúrú ti fagilé tàbí kò sí. |  |
 | `toast.clipDownloaded` | Clip downloaded — share it on WhatsApp Status. | Fídíò kúkúrú ti gbà — pín in lórí WhatsApp Status. |  |
 | `toast.companionsDown` | Your companions are down — stand beside one to rally them. | Àwọn ẹlẹgbẹ́ rẹ ṣubú — dúró lẹ́gbẹ̀ẹ́ ọ̀kan láti gbé e dìde. |  |
@@ -613,6 +697,8 @@ phrasing delight wants echoed.
 | `toast.controllerDisconnectedPaused` | 🎮 CONTROLLER DISCONNECTED — PAUSED | 🎮 ÌDARÍ TI YÀ KÚRÒ — Ó DÚRÓ |  |
 | `toast.controllerReady` | 🎮 {name} READY | 🎮 {name} TI ṢETÁN |  |
 | `toast.difficulty` | Difficulty: {label} | Ìṣòro: {label} |  |
+| `toast.escapeCaught` | They have you! <b>Roll</b> out of their hands, or <b>hide</b> beside a rock. | Wọ́n ti mú ọ! <b>Yípo</b> jáde nínú ọwọ́ wọn, tàbí <b>farapamọ́</b> lẹ́gbẹ̀ẹ́ òkúta. |  |
+| `toast.escapeRun` | <b>RUN!</b> Saul’s soldiers are behind you. Reach the cave of Adullam. | <b>SÁ!</b> Àwọn ọmọ-ogun Saul wà lẹ́yìn rẹ. Dé ihò Adullam. |  |
 | `toast.exportFailed` | Export failed: {error} | Ìkójáde kùnà: {error} |  |
 | `toast.friendChallenge` | Friend challenge: beat {score} by {name} | Ìpèníjà ọ̀rẹ́: borí {score} láti ọwọ́ {name} |  |
 | `toast.hostBreaks` | The host breaks — you held your ground. | Ogun náà fọ́ — o mú ilẹ̀ rẹ dúró. |  |
@@ -624,11 +710,17 @@ phrasing delight wants echoed.
 | `toast.lockOff` | LOCK-ON DISENGAGED | ÌDÌMỌ́ TI TÚ SÍLẸ̀ |  |
 | `toast.momentum` | Momentum — the host recoils. | Agbára ìtẹ̀síwájú — ogun náà padà sẹ́yìn. |  |
 | `toast.noTarget` | NO TARGET IN RANGE | KÒ SÍ ÌFOJÚSÙN NÍ ÌTÒSÍ |  |
+| `toast.pillarsCrack` | The pillars crack! The house trembles… | Àwọn ọ̀pọ̀ náà ń là! Ilé náà ń mì… |  |
 | `toast.pillarsTremble` | The pillars tremble — keep moving! | Àwọn òpó ń mì — máa lọ! |  |
+| `toast.prayerGathering` | Prayer is gathering — endure a little longer. | Àdúrà ń kóra jọ — fara dà á díẹ̀ sí i. |  |
+| `toast.prayerRestored` | Prayer: composure restored, arrows turned aside. | Àdúrà: ìfarabalẹ̀ ti padà, a ti yí àwọn ọfà sẹ́gbẹ̀ẹ́. |  |
 | `toast.qualityBloomOff` | ⚡ Quality: bloom disabled for smooth play | ⚡ Dídára: a ti pa ìmọ́lẹ̀ bloom láti jẹ́ kí eré rọrùn |  |
 | `toast.rallied` | Rallied — your companion rises sooner. | Ó ti dìde — ẹlẹgbẹ́ rẹ yóò dìde kíákíá. |  |
 | `toast.recordCardDownloaded` | Record card downloaded — share it on WhatsApp Status. | Káàdì ìkọsílẹ̀ ti gbà — pín in lórí WhatsApp Status. |  |
 | `toast.recordingClip` | 🎬 Recording 6 seconds of the Last Stand scene… | 🎬 Ń gba ìṣẹ́jú mẹ́fà ti ojú Last Stand sílẹ̀… |  |
+| `toast.samsonRage` | SAMSON RAGE — NEAR DEATH FURY! | ÌBÍNÚ SAMSON — ÌBÍNÚ NÍGBÀ TÍ IKÚ SÚNMỌ́! |  |
+| `toast.shieldBearersBlock` | Shield bearers block from the front. <b>Strike their side</b> while your servants hold their eyes. | Àwọn oní-asà ń dènà láti iwájú. <b>Lu ẹ̀gbẹ́ wọn</b> nígbà tí àwọn ìránṣẹ́ rẹ ń fa ojú wọn. |  |
+| `toast.shieldCaptainsBlock` | Shield captains block from the front. <b>Strike their side</b>, or loose the <b>SPIRIT</b> to shatter shields. | Àwọn olórí oní-asà ń dènà láti iwájú. <b>Lu ẹ̀gbẹ́ wọn</b>, tàbí tú <b>Ẹ̀MÍ</b> sílẹ̀ láti fọ́ àwọn asà. |  |
 | `toast.targetLocked` | TARGET LOCKED: {kind} | ÌFOJÚSÙN TI DÌMỌ́: {kind} |  |
 | `toast.trainingParry` | TRAINING: Watch for the gold flash, then tap PARRY (or press {key}) to deflect! | ÌDÁNILẸ́KỌ̀Ọ́: Wo ìmọ́lẹ̀ wúrà náà, lẹ́yìn náà tẹ DÈNÀ (tàbí tẹ {key}) láti yí ìkọlù padà! |  |
 | `toast.weaponsForged` | ⚒️ WEAPONS FORGED · Explore the Cave of Adullam | ⚒️ OHUN ÌJÀ TI RỌ · Ṣàwárí Ihò Adullam |  |
@@ -669,7 +761,7 @@ phrasing delight wants echoed.
 
 - **Status: DRAFT — shipped as labelled draft, pending delight /
   native-speaker review. Not approved, not final.**
-- Coverage: all 636 dictionary keys listed above.
+- Coverage: all 728 dictionary keys listed above.
 - Next step: delight corrects/approves each row (or marks rows for a
   second native reviewer); approved wording lands in `js/core/i18n.js`
   in a separate reviewed change, then this sheet is regenerated.

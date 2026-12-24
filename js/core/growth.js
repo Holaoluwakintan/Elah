@@ -16,13 +16,21 @@ export function seededRng(seed){let a=hashSeed(seed)||1;return()=>{a|=0;a=a+0x6D
 export function dateKey(date=new Date()){return date.toISOString().slice(0,10)}
 export function dailySeed(date=new Date()){return `elah-daily-${dateKey(date)}`}
 export function blessingChoices(seed,wave,owned=[]){const rng=seededRng(`${seed}:blessing:${wave}`);const pool=BLESSINGS.filter(b=>!(Array.isArray(owned)&&owned.includes(b.id))||['heal','spoils','endure'].includes(b.id));const out=[];while(out.length<3&&pool.length){out.push(pool.splice(Math.floor(rng()*pool.length),1)[0])}return out}
-export function endlessWavePlan(seed,wave,bossKind=null){
+export const ENDLESS_MODIFIERS=['None','Swift host','Armoured host','Archers’ rain','Champion’s pride','Dust storm'];
+export function endlessWavePlan(seed,wave,bossKind=null,forcedModifier=null){
   const rng=seededRng(`${seed}:wave:${wave}`);const boss=wave%5===0, elite=wave%3===0&&!boss;
   const count=boss?5:Math.min(18,4+Math.floor(wave*1.35)+(elite?2:0));const list=[];
   if(boss){list.push([bossKind||(wave<=5?'goliath':wave<=10?'ched':'egypt'),0,-32]);for(let i=0;i<4;i++)list.push([i%2?'archer':'captain',(i%2?1:-1)*(8+i*3),-27-i*2])}
   else for(let i=0;i<count;i++){let kind='phil';if(elite&&i===0)kind='captain';else if(wave>=2&&i%3===0)kind='archer';else if(wave>=3&&i%4===0)kind='shield';else if(wave>=6&&rng()<.16)kind='captain';list.push([kind,((i%4)-1.5)*8+(rng()-.5)*6,-24-Math.floor(i/4)*8-rng()*6])}
-  const modifiers=['None','Swift host','Armoured host','Archers’ rain','Champion’s pride','Dust storm'];
-  return {wave,boss,elite,modifier:wave<3?'None':modifiers[Math.floor(rng()*(modifiers.length-1))+1],list,name:`${boss?'CHAMPION':elite?'ELITE':'MIGHTY MEN'} WAVE ${wave}`};
+  // Every advertised modifier has a real effect (runtime applies the
+  // stat ones; Archers' rain reshapes the spawn list here so the plan
+  // itself — and any balance sim reading it — tells the truth).
+  const modifier=ENDLESS_MODIFIERS.includes(forcedModifier)?forcedModifier
+    :wave<3?'None':ENDLESS_MODIFIERS[Math.floor(rng()*(ENDLESS_MODIFIERS.length-1))+1];
+  if(modifier==='Archers’ rain'&&!boss){
+    for(let i=0;i<list.length;i++)if(i%2===0&&list[i][0]!=='captain')list[i][0]='archer';
+  }
+  return {wave,boss,elite,modifier,list,name:`${boss?'CHAMPION':elite?'ELITE':'MIGHTY MEN'} WAVE ${wave}`};
 }
 const fin=(v,d=0)=>typeof v==='number'&&Number.isFinite(v)?v:d;
 export function runScore({kills=0,wave=1,seconds=0,parries=0,extracted=false}={}){kills=Math.max(0,fin(kills));wave=Math.max(1,fin(wave,1));seconds=Math.max(0,fin(seconds));parries=Math.max(0,fin(parries));return Math.min(100000000,Math.max(0,Math.round(kills*100+(wave-1)*750+seconds*12+parries*180+(extracted?1500+wave*250:0))))}
@@ -35,7 +43,8 @@ export function encodeChallenge(c={}){return 'ELAH1.'+b64url(JSON.stringify({v:1
 export const cleanName=(v,max=24)=>String(v??'').replace(/[\u0000-\u001f\u007f]/g,' ').replace(/[<>\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g,'').replace(/\s+/g,' ').trim().slice(0,max);
 const capInt=(v,min,max)=>typeof v==='number'&&Number.isFinite(v)?Math.min(max,Math.max(min,Math.floor(v))):min;
 export function decodeChallenge(code){try{if(!String(code).startsWith('ELAH1.')||String(code).length>2048)return null;const c=JSON.parse(unb64url(String(code).slice(6)));if(!c||typeof c!=='object'||Array.isArray(c)||c.v!==1||typeof c.seed!=='string'||!c.seed||c.seed.length>64)return null;const mode=['laststand','daily','weekly'].includes(c.mode)?c.mode:'laststand';const variant=/^[a-z0-9_-]{1,24}$/i.test(c.variant||'')?c.variant:'laststand';return {v:1,mode,variant,seed:c.seed.slice(0,64),score:capInt(c.score,0,100000000),wave:capInt(c.wave,1,100000),kills:capInt(c.kills,0,1000000),seconds:capInt(c.seconds,0,1000000),name:cleanName(c.name)||'A Mighty Man'}}catch{return null}}
-export function weeklyBoss(date=new Date()){const bosses=[['goliath','Goliath of Gath'],['ched','Chedorlaomer'],['egypt','The Egyptian Champion'],['captain','Captain of the Host']];const week=Math.floor(Date.UTC(date.getUTCFullYear(),date.getUTCMonth(),date.getUTCDate())/604800000);const [kind,name]=bosses[Math.abs(week)%bosses.length];const variants=['adullam','valley','lions','jericho','dagon'];const modifiers=['Swift host','Armoured host','Archers’ rain','Champion’s pride','Dust storm'];return {week,kind,name,seed:`elah-week-${week}`,variant:variants[Math.abs(week)%variants.length],modifier:modifiers[Math.abs(week)%modifiers.length]}}
+export function weeklyBossForWeek(week){week=Math.floor(fin(week));const bosses=[['goliath','Goliath of Gath'],['ched','Chedorlaomer'],['egypt','The Egyptian Champion'],['captain','Captain of the Host']];const [kind,name]=bosses[Math.abs(week)%bosses.length];const variants=['adullam','valley','lions','jericho','dagon'];const modifiers=ENDLESS_MODIFIERS.slice(1);return {week,kind,name,seed:`elah-week-${week}`,variant:variants[Math.abs(week)%variants.length],modifier:modifiers[Math.abs(week)%modifiers.length]}}
+export function weeklyBoss(date=new Date()){const week=Math.floor(Date.UTC(date.getUTCFullYear(),date.getUTCMonth(),date.getUTCDate())/604800000);return weeklyBossForWeek(week)}
 export function seasonFor(date=new Date()){const start=Date.UTC(2026,11,23);const n=Math.max(1,Math.floor((date.getTime()-start)/(90*86400000))+1);return {id:n,name:n===1?'Season 1 · The Sifting of Gideon':`Season ${n} · Chronicles of the Covenant`,ends:new Date(start+n*90*86400000).toISOString().slice(0,10)}}
 export function sortGroupScores(rows=[]){return (Array.isArray(rows)?rows.slice(0,5000):[]).filter(r=>r&&typeof r.name==='string'&&cleanName(r.name)).map(r=>({name:cleanName(r.name),score:capInt(r.score,0,100000000),wave:capInt(r.wave,1,100000)})).sort((a,b)=>b.score-a.score).slice(0,50)}
 export function analyticsEvent(type,data={},now=Date.now()){const d=(data&&typeof data==='object'&&!Array.isArray(data))?data:{};return {type:String(type??'').replace(/[^a-z0-9_-]/gi,'').slice(0,40),at:Math.floor(fin(now,Date.now())/1000),data:Object.fromEntries(Object.entries(d).filter(([k,v])=>/^[a-z0-9_-]{1,24}$/i.test(k)&&(typeof v==='boolean'||typeof v==='string'||(typeof v==='number'&&Number.isFinite(v)))).slice(0,12).map(([k,v])=>[k,typeof v==='string'?cleanName(v,64):v]))}}
@@ -103,7 +112,9 @@ export function objectiveTick(state,input={},dt=.35){
  }
  return s;
 }
-const BOSS_PATTERNS=[
+// Exported so i18n ratchet tests can expand boss.pattern.<id>.name/tell
+// from the real id list instead of a copied one.
+export const BOSS_PATTERNS=[
  {id:'guard-caller',name:'Guard Caller',tell:'Calls fresh guards when pressed.',phase2:'adds',phase3:'adds'},
  {id:'shield-wall',name:'Shield Wall',tell:'Raises shield bearers around him.',phase2:'shields',phase3:'charger'},
  {id:'archer-rain',name:'Archer Rain',tell:'Signals archers to loose from the wings.',phase2:'archers',phase3:'archers'},

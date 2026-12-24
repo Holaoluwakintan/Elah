@@ -207,9 +207,36 @@ test('applyLanguage wiring targets exist and every i18n key is referenced (ratch
   }
   assert.ok(game.includes("'rank.'+rank.min"), 'rank title template');
   for (const min of [0,50,150,400,1000,5000,10000]) referenced.add(`rank.${min}`);
+  // Boss-pattern + growth-chapter families: templates in game.js, id/key
+  // lists imported from the real data exports (no copied lists to drift).
+  const { BOSS_PATTERNS, GROWTH_CHAPTERS } = await import('../js/core/growth.js');
+  assert.ok(game.includes("tx('boss.pattern.'+pattern.id+'.name'"), 'boss pattern name template');
+  assert.ok(game.includes("tx('boss.pattern.'+pattern.id+'.tell'"), 'boss pattern tell template');
+  assert.deepEqual(BOSS_PATTERNS.map((x) => x.id),
+    ['guard-caller', 'shield-wall', 'archer-rain', 'charger', 'duelist', 'zealot']);
+  for (const pattern of BOSS_PATTERNS) {
+    referenced.add(`boss.pattern.${pattern.id}.name`);
+    referenced.add(`boss.pattern.${pattern.id}.tell`);
+  }
+  assert.ok(game.includes("tx('growth.'+ch.key+'.objective'"), 'growth objective template');
+  assert.ok(game.includes("tx('growth.'+ch.key+'.hazard'"), 'growth hazard template');
+  assert.equal(GROWTH_CHAPTERS.length, 24);
+  for (const ch of GROWTH_CHAPTERS) {
+    referenced.add(`growth.${ch.key}.objective`);
+    if (ch.hazard) referenced.add(`growth.${ch.key}.hazard`);
+  }
+  // tx() sites are counted, not assumed: literal-key call sites in
+  // game.js (dynamic templates above are extra) must not regress.
+  const txSites = [...game.matchAll(/tx\('([a-z0-9]+\.[a-zA-Z0-9_.-]+)'/g)];
+  assert.ok(txSites.length >= 292, `tx literal sites ${txSites.length} below ratchet 292`);
+  assert.ok(new Set(txSites.map((m) => m[1])).size >= 255, 'tx unique literal keys below ratchet 255');
+  for (const m of txSites) {
+    if (m[1].endsWith('.')) continue; // dynamic template prefix, expanded above
+    assert.ok(STRINGS.en[m[1]], `tx key ${m[1]} exists in dictionary`);
+  }
   const unreferenced = Object.keys(STRINGS.en).filter((k) => !referenced.has(k)).sort();
   assert.deepEqual(unreferenced, [], `unreferenced i18n keys: ${unreferenced.join(', ')}`);
-  assert.ok(referenced.size >= 569, `referenced i18n keys ${referenced.size} below ratchet 569`);
+  assert.ok(referenced.size >= 728, `referenced i18n keys ${referenced.size} below ratchet 728`);
   // Templated prompts replaced the word-swap localizer for good.
   assert.ok(!game.includes('localizePrompt'), 'word-swap localizer retired');
   for (const key of ['prompt.dodgeNow', 'prompt.strikeNow', 'prompt.slingForehead', 'prompt.heCharges',
@@ -272,8 +299,10 @@ test('story/verse/boss framing: templated labels only, EN byte-identical, YO dra
     assert.ok(game.includes(`'${k}'`), `${k} wired in game.js`);
   // Escape buttons: accessible name swaps with the visible label, and
   // applyLanguage must not stomp it back to staff/sling/dodge.
-  assert.match(game, /b-attack.*aria-label.*hud\.sprint/);
-  assert.match(game, /escUI\?'hud\.sprint':'action\.staff'/);
+  assert.match(game, /ariaTx\('b-attack', 'hud\.sprint', 'SPRINT'\)/);
+  assert.match(game, /ariaTx\('b-sling', 'hud\.hide', 'HIDE'\)/);
+  assert.match(game, /ariaTx\('b-dodge', 'hud\.roll', 'ROLL'\)/);
+  assert.ok(!game.includes("escUI?'hud.sprint':'action.staff'"), 'applyLanguage no longer stomps combat aria');
   // Verse card dialog describes text + verse + ref + tips, not text only.
   assert.ok(html.includes('aria-describedby="card-text card-verse card-ref card-tips"'));
   // Settings note describes the gated toggle-sprint semantics.
@@ -451,7 +480,7 @@ test('lb/mp hidden dialogs are in focus-trap handling', async () => {
   assert.match(game, /function openHiddenDialog\(id\) \{[\s\S]*?_focusReturn\[id\] = document\.activeElement[\s\S]*?focusFirstIn\(el\);/);
   assert.match(game, /function closeHiddenDialog\(id, restore = true\) \{[\s\S]*?back\.focus\(\{ preventScroll: true \}\)/);
   // Keydown trap prefers an open hidden dialog; Escape clicks its close button.
-  assert.match(game, /HIDDEN_DIALOG_IDS\.map\(id => \$\(id\)\)\.find\(el => el && !el\.classList\.contains\('hidden'\)\)/);
+  assert.match(game, /function topDialogEl\(\)\{[\s\S]*?_dialogStack[\s\S]*?HIDDEN_DIALOG_IDS/);
   assert.match(game, /'lb-modal': 'lb-close', 'mp-modal': 'mp-btn-close'/);
   // Every lb/mp open/close site routes through the helpers (no raw toggling).
   assert.ok(game.includes("openHiddenDialog('lb-modal')"));
@@ -729,8 +758,8 @@ test('beta partly-shipped close-out: HUD size, gamepad remap/invert/left-stick, 
   assert.match(game, /CAM\.pitchOff = Math\.max\(-0\.35, Math\.min\(0\.45, \(CAM\.pitchOff \|\| 0\) \+ \(SETTINGS\.invertY \? -ry : ry\)/);
   assert.match(game, /const wantPitch = Math\.max\(0\.02, Math\.min\(0\.95, basePitch \+ \(CAM\.pitchOff \|\| 0\)\)\);/);
   // Menu confirm/back/Start stay fixed whatever the remap says.
-  assert.match(game, /if \(isPress\(0\)\) \{\s*\n\s*audioInit\(\);/);
-  assert.match(game, /if \(isPress\(8\) \|\| isPress\(9\)\) \{ if \(G\.paused/);
+  assert.match(game, /if \(uiPressed\[0\]\) \{\s*\n\s*audioInit\(\);/);
+  assert.match(game, /if \(uiPressed\[8\] \|\| uiPressed\[9\]\) \{ if \(G\.paused/);
 
   // Touch-action: fields exempt, scrollable settings/screens pan, canvas
   // and touch controls stay gesture-free.
@@ -820,7 +849,7 @@ test('§41 instruction i18n + hold/auto-lock + setup + text scale + one-hand+lar
   const css = fs.readFileSync(new URL('../style.css', import.meta.url), 'utf8');
   const groups = ['prompt.', 'toast.', 'liveops.', 'feats.', 'feat.', 'upgrade.'];
   for (const g of groups) assert.ok(Object.keys(STRINGS.en).some(k => k.startsWith(g)), g);
-  assert.equal(Object.keys(STRINGS.en).length, 636);
+  assert.equal(Object.keys(STRINGS.en).length, 728); // 636 at §41 + 92 boss/Samson/escape/growth batch
   assert.deepEqual(Object.keys(STRINGS.yo).sort(), Object.keys(STRINGS.en).sort());
   for (const k of ['settings.play','settings.controls','settings.graphicsSound','settings.setupBanner','settings.textScale','settings.holdAttack','settings.autoLock','settings.touchOneRightLarge','settings.touchOneLeftLarge','liveops.title','feats.title','upgrade.title','toast.lockOff','prompt.slingForeheadNow']) {
     assert.ok(STRINGS.en[k] && STRINGS.yo[k] && STRINGS.yo[k] !== STRINGS.en[k], k);
@@ -870,7 +899,7 @@ test('§42 audit fixes: interact, gamepad controls, hold disarm, HUD/endless', a
   assert.match(game, /'confirm-dialog': 'confirm-cancel'/);
   assert.match(game, /settingsSetup\) \? null : 'set-done'/);
   assert.match(game, /lang\.scrollIntoView\(\{ block: 'center' \}\)/);
-  assert.match(game, /#covenant-screen\.show,#relic-screen\.show,#blessing-screen\.show/);
+  assert.match(game, /holdAttackValid = \(\) =>[\s\S]*?anyDialogOpen\(\)/, 'hold-attack disarms behind any dialog');
   assert.match(game, /if\(G\.paused\)\{_holdAttackWas=false;_holdAttackArmed=false;/);
   assert.match(game, /if\(!SETTINGS\.autoLock&&typeof setLockedTarget==='function'\)setLockedTarget\(null\)/);
   assert.ok(html.includes('id="sp-bar" role="progressbar"'));
@@ -901,4 +930,116 @@ test('§43 audit fixes: one-hand zone tap/hold, beta draft, FPS/AQE, remap focus
   assert.ok(!html.includes('id="set-gyro-cal" aria-labelledby'));
   assert.match(game, /function renderRemap\(focusAction\)/);
   assert.match(game, /function renderPadRemap\(focusAction\)/);
+});
+
+test('boss/Samson/escape/growth i18n batch: EN byte-identical, YO draft, names/story stay EN', async () => {
+  const fs = await import('node:fs');
+  const game = fs.readFileSync(new URL('../js/game.js', import.meta.url), 'utf8');
+  const levels = fs.readFileSync(new URL('../js/data/levels.js', import.meta.url), 'utf8');
+  const { BOSS_PATTERNS, GROWTH_CHAPTERS } = await import('../js/core/growth.js');
+  // Boss patterns: dictionary EN is exactly the growth.js data it replaced.
+  for (const pattern of BOSS_PATTERNS) {
+    assert.equal(STRINGS.en[`boss.pattern.${pattern.id}.name`], pattern.name, pattern.id);
+    assert.equal(STRINGS.en[`boss.pattern.${pattern.id}.tell`], pattern.tell, pattern.id);
+    assert.notEqual(STRINGS.yo[`boss.pattern.${pattern.id}.name`], pattern.name, `yo draft ${pattern.id}`);
+    assert.notEqual(STRINGS.yo[`boss.pattern.${pattern.id}.tell`], pattern.tell, `yo draft tell ${pattern.id}`);
+  }
+  assert.ok(game.includes('`${patternName(pattern)}: ${patternTell(pattern)}`'), 'pattern toast composed');
+  assert.equal(translate('en', 'endless.championOfWave', { wave: 10 }), 'Champion of Wave 10');
+  assert.equal(STRINGS.en['toast.championFalls'], 'The champion falls — his host routs!');
+  assert.equal(STRINGS.en['toast.championFallen'], '⚡ THE CHAMPION HAS FALLEN!');
+  // Growth chapters: objective/hazard EN byte-identical to chapter data;
+  // place/verse/ref/bossName are never routed through the dictionary.
+  let hazards = 0;
+  for (const ch of GROWTH_CHAPTERS) {
+    assert.equal(STRINGS.en[`growth.${ch.key}.objective`], ch.objective, ch.key);
+    assert.notEqual(STRINGS.yo[`growth.${ch.key}.objective`], ch.objective, `yo objective ${ch.key}`);
+    if (ch.hazard) {
+      hazards++;
+      assert.equal(STRINGS.en[`growth.${ch.key}.hazard`], ch.hazard, ch.key);
+      assert.notEqual(STRINGS.yo[`growth.${ch.key}.hazard`], ch.hazard, `yo hazard ${ch.key}`);
+    } else {
+      assert.equal(STRINGS.en[`growth.${ch.key}.hazard`], undefined, `no invented hazard ${ch.key}`);
+    }
+  }
+  assert.equal(hazards, 12, 'Book III hazards only');
+  assert.equal(translate('en', 'growth.cardWho', { book: 'III', level: 34, name: 'STEPHEN' }),
+    'BOOK III · LEVEL 34 · STEPHEN');
+  assert.match(translate('yo', 'growth.cardWho', { book: 'III', level: 34, name: 'STEPHEN' }), /STEPHEN/);
+  assert.equal(translate('en', 'growth.championPattern', { pattern: 'Guard Caller', tell: 'Calls fresh guards when pressed.' }),
+    'Champion pattern: Guard Caller — Calls fresh guards when pressed.');
+  assert.equal(STRINGS.en['growth.beginBtn'], 'BEGIN');
+  assert.equal(translate('en', 'growth.stephenWitnessToast', { seconds: 50 }),
+    '<b>STEPHEN · WITNESS 50s</b><br>Stand in the prayer ring; dodge, parry, pray — do not strike back.');
+  assert.match(STRINGS.yo['growth.stephenWitnessToast'], /STEPHEN/);
+  assert.equal(STRINGS.en['toast.prayerGathering'], 'Prayer is gathering — endure a little longer.');
+  assert.equal(STRINGS.en['toast.prayerRestored'], 'Prayer: composure restored, arrows turned aside.');
+  for (const k of ['growth.cardWho', 'growth.hazardLine', 'growth.championPattern', 'growth.tipsCombat',
+    'growth.tipsNonCombat', 'growth.beginBtn', 'growth.stephenWitnessToast']) {
+    assert.ok(game.includes(`tx('${k}'`), `${k} wired via tx`);
+    assert.notEqual(STRINGS.yo[k], STRINGS.en[k], `${k} yo is a real draft`);
+  }
+  assert.ok(game.includes('text:growthObjective(ch)'), 'victory card objective localized');
+  assert.ok(game.includes("pattern:patternName(pattern)"), 'face-boss objective uses localized pattern name');
+  // Samson counsel/finale: instruction copy localized, story/verse EN,
+  // finale honours remapped push key, touch label and push mode.
+  assert.equal(translate('en', 'samson.counselWho', { name: 'MOSES' }), 'MOSES · YOUR ADVISOR');
+  assert.match(translate('yo', 'samson.counselWho', { name: 'MOSES' }), /^MOSES · /);
+  assert.equal(STRINGS.en['samson.readyBtn'], 'I AM READY');
+  assert.equal(STRINGS.en['samson.takeHoldBtn'], 'TAKE HOLD');
+  assert.equal(translate('en', 'samson.finaleTipsHold', { push: 'R' }),
+    '<b>Moses:</b> Stand between the two middle pillars and <b>hold R</b>. Guards will tear you away: let go, fight, then push again. <b>SPIRIT</b> while pushing gives a mighty heave.');
+  assert.equal(translate('en', 'samson.finaleTipsHold', { push: 'PUSH' }),
+    '<b>Moses:</b> Stand between the two middle pillars and <b>hold PUSH</b>. Guards will tear you away: let go, fight, then push again. <b>SPIRIT</b> while pushing gives a mighty heave.');
+  assert.match(translate('en', 'samson.finaleTipsToggle', { push: 'R' }), /press R to start pushing; press again to stop/);
+  assert.ok(game.includes("SETTINGS.remap.push||'KeyR'"), 'finale/prompt read remapped push key');
+  assert.ok(game.includes("tx('hud.push','PUSH')"), 'finale touch label localized');
+  assert.ok(game.includes("SETTINGS.pushMode==='toggle'"), 'push mode honoured');
+  for (const k of ['prompt.betweenPillarsToggle', 'prompt.betweenPillarsKeyToggle']) {
+    assert.ok(game.includes(`'${k}'`), `${k} wired`);
+    assert.notEqual(STRINGS.yo[k], STRINGS.en[k], `${k} yo draft`);
+  }
+  assert.equal(STRINGS.en['toast.samsonRage'], 'SAMSON RAGE — NEAR DEATH FURY!');
+  assert.equal(STRINGS.en['toast.pillarsCrack'], 'The pillars crack! The house trembles…');
+  // Action aria follows loadout; applyLanguage cannot stomp it back.
+  for (const [k, en] of [['action.jawbone', 'Jawbone attack'], ['action.spirit', 'Spirit power'],
+    ['action.sword', 'Sword attack'], ['action.bow', 'Bow'], ['action.tentpeg', 'Tent peg strike'],
+    ['action.milk', 'Milk of sleep']]) {
+    assert.equal(STRINGS.en[k], en, k);
+    assert.notEqual(STRINGS.yo[k], en, `${k} yo draft`);
+    assert.ok(game.includes(`'${k}'`), `${k} wired`);
+  }
+  assert.match(game, /LEVEL === 2 \? 'action\.jawbone'/);
+  assert.match(game, /LEVEL === 2 \? 'action\.spirit'/);
+  assert.ok(!game.includes("'Jawbone attack' : 'Staff attack'"), 'hard-coded aria retired');
+  assert.ok(game.includes('const labelKey=actionLabelKey(action);'), 'remap grids use loadout label');
+  // Spirit status: ready/percent + progressbar label (EN 'Spirit', and
+  // 'Stamina' in escape — never the visible caps label as aria).
+  assert.equal(STRINGS.en['hud.spiritReady'], 'SPIRIT READY');
+  assert.equal(translate('en', 'hud.spiritPercent', { percent: 42 }), 'SPIRIT 42%');
+  assert.equal(STRINGS.en['hud.spiritBar'], 'Spirit');
+  assert.equal(STRINGS.en['hud.staminaBar'], 'Stamina');
+  assert.ok(game.includes("G.stage==='escape'?tx('hud.staminaBar','Stamina'):tx('hud.spiritBar','Spirit')"));
+  assert.ok(game.includes("['sp-bar',escUI?'hud.staminaBar':'hud.spiritBar']"));
+  // Escape: tips honour remap + sprint mode; story text/verse/place EN.
+  assert.equal(STRINGS.en['escape.tipsTouchHold'],
+    '<b>SPRINT</b> (hold) while stamina lasts · <b>ROLL</b> through their hands · <b>HIDE</b> beside a rock and they lose you · Getting caught costs health');
+  assert.ok(levels.includes(STRINGS.en['escape.tipsTouchHold']), 'touch hold tips byte-identical to levels data');
+  assert.equal(translate('en', 'escape.tipsKeysHold', { attack: 'J', dodge: 'Space', sling: 'K' }),
+    '<b>Shift / J</b> (hold) sprint · <b>Space</b> roll · <b>K / C</b> hide beside a rock · Getting caught costs health');
+  assert.ok(levels.includes('<b>Shift / J</b> (hold) sprint · <b>Space</b> roll · <b>K / C</b> hide beside a rock'),
+    'keys hold tips byte-identical at default remap');
+  assert.match(translate('en', 'escape.tipsKeysToggle', { attack: 'J', dodge: 'Space', sling: 'K' }),
+    /tap while moving; tap again, stop, hide or tire/);
+  assert.match(translate('en', 'escape.tipsTouchToggle'), /tap while moving/);
+  assert.ok(game.includes("SETTINGS.sprintMode==='toggle'"), 'sprint mode honoured in escape tips');
+  assert.ok(game.includes('keyLabel(rm.attack)') && game.includes('keyLabel(rm.dodge)') && game.includes('keyLabel(rm.sling)'),
+    'escape tips read remapped keys');
+  assert.equal(STRINGS.en['escape.toAdullam'], 'ESCAPE TO ADULLAM');
+  assert.match(STRINGS.yo['escape.toAdullam'], /ADULLAM$/, 'place name stays English');
+  assert.equal(STRINGS.en['escape.runBtn'], 'RUN');
+  assert.equal(STRINGS.en['toast.escapeRun'], '<b>RUN!</b> Saul’s soldiers are behind you. Reach the cave of Adullam.');
+  assert.equal(STRINGS.en['toast.escapeCaught'], 'They have you! <b>Roll</b> out of their hands, or <b>hide</b> beside a rock.');
+  assert.ok(game.includes('text: E.text, verse: E.verse, ref: E.ref'), 'escape story/verse stay English');
+  assert.equal(LOCALE_META.yo.draft, true, 'all new Yoruba stays DRAFT');
 });

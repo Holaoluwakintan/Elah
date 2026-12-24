@@ -66,8 +66,11 @@ going public, as does real-device/network playtesting.
 - Anti-grief: per-type rate limits (Phase 7) plus repeated-chat
   rejection, reserved staff/system display names, `report_player`
   (validated, rate-limited, recorded in-room + server log, acked) and
-  client-side `/block Name` + `/report Name` chat commands (blocked
-  senders' chat is hidden locally, persisted). Slow clients: droppable
+  client-side `/block Name` + `/report Name` chat commands. Blocks are
+  stored as pairwise HMAC keys delivered per-recipient in
+  `peer_block_keys` (stable for the guest-session pair across rooms,
+  different for every blocker; see MODERATION-ADMIN.md privacy bounds),
+  and ambiguous/self name targets are refused. Slow clients: droppable
   snapshots are skipped past a 256 KB socket buffer; critical traffic
   closes the socket (slot survives for resume) instead of buffering
   unboundedly.
@@ -113,12 +116,24 @@ going public, as does real-device/network playtesting.
 
 - Server enemy simulation is simple steering, not the campaign AI: no
   navmesh, shield facing, boss phases/weak points or ally simulation.
-  Ranged attacks are server-simulated projectiles with swept collision
-  and height-aware line-of-sight against the six visible Elah boulders
-  (nearest target wins; target-before-cover hits, behind-cover does
-  not). Remaining LOS limits: no terrain-height enemy centres, no
-  projectile impact events for peer visuals, tents/walls outside the
-  Elah arena are not server cover.
+  Ranged attacks are server-simulated projectiles with gravity,
+  terrain-height actor centres, terrain/cover collision and
+  sphere-entry ordering against the six visible Elah boulders, with
+  exactly-one impact/rejected events reconciling client visuals.
+  Remaining LOS limits: tents/walls outside the Elah arena are not
+  server cover, and cover is the six boulders only (small scatter
+  rocks do not block).
+- Projectiles are gravity-stepped (shared client/server arc, substepped
+  swept collision): enemy/boss spheres sit on the Elah terrain height
+  (boss body + head), boulder cover tops are terrain-relative, and each
+  subsegment resolves sphere-entry vs cover vs terrain vs remaining
+  range in earliest-t order, truncated at range. Every accepted shot
+  ends in exactly one `projectile_impact` (target/cover/terrain/range/
+  expired/cancelled) carrying the projectile id + shooter seq; refused
+  shots get a correlated `projectile_rejected`, so optimistic client
+  visuals always reconcile. A fresh room slot baselines to the
+  client's last-used seq; resume never re-baselines, so replayed
+  intents stay duplicates.
 - Client position is still client-reported within speed/arena sanity
   (no server physics/collision), so wall-clipping inside the arena is
   possible. Full server physics is a larger project.

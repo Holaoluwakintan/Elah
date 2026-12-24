@@ -26,6 +26,7 @@ export function createPressQueue(nowFn, actions = ['attack', 'sling', 'dodge', '
   return {
     q,
     press(k) { if (Object.hasOwn(q, k)) q[k] = nowFn(); },
+    clear() { for (const a of actions) q[a] = -9; },
     take(k, win = 0.32) { const t = nowFn(); if (Object.hasOwn(q, k) && t >= q[k] && t - q[k] < win) { q[k] = -9; return true; } return false; },
   };
 }

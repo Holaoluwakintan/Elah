@@ -119,7 +119,11 @@ async function rangeResponse(cached, rangeHeader) {
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET') return;
   const url = new URL(e.request.url);
-  if (url.origin !== self.location.origin || url.pathname.includes('/api/')) return; // never cache API/online responses
+  // Never cache API/online responses or the health probe: a cached
+  // /healthz would report a dead/stale server as healthy (and the
+  // runtime cache would serve it offline as if it were live).
+  if (url.origin !== self.location.origin || url.pathname.includes('/api/') ||
+      url.pathname.endsWith('/healthz')) return;
   if (e.request.mode === 'navigate') {
     // Shell navigation is cache-first: the update contract (no swap
     // until the player accepts the prompt) forbids network-first HTML,

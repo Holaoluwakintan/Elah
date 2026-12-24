@@ -1,0 +1,114 @@
+'use strict';
+const crypto = require('crypto');
+const { cleanDisplayName } = require('./security');
+
+/*
+ * One shared admin-mutation path for the HTTP admin API and the local
+ * CLI, so both get identical atomicity: moderation mutation + audit +
+ * idempotency record in a single persist (ModerationStore.adminMutate),
+ * and leaderboard hide/restore via a durable pending intent reconciled
+ * against the leaderboard file. Not-found targets never persist.
+ * Callers validate transport concerns (auth, note shape, minutes range)
+ * and pass normalized fields; this module validates the target and
+ * executes. Online stays hidden; this enables nothing by itself.
+ */
+
+function adminError(status, message) {
+  return Object.assign(new Error(message), { status });
+}
+function fingerprintOf(fields) {
+  return crypto.createHash('sha256').update(JSON.stringify(fields)).digest('hex');
+}
+function mapIdempotencyError(e) {
+  if (e && e.code === 'IDEMPOTENCY_CONFLICT') throw adminError(409, 'Idempotency key reused with a different request');
+  if (e && e.code === 'BAD_IDEMPOTENCY_KEY') throw adminError(400, 'Invalid idempotency key');
+  if (e && e.code === 'ADMIN_INTENTS_FULL') throw adminError(503, 'Too many pending admin intents');
+  throw e;
+}
+
+function executeAdminAction({ moderation, store, action, reportId, scoreId, targetName, targetSessionHash, minutes = 0, note = '', at = Date.now(), actor = 'local-admin', idempotencyKey = '' }) {
+  try {
+    if (action === 'resolve_report' || action === 'dismiss_report') {
+      if (typeof reportId !== 'string' || !reportId) throw adminError(400, 'Invalid report');
+      const fingerprint = fingerprintOf([action, reportId, note]);
+      const out = moderation.adminMutate({
+        action, actor, at, idempotencyKey, fingerprint, status: 200,
+        apply: () => {
+          const report = moderation._applyReportStatus(reportId, action === 'resolve_report' ? 'resolved' : 'dismissed', note, at);
+          return report ? { result: { report: { ...report } }, detail: `report ${report.id}` } : null;
+        },
+      });
+      if (!out) throw adminError(404, 'Report not found');
+      return { status: out.status, body: out.result, replayed: !!out.replayed };
+    }
+    if (['mute', 'unmute', 'block', 'unblock'].includes(action)) {
+      const name = targetName === undefined ? '' : cleanDisplayName(targetName, null);
+      const hash = targetSessionHash === undefined ? '' : targetSessionHash;
+      if ((targetName !== undefined && !name) ||
+          (hash && !/^[a-f0-9]{64}$/.test(hash)) || (!name && !hash)) {
+        throw adminError(400, 'Invalid moderation target');
+      }
+      const fingerprint = fingerprintOf([action, name || '', hash || '', minutes, note]);
+      const out = moderation.adminMutate({
+        action, actor, at, idempotencyKey, fingerprint, status: 201,
+        apply: () => {
+          const entry = moderation._applyAction({ action, targetName: name || '', targetSessionHash: hash || '', minutes, note, at, actor });
+          return {
+            result: { action: { ...entry } },
+            detail: name ? `name ${name}` : `session ${hash.slice(0, 12)}…`,
+          };
+        },
+      });
+      return { status: out.status, body: out.result, replayed: !!out.replayed };
+    }
+    if (action === 'hide_score' || action === 'restore_score') {
+      if (typeof scoreId !== 'string' || !scoreId) throw adminError(400, 'Invalid score');
+      // Existence first: a not-found hide/restore must not persist
+      // anything, including a pending intent.
+      if (!store.getScore(scoreId)) throw adminError(404, 'Score not found');
+      const hidden = action === 'hide_score';
+      const fingerprint = fingerprintOf([action, scoreId, note]);
+      const begun = moderation.beginScoreVisibilityIntent({
+        action, scoreId, hidden, actor, at, idempotencyKey, fingerprint,
+      });
+      if (begun.replayed) return { status: begun.status, body: begun.result, replayed: true };
+      let score;
+      try {
+        score = store.setScoreHidden(scoreId, hidden);
+      } catch (e) {
+        // Known leaderboard failure: withdraw the intent so a later
+        // reconcile does not roll forward a request the operator was
+        // told failed. If the withdraw itself fails, the intent stays
+        // pending and reconcile converges it (audited) on next start.
+        try { moderation.abortScoreVisibilityIntent(begun.intent.id); } catch { /* left pending */ }
+        throw e;
+      }
+      if (!score) { // evicted between the existence check and the write
+        try { moderation.abortScoreVisibilityIntent(begun.intent.id); } catch { /* left pending */ }
+        throw adminError(404, 'Score not found');
+      }
+      // If this persist fails, the intent remains pending and startup /
+      // next-admin reconcile completes the audit exactly once.
+      moderation.completeScoreVisibilityIntent(begun.intent.id, { score }, at);
+      return { status: 200, body: { score }, replayed: false };
+    }
+    if (action === 'flag_score' || action === 'unflag_score') {
+      if (typeof scoreId !== 'string' || !scoreId) throw adminError(400, 'Invalid score');
+      if (!store.getScore(scoreId)) throw adminError(404, 'Score not found');
+      const fingerprint = fingerprintOf([action, scoreId, note]);
+      const out = moderation.adminMutate({
+        action, actor, at, idempotencyKey, fingerprint, status: 200,
+        apply: () => ({
+          result: moderation._applyScoreFlag(scoreId, action === 'flag_score', note, at),
+          detail: `score ${scoreId}`,
+        }),
+      });
+      return { status: out.status, body: out.result, replayed: !!out.replayed };
+    }
+    throw adminError(400, 'Unknown moderation action');
+  } catch (e) {
+    mapIdempotencyError(e);
+  }
+}
+
+module.exports = { executeAdminAction, adminError };

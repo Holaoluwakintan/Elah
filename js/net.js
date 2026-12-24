@@ -30,28 +30,32 @@ class NetworkClient {
     // a corrupt '1e999' would otherwise pin seq at Infinity (JSON null).
     const storedSeq = Number(read(sessionStorage, 'elah_mp_seq') || 0);
     this.seq = Number.isFinite(storedSeq) && storedSeq > 0 ? Math.min(Math.floor(storedSeq), 1e9) : 0;
-    const idSet = (key) => {
+    // Block/mute store pairwise HMAC keys (peer_block_keys), never
+    // ephemeral playerIds; legacy playerId lists are pruned on upgrade.
+    const keySet = (key, legacyKey) => {
+      try { localStorage.removeItem(legacyKey); } catch { /* private mode */ }
       try {
         const v = JSON.parse(read(localStorage, key) || '[]');
-        return new Set(Array.isArray(v) ? v.filter(x => typeof x === 'string' && x.length <= 64).slice(-200) : []);
+        const valid = Array.isArray(v) ? [...new Set(v.filter(x => /^[A-Za-z0-9_-]{43}$/.test(x)))].slice(-200) : [];
+        if (!Array.isArray(v) || valid.length !== v.length) {
+          try { localStorage.setItem(key, JSON.stringify(valid)); } catch { /* private mode */ }
+        }
+        return new Set(valid);
       } catch { return new Set(); }
     };
-    this.blocked = idSet('elah_mp_blocked');
-    this.muted = idSet('elah_mp_muted');
+    this.blocked = keySet('elah_mp_blocked_v2', 'elah_mp_blocked');
+    this.muted = keySet('elah_mp_muted_v2', 'elah_mp_muted');
+    this.peerBlockKeys = new Map(); // playerId -> pairwise key (this room)
   }
 
-  adoptSeq(lastSeq) {
-    if (Number.isInteger(lastSeq) && lastSeq > this.seq) {
-      this.seq = Math.min(lastSeq, 1e9);
-      try { sessionStorage.setItem('elah_mp_seq', String(this.seq)); } catch { /* private mode */ }
-    }
+  _persistSeq() { try { sessionStorage.setItem('elah_mp_seq', String(this.seq)); } catch { /* private mode */ } }
+  adoptSeq(lastSeq) { // resume: raise only, replay stays duplicate
+    if (Number.isInteger(lastSeq) && lastSeq > this.seq) { this.seq = Math.min(lastSeq, 1e9); this._persistSeq(); }
   }
-
-  nextSeq() {
-    this.seq += 1;
-    try { sessionStorage.setItem('elah_mp_seq', String(this.seq)); } catch { /* private mode */ }
-    return this.seq;
+  adoptFreshSeq(lastSeq) { // fresh slot: exact baseline, nothing applied yet
+    if (Number.isInteger(lastSeq) && lastSeq >= -1) { this.seq = Math.min(Math.max(0, lastSeq), 1e9); this._persistSeq(); }
   }
+  nextSeq() { this.seq += 1; this._persistSeq(); return this.seq; }
 
   on(event, cb) {
     if (!this.listeners.has(event)) this.listeners.set(event, []);
@@ -156,14 +160,26 @@ class NetworkClient {
     return true;
   }
 
+  _prunePeerBlockKeys() { // drop stale ids; stored keys persist
+    if (!this.room?.players) return;
+    const ids = new Set(this.room.players.map(p => p.id));
+    for (const id of [...this.peerBlockKeys.keys()]) if (!ids.has(id) || id === this.playerId) this.peerBlockKeys.delete(id);
+  }
+
   handleMessage(msg) {
     switch (msg.type) {
       case 'room_list': this.emit('room_list', msg.rooms); break;
+      case 'peer_block_keys':
+        for (const [id, key] of Object.entries(msg.keys || {}))
+          if (/^[A-Za-z0-9_-]{43}$/.test(key) && id !== this.playerId) this.peerBlockKeys.set(id, key);
+        for (const id of msg.removed || []) this.peerBlockKeys.delete(id);
+        break;
       case 'room_joined':
         this.playerId = msg.playerId;
-        this.adoptSeq(msg.lastSeq);
+        this.adoptFreshSeq(msg.lastSeq);
         this.isMultiplayer = true;
         this.applyRoom(msg.room);
+        this._prunePeerBlockKeys();
         this.emit('room_joined', msg.room);
         break;
       case 'room_resumed':
@@ -171,6 +187,7 @@ class NetworkClient {
         this.adoptSeq(msg.lastSeq ?? msg.snapshot?.lastSeq);
         this.isMultiplayer = true;
         this.applyRoom(msg.room);
+        this._prunePeerBlockKeys();
         this.emit('room_resumed', msg);
         break;
       case 'player_joined': if (this.applyRoom(msg.room)) this.emit('player_joined', msg); break;
@@ -185,19 +202,24 @@ class NetworkClient {
       case 'state': this.emit('peer_state', msg); break;
       case 'attack': this.emit('peer_attack', msg); break;
       case 'shoot_projectile': this.emit('peer_projectile', msg); break;
+      case 'projectile_accepted': case 'projectile_impact': case 'projectile_rejected':
+        this.emit(msg.type, msg); break;
       case 'spirit': this.emit('peer_spirit', msg); break;
       case 'correction': this.emit('correction', msg); break;
       case 'player_damaged': this.emit('player_damaged', msg); break;
       case 'player_died': this.emit('player_died', msg); break;
       case 'player_respawned': this.emit('player_respawned', msg); break;
       case 'pvp_victory': this.emit('pvp_victory', msg); break;
-      case 'chat':
-        if (!this.blocked.has(msg.senderId) && !this.muted.has(msg.senderId)) this.emit('chat', msg);
+      case 'chat': {
+        const key = this.peerBlockKeys.get(msg.senderId);
+        if (!key || (!this.blocked.has(key) && !this.muted.has(key))) this.emit('chat', msg);
         break;
+      }
       case 'boss_damaged': this.emit('boss_damaged', msg); break;
       case 'room_left':
         this.room = null;
         this.isMultiplayer = false;
+        this.peerBlockKeys.clear();
         this.emit('room_left', msg);
         break;
       case 'coop_victory': this.emit('coop_victory', msg); break;
@@ -228,13 +250,13 @@ class NetworkClient {
   createRoom(name, mode = 'coop', level = 1, hero = 'david', visibility = 'private') {
     this.name = name;
     try { localStorage.setItem('elah_mp_name', name); } catch { /* private mode */ }
-    this._sendWhenConnected({ type: 'create_room', name, mode, level, hero, visibility });
+    this._sendWhenConnected({ type: 'create_room', name, mode, level, hero, visibility, seq: this.seq });
   }
 
   joinRoom(code, name, hero = 'david') {
     this.name = name;
     try { localStorage.setItem('elah_mp_name', name); } catch { /* private mode */ }
-    this._sendWhenConnected({ type: 'join_room', code, name, hero });
+    this._sendWhenConnected({ type: 'join_room', code, name, hero, seq: this.seq });
   }
 
   resumeRoom(code, name, hero = 'david') {
@@ -249,18 +271,28 @@ class NetworkClient {
     this.room = null;
     this.isMultiplayer = false;
     this.peers.clear();
+    this.peerBlockKeys.clear();
   }
 
   _saveModerationLists() {
     try {
-      localStorage.setItem('elah_mp_blocked', JSON.stringify([...this.blocked].slice(-200)));
-      localStorage.setItem('elah_mp_muted', JSON.stringify([...this.muted].slice(-200)));
+      for (const [k, list] of [['elah_mp_blocked_v2', this.blocked], ['elah_mp_muted_v2', this.muted]])
+        localStorage.setItem(k, JSON.stringify([...list].slice(-200)));
     } catch { /* noop */ }
   }
-  blockPlayer(playerId) { this.blocked.add(playerId); this._saveModerationLists(); }
-  unblockPlayer(playerId) { this.blocked.delete(playerId); this._saveModerationLists(); }
-  mutePlayer(playerId) { this.muted.add(playerId); this._saveModerationLists(); }
-  unmutePlayer(playerId) { this.muted.delete(playerId); this._saveModerationLists(); }
+  // Stored as the warrior's pairwise key; false for self/undelivered key.
+  _moderatePlayer(playerId, list, add) {
+    const key = playerId && playerId !== this.playerId ? this.peerBlockKeys.get(playerId) : null;
+    if (!key) return false;
+    list.delete(key);
+    if (add) { list.add(key); while (list.size > 200) list.delete(list.values().next().value); }
+    this._saveModerationLists();
+    return true;
+  }
+  blockPlayer(playerId) { return this._moderatePlayer(playerId, this.blocked, true); }
+  unblockPlayer(playerId) { return this._moderatePlayer(playerId, this.blocked, false); }
+  mutePlayer(playerId) { return this._moderatePlayer(playerId, this.muted, true); }
+  unmutePlayer(playerId) { return this._moderatePlayer(playerId, this.muted, false); }
 
   reportPlayer(targetId, reason = 'griefing') {
     this.send({ type: 'report_player', targetId, reason });
@@ -284,13 +316,16 @@ class NetworkClient {
     this.send({ type: 'attack', seq: this.nextSeq(), atkType });
   }
 
+  // Returns the seq, to tag the optimistic visual for reconciliation.
   sendProjectile(kind, dir) {
+    const seq = this.nextSeq();
     this.send({
       type: 'shoot_projectile',
-      seq: this.nextSeq(),
+      seq,
       kind,
       dir: [+(dir.x.toFixed(3)), +(dir.y.toFixed(3)), +(dir.z.toFixed(3))],
     });
+    return seq;
   }
 
   sendSpirit() {

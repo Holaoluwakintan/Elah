@@ -1,5 +1,26 @@
 # ELAH — Accessibility & Localization Audit + Expansion
 
+> **Update (2026-12-24, boss/Samson/escape/growth-card i18n batch):**
+> 92 new keys (636 → 728, EN/Yorùbá DRAFT, ratchet-tested with
+> boss-pattern and growth-chapter template families expanded from the
+> real `BOSS_PATTERNS`/`GROWTH_CHAPTERS` exports, `tx()` literal sites
+> counted at ≥292): boss-pattern names/tells and champion toasts;
+> Samson counsel/finale tips and buttons, rage/pillars/shield toasts,
+> loadout-aware action aria-labels (jawbone/Spirit/sword/bow/tent
+> peg/milk — `applyLanguage()` no longer stomps them to staff/sling,
+> remap grids use the same label), Spirit ready/percent status and
+> Spirit/Stamina progressbar labels; escape instruction/tips/buttons/
+> toasts honouring remapped keys and hold-vs-toggle sprint mode;
+> growth-card who/objective (24)/hazard (12)/champion-pattern/tips/
+> BEGIN, stage toast, Stephen witness toast and prayer toasts.
+> Finale/push prompts honour remapped push key, touch label and
+> hold-vs-toggle push mode. English is byte-identical on migrated
+> surfaces (toggle-mode instruction copy is new, correcting copy that
+> previously said "hold" in toggle mode); names, scripture, story
+> prose and places stay English. `docs/YORUBA-REVIEW.md` regenerated
+> (728 keys) and its `--check` now runs in `npm test`. Yorùbá remains
+> **DRAFT** pending delight/native review; no WCAG claim.
+>
 > **Update (2026-12-24, i18n/a11y completion batch):** every one of
 > the `js/core/i18n.js` keys (499 at §41; count grows with features) is wired to a real surface
 > (literal references plus the `goal.*`, `endless.variant.*`, `feat.*.desc` and upgrade `dsKey`

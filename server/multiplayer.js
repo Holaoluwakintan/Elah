@@ -144,6 +144,39 @@ function resolveAttack(player, kind, targetPos, nowMs) {
 }
 
 
+// ---- Elah terrain height (exact port of js/game.js hgtElah + the
+// deterministic noise in js/core/math.js) ----
+// Enemy/boss projectile centres and boulder tops sit on this terrain,
+// exactly as the client renders them (actors ground at hgt(x,z),
+// boulder collider top is hgt(x,z)+s). Using absolute heights made
+// shots pass over/under actors on slopes the client showed as hits.
+function _hash(x, y) { const v = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return v - Math.floor(v); }
+function _vnoise(x, y) {
+  const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi;
+  const u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
+  const a = _hash(xi, yi), b = _hash(xi + 1, yi), c = _hash(xi, yi + 1), d = _hash(xi + 1, yi + 1);
+  return (a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v) * 2 - 1;
+}
+function _fbm(x, y) { return _vnoise(x, y) * 0.6 + _vnoise(x * 2.1 + 5.3, y * 2.1 + 1.7) * 0.28 + _vnoise(x * 4.3 + 9.1, y * 4.3 + 3.3) * 0.12; }
+const _brookZ = (x) => 5 + Math.sin(x * 0.07) * 3;
+function elahTerrainHeight(x, z) {
+  const zz = z + _fbm(x * 0.02, 3.1) * 6;
+  const az = Math.abs(zz);
+  let h = Math.max(0, az - 17);
+  h = h * h * 0.028 + h * 0.3;
+  h += _fbm(x * 0.045, z * 0.045) * 1.5 + _fbm(x * 0.16, z * 0.16) * 0.28;
+  if (az > 24) h = 3.5 + (h - 3.5) * 0.42;
+  if (az > 26) {
+    const shelf = 5.65 + (az - 30) * 0.22 + _fbm(x * 0.045, z * 0.045) * 0.35;
+    const kin = Math.min(1, (az - 26) / 8), kout = Math.min(1, Math.max(0, (az - 76) / 55));
+    const k = (kin * kin * (3 - 2 * kin)) * (1 - kout * kout * (3 - 2 * kout)) * 0.94;
+    h = h * (1 - k) + shelf * k;
+  }
+  const bz = z - _brookZ(x);
+  h -= Math.exp(-bz * bz * 0.5) * 0.55;
+  return h;
+}
+
 // Swept segment-to-point distance for authoritative projectiles: a fast
 // stone cannot tunnel past a target between 10 Hz server ticks.
 function segmentPointDistance(a, b, point) {
@@ -154,9 +187,10 @@ function segmentPointDistance(a, b, point) {
   return Math.hypot(point[0]-c[0], point[1]-c[1], point[2]-c[2]);
 }
 // Parameter t of closest approach if the segment passes within radius
-// of point, else null. Ordering cover vs target along one tick segment
-// needs t, not just distance: a target in front of a boulder is hit,
-// a target behind it is not.
+// of point, else null. Kept for ordering diagnostics/tests; collision
+// ordering itself uses sphere ENTRY (below), not closest approach: a
+// sphere whose entry is before a boulder is hit even when its centre
+// (closest approach) lies behind the boulder.
 function segmentPointHitT(a, b, point, radius) {
   const ab = [b[0]-a[0], b[1]-a[1], b[2]-a[2]];
   const len2 = ab[0]*ab[0] + ab[1]*ab[1] + ab[2]*ab[2];
@@ -164,40 +198,200 @@ function segmentPointHitT(a, b, point, radius) {
   const c = [a[0]+ab[0]*t, a[1]+ab[1]*t, a[2]+ab[2]*t];
   return Math.hypot(point[0]-c[0], point[1]-c[1], point[2]-c[2]) <= radius ? t : null;
 }
+// Earliest t where segment a->b ENTERS the sphere (centre, radius), or
+// null. Starting inside is t=0.
+function segmentSphereEntryT(a, b, centre, radius) {
+  const d = [b[0]-a[0], b[1]-a[1], b[2]-a[2]];
+  const f = [a[0]-centre[0], a[1]-centre[1], a[2]-centre[2]];
+  const A = d[0]*d[0] + d[1]*d[1] + d[2]*d[2];
+  const C = f[0]*f[0] + f[1]*f[1] + f[2]*f[2] - radius * radius;
+  if (C <= 0) return 0;
+  if (!A) return null;
+  const B = 2 * (f[0]*d[0] + f[1]*d[1] + f[2]*d[2]);
+  const disc = B * B - 4 * A * C;
+  if (disc < 0) return null;
+  const t = (-B - Math.sqrt(disc)) / (2 * A);
+  return t >= 0 && t <= 1 ? t : null;
+}
 
 // Authoritative Valley of Elah cover: the six visible boulders from
 // js/game.js buildProps addBoulders([x,z,s]...). Radius = s (the client
-// collider radius); top approximates the seated boulder height over
-// sloped ground (client top is hgt(x,z)+s exactly). Small scatter rocks
-// deliberately do not block chest-height shots. No invisible cover.
+// collider radius); top = terrain height + s and bottom = terrain -
+// 0.6, matching the seated boulder the client renders/collides with.
+// Small scatter rocks deliberately do not block chest-height shots.
+// No invisible cover.
 const ELAH_COVER = [
   [-17, -7, 1.0], [18, -5, 0.9], [-22, 9, 1.2],
   [23, 11, 1.0], [-10, 13, 0.7], [12, -12, 0.8],
-].map(([x, z, s]) => ({ x, z, r: s, top: s * 1.35, bottom: -1.5 }));
-// Earliest t where segment a->b enters a cover cylinder below its top,
-// or null. Segment-circle entry in XZ, height checked at entry.
+].map(([x, z, s]) => {
+  const ground = elahTerrainHeight(x, z);
+  return { x, z, r: s, top: ground + s, bottom: ground - 0.6 };
+});
+// Earliest t where segment a->b is inside a cover cylinder's footprint
+// AND between its bottom/top, or null. The whole footprint interval is
+// considered: a shot entering the footprint above the boulder and
+// descending into it inside the footprint is still stopped, at the
+// point where it reaches the top — not waved through because its
+// height at footprint entry was clear.
 function segmentCoverT(a, b, cover = ELAH_COVER) {
   const dx = b[0] - a[0], dz = b[2] - a[2];
   const len2 = dx * dx + dz * dz;
   let best = null;
   for (const c of cover) {
     const fx = a[0] - c.x, fz = a[2] - c.z;
-    let t;
-    if (fx * fx + fz * fz <= c.r * c.r) t = 0; // starts inside cover footprint
-    else {
-      if (!len2) continue;
+    let t0, t1;
+    if (!len2) {
+      if (fx * fx + fz * fz > c.r * c.r) continue;
+      t0 = 0; t1 = 1;
+    } else {
       const bq = 2 * (fx * dx + fz * dz);
       const cq = fx * fx + fz * fz - c.r * c.r;
       const disc = bq * bq - 4 * len2 * cq;
       if (disc < 0) continue;
-      t = (-bq - Math.sqrt(disc)) / (2 * len2);
-      if (t < 0 || t > 1) continue;
+      const root = Math.sqrt(disc);
+      t0 = Math.max(0, (-bq - root) / (2 * len2));
+      t1 = Math.min(1, (-bq + root) / (2 * len2));
+      if (t0 > t1) continue;
     }
-    const y = a[1] + (b[1] - a[1]) * t;
-    if (y > c.top || y < c.bottom) continue; // shot passes over (or under) the boulder
-    if (best === null || t < best) best = t;
+    // y is linear in t: find the earliest t in [t0,t1] with
+    // bottom <= y(t) <= top.
+    const y0 = a[1] + (b[1] - a[1]) * t0;
+    const y1 = a[1] + (b[1] - a[1]) * t1;
+    let t = null;
+    if (y0 >= c.bottom && y0 <= c.top) t = t0;
+    else if (y0 > c.top && y1 <= c.top) {
+      // Descending into the top (or through the whole span) inside the
+      // footprint: entry is where y reaches the top, provided that
+      // point is still within [t0,t1].
+      const tc = t0 + (t1 - t0) * ((y0 - c.top) / (y0 - y1));
+      if (tc >= t0 && tc <= t1) t = tc;
+    } else if (y0 < c.bottom && y1 >= c.bottom) {
+      const tc = t0 + (t1 - t0) * ((c.bottom - y0) / (y1 - y0));
+      if (tc >= t0 && tc <= t1 && a[1] + (b[1] - a[1]) * tc <= c.top) t = tc;
+    }
+    if (t !== null && (best === null || t < best)) best = t;
   }
   return best;
+}
+// Earliest t where the segment reaches the terrain surface
+// (y <= height(x,z)), or null. Terrain is nonlinear, so the segment is
+// sampled finely and the crossing bisected; starting underground is 0.
+function segmentTerrainT(a, b, heightFn = elahTerrainHeight) {
+  const f = (t) => {
+    const x = a[0] + (b[0] - a[0]) * t;
+    const y = a[1] + (b[1] - a[1]) * t;
+    const z = a[2] + (b[2] - a[2]) * t;
+    return y - heightFn(x, z);
+  };
+  if (f(0) <= 0) return 0;
+  const len = Math.hypot(b[0]-a[0], b[1]-a[1], b[2]-a[2]);
+  const steps = Math.max(1, Math.min(64, Math.ceil(len / 0.25)));
+  let prevT = 0;
+  for (let i = 1; i <= steps; i++) {
+    const t = i / steps;
+    if (f(t) <= 0) {
+      let lo = prevT, hi = t;
+      for (let k = 0; k < 24; k++) {
+        const mid = (lo + hi) / 2;
+        if (f(mid) <= 0) hi = mid; else lo = mid;
+      }
+      return hi;
+    }
+    prevT = t;
+  }
+  return null;
+}
+
+// Projectile spheres for a server actor, centred on the terrain the
+// client grounds it on. Enemies use the previous generous 1.4 sphere at
+// chest height; the boss (2.25x Goliath) gets a body sphere plus a
+// head sphere where the client aims (head ~terrain+3.6), instead of
+// one low sphere that head-aimed stones flew over.
+function actorSpheres(actor, isBoss) {
+  const ground = elahTerrainHeight(actor.x, actor.z);
+  if (isBoss) {
+    return [
+      { centre: [actor.x, ground + 1.7, actor.z], radius: 1.4 },
+      { centre: [actor.x, ground + 3.6, actor.z], radius: 0.9 },
+    ];
+  }
+  return [{ centre: [actor.x, ground + 1.25, actor.z], radius: 1.4 }];
+}
+function playerSpheres(player) {
+  // Player pos is client-reported ground position (terrain height).
+  return [{ centre: [player.pos[0], player.pos[1] + 1.25, player.pos[2]], radius: 1.3 }];
+}
+
+// Gravity shared with the client visuals (js/game.js updateStones /
+// updateArrows): the server arc and the rendered arc are the same arc.
+const PROJECTILE_GRAVITY = 2;
+const PROJECTILE_SPEED = 36;
+
+/*
+ * Advance one authoritative projectile by dt seconds. proj carries
+ * { pos, vel, travelled, range }; targets is [{ id, ref, spheres }].
+ * Integration is substepped (<=0.3u per substep, matching the client)
+ * with the client's order (move, then gravity), and every subsegment
+ * is resolved against sphere entry, cover, terrain and the remaining
+ * range in earliest-t order — the segment is truncated at the range
+ * limit, so nothing beyond range can be hit in the final tick.
+ * Returns null while flying, else exactly one impact
+ * { reason: 'target'|'cover'|'terrain'|'range', target, pos } and
+ * leaves proj.pos at the impact point. Ties go to cover/terrain over
+ * a target (shielded at the same point), then to the earliest target.
+ */
+function stepProjectile(proj, dt, targets = []) {
+  if (!(dt > 0)) return null;
+  const speed = Math.hypot(proj.vel[0], proj.vel[1], proj.vel[2]) || PROJECTILE_SPEED;
+  const subSteps = Math.max(1, Math.min(240, Math.ceil((speed * dt) / 0.3)));
+  const sdt = dt / subSteps;
+  for (let i = 0; i < subSteps; i++) {
+    const from = [...proj.pos];
+    let to = [
+      from[0] + proj.vel[0] * sdt,
+      from[1] + proj.vel[1] * sdt,
+      from[2] + proj.vel[2] * sdt,
+    ];
+    let segLen = Math.hypot(to[0]-from[0], to[1]-from[1], to[2]-from[2]);
+    let rangeT = null;
+    if (proj.travelled + segLen >= proj.range) {
+      rangeT = segLen > 0 ? Math.max(0, (proj.range - proj.travelled) / segLen) : 0;
+      to = [
+        from[0] + (to[0] - from[0]) * rangeT,
+        from[1] + (to[1] - from[1]) * rangeT,
+        from[2] + (to[2] - from[2]) * rangeT,
+      ];
+      segLen = Math.hypot(to[0]-from[0], to[1]-from[1], to[2]-from[2]);
+    }
+    let best = null; // { t, reason, target, priority }
+    const consider = (t, reason, target, priority) => {
+      if (t === null || t === undefined) return;
+      if (!best || t < best.t - 1e-9 || (Math.abs(t - best.t) <= 1e-9 && priority < best.priority)) {
+        best = { t, reason, target: target || null, priority };
+      }
+    };
+    consider(segmentCoverT(from, to), 'cover', null, 0);
+    consider(segmentTerrainT(from, to), 'terrain', null, 1);
+    for (const target of targets) {
+      for (const sphere of target.spheres) {
+        consider(segmentSphereEntryT(from, to, sphere.centre, sphere.radius), 'target', target, 2);
+      }
+    }
+    if (best) {
+      proj.pos = [
+        from[0] + (to[0] - from[0]) * best.t,
+        from[1] + (to[1] - from[1]) * best.t,
+        from[2] + (to[2] - from[2]) * best.t,
+      ];
+      proj.travelled += segLen * best.t;
+      return { reason: best.reason, target: best.target, pos: [...proj.pos] };
+    }
+    proj.pos = to;
+    proj.travelled += segLen;
+    proj.vel[1] -= PROJECTILE_GRAVITY * sdt;
+    if (rangeT !== null) return { reason: 'range', target: null, pos: [...proj.pos] };
+  }
+  return null;
 }
 
 function stampCooldown(player, kind, nowMs) {
@@ -316,6 +510,8 @@ module.exports = {
   ENEMY_TYPES, BOSS, COOP_WAVES, ANIM_ALLOWLIST,
   inArena, validateMove, dist2d, facingOk, resolveAttack, stampCooldown,
   makeEnemy, publicEnemy, tickEnemies, spawnSlot, segmentPointDistance,
-  segmentPointHitT, segmentCoverT, ELAH_COVER,
+  segmentPointHitT, segmentSphereEntryT, segmentCoverT, segmentTerrainT,
+  elahTerrainHeight, actorSpheres, playerSpheres, stepProjectile,
+  PROJECTILE_GRAVITY, PROJECTILE_SPEED, ELAH_COVER,
   ENDLESS_BLESSINGS, endlessWave, endlessBlessingChoices, endlessScore,
 };

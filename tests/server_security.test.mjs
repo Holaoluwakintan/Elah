@@ -12,6 +12,7 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const { createElahServer, envConfig } = require('../server.js');
 const { LeaderboardStore, retainScores } = require('../server/store.js');
+const { InstanceLock, STALE_MS } = require('../server/instance_lock.js');
 
 const SECRET = 'test-secret-that-is-at-least-32-chars-long';
 
@@ -421,6 +422,8 @@ test('public static serves stripped bundle only; dev source needs explicit opt-i
 test('missing or unstripped public bundle fails closed, never falls back to source', async t => {
   const missing = await startApp(t, { staticDir: path.join(os.tmpdir(), 'elah-no-such-bundle-xyz') });
   assert.equal(missing.app.staticReady, false);
+  assert.equal((await api(missing, 'POST', '/api/session', { body: {} })).res.status, 503, 'unverified bundle closes the HTTP API too');
+  assert.equal((await api(missing, 'GET', '/api/leaderboard')).res.status, 503);
   assert.equal((await rawGet(missing, '/')).status, 503);
   assert.equal((await rawGet(missing, '/js/game.js')).status, 503);
   const health = await rawGet(missing, '/healthz');
@@ -644,6 +647,10 @@ test('second instance on one data dir fails online closed; lock frees on shutdow
   assert.equal(JSON.parse(health.body).online, false);
   // Static still serves on the second process; only online/admin close.
   assert.equal((await rawGet(second, '/js/game.js')).status, 200);
+  // The HTTP API shares the onlineReady gate: no sessions/leaderboard
+  // from a process that does not own the data directory.
+  assert.equal((await api(second, 'POST', '/api/session', { body: {} })).res.status, 503);
+  assert.equal((await api(second, 'GET', '/api/leaderboard')).res.status, 503);
   await first.app.shutdown();
   const third = await startApp(t, { dataDir });
   assert.equal(third.app.instanceLock.held, true, 'lock is reusable after owner shutdown');
@@ -660,4 +667,82 @@ test('stale instance lock (crashed owner) can be taken over', async t => {
   const ctx = await startApp(t, { dataDir });
   assert.equal(ctx.app.instanceLock.held, true);
   assert.equal(ctx.app.onlineReady(), true);
+});
+
+
+test('HTTP API requires the single-instance assertion, like the WebSocket', async t => {
+  const ctx = await startApp(t, { singleInstance: false });
+  assert.equal(ctx.app.onlineReady(), false);
+  assert.equal((await api(ctx, 'POST', '/api/session', { body: {} })).res.status, 503);
+  assert.equal((await api(ctx, 'GET', '/api/leaderboard')).res.status, 503);
+  assert.equal((await api(ctx, 'GET', '/healthz')).json.online, false);
+});
+
+test('instance lock stale takeover cannot steal a rival fresh lock', t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'elah-lock-race-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const lockFile = path.join(dir, 'instance.lock');
+  // Rival completed its takeover after we observed a stale lock: the
+  // file now carries the rival token with a fresh mtime. Our takeover
+  // must restore it intact and fail closed, leaving no aside files.
+  fs.writeFileSync(lockFile, JSON.stringify({ token: 'rival-token', pid: 4242 }));
+  const lock = new InstanceLock(dir);
+  const staleObserved = { ino: -1, mtimeMs: Date.now() - STALE_MS - 1000, token: 'dead-owner' };
+  assert.equal(lock._takeoverStale(staleObserved), false);
+  assert.equal(lock.held, false);
+  assert.equal(JSON.parse(fs.readFileSync(lockFile, 'utf8')).token, 'rival-token', 'rival lock restored');
+  assert.deepEqual(fs.readdirSync(dir), ['instance.lock'], 'no aside files leaked');
+  // Owner heartbeated after our staleness check (same inode/token,
+  // fresh mtime): also restored, never stolen.
+  const old = new Date(Date.now() - STALE_MS - 1000);
+  fs.utimesSync(lockFile, old, old);
+  const observed = lock._observe();
+  const nowDate = new Date();
+  fs.utimesSync(lockFile, nowDate, nowDate); // heartbeat lands
+  assert.equal(lock._takeoverStale(observed), false);
+  assert.equal(JSON.parse(fs.readFileSync(lockFile, 'utf8')).token, 'rival-token');
+  // Genuinely stale and unchanged: takeover succeeds.
+  fs.utimesSync(lockFile, old, old);
+  assert.equal(lock.acquire(), true);
+  assert.equal(lock.held, true);
+  assert.equal(JSON.parse(fs.readFileSync(lockFile, 'utf8')).token, lock.token);
+  lock.release();
+  assert.equal(fs.existsSync(lockFile), false);
+});
+
+test('static compression honours Accept-Encoding q values, HEAD and ETag lists', async t => {
+  const big = 'x'.repeat(5000) + '\n';
+  const ctx = await startApp(t, { staticDir: makeBundle(t, { gameJs: big }) });
+  const get = (headers, method = 'GET') => fetch(ctx.base + '/js/game.js', { headers, method });
+  // br refused by q=0: gzip is used, never Brotli.
+  let r = await get({ 'Accept-Encoding': 'br;q=0, gzip' });
+  assert.equal(r.headers.get('content-encoding'), 'gzip');
+  await r.arrayBuffer();
+  // Everything refused: identity, no content-encoding.
+  r = await get({ 'Accept-Encoding': 'gzip;q=0, br;q=0' });
+  assert.equal(r.headers.get('content-encoding'), null);
+  assert.equal((await r.text()).length, big.length);
+  // Higher q wins over server preference.
+  r = await get({ 'Accept-Encoding': 'br;q=0.2, gzip;q=0.9' });
+  assert.equal(r.headers.get('content-encoding'), 'gzip');
+  await r.arrayBuffer();
+  // Wildcard covers unlisted codings; br preferred on tie.
+  r = await get({ 'Accept-Encoding': '*;q=0.5' });
+  assert.equal(r.headers.get('content-encoding'), 'br');
+  const getLen = r.headers.get('content-length');
+  const etag = r.headers.get('etag');
+  await r.arrayBuffer();
+  // HEAD: same encoding/length as GET, empty body.
+  r = await get({ 'Accept-Encoding': '*;q=0.5' }, 'HEAD');
+  assert.equal(r.headers.get('content-encoding'), 'br');
+  assert.equal(r.headers.get('content-length'), getLen);
+  assert.equal(await r.text(), '');
+  // If-None-Match list and '*' match.
+  r = await get({ 'Accept-Encoding': '*;q=0.5', 'If-None-Match': '"nope", ' + etag });
+  assert.equal(r.status, 304);
+  r = await get({ 'If-None-Match': '*' });
+  assert.equal(r.status, 304);
+  // identity;q=0 with no acceptable coding is 406, not identity.
+  r = await get({ 'Accept-Encoding': 'identity;q=0, br;q=0, gzip;q=0' });
+  assert.equal(r.status, 406);
 });

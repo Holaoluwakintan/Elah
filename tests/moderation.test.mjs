@@ -4,11 +4,16 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import { startApp, guestCookie, wsConnect, sleep } from './ws_test_client.mjs';
 
 const require = createRequire(import.meta.url);
 const { containsBlockedTerm, isReservedName, ModerationStore, trimReports, trimActions, trimScoreFlags, cleanNote } = require('../server/moderation.js');
 const { cleanDisplayName, cleanChatText, parseCookies, RateLimiter } = require('../server/security.js');
+const { LeaderboardStore } = require('../server/store.js');
+const { executeAdminAction } = require('../server/admin_actions.js');
+const execFileAsync = promisify(execFile);
 const ADMIN = 'local-admin-token-at-least-32-characters';
 
 test('moderation filters catch separator/leet/reserved variants without blocking ordinary names', () => {
@@ -188,4 +193,140 @@ test('duplicate open reports dedupe; spoofing characters are stripped; snapshot 
   assert.equal(limiter.hit('k', 1, NaN).ok, true); // NaN window cannot wedge the bucket
   assert.equal(limiter.hit('k', 1, NaN).ok, false);
   assert.equal(limiter.hit('k2', undefined, 1000).ok, false); // missing limit fails closed
+});
+
+
+test('admin mutation+audit commit atomically; persist failure rolls both back', t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'elah-mod-atomic-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const moderation = new ModerationStore(dir);
+  const store = new LeaderboardStore(dir);
+  const report = moderation.addReport({ reporterName: 'Alice', reporterSessionId: 'a', targetName: 'Bob', targetSessionId: 'b', reason: 'chat', at: 1000 });
+  const out = executeAdminAction({ moderation, store, action: 'resolve_report', reportId: report.id, note: 'reviewed', at: 2000 });
+  assert.equal(out.body.report.status, 'resolved');
+  assert.equal(moderation.snapshot().audit.length, 1, 'mutation and audit in one commit');
+  assert.equal(moderation.snapshot().audit[0].action, 'resolve_report');
+  // Break persistence: neither the mute nor its audit may survive.
+  fs.rmSync(path.join(dir, 'moderation.json'));
+  fs.mkdirSync(path.join(dir, 'moderation.json'));
+  assert.throws(() => executeAdminAction({ moderation, store, action: 'mute', targetName: 'Bob', minutes: 60, at: 3000 }));
+  assert.equal(moderation.isMuted({ name: 'Bob' }, 4000), false, 'failed persist: mutation rolled back');
+  assert.equal(moderation.snapshot().audit.length, 1, 'failed persist: no orphan audit entry');
+  assert.equal(moderation.snapshot().actions.length, 0);
+});
+
+test('admin not-found persists nothing; idempotency replays without re-applying', t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'elah-mod-idem-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const moderation = new ModerationStore(dir);
+  const store = new LeaderboardStore(dir);
+  store.addScore({ id: 'score-1', name: 'Bob', hero: 'david', level: 1, kills: 10, time: 60, verified: true, date: '2026-12-23' });
+  const filesBefore = ['moderation.json', 'moderation.json.bak', 'leaderboard.json', 'leaderboard.json.bak']
+    .map(f => { try { return fs.readFileSync(path.join(dir, f), 'utf8'); } catch { return null; } });
+  for (const fields of [
+    { action: 'resolve_report', reportId: 'missing' },
+    { action: 'hide_score', scoreId: 'missing' },
+    { action: 'restore_score', scoreId: 'missing' },
+    { action: 'flag_score', scoreId: 'missing' },
+    { action: 'unflag_score', scoreId: 'missing' },
+  ]) {
+    assert.throws(() => executeAdminAction({ moderation, store, at: 1000, ...fields }),
+      e => e.status === 404, fields.action);
+  }
+  const filesAfter = ['moderation.json', 'moderation.json.bak', 'leaderboard.json', 'leaderboard.json.bak']
+    .map(f => { try { return fs.readFileSync(path.join(dir, f), 'utf8'); } catch { return null; } });
+  assert.deepEqual(filesAfter, filesBefore, 'not-found admin actions write no file');
+  assert.equal(moderation.snapshot().audit.length, 0);
+  assert.equal(moderation.pendingIntentCount, 0, 'no intent left by not-found hide');
+
+  const t0 = Date.now();
+  const mute = { moderation, store, action: 'mute', targetName: 'Bob', minutes: 60, note: 'spam', at: t0, idempotencyKey: 'mute-bob-0001' };
+  const first = executeAdminAction(mute);
+  const replay = executeAdminAction({ ...mute, at: t0 + 1000 });
+  assert.equal(replay.replayed, true);
+  assert.equal(replay.body.action.id, first.body.action.id, 'replay returns the stored result');
+  assert.equal(moderation.snapshot().actions.length, 1, 'replay does not re-apply');
+  assert.equal(moderation.snapshot().audit.length, 1, 'replay does not re-audit');
+  assert.throws(() => executeAdminAction({ ...mute, minutes: 61 }),
+    e => e.status === 409, 'same key, different request conflicts');
+  assert.throws(() => executeAdminAction({ ...mute, idempotencyKey: 'short' }),
+    e => e.status === 400, 'short idempotency key refused');
+
+  const hide = { moderation, store, action: 'hide_score', scoreId: 'score-1', at: t0 + 2000, idempotencyKey: 'hide-score-01' };
+  assert.equal(executeAdminAction(hide).body.score.hidden, true);
+  assert.equal(executeAdminAction({ ...hide, at: t0 + 3000 }).replayed, true);
+  assert.equal(moderation.snapshot().audit.filter(a => a.action === 'hide_score').length, 1);
+  assert.equal(moderation.pendingIntentCount, 0);
+  // Idempotency survives reopen (stored in the same commit).
+  const reopened = new ModerationStore(dir);
+  assert.equal(executeAdminAction({ ...mute, moderation: reopened, at: t0 + 4000 }).replayed, true);
+});
+
+test('hide/restore pending intent reconciles after crash in either window', t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'elah-mod-intent-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  let moderation = new ModerationStore(dir);
+  let store = new LeaderboardStore(dir);
+  store.addScore({ id: 'score-1', name: 'Bob', hero: 'david', level: 1, kills: 10, time: 60, verified: true, date: '2026-12-23' });
+  // Crash window 1: intent durable, leaderboard untouched.
+  moderation.beginScoreVisibilityIntent({ action: 'hide_score', scoreId: 'score-1', hidden: true, at: 1000, idempotencyKey: 'hide-crash-01', fingerprint: 'f'.repeat(64) });
+  moderation = new ModerationStore(dir); store = new LeaderboardStore(dir);
+  assert.equal(moderation.pendingIntentCount, 1);
+  assert.equal(store.getScore('score-1').hidden, undefined);
+  assert.equal(moderation.reconcileScoreVisibilityIntents(store), 1);
+  assert.equal(store.getScore('score-1').hidden, true, 'reconcile rolls the intent forward');
+  assert.equal(moderation.snapshot().audit.filter(a => a.action === 'hide_score').length, 1);
+  assert.equal(moderation.pendingIntentCount, 0);
+  // Crash window 2: leaderboard written, audit not yet.
+  const begun = moderation.beginScoreVisibilityIntent({ action: 'restore_score', scoreId: 'score-1', hidden: false, at: 2000, fingerprint: 'e'.repeat(64) });
+  store.setScoreHidden('score-1', false);
+  moderation = new ModerationStore(dir); store = new LeaderboardStore(dir);
+  assert.equal(moderation.pendingIntentCount, 1);
+  moderation.reconcileScoreVisibilityIntents(store);
+  assert.equal(store.getScore('score-1').hidden, false);
+  assert.equal(moderation.snapshot().audit.filter(a => a.action === 'restore_score').length, 1, 'audit completed exactly once');
+  void begun;
+  // Intent for a vanished score: dropped, no audit for a non-mutation.
+  moderation.beginScoreVisibilityIntent({ action: 'hide_score', scoreId: 'gone', hidden: true, at: 3000, fingerprint: 'd'.repeat(64) });
+  moderation.reconcileScoreVisibilityIntents(store);
+  assert.equal(moderation.pendingIntentCount, 0);
+  assert.equal(moderation.snapshot().audit.length, 2);
+});
+
+test('CLI takes the instance lock, reconciles, and honours idempotency key', async t => {
+  const ctx = await startApp(t, { moderationAdmin: true, adminToken: ADMIN });
+  const cli = (args, env = {}) => execFileAsync(process.execPath,
+    [path.join(process.cwd(), 'scripts/moderation_admin.js'), ...args],
+    { env: { ...process.env, ELAH_MODERATION_ADMIN: '1', ELAH_DATA_DIR: ctx.dataDir, ...env } });
+  // Server owns the data dir: CLI refuses instead of racing it.
+  await assert.rejects(cli(['list']), e => /another ELAH instance owns/.test(e.stderr));
+  await ctx.app.shutdown();
+  const listed = JSON.parse((await cli(['list'])).stdout);
+  assert.ok(Array.isArray(listed.reports));
+  const env = { ELAH_IDEMPOTENCY_KEY: 'cli-mute-bob-1' };
+  const first = JSON.parse((await cli(['mute', 'Bob', '60', 'spam'], env)).stdout);
+  const replay = JSON.parse((await cli(['mute', 'Bob', '60', 'spam'], env)).stdout);
+  assert.equal(replay.action.id, first.action.id, 'CLI retry replays, does not re-apply');
+  const after = JSON.parse((await cli(['list'])).stdout);
+  assert.equal(after.actions.length, 1);
+  assert.equal(after.audit.length, 1);
+  await assert.rejects(cli(['hide-score', 'missing']), e => /Score not found/.test(e.stderr));
+});
+
+
+test('admin API works with online off; public API stays closed', async t => {
+  const ctx = await startApp(t, { online: false, moderationAdmin: true, adminToken: ADMIN });
+  const headers = { 'X-ELAH-Admin': ADMIN, Origin: ctx.origin, 'X-ELAH-Client': '1', 'Content-Type': 'application/json' };
+  assert.equal((await fetch(ctx.base + '/api/admin/moderation', { headers })).status, 200);
+  const mute = await fetch(ctx.base + '/api/admin/moderation/action', {
+    method: 'POST', headers,
+    body: JSON.stringify({ action: 'mute', targetName: 'Bob', minutes: 5, idempotencyKey: 'offline-mute-01' }),
+  });
+  assert.equal(mute.status, 201);
+  const replay = await fetch(ctx.base + '/api/admin/moderation/action', {
+    method: 'POST', headers,
+    body: JSON.stringify({ action: 'mute', targetName: 'Bob', minutes: 5, idempotencyKey: 'offline-mute-01' }),
+  });
+  assert.equal((await replay.json()).idempotentReplay, true);
+  assert.equal((await fetch(ctx.base + '/api/leaderboard')).status, 503, 'online API remains disabled');
 });

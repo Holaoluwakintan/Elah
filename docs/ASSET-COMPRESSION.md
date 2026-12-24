@@ -121,12 +121,21 @@ do not delete originals on the strength of this audit alone.
 ## Budget gate
 
 `--check` enforces ceilings measured above plus small headroom
-(public raw ≤8.6 MB, public gzip ≤6.2 MB, brotli-mix ≤6.15 MB,
+(public raw ≤8.65 MB, public gzip ≤6.2 MB, brotli-mix ≤6.15 MB,
 largest public file / hero ≤1.8 MB, music ≤4.8 MB, realism
 dev-only ≤15.4 MB, duplicate redundancy ≤1.0 MB). It passes on
 the current tree. Raise a ceiling only with the measured reason
 recorded here; a breach means a new asset needs compression
 review before it ships, not a silent budget bump.
+
+2026-12-24: public-raw ceiling raised 8.60 MB → 8.65 MB. Measured
+8,608,713 B after the client gameplay/beta/a11y/security batch
+(modal/input holds, MP authority/extract, leaderboard, clip and
+dynamic-import retry code in `js/game.js` + core modules — code,
+not assets). Wire size is what players download: gzip-6
+6,079,785 B and brotli-mix 6,018,222 B remain well under their
+unchanged ceilings, so no asset compression review is owed; the
+raw ceiling moves only to keep the gate honest for code growth.
 
 ## Meshopt/KTX2 derivative evaluation (2026-12-23): defer both
 

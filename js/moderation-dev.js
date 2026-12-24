@@ -17,8 +17,14 @@ async function refresh(){
   try{ snapshot=await api('/api/admin/moderation'); render(); statusEl.textContent=`Connected · ${snapshot.reports?.length||0} reports · ${snapshot.actions?.length||0} actions`; }
   catch(e){ statusEl.textContent=`Not connected: ${e.message}. Start server with ELAH_MODERATION_ADMIN=1 and ELAH_ADMIN_TOKEN on loopback.`; }
 }
+const pendingKeys=new Map();
 async function act(body){
-  try{ await api('/api/admin/moderation/action',{method:'POST',body:JSON.stringify(body)}); await refresh(); }
+  // One idempotency key per distinct action until it succeeds: a
+  // double-click or a retry after a lost response replays the stored
+  // result server-side instead of applying/auditing twice.
+  const sig=JSON.stringify(body);
+  if(!pendingKeys.has(sig)) pendingKeys.set(sig,(crypto.randomUUID?crypto.randomUUID():String(Date.now())+'-'+Math.random().toString(36).slice(2)));
+  try{ await api('/api/admin/moderation/action',{method:'POST',body:JSON.stringify({...body,idempotencyKey:pendingKeys.get(sig)})}); pendingKeys.delete(sig); await refresh(); }
   catch(e){ statusEl.textContent=`Action failed: ${e.message}`; }
 }
 function item(html){return `<div class="item">${html}</div>`;}

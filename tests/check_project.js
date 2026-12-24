@@ -200,7 +200,7 @@ check('CSP frame-src parity across meta/server/vercel', [read('index.html'), rea
   check('Elijah trench does not wait on spirit>0', !/G\.enemies\.some\(e => e\.alive\) \|\| G\.spirit > 0/.test(gameJs) && /G\.spirit >= 100 && G\.phase !== 'lost'/.test(gameJs));
   check('retry never runs David waves on runs 7-12', /run === 1 \? WAVES : \[\]/.test(read('js/data/tables.js')) && /wavesForRun\(LEVEL\)/.test(gameJs) && /LEVEL <= 6 && \(G\.resumeWave/.test(gameJs));
   check('Goliath throw uses stone mesh position, not st.pos', !/st\.pos\.copy\(throwPos\)/.test(gameJs) && /st\.hostile = true; st\.m\.position\.copy\(throwPos\)/.test(gameJs));
-  check('hostile stones hit player, not enemies', /s\.hostile/.test(gameJs) && /if \(!done && !s\.hostile\) for \(const e of targets\(\)\)/.test(gameJs));
+  check('hostile stones hit player, not enemies', /s\.hostile/.test(gameJs) && /if \(!done && !isNet && !s\.hostile\) for \(const e of targets\(\)\)/.test(gameJs));
   const frameBody = gameJs.split('function frame()')[1] || '';
   const postIdx = frameBody.indexOf('if (POST && composer)');
   const tickIdx = frameBody.indexOf('tickPassives(dt)');
@@ -295,8 +295,10 @@ check('flow-scoped pause-aware timers (after/bumpFlow) exist and are used at tra
   && /const \{ sleep, until, after \} = createFlowTimers/.test(gameJs)
   && (gameJs.match(/bumpFlow\(\)/g) || []).length >= 7
   && /if \(getFlow\(\) !== flow\) return; \/\/ cancelled/.test(read('js/core/timers.js')));
+// §47: +3 non-flow timers that must survive flow/modal holds — clip
+// object-URL revoke, biome-kit import retry delay, MP blessing deadline.
 check('direct setTimeout only for cosmetic/audio/UI wiring (allowlist budget)',
-  (gameJs.match(/setTimeout/g) || []).length <= 17,
+  (gameJs.match(/setTimeout/g) || []).length <= 20,
   `found ${(gameJs.match(/setTimeout/g) || []).length}`);
 check('death/win/boss transitions use after(), not direct setTimeout',
   /after\(2200, \(\) => \{ if \(P\.state === 'dead'\)/.test(gameJs)

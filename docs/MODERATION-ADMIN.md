@@ -14,9 +14,12 @@ for a future invite/public launch; they do not enable it.
 - Server-enforced mute and block by warrior name and/or hashed guest
   session, with optional expiry minutes. Blocked warriors cannot create
   or join rooms or submit scores; muted warriors cannot chat.
-- Client-local block and mute lists. In co-op quick chat:
+- Client-local block and mute lists keyed by pairwise HMAC keys (below),
+  not ephemeral playerIds. In co-op quick chat:
   `/block Name`, `/unblock Name`, `/mute Name`, `/unmute Name`,
-  `/report Name`.
+  `/report Name`. Names are not unique: an ambiguous name (two warriors
+  share it) or your own name is refused outright, never applied to the
+  first match.
 - Leaderboard review: flag/unflag for investigation and hide/restore
   without deleting the underlying score record.
 
@@ -44,6 +47,24 @@ successful mutation (API or CLI) appends a bounded audit entry
 (action/actor/time/detail, cap 1000) returned as `audit` in the snapshot;
 tokens are never stored.
 
+Mutation and audit commit atomically: a moderation action, its audit
+entry and any idempotency record are written in one store persist, so a
+crash or failed write cannot leave an applied-but-unaudited action (or
+an audit entry for one that never applied). Hide/restore also touch the
+leaderboard file, so they first write a durable pending intent in the
+moderation store, then update the leaderboard, then complete the intent
+(audit + idempotency) in one persist; a crash in either window is
+reconciled roll-forward on the next server/CLI start under the instance
+lock, and unreconciled intents fail online/admin mutations closed.
+Not-found reports/scores persist nothing at all.
+
+Actions accept an optional `idempotencyKey` (8–128 chars; CLI:
+`ELAH_IDEMPOTENCY_KEY`). Retrying with the same key and the same action
+replays the stored result (`idempotentReplay: true`) without re-applying
+or re-auditing; the same key with a different action is a 409. Records
+are keyed by the key's SHA-256, capped at 500 and expire after 7 days.
+The dev UI reuses one key per action until it succeeds.
+
 Never put the admin token in the repo, chat, client code, or a URL.
 
 ## Local dev UI
@@ -68,7 +89,35 @@ ELAH_MODERATION_ADMIN=1 node scripts/moderation_admin.js hide-score <scoreId> "i
 ```
 
 `ELAH_DATA_DIR` may select a non-default data directory. The CLI refuses
-to run without the explicit opt-in.
+to run without the explicit opt-in. It also takes the same instance lock
+as the server: while a server process owns the data directory the CLI
+refuses (use the loopback HTTP admin API instead), so CLI writes cannot
+race or diverge from the server's in-memory stores.
+
+## Client block/mute keys: privacy bounds
+
+On room join/resume the server sends each player `peer_block_keys`: for
+every other warrior, a key `HMAC-SHA256(secret, recipientSession,
+targetSession)`. The client stores blocked/muted keys (localStorage,
+cap 200 each, oldest evicted) and hides chat whose sender's current key
+is listed. Bounds, honestly:
+
+- **Pairwise:** the same warrior has a different key for every blocker,
+  so a stored key cannot be correlated across devices/users or reversed
+  to a guest session id. Your own key is never delivered to you.
+- **Stable only for the session pair:** the key survives rooms and
+  reconnects while both guest sessions live (30-day cookie), so a block
+  still applies when the same guest rejoins under a new playerId/name.
+  A new guest session (cookie cleared/expired) or a rotated server
+  secret produces a new key and the block no longer matches — this is
+  guest continuity, not account identity or a ban.
+- **Local effect only:** blocking hides that warrior's chat on this
+  device. It does not stop them joining, playing or being seen, and the
+  server does not learn who you blocked (keys are computed server-side
+  but the lists never leave the device).
+- **Migration:** pre-key lists stored ephemeral playerIds, which cannot
+  be mapped to keys; they are pruned on upgrade and those warriors must
+  be re-blocked.
 
 ## Before any public launch
 

@@ -249,8 +249,25 @@ const shellGzip = shell.reduce((n, f) => n + gzipBytes(f), 0);
 // beta-draft fixes, beta/win/level i18n (53 keys, Yorùbá draft lazy):
 // +~20.7KB raw/+~6.3KB gzip shell, +~28.3KB precache incl. dictionary.
 // No new assets/requests/draw calls. Minimal raise to measured +~100B.
-budget('initial shell+code raw', shellRaw, 1947400); // §45 as above
-budget('initial shell+code gzip', shellGzip, 539300); // §45 as above
+// +§46 (2026-12-24): server/net batch client side — pairwise block/mute
+// keys + migration, fresh-room seq baseline, projectile impact/rejected
+// visual reconciliation, ambiguous/self chat-command refusal:
+// +~1.9KB raw/+~0.6KB gzip shell, +~1.9KB precache. No new
+// files/assets/requests/draw calls. Minimal raise to measured +~100B.
+// +§47 (2026-12-24): client gameplay/beta/a11y/security batch — modal
+// simulation/input holds + dialog stack/focus, endless reset-leak and
+// modifier/weekly honesty, MP authority/corpse/bar/boss-death/blessing
+// extract/timeout, preserved exact-copy race, dynamic-import retry,
+// clip cap, leaderboard name/fetch/rank/level names, spoils pool merge:
+// +~16.4KB raw/+~5.4KB gzip shell, +~16.4KB precache. No new
+// files/assets/requests/draw calls. Minimal raise to measured +~100B.
+// +§48 i18n batch (2026-12-24): boss-pattern/Samson/escape/growth-card
+// instruction i18n (92 keys, Yorùbá draft lazy/precached in i18n.js),
+// loadout action aria + remap/sprint/push-mode label fixes:
+// +~4.8KB raw/+~1.4KB gzip shell, +~23.0KB precache incl. dictionary.
+// No new files/assets/requests/draw calls. Minimal raise +~100B.
+budget('initial shell+code raw', shellRaw, 1970700); // §48 as above
+budget('initial shell+code gzip', shellGzip, 546900); // §48 as above
 budget('initial static modules', graph.size, 20, 'files');
 if ([...graph].some(f => f.includes('postprocessing'))) { console.error('  ✗ post-processing leaked into static import graph (Low must not download it)'); errors++; }
 else console.log('  ✓ post-processing is dynamic-import only (Low initial graph excludes it)');
@@ -282,7 +299,7 @@ function swList(name) {
   return block ? [...block[1].matchAll(/'\.\/([^']+)'/g)].map(m => m[1]).filter(f => fs.existsSync(path.join(ROOT, f))) : [];
 }
 const precache = swList('PRECACHE');
-budget('service-worker critical precache raw', precache.reduce((n, f) => n + fileBytes(f), 0), 3813800); // §45 recovery/LOS/i18n (see above)
+budget('service-worker critical precache raw', precache.reduce((n, f) => n + fileBytes(f), 0), 3855400); // §48 i18n batch (see above)
 budget('service-worker critical precache files', precache.length, 33, 'files'); // §44 +hero/post chain
 const precacheOptional = swList('PRECACHE_OPTIONAL');
 budget('service-worker optional precache raw (icons/credits, post-load)', precacheOptional.reduce((n, f) => n + fileBytes(f), 0), 51000); // §44 tightened: hero/post now critical

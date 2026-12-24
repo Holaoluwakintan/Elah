@@ -108,6 +108,9 @@ class LeaderboardStore {
     if (this.loadError) throw this.loadError;
     const before = JSON.stringify(this.data);
     const result = fn();
+    // No-op mutations (e.g. hiding an already-hidden score during
+    // pending-intent reconcile) must not persist or churn the backup.
+    if (JSON.stringify(this.data) === before) return result;
     try { this._persist(); }
     catch (e) { this.data = JSON.parse(before); throw e; }
     return result;
@@ -214,6 +217,11 @@ class LeaderboardStore {
   adminListScores(limit = 200) {
     if (this.loadError) throw this.loadError;
     return this.data.scores.slice(0, clampLimit(limit, 200, 1000)).map(s => ({ ...s }));
+  }
+  getScore(id) {
+    if (this.loadError) throw this.loadError;
+    const score = this.data.scores.find(s => s.id === id);
+    return score ? { ...score } : null;
   }
   setScoreHidden(id, hidden) {
     if (this.loadError) throw this.loadError;

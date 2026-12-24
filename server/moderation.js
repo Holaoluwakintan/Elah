@@ -97,6 +97,9 @@ const MAX_REPORTS = 1000;
 const MAX_ACTIONS = 2000;
 const MAX_AUDIT = 1000;
 const MAX_SCORE_FLAGS = 1000;
+const MAX_ADMIN_INTENTS = 500;
+const MAX_IDEMPOTENCY = 500;
+const IDEMPOTENCY_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const MAX_STORE_BYTES = 8 * 1024 * 1024;
 
 function trimReports(reports, cap = MAX_REPORTS) {
@@ -137,6 +140,28 @@ function trimScoreFlags(flags, cap = MAX_SCORE_FLAGS) {
   return Object.fromEntries(entries.slice(-cap));
 }
 
+function _hashKey(value) {
+  return crypto.createHash('sha256').update(String(value)).digest('hex');
+}
+function _validIdempotencyKey(key) {
+  return key === undefined || key === null || key === '' ||
+    (typeof key === 'string' && key.length >= 8 && key.length <= 128 && !/[\u0000-\u001f\u007f]/.test(key));
+}
+function _pruneIdempotency(map, now = Date.now()) {
+  const entries = Object.entries(map || {})
+    .filter(([k, v]) => /^[a-f0-9]{64}$/.test(k) && v && typeof v === 'object' &&
+      /^[a-f0-9]{64}$/.test(v.fingerprint || '') && Number.isFinite(v.at) &&
+      v.at + IDEMPOTENCY_TTL_MS > now && Number.isInteger(v.status))
+    .sort((a, b) => a[1].at - b[1].at);
+  return Object.fromEntries(entries.slice(-MAX_IDEMPOTENCY));
+}
+function _validIntent(a) {
+  return a && typeof a.id === 'string' && a.id.length <= 64 &&
+    (a.action === 'hide_score' || a.action === 'restore_score') &&
+    typeof a.scoreId === 'string' && a.scoreId.length >= 1 && a.scoreId.length <= 64 &&
+    typeof a.hidden === 'boolean' && Number.isFinite(a.at);
+}
+
 class ModerationStore {
   constructor(dataDir) {
     this.dir = dataDir;
@@ -146,7 +171,7 @@ class ModerationStore {
     this.loadError = null;
     try { this.data = this._load(); } catch (e) { this.loadError = e; }
   }
-  _empty() { return { version: 1, reports: [], actions: [], scoreFlags: {}, audit: [] }; }
+  _empty() { return { version: 1, reports: [], actions: [], scoreFlags: {}, audit: [], adminIntents: [], idempotency: {} }; }
   _parse(raw) {
     const data = JSON.parse(raw);
     if (!data || data.version !== 1 || !Array.isArray(data.reports) || !Array.isArray(data.actions) ||
@@ -159,6 +184,16 @@ class ModerationStore {
     // Audit trail added after v1 shipped: older stores have no audit key.
     data.audit = (Array.isArray(data.audit) ? data.audit : [])
       .filter(a => a && typeof a.action === 'string' && Number.isFinite(a.at)).slice(-MAX_AUDIT);
+    // Pending cross-store intents + idempotency records (added after v1
+    // shipped; older stores have neither key). Pending intents are never
+    // evicted by the cap on load: a store with more than the cap is
+    // corrupt/hostile and must fail closed rather than silently drop an
+    // unreconciled hide/restore decision.
+    data.adminIntents = Array.isArray(data.adminIntents) ? data.adminIntents.filter(_validIntent) : [];
+    if (data.adminIntents.length > MAX_ADMIN_INTENTS) throw new Error('moderation store has too many pending admin intents');
+    data.idempotency = _pruneIdempotency(
+      data.idempotency && typeof data.idempotency === 'object' && !Array.isArray(data.idempotency)
+        ? data.idempotency : {});
     return data;
   }
   _readBounded(file) {
@@ -210,9 +245,142 @@ class ModerationStore {
     if (this.loadError) throw this.loadError;
     const before = JSON.stringify(this.data);
     const result = fn();
+    // Not-found / no-op mutations must not persist (or churn the backup):
+    // callers return null / leave data untouched and nothing is written.
+    if (JSON.stringify(this.data) === before) return result;
     try { this._persist(); }
     catch (e) { this.data = JSON.parse(before); throw e; }
     return result;
+  }
+  // ---- admin mutation + audit atomicity ----
+  // Every successful admin mutation and its audit entry (plus any
+  // idempotency record) commit in ONE _mutate/persist: a crash or a
+  // failed write can never leave an applied-but-unaudited action, nor
+  // an audit entry for an action that did not apply. Hide/restore also
+  // touch the leaderboard file, so they use a durable pending intent in
+  // this store (below) reconciled against the leaderboard on startup.
+  _auditEntry({ action, actor = 'local-admin', at = Date.now(), detail = '' }) {
+    return {
+      id: crypto.randomBytes(12).toString('base64url'),
+      action: String(action || '').slice(0, 40),
+      actor: stripSpoof(actor).slice(0, 40) || 'local-admin',
+      detail: String(detail || '').replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, 160),
+      at: Number.isFinite(at) ? at : Date.now(),
+    };
+  }
+  _appendAudit(entry) {
+    this.data.audit.push(entry);
+    this.data.audit = this.data.audit.slice(-MAX_AUDIT);
+  }
+  _idemLookup(key, fingerprint, now) {
+    if (!key) return null;
+    const rec = this.data.idempotency[_hashKey(key)];
+    if (!rec) return null;
+    if (rec.at + IDEMPOTENCY_TTL_MS <= now) return null; // expired: treated as new
+    if (rec.fingerprint !== fingerprint) {
+      throw Object.assign(new Error('idempotency key reused with a different request'), { code: 'IDEMPOTENCY_CONFLICT' });
+    }
+    return rec;
+  }
+  _idemStore(key, fingerprint, status, result, at) {
+    if (!key) return;
+    this.data.idempotency[_hashKey(key)] = {
+      fingerprint, status, at,
+      result: JSON.parse(JSON.stringify(result ?? null)),
+    };
+    this.data.idempotency = _pruneIdempotency(this.data.idempotency, at);
+  }
+  // Run one audited admin mutation atomically. `apply` mutates this.data
+  // and returns { result, detail } or null for not-found (no persist, no
+  // audit). Idempotent replay returns the stored result without
+  // re-applying or re-auditing.
+  adminMutate({ action, actor = 'local-admin', at = Date.now(), idempotencyKey = '', fingerprint = '', status = 200, apply }) {
+    if (!_validIdempotencyKey(idempotencyKey)) throw Object.assign(new Error('invalid idempotency key'), { code: 'BAD_IDEMPOTENCY_KEY' });
+    const replay = this._idemLookup(idempotencyKey, fingerprint, at);
+    if (replay) return { result: replay.result, status: replay.status, replayed: true };
+    return this._mutate(() => {
+      const applied = apply();
+      if (!applied) return null;
+      const audit = this._auditEntry({ action, actor, at, detail: applied.detail || '' });
+      this._appendAudit(audit);
+      this._idemStore(idempotencyKey, fingerprint, status, applied.result, at);
+      return { result: applied.result, status, replayed: false, audit };
+    });
+  }
+  get pendingIntentCount() { return this.healthy ? this.data.adminIntents.length : 0; }
+  // Durable intent for a leaderboard hide/restore, written BEFORE the
+  // leaderboard file is touched. Reconcile rolls it forward (apply +
+  // audit + idempotency in one persist) so a crash in either window —
+  // before the leaderboard write or before the audit write — converges
+  // to exactly one applied, audited mutation.
+  beginScoreVisibilityIntent({ action, scoreId, hidden, actor = 'local-admin', at = Date.now(), idempotencyKey = '', fingerprint = '' }) {
+    if (!_validIdempotencyKey(idempotencyKey)) throw Object.assign(new Error('invalid idempotency key'), { code: 'BAD_IDEMPOTENCY_KEY' });
+    const replay = this._idemLookup(idempotencyKey, fingerprint, at);
+    if (replay) return { replayed: true, result: replay.result, status: replay.status };
+    if (idempotencyKey) {
+      const pending = this.data.adminIntents.find(i => i.idempotencyKeyHash === _hashKey(idempotencyKey));
+      if (pending) {
+        if (pending.fingerprint !== fingerprint) {
+          throw Object.assign(new Error('idempotency key reused with a different request'), { code: 'IDEMPOTENCY_CONFLICT' });
+        }
+        return { replayed: false, intent: pending, resumed: true };
+      }
+    }
+    if (this.data.adminIntents.length >= MAX_ADMIN_INTENTS) {
+      throw Object.assign(new Error('too many pending admin intents'), { code: 'ADMIN_INTENTS_FULL' });
+    }
+    return this._mutate(() => {
+      const intent = {
+        id: crypto.randomBytes(12).toString('base64url'),
+        action, scoreId: String(scoreId).slice(0, 64), hidden: !!hidden,
+        actor: stripSpoof(actor).slice(0, 40) || 'local-admin',
+        at, fingerprint,
+        idempotencyKeyHash: idempotencyKey ? _hashKey(idempotencyKey) : '',
+      };
+      this.data.adminIntents.push(intent);
+      return { replayed: false, intent };
+    });
+  }
+  completeScoreVisibilityIntent(intentId, result, at = Date.now()) {
+    return this._mutate(() => {
+      const i = this.data.adminIntents.findIndex(x => x.id === intentId);
+      if (i === -1) return null;
+      const [intent] = this.data.adminIntents.splice(i, 1);
+      const audit = this._auditEntry({ action: intent.action, actor: intent.actor, at: intent.at, detail: `score ${intent.scoreId}` });
+      this._appendAudit(audit);
+      if (intent.idempotencyKeyHash) {
+        this.data.idempotency[intent.idempotencyKeyHash] = {
+          fingerprint: intent.fingerprint, status: 200, at: intent.at,
+          result: JSON.parse(JSON.stringify(result ?? null)),
+        };
+        this.data.idempotency = _pruneIdempotency(this.data.idempotency, at);
+      }
+      return { intent, audit };
+    });
+  }
+  abortScoreVisibilityIntent(intentId) {
+    return this._mutate(() => {
+      const i = this.data.adminIntents.findIndex(x => x.id === intentId);
+      if (i === -1) return null;
+      return this.data.adminIntents.splice(i, 1)[0];
+    });
+  }
+  // Roll every pending hide/restore intent forward against the
+  // leaderboard store. Intents whose score no longer exists are dropped
+  // without an audit entry (no mutation ever applied). Returns the
+  // number reconciled; throws on persist failure with the intent left
+  // pending for the next attempt. Caller must hold the instance lock.
+  reconcileScoreVisibilityIntents(store, at = Date.now()) {
+    let done = 0;
+    for (const intent of [...this.data.adminIntents]) {
+      const score = store.getScore(intent.scoreId);
+      if (!score) { this.abortScoreVisibilityIntent(intent.id); done++; continue; }
+      const updated = store.setScoreHidden(intent.scoreId, intent.hidden);
+      if (!updated) { this.abortScoreVisibilityIntent(intent.id); done++; continue; }
+      this.completeScoreVisibilityIntent(intent.id, { score: updated }, at);
+      done++;
+    }
+    return done;
   }
   addReport(report) {
     const reporterSessionHash = report.reporterSessionId ? sessionHash(report.reporterSessionId) : '';
@@ -249,35 +417,37 @@ class ModerationStore {
       return entry;
     });
   }
-  setReportStatus(id, status, note, at) {
-    return this._mutate(() => {
-      const report = this.data.reports.find(r => r.id === id);
-      if (!report) return null;
-      report.status = status;
-      report.resolvedAt = at;
-      report.resolution = note || '';
-      return report;
-    });
+  _applyReportStatus(id, status, note, at) {
+    const report = this.data.reports.find(r => r.id === id);
+    if (!report) return null;
+    report.status = status;
+    report.resolvedAt = at;
+    report.resolution = note || '';
+    return report;
   }
-  addAction({ action, targetName = '', targetSessionHash = '', minutes = 0, note = '', at = Date.now(), actor = 'local-admin' }) {
-    return this._mutate(() => {
-      const entryMinutes = Math.max(0, Math.min(525600, Math.floor(minutes) || 0));
-      const entry = {
-        id: crypto.randomBytes(12).toString('base64url'),
-        action,
-        targetName: stripSpoof(targetName).slice(0, 40),
-        targetNameKey: compactForFilter(targetName),
-        targetSessionHash: String(targetSessionHash || ''),
-        minutes: entryMinutes,
-        note: stripSpoof(note).slice(0, 240),
-        actor: stripSpoof(actor).slice(0, 40) || 'local-admin',
-        at,
-        expiresAt: entryMinutes > 0 ? at + entryMinutes * 60000 : null,
-      };
-      this.data.actions.push(entry);
-      this.data.actions = trimActions(this.data.actions, MAX_ACTIONS, at);
-      return entry;
-    });
+  setReportStatus(id, status, note, at) {
+    return this._mutate(() => this._applyReportStatus(id, status, note, at));
+  }
+  _applyAction({ action, targetName = '', targetSessionHash = '', minutes = 0, note = '', at = Date.now(), actor = 'local-admin' }) {
+    const entryMinutes = Math.max(0, Math.min(525600, Math.floor(minutes) || 0));
+    const entry = {
+      id: crypto.randomBytes(12).toString('base64url'),
+      action,
+      targetName: stripSpoof(targetName).slice(0, 40),
+      targetNameKey: compactForFilter(targetName),
+      targetSessionHash: String(targetSessionHash || ''),
+      minutes: entryMinutes,
+      note: stripSpoof(note).slice(0, 240),
+      actor: stripSpoof(actor).slice(0, 40) || 'local-admin',
+      at,
+      expiresAt: entryMinutes > 0 ? at + entryMinutes * 60000 : null,
+    };
+    this.data.actions.push(entry);
+    this.data.actions = trimActions(this.data.actions, MAX_ACTIONS, at);
+    return entry;
+  }
+  addAction(args) {
+    return this._mutate(() => this._applyAction(args));
   }
   _active(kind, { name = '', sessionId = '', hash = '' } = {}, at = Date.now()) {
     const nameKey = compactForFilter(name);
@@ -293,29 +463,26 @@ class ModerationStore {
   }
   isMuted(identity, at) { return this.healthy && this._active('mute', identity, at); }
   isBlocked(identity, at) { return this.healthy && this._active('block', identity, at); }
+  _applyScoreFlag(scoreId, flagged, note, at) {
+    if (flagged) {
+      this.data.scoreFlags[scoreId] = { flaggedAt: at, note: note || '' };
+      this.data.scoreFlags = trimScoreFlags(this.data.scoreFlags); // bounded; oldest flags evict first
+    } else delete this.data.scoreFlags[scoreId];
+    return { scoreId, flagged: flagged ? !!this.data.scoreFlags[scoreId] : false };
+  }
   setScoreFlag(scoreId, flagged, note, at) {
-    return this._mutate(() => {
-      if (flagged) {
-        this.data.scoreFlags[scoreId] = { flaggedAt: at, note: note || '' };
-        this.data.scoreFlags = trimScoreFlags(this.data.scoreFlags); // bounded; oldest flags evict first
-      } else delete this.data.scoreFlags[scoreId];
-      return { scoreId, flagged: flagged ? !!this.data.scoreFlags[scoreId] : false };
-    });
+    return this._mutate(() => this._applyScoreFlag(scoreId, flagged, note, at));
   }
   // Append-only record of successful admin mutations (who/what/when).
   // Bounded strings only; never stores tokens, notes beyond the action
   // record itself, or raw session ids. Capped so it cannot grow the store.
-  recordAudit({ action, actor = 'local-admin', at = Date.now(), detail = '' }) {
+  // Legacy standalone audit append. Admin paths must use adminMutate /
+  // the score-visibility intent flow so mutation+audit commit together;
+  // this remains only for compatibility with older callers/tests.
+  recordAudit(args) {
     return this._mutate(() => {
-      const entry = {
-        id: crypto.randomBytes(12).toString('base64url'),
-        action: String(action || '').slice(0, 40),
-        actor: String(actor || 'local-admin').slice(0, 40),
-        detail: String(detail || '').replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, 160),
-        at: Number.isFinite(at) ? at : Date.now(),
-      };
-      this.data.audit.push(entry);
-      this.data.audit = this.data.audit.slice(-MAX_AUDIT);
+      const entry = this._auditEntry(args);
+      this._appendAudit(entry);
       return entry;
     });
   }
@@ -328,6 +495,7 @@ class ModerationStore {
       actions: this.data.actions.slice(-n).reverse(),
       scoreFlags: { ...this.data.scoreFlags },
       audit: this.data.audit.slice(-n).reverse(),
+      pendingIntents: this.data.adminIntents.map(i => ({ ...i })),
     };
   }
 }
@@ -337,4 +505,5 @@ module.exports = {
   isReservedName, sessionHash, cleanNote, stripSpoof, ModerationStore,
   trimReports, trimActions, trimScoreFlags,
   MAX_REPORTS, MAX_ACTIONS, MAX_AUDIT, MAX_SCORE_FLAGS,
+  MAX_ADMIN_INTENTS, MAX_IDEMPOTENCY, IDEMPOTENCY_TTL_MS,
 };

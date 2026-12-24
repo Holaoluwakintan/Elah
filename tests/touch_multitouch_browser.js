@@ -138,6 +138,14 @@ const SCENARIO = `(async () => {
   document.querySelector('#remap-grid button[data-remap="forward"]').click();
   window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyU', bubbles: true, cancelable: true }));
   out.remappedForward = window.__elah.settings().remap.forward;
+  // §47: a visible menu owns the keyboard — movement keys must not leak
+  // into gameplay behind it. Hide the menu (QA setup) to prove the remap
+  // itself drives movement once no UI screen is open.
+  window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyU', bubbles: true }));
+  await new Promise(r => setTimeout(r, 150));
+  out.kySuppressedInMenu = inp().ky;
+  window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyU', bubbles: true }));
+  document.querySelectorAll('.screen.show').forEach(el => el.classList.remove('show'));
   window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyU', bubbles: true }));
   await new Promise(r => setTimeout(r, 150));
   out.kyRemappedForward = inp().ky;
@@ -146,6 +154,7 @@ const SCENARIO = `(async () => {
   await new Promise(r => setTimeout(r, 150));
   out.kyArrowAlias = inp().ky;
   window.dispatchEvent(new KeyboardEvent('keyup', { code: 'ArrowUp', bubbles: true }));
+  document.getElementById('menu').classList.add('show');
   document.getElementById('remap-reset').click();
   out.forwardAfterReset = window.__elah.settings().remap.forward;
   out.cameraRightAfterReset = window.__elah.settings().remap.cameraRight;
@@ -255,7 +264,7 @@ async function main() {
       touchOpacityApplied: r.touchOpacitySetting === 0.5 && r.attackOpacity === '0.5' && r.hudOpacity !== '0.5',
       pushToggleLatches: r.pushLatchedAfterTap === true && r.pushLatchAfterTwoFingers === false && r.pushRelatchedAfterTap === true && r.pushUnlatchedAfterSecondTap === false,
       sprintToggleEscapeOnly: r.sprintLatchedAfterTap === false && r.sprintLatchedAfterMovingMenuTap === false,
-      movementRemapWorks: r.remappedForward === 'KeyU' && r.kyRemappedForward === -1 && r.kyArrowAlias === -1,
+      movementRemapWorks: r.remappedForward === 'KeyU' && r.kySuppressedInMenu === 0 && r.kyRemappedForward === -1 && r.kyArrowAlias === -1,
       remapResetRestores: r.forwardAfterReset === 'KeyW' && r.cameraRightAfterReset === 'KeyE',
       gyroHonestNA: r.gyroBtn === 'N/A' && r.gyroState && r.gyroState.listening === false,
       oneHandRightCluster: r.oneRightSetting === 'one-right' && r.oneRight.every(x => x > r.mid),

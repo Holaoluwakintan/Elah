@@ -1308,11 +1308,48 @@ code, not a public-online launch.
 - Perf ceilings: shell +~20.7KB raw/+~6.3KB gzip, critical precache
   +~28.3KB incl. dictionary (recovery/LOS/remap/audit code). No new
   assets/requests/draw calls. Minimal raise to measured +~100B.
+- Still open after §45 (not claimed fixed): true multi-instance
+  rooms/stores (hosting/database decision), admin mutation+audit
+  atomicity, local block/mute stable identity, projectile impact
+  events/terrain-height enemy centres, boss-pattern/Samson/escape/
+  growth-card instruction i18n subset. Yorùbá native review and
+  human/device/SR evidence still required.
+
+### §46 — admin atomicity, pairwise block keys, projectile terrain/impact (2026-12-24)
+- Admin mutation + audit + idempotency record commit in one persist;
+  hide/restore use durable pending intent + roll-forward reconcile;
+  CLI takes instance lock; not-found persists nothing.
+- Local block/mute uses pairwise HMAC keys (`peer_block_keys`), stable
+  for a session pair across reconnects/rooms without exposing session
+  identity; legacy ephemeral lists pruned; ambiguous/self refused.
+- Server projectiles use exact terrain-height enemy/boss centres,
+  gravity, sphere-entry/cover/terrain/range stepping, and exactly-one
+  impact/rejected reconciliation. HTTP API shares `onlineReady()`;
+  stale-lock takeover and fresh-room seq baseline hardened.
+
+### §47 — modal/input holds, endless/MP authority, audit fixes (2026-12-24)
+- Endless blessing/reset leaks cleared; modal dialog stack holds SP
+  simulation/input, Enter/Space no longer leak into gameplay, Escape
+  does not stack pause, focus restore is stack-aware.
+- MP invite first render, preserved-save confirm identity, dynamic
+  import retry/degrade, MP visual-only stones/boss authority, corpse/
+  bar/boss-death/blessing reconciliation and unanimous extraction.
+- Exact client cover interval, clip cap/error, SW `/healthz` bypass,
+  leaderboard name/fetch/rank/36 level names, spoils pool merge,
+  real endless modifiers/weekly derivation, static compression
+  q-values/cache/HEAD/ETag handling.
+
+### §48 — boss/Samson/escape/growth-card i18n (2026-12-24)
+- 92 keys added (636 -> 728 EN/Yorùbá DRAFT): boss-pattern
+  names/tells + champion toasts, Samson counsel/finale/toasts +
+  loadout action aria + Spirit status, escape instruction/tips/
+  buttons/toasts, growth-card who/objective/hazard/champion/tips/
+  BEGIN/stage/Stephen/prayer. Names/scripture/story/places stay
+  English; remap/touch/sprint/push-mode labels fixed; EN
+  byte-identical guards, ratchet expansions, review sheet regenerated
+  and drift-checked in `npm test`.
 - Still open (not claimed fixed): true multi-instance rooms/stores
-  (hosting/database decision), admin mutation+audit atomicity, local
-  block/mute stable identity, projectile impact events/terrain-height
-  enemy centres, boss-pattern/Samson/escape/growth-card instruction
-  i18n subset. Yorùbá native review and human/device/SR evidence still
-  required. Public online remains hidden/disabled; nothing merged,
-  deployed, signed, submitted, spent or contacted; no character
-  tweaking; P0-6 undecided.
+  (hosting/database decision), Yorùbá native review, human/device/SR
+  evidence, character commission route, P0-6 freeze/version/link.
+  Public online remains hidden/disabled; nothing merged, deployed,
+  signed, submitted, spent or contacted; no character tweaking.

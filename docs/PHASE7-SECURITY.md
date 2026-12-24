@@ -185,7 +185,7 @@ request, textContent rendering, session + `/ws` client).
 | Variable | Meaning |
 |---|---|
 | `ELAH_ONLINE=1` | Local-dev opt-in for API/WebSocket. Anything else = off. |
-| `ELAH_SINGLE_INSTANCE=1` | Required with online: operator asserts exactly one instance. Rooms are in-memory and stores whole-file JSON; a heartbeat lock on the data dir makes a second process fail online/admin closed. Not multi-instance support. |
+| `ELAH_SINGLE_INSTANCE=1` | Required with online: operator asserts exactly one instance. Rooms are in-memory and stores whole-file JSON; a heartbeat lock on the data dir makes a second process fail online/admin closed. The HTTP API and WebSocket share the same `onlineReady` gate (assertion + lock + secret + healthy stores + verified bundle/dev-source), and stale-lock takeover verifies the moved lock is the observed stale one (restoring a rival's fresh lock) instead of stealing it. Not multi-instance support. |
 | `ELAH_HMAC_SECRET` | Required when online; ≥32 chars; environment only. |
 | `ELAH_DATA_DIR` | Leaderboard/nonce storage dir (default `./.elah-data`). |
 | `ELAH_ALLOWED_ORIGINS` | Comma-separated exact origins allowed cross-origin. |

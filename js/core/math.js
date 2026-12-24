@@ -39,8 +39,15 @@ export function segmentCylinderHitT(a, b, c, top, bottom = -2) {
     t1 = Math.min(1, (-B + root) / (2 * A));
     if (t0 > t1) return null;
   }
-  const y0 = a.y + (b.y - a.y) * t0, y1 = a.y + (b.y - a.y) * t1;
-  return Math.max(Math.min(y0, y1), bottom) <= Math.min(Math.max(y0, y1), top) ? t0 : null;
+  // Intersect the horizontal inside-cylinder interval with the exact
+  // sub-interval where the segment's height is within [bottom, top]:
+  // a descending shot can enter the cylinder above the cover and only
+  // reach its height part-way through, so t0 is not always the hit.
+  const dy = b.y - a.y;
+  if (Math.abs(dy) < 1e-12) return a.y >= bottom && a.y <= top ? t0 : null;
+  const tyA = (bottom - a.y) / dy, tyB = (top - a.y) / dy;
+  const lo = Math.max(t0, Math.min(tyA, tyB)), hi = Math.min(t1, Math.max(tyA, tyB));
+  return lo <= hi ? lo : null;
 }
 export function earliestCoverT(a, b, cover, topOf) {
   let best = null;

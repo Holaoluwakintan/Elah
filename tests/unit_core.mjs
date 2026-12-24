@@ -232,7 +232,7 @@ test('upgrade/wave tables: run mapping preserved, runs 7-12 have no waves', () =
   for (let run = 1; run <= 6; run++) assert.ok(wavesForRun(run).length >= 2);
 });
 
-import { blessingChoices, dailySeed, endlessWavePlan, runScore, masteryStars, encodeChallenge, decodeChallenge, weeklyBoss, seasonFor, sortGroupScores, analyticsEvent, BOOK2_CHAPTERS, BOOK3_CHAPTERS, GROWTH_CHAPTERS, ENDLESS_VARIANTS, dailyVariant, endlessVariant, seasonObjectives, cosmeticTitle, encodeGroup, decodeGroup, mergeGroupScores, analyticsFunnel, OBJECTIVE_SPECS, objectiveSpec, objectiveTick, bossPatternFor, effortProfile, perfSummary } from '../js/core/growth.js';
+import { blessingChoices, dailySeed, endlessWavePlan, runScore, masteryStars, encodeChallenge, decodeChallenge, weeklyBoss, weeklyBossForWeek, ENDLESS_MODIFIERS, seasonFor, sortGroupScores, analyticsEvent, BOOK2_CHAPTERS, BOOK3_CHAPTERS, GROWTH_CHAPTERS, ENDLESS_VARIANTS, dailyVariant, endlessVariant, seasonObjectives, cosmeticTitle, encodeGroup, decodeGroup, mergeGroupScores, analyticsFunnel, OBJECTIVE_SPECS, objectiveSpec, objectiveTick, bossPatternFor, effortProfile, perfSummary } from '../js/core/growth.js';
 test('growth: deterministic daily/endless/blessings and scoring', () => {
   assert.equal(dailySeed(new Date('2026-12-23T12:00:00Z')), 'elah-daily-2026-12-23');
   assert.deepEqual(endlessWavePlan('seed',5), endlessWavePlan('seed',5));
@@ -574,8 +574,13 @@ test('shared names: zero-width/bidi spoof characters are stripped', () => {
 });
 
 test('net client: close-before-open rejects (no hung connect), corrupt storage sanitised', async () => {
-  const store = (init) => { const m = new Map(Object.entries(init)); return { getItem: k => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)) }; };
-  globalThis.localStorage = store({ elah_mp_blocked: '"abc"', elah_mp_muted: '["ok-id",42]' });
+  const store = (init) => { const m = new Map(Object.entries(init)); return { getItem: k => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)), removeItem: k => m.delete(k), _map: m }; };
+  const keptKey = 'A'.repeat(43);
+  globalThis.localStorage = store({
+    elah_mp_blocked: '["p1_oldplayerid"]', elah_mp_muted: '["p2_oldplayerid"]',
+    elah_mp_blocked_v2: JSON.stringify([keptKey, 'not-a-key', keptKey, 42]),
+    elah_mp_muted_v2: '"abc"',
+  });
   globalThis.sessionStorage = store({ elah_mp_seq: '1e999' });
   globalThis.location = { protocol: 'http:', host: 'elah.test' };
   globalThis.fetch = async () => ({ ok: true });
@@ -592,8 +597,39 @@ test('net client: close-before-open rejects (no hung connect), corrupt storage s
   try {
     const { NET } = await import('../js/net.js?net-test=1');
     assert.equal(NET.seq, 0, 'Infinity seq from corrupt storage is reset, not pinned');
-    assert.deepEqual([...NET.blocked], [], 'non-array blocked list is not a char set');
-    assert.deepEqual([...NET.muted], ['ok-id']);
+    // Legacy playerId lists cannot map to pairwise keys: pruned, not kept.
+    assert.deepEqual([...NET.blocked], [keptKey], 'v2 keys validated/deduped, legacy playerIds pruned');
+    assert.deepEqual([...NET.muted], [], 'non-array muted list is not a char set');
+    assert.equal(globalThis.localStorage.getItem('elah_mp_blocked'), null, 'legacy key removed');
+    assert.deepEqual(JSON.parse(globalThis.localStorage.getItem('elah_mp_blocked_v2')), [keptKey], 'pruned list rewritten');
+    // Pairwise-key block flow: self/unknown refused, delivered key stored,
+    // chat from a blocked key hidden, unblock restores.
+    NET.playerId = 'pSelf';
+    assert.equal(NET.blockPlayer('pSelf'), false, 'cannot block self');
+    assert.equal(NET.blockPlayer('pUnknown'), false, 'no key delivered yet: nothing stored');
+    const bobKey = 'B'.repeat(43);
+    NET.handleMessage({ type: 'peer_block_keys', keys: { pBob: bobKey, pSelf: 'C'.repeat(43) } });
+    assert.equal(NET.peerBlockKeys.has('pSelf'), false, 'own key never stored');
+    assert.equal(NET.blockPlayer('pBob'), true);
+    assert.ok(NET.blocked.has(bobKey) && !NET.blocked.has('pBob'), 'key stored, not playerId');
+    const chats = [];
+    NET.on('chat', m => chats.push(m.text));
+    NET.handleMessage({ type: 'chat', senderId: 'pBob', name: 'Bob', text: 'hidden' });
+    NET.handleMessage({ type: 'chat', senderId: 'pOther', name: 'Cy', text: 'shown' });
+    assert.deepEqual(chats, ['shown']);
+    assert.equal(NET.unblockPlayer('pBob'), true);
+    NET.handleMessage({ type: 'chat', senderId: 'pBob', name: 'Bob', text: 'back' });
+    assert.deepEqual(chats, ['shown', 'back']);
+    // Fresh-room seq baseline adopts exactly; resume only raises.
+    NET.seq = 500000;
+    NET.handleMessage({ type: 'room_joined', playerId: 'pSelf', lastSeq: 500000, room: { code: 'ABCD2345', players: [], revision: 1 } });
+    assert.equal(NET.seq, 500000);
+    NET.seq = 500000;
+    NET.adoptFreshSeq(-1);
+    assert.equal(NET.seq, 0, 'fresh slot baseline resets a stale persisted seq');
+    NET.seq = 50;
+    NET.adoptSeq(10);
+    assert.equal(NET.seq, 50, 'resume adoption never lowers seq (replay stays duplicate)');
     await assert.rejects(NET.connect(), /closed/, 'socket closing before open settles the attempt');
     mode = 'open';
     await NET.connect(); // retry is a fresh attempt, not the hung promise
@@ -708,4 +744,96 @@ test('projectile LOS: cylinder cover respects height, earliest entry wins', () =
   const game = fs.readFileSync(new URL('../js/game.js', import.meta.url), 'utf8');
   assert.match(game, /projectileCoverT\(prev, p\)/, 'stones/arrows swept against cover');
   assert.match(game, /pickTarget\(32, 1\.9, true\)/, 'sling aim assist requires line of sight');
+});
+
+test('segmentCylinderHitT: exact interval when height enters span mid-crossing', () => {
+  const cover = { x: 0, z: 0, r: 1 };
+  // Descending shot: above the 1.0 top at horizontal entry (t=1/3,
+  // y=1.53), reaches y=1.0 at t=0.6 while still inside the radius.
+  const t = segmentCylinderHitT({x:-3,y:2.2,z:0},{x:3,y:0.2,z:0},cover,1.0);
+  assert.ok(Math.abs(t - 0.6) < 1e-9, `entry at height crossing, got ${t}`);
+  // Descending shot that only reaches cover height after exiting the
+  // radius: no hit (old code returned the horizontal entry).
+  assert.equal(segmentCylinderHitT({x:-3,y:3,z:0},{x:3,y:0.9,z:0},cover,1.0), null);
+  // Ascending shot leaving the span before horizontal entry: no hit.
+  assert.equal(segmentCylinderHitT({x:-3,y:0.2,z:0},{x:3,y:3,z:0},cover,1.0), null);
+  // Start inside the cylinder within span: t=0.
+  assert.equal(segmentCylinderHitT({x:0,y:0.5,z:0},{x:3,y:0.5,z:0},cover,1.0), 0);
+  // Horizontal at exactly top height counts as blocked.
+  assert.ok(segmentCylinderHitT({x:-3,y:1,z:0},{x:3,y:1,z:0},cover,1.0) !== null);
+});
+
+test('press queue clear discards buffered gameplay presses', () => {
+  const q = createPressQueue(() => 10, ['attack', 'dodge']);
+  q.press('attack'); q.press('dodge');
+  q.clear();
+  assert.equal(q.take('attack', 1), false);
+  assert.equal(q.take('dodge', 1), false);
+  q.press('attack');
+  assert.equal(q.take('attack', 1), true, 'fresh press after clear still works');
+});
+
+test('endless modifiers: forced weekly modifier and Archers rain composition', () => {
+  for (const m of ENDLESS_MODIFIERS) {
+    assert.equal(endlessWavePlan('seed', 4, null, m).modifier, m, `forced ${m}`);
+  }
+  assert.equal(endlessWavePlan('seed', 4, null, 'bogus').modifier !== 'bogus', true, 'invalid forced modifier ignored');
+  const rain = endlessWavePlan('seed', 4, null, 'Archers’ rain');
+  const archers = rain.list.filter(([k]) => k === 'archer').length;
+  assert.ok(archers >= Math.floor(rain.list.length / 2) - 1, `archers reshaped list: ${archers}/${rain.list.length}`);
+  const plain = endlessWavePlan('seed', 4, null, 'None');
+  assert.ok(archers > plain.list.filter(([k]) => k === 'archer').length, 'rain has more archers than None');
+});
+
+test('weekly boss derives from its own week (past-week challenge seeds)', () => {
+  const wb = weeklyBossForWeek(123);
+  assert.equal(wb.week, 123);
+  assert.equal(wb.seed, 'elah-week-123');
+  assert.ok(ENDLESS_MODIFIERS.includes(wb.modifier) && wb.modifier !== 'None');
+  assert.deepEqual(weeklyBossForWeek(123), wb, 'deterministic per week');
+  const now = weeklyBoss(new Date('2026-12-23T12:00:00Z'));
+  assert.deepEqual(weeklyBossForWeek(now.week), now, 'weeklyBoss delegates to its week');
+});
+
+test('client batch: modal/input/endless/MP/leaderboard/clip invariants', () => {
+  const game = fs.readFileSync(new URL('../js/game.js', import.meta.url), 'utf8');
+  // Modal hold + Enter/Space/Escape ownership
+  assert.match(game, /function modalHoldOpen\(\)/, 'modal simulation hold exists');
+  assert.match(game, /const modalHold = typeof modalHoldOpen/, 'frame holds simulation behind panels');
+  assert.match(game, /anyUiScreenOpen\(\)\) \{ _suppressedKeys\.add/, 'dialog owns keyboard, presses suppressed');
+  assert.match(game, /Escape belongs to the topmost dialog alone/, 'Escape cannot stack pause');
+  assert.match(game, /const _dialogStack = \[\]/, 'open-order dialog stack');
+  // Endless reset leaks
+  assert.match(game, /G\.blessings=\[\];G\.blessingMods=\{dmg:1/, 'exitEndless clears blessings/mods');
+  assert.match(game, /G\.isEndless\?G\.blessingMods:null/, 'blessing mods only apply inside endless');
+  assert.match(game, /P\._rage=false;P\._rageFx=false;P\.parryWindow=0\.24/, 'rage cleared on transitions');
+  // MP authority
+  assert.match(game, /Multiplayer: intent only/, 'staffHit sends intent only in MP');
+  assert.match(game, /Net stones \(own optimistic \+ peers'\) are visual-only/, 'net stones visual-only');
+  assert.match(game, /function killServerBoss\(\)/, 'server boss death reconciliation');
+  assert.match(game, /msg\.enemyId === 'boss'/, 'enemy_died boss handled');
+  assert.match(game, /killEnemy\(e, \{ server: true \}\)/, 'server corpse without local economy');
+  assert.match(game, /EXTRACT WITH HONOUR/, 'MP extract offered');
+  assert.match(game, /window\._renderMpBlessing=renderMpBlessing/, 'resume renders blessing panel');
+  // Invite first render: section created before wiring copy handler
+  const inviteSection = game.indexOf("let inviteSection = $('mp-invite-section')");
+  const inviteWire = game.indexOf("const inviteLinkEl = $('mp-invite-link')");
+  assert.ok(inviteSection > 0 && inviteWire > inviteSection, 'invite section exists before wiring');
+  // Preserved exact-copy race
+  assert.match(game, /if \(raw !== confirmedRaw\)/, 'restore verifies exact confirmed copy');
+  assert.match(game, /if \(nowRaw !== raw\)/, 'delete verifies exact confirmed copy');
+  // Dynamic import retry
+  assert.match(game, /netLoadPromise=null;throw e/, 'net import failure clears cached rejection');
+  assert.match(game, /_mpUiInitDone/, 'MP UI init retry guard');
+  // Clip cap/error
+  assert.match(game, /videoBitsPerSecond:2500000/, 'clip bitrate capped');
+  assert.match(game, /rec\.onerror/, 'clip recorder error handled');
+  assert.match(game, /capHit\|\|!chunks\.length/, 'oversize/empty clip never shared');
+  // Leaderboard
+  assert.match(game, /FOR THIS CHAPTER IN THE HALL OF VALOR/, 'rank wording is per-chapter');
+  assert.match(game, /Promise\.allSettled\(\[board\('kills'\), board\('speed'\)\]\)/, 'partial leaderboard failure renders');
+  assert.match(game, /Competition ranking: tied primary metric/, 'tied ranks share medal');
+  assert.match(game, /for \(const l of LEVEL_ORDER\) if \(!LEVEL_NAMES\[l\.run\]\)/, 'all 36 level names');
+  // Spoils pool merge
+  assert.match(game, /merge the value into a live spoil/, 'spoils pool exhaustion preserves economy');
 });

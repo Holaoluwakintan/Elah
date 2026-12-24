@@ -191,3 +191,12 @@ test('PWA critical precache includes hero/post; hash covers runtime + SW logic',
     assert.notEqual(stampSwCache(dir),first,'SW logic change rekeys cache');
   }finally{fs.rmSync(dir,{recursive:true,force:true});}
 });
+
+test('PWA fetch: /healthz and /api/ are never handled or cached', async()=>{
+  const {handlers}=loadSw();
+  for(const url of ['https://elah.test/healthz','https://elah.test/api/leaderboard']){
+    let responded=null;
+    handlers.fetch({request:{method:'GET',mode:'cors',url},respondWith:p=>responded=p});
+    assert.equal(responded,null,`${url} must bypass the service worker`);
+  }
+});

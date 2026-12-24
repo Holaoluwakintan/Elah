@@ -6,6 +6,32 @@ every store upload and never decreases. The service-worker cache name
 embeds the version so PWA updates cannot be trapped on a stale build.
 
 ## 2.0.0 — unreleased (roadmap Phases 0–10 + growth build, 2026-12-23)
+- i18n batch (2026-12-24): boss-pattern names/tells/champion toasts,
+  Samson counsel/finale/toasts/action aria/Spirit status, escape
+  instruction/tips/buttons/toasts and growth-card
+  objective/hazard/who/champion/tips/BEGIN/stage/Stephen/prayer are
+  dictionary-driven EN/Yorùbá DRAFT (636 → 728 keys, ratchet-tested,
+  English byte-identical; names/scripture/story/places stay English).
+  Remap, touch-label, sprint-mode and push-mode instruction copy fixed;
+  Yorùbá review sheet regenerated and drift-checked in `npm test`.
+- Client batch §47 (2026-12-24): endless blessing/reset leaks cleared;
+  modal dialog stack holds simulation/input and Enter/Space/Escape no
+  longer leak or stack pause; MP invite/authority/corpse/boss/blessing
+  reconciliation and unanimous extraction; preserved-save confirm
+  identity; dynamic-import retry/degrade; exact cover interval; clip
+  cap/error; SW `/healthz` bypass; leaderboard name/fetch/rank/36
+  level names; spoils pool merge; real endless modifiers/weekly
+  derivation; static compression q-values/cache/HEAD/ETag handling.
+- Server/net batch §46 (2026-12-24, online still hidden/disabled):
+  admin mutation+audit atomicity with pending-intent reconcile for
+  hide/restore, idempotency keys, CLI instance lock, not-found
+  no-persist; pairwise HMAC block/mute keys (`peer_block_keys`) with
+  legacy-list pruning and ambiguous/self command refusal;
+  terrain-height projectile centres with gravity/terrain/cover/
+  sphere-entry/range stepping and exactly-one impact/rejected
+  reconciliation; HTTP API on the `onlineReady` gate, stale-lock
+  takeover race hardening, fresh-room seq baseline (resume replay
+  unchanged).
 - In-game build label is `2.0.0-beta.1` until delight's P0-6 freeze
   decision (`docs/P0-6-FREEZE-DECISION-PACK.md`); package/Android stay
   2.0.0. Growth §§36–45 (audit batches, one-hand, label/instruction i18n, hold-to-attack/auto-lock, first-run setup, text scaling, one-hand+large, endless

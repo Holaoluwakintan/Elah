@@ -34,6 +34,7 @@ const {
 const { LeaderboardStore } = require('./server/store');
 const { ModerationStore, cleanNote, sessionHash } = require('./server/moderation');
 const { InstanceLock } = require('./server/instance_lock');
+const { executeAdminAction } = require('./server/admin_actions');
 
 const ROOT = __dirname;
 const SESSION_COOKIE = 'elah_session';
@@ -159,12 +160,21 @@ function createElahServer(options = {}) {
   }
   const store = options.store || new LeaderboardStore(config.dataDir);
   const moderation = options.moderation || new ModerationStore(config.dataDir);
+  // Converge hide/restore intents interrupted by a crash before serving
+  // anything. Only the lock owner may reconcile; a second instance must
+  // not race the owner's stores. Unreconciled intents fail online/admin
+  // mutations closed until a later reconcile succeeds.
+  let adminReconcileOk = true;
+  if (lockHeld && store.healthy && moderation.healthy && moderation.pendingIntentCount) {
+    try { moderation.reconcileScoreVisibilityIntents(store); }
+    catch (e) { adminReconcileOk = false; log.error('Pending admin intent reconcile failed:', e && e.message); }
+  }
   const limiter = new RateLimiter({ now });
   const rooms = new Map();
   const wsClients = new Set();
   let nextPlayerSeq = 1;
 
-  const onlineReady = () => config.online && config.singleInstance && instanceLock.held && config.secretOk && store.healthy && moderation.healthy && (staticReady || (config.devSource && !config.staticDir)); // corrupt storage / unverified bundle / second instance fail closed
+  const onlineReady = () => config.online && config.singleInstance && instanceLock.held && config.secretOk && store.healthy && moderation.healthy && adminReconcileOk && moderation.pendingIntentCount === 0 && (staticReady || (config.devSource && !config.staticDir)); // corrupt storage / unverified bundle / second instance / unreconciled admin intent fail closed
 
   // --- static root: stripped public bundle by default, source dev-only ---
   // Precedence: explicit ELAH_STATIC_DIR > ELAH_DEV_SOURCE=1 (repo source)
@@ -435,6 +445,13 @@ function createElahServer(options = {}) {
     }
     if (rateLimited(req, res, `admin:${ip}`, config.adminRateLimit ?? 120, 60_000)) return;
     if (!moderation.healthy || !store.healthy) return sendError(req, res, 503, 'Moderation storage unavailable');
+    if (moderation.pendingIntentCount) {
+      try { moderation.reconcileScoreVisibilityIntents(store); adminReconcileOk = moderation.pendingIntentCount === 0; }
+      catch (e) { adminReconcileOk = false; log.error('Pending admin intent reconcile failed:', e && e.message); }
+      if (moderation.pendingIntentCount && req.method === 'POST') {
+        return sendError(req, res, 503, 'Pending moderation intent could not be reconciled');
+      }
+    }
     const route = `${req.method} ${url.pathname}`;
     if (route === 'GET /api/admin/moderation') {
       const snap = moderation.snapshot(200);
@@ -445,49 +462,30 @@ function createElahServer(options = {}) {
       let body;
       try { body = await readJsonBody(req); }
       catch (e) { return sendError(req, res, e.status || 400, 'Bad request'); }
-      if (!isPlainObject(body) || !hasOnlyKeys(body, ['action', 'reportId', 'scoreId', 'targetName', 'targetSessionHash', 'minutes', 'note'])) {
+      if (!isPlainObject(body) || !hasOnlyKeys(body, ['action', 'reportId', 'scoreId', 'targetName', 'targetSessionHash', 'minutes', 'note', 'idempotencyKey'])) {
         return sendError(req, res, 400, 'Invalid moderation action');
       }
       const note = cleanNote(body.note);
       if (note === null) return sendError(req, res, 400, 'Invalid note');
-      const at = now();
+      const minutes = body.minutes === undefined || !['mute', 'unmute', 'block', 'unblock'].includes(body.action)
+        ? 0 : intIn(body.minutes, 0, 525600);
+      if (minutes === null) return sendError(req, res, 400, 'Invalid duration');
       try {
-        if (body.action === 'resolve_report' || body.action === 'dismiss_report') {
-          if (typeof body.reportId !== 'string') return sendError(req, res, 400, 'Invalid report');
-          const report = moderation.setReportStatus(body.reportId, body.action === 'resolve_report' ? 'resolved' : 'dismissed', note, at);
-          if (!report) return sendError(req, res, 404, 'Report not found');
-          moderation.recordAudit({ action: body.action, at, detail: `report ${report.id}` });
-          return sendJson(req, res, 200, { report });
-        }
-        if (['mute', 'unmute', 'block', 'unblock'].includes(body.action)) {
-          const targetName = body.targetName === undefined ? '' : cleanDisplayName(body.targetName, null);
-          const hash = body.targetSessionHash === undefined ? '' : body.targetSessionHash;
-          if ((body.targetName !== undefined && !targetName) || (hash && !/^[a-f0-9]{64}$/.test(hash)) || (!targetName && !hash)) {
-            return sendError(req, res, 400, 'Invalid moderation target');
-          }
-          const minutes = body.minutes === undefined ? 0 : intIn(body.minutes, 0, 525600);
-          if (minutes === null) return sendError(req, res, 400, 'Invalid duration');
-          const action = moderation.addAction({ action: body.action, targetName: targetName || '', targetSessionHash: hash || '', minutes, note, at });
-          moderation.recordAudit({ action: body.action, at, detail: targetName ? `name ${targetName}` : `session ${hash.slice(0, 12)}…` });
-          return sendJson(req, res, 201, { action });
-        }
-        if (['hide_score', 'restore_score', 'flag_score', 'unflag_score'].includes(body.action)) {
-          if (typeof body.scoreId !== 'string' || !body.scoreId) return sendError(req, res, 400, 'Invalid score');
-          if (body.action === 'hide_score' || body.action === 'restore_score') {
-            const score = store.setScoreHidden(body.scoreId, body.action === 'hide_score');
-            if (!score) return sendError(req, res, 404, 'Score not found');
-            moderation.recordAudit({ action: body.action, at, detail: `score ${body.scoreId}` });
-            return sendJson(req, res, 200, { score });
-          }
-          const flag = moderation.setScoreFlag(body.scoreId, body.action === 'flag_score', note, at);
-          moderation.recordAudit({ action: body.action, at, detail: `score ${body.scoreId}` });
-          return sendJson(req, res, 200, flag);
-        }
+        // Mutation + audit (+ idempotency) commit atomically; see
+        // server/admin_actions.js. Not-found targets persist nothing.
+        const out = executeAdminAction({
+          moderation, store, action: body.action,
+          reportId: body.reportId, scoreId: body.scoreId,
+          targetName: body.targetName, targetSessionHash: body.targetSessionHash,
+          minutes, note, at: now(), actor: 'local-admin',
+          idempotencyKey: body.idempotencyKey || '',
+        });
+        return sendJson(req, res, out.status, out.replayed ? { ...out.body, idempotentReplay: true } : out.body);
       } catch (e) {
+        if (e && e.status) return sendError(req, res, e.status, e.message);
         log.error('Moderation admin error:', e && e.message);
         return sendError(req, res, 500, 'Internal error');
       }
-      return sendError(req, res, 400, 'Unknown moderation action');
     }
     return sendError(req, res, 404, 'Not found');
   }
@@ -496,9 +494,14 @@ function createElahServer(options = {}) {
   async function handleApi(req, res, url) {
     if (url.pathname.startsWith('/api/admin/')) return handleAdmin(req, res, url);
     const ip = clientIp(req);
+    // The HTTP API shares the WebSocket onlineReady gate exactly:
+    // single-instance assertion + instance lock + secret + healthy
+    // stores + verified bundle/dev-source. A second instance or an
+    // unverified bundle must not serve sessions/scores while /ws is
+    // closed. (Admin routes above keep their own loopback/lock gate
+    // and work with online off.)
     if (!config.online) return sendError(req, res, 503, 'Online features are disabled');
-    if (!config.secretOk) return sendError(req, res, 503, 'Online features are not configured');
-    if (!store.healthy || !moderation.healthy) return sendError(req, res, 503, 'Online storage unavailable');
+    if (!onlineReady()) return sendError(req, res, 503, 'Online features are unavailable');
     if (rateLimited(req, res, `api:${ip}`, config.apiRateLimit ?? 180, 60_000)) return;
     if (req.method === 'OPTIONS') {
       if (!originAllowed(req)) return sendError(req, res, 403, 'Origin not allowed');
@@ -633,6 +636,37 @@ function createElahServer(options = {}) {
     return candidate;
   }
 
+  // Accept-Encoding with quality values: 'br;q=0, gzip' must not get
+  // Brotli, 'gzip;q=0' must not get gzip, '*' covers unlisted codings,
+  // and 'identity;q=0' with nothing acceptable is a 406, not a lie.
+  function pickEncoding(header) {
+    const q = new Map();
+    for (const part of String(header || '').toLowerCase().split(',')) {
+      const [tokenRaw, ...params] = part.split(';');
+      const token = tokenRaw.trim();
+      if (!token) continue;
+      let quality = 1;
+      for (const p of params) {
+        const m = /^\s*q\s*=\s*([0-9]*\.?[0-9]+)\s*$/.exec(p);
+        if (m) quality = Math.min(1, Math.max(0, parseFloat(m[1])));
+        else if (/^\s*q\s*=/.test(p)) quality = 0; // malformed q: do not send it
+      }
+      if (!q.has(token)) q.set(token, quality);
+    }
+    const qualityOf = (name) => q.has(name) ? q.get(name) : (q.has('*') ? q.get('*') : 0);
+    const candidates = [['br', qualityOf('br')], ['gzip', qualityOf('gzip')]]
+      .filter(([, quality]) => quality > 0)
+      .sort((a, b) => b[1] - a[1]); // stable: br wins ties
+    if (candidates.length) return candidates[0][0];
+    const identityQ = q.has('identity') ? q.get('identity') : (q.has('*') && q.get('*') === 0 ? 0 : 1);
+    return identityQ > 0 ? '' : null;
+  }
+  function etagMatches(header, etag) {
+    if (!header) return false;
+    const strip = (v) => v.trim().replace(/^W\//, '');
+    return String(header).split(',').some(v => v.trim() === '*' || strip(v) === strip(etag));
+  }
+
   // Serve verified snapshot bytes (public mode). The filesystem is never
   // consulted after startup, so a post-start swap/tamper/delete/symlink
   // of dist-web cannot change responses; restart to pick up a new build.
@@ -649,15 +683,15 @@ function createElahServer(options = {}) {
     const ext = path.extname(rel).toLowerCase();
     const data = entry.data;
     const compressible = ['.html', '.js', '.css', '.json', '.webmanifest', '.svg', '.glb', '.hdr'].includes(ext);
-    const acceptEncoding = String(req.headers['accept-encoding'] || '').toLowerCase();
     const encoding = compressible && data.length > 1024 && !req.headers.range
-      ? (/(^|,)\s*br\b/.test(acceptEncoding) ? 'br' : /(^|,)\s*gzip\b/.test(acceptEncoding) ? 'gzip' : '') : '';
+      ? pickEncoding(req.headers['accept-encoding']) : '';
+    if (encoding === null) return sendError(req, res, 406, 'Not acceptable', { Vary: 'Accept-Encoding' });
     const etag = `W/"${entry.sha256.slice(0, 32)}${encoding ? '-' + encoding : ''}"`;
     const noCache = ext === '.html' || path.basename(rel) === 'sw.js';
     const headers = { ...securityHeaders(req), 'Content-Type': MIME[ext], 'ETag': etag,
       'Cache-Control': noCache ? 'no-cache' : 'public, max-age=3600, stale-while-revalidate=86400',
       'Accept-Ranges': 'bytes', 'Vary': 'Accept-Encoding' };
-    if (req.headers['if-none-match'] === etag) { res.writeHead(304, headers); return res.end(); }
+    if (etagMatches(req.headers['if-none-match'], etag)) { res.writeHead(304, headers); return res.end(); }
     const range = req.headers.range && /^bytes=(\d*)-(\d*)$/.exec(req.headers.range);
     if (range && (range[1] || range[2])) {
       const start = range[1] ? parseInt(range[1], 10) : Math.max(0, data.length - parseInt(range[2], 10));
@@ -669,9 +703,16 @@ function createElahServer(options = {}) {
       return res.end(req.method === 'HEAD' ? undefined : data.subarray(start, end + 1));
     }
     if (encoding) {
-      const body = encoding === 'br'
-        ? zlib.brotliCompressSync(data, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 5 } })
-        : zlib.gzipSync(data, { level: 6 });
+      // Snapshot bytes never change: compress once per encoding and
+      // reuse for every GET/HEAD instead of recompressing ~1MB of JS
+      // (and, for HEAD, compressing just to learn the length).
+      if (!entry._compressed) entry._compressed = {};
+      if (!entry._compressed[encoding]) {
+        entry._compressed[encoding] = encoding === 'br'
+          ? zlib.brotliCompressSync(data, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 5 } })
+          : zlib.gzipSync(data, { level: 6 });
+      }
+      const body = entry._compressed[encoding];
       res.writeHead(200, { ...headers, 'Content-Encoding': encoding, 'Content-Length': body.length });
       return res.end(req.method === 'HEAD' ? undefined : body);
     }
@@ -698,10 +739,9 @@ function createElahServer(options = {}) {
         const ext = path.extname(realPath).toLowerCase();
         if (!MIME[ext] || ext !== path.extname(url.pathname === '/' ? '/index.html' : url.pathname).toLowerCase()) return sendError(req, res, 404, 'Not found');
         const compressible = ['.html', '.js', '.css', '.json', '.webmanifest', '.svg', '.glb', '.hdr'].includes(ext);
-        const acceptEncoding = String(req.headers['accept-encoding'] || '').toLowerCase();
         const encoding = compressible && stats.size > 1024 && !req.headers.range
-          ? (/(^|,)\s*br\b/.test(acceptEncoding) ? 'br' : /(^|,)\s*gzip\b/.test(acceptEncoding) ? 'gzip' : '')
-          : '';
+          ? pickEncoding(req.headers['accept-encoding']) : '';
+        if (encoding === null) return sendError(req, res, 406, 'Not acceptable', { Vary: 'Accept-Encoding' });
         const etag = `W/"${stats.size}-${Math.floor(stats.mtimeMs)}${encoding ? '-' + encoding : ''}"`;
         const noCache = ext === '.html' || path.basename(realPath) === 'sw.js';
         const headers = {
@@ -712,7 +752,7 @@ function createElahServer(options = {}) {
           'Accept-Ranges': 'bytes',
           'Vary': 'Accept-Encoding',
         };
-        if (req.headers['if-none-match'] === etag) { res.writeHead(304, headers); return res.end(); }
+        if (etagMatches(req.headers['if-none-match'], etag)) { res.writeHead(304, headers); return res.end(); }
         // A file deleted/unreadable between stat and read must fail this
         // response only: an unhandled stream 'error' would crash the server.
         const pipeFile = (stream, via) => {
@@ -840,6 +880,10 @@ function createElahServer(options = {}) {
       waveIndex: room.waveIndex, waveState: room.waveState, kills: room.kills,
       score: roomScore(room), wave: room.waveIndex + 1, revives: room.revives || 0,
       blessingChoices: room.blessingChoices || null,
+      blessingWave: room.waveState === 'blessing' ? room.waveIndex + 1 : null,
+      extractAvailable: room.waveState === 'blessing' && (room.waveIndex + 1) % 5 === 0,
+      extractBonus: 1500 + (room.waveIndex + 1) * 250,
+      blessingMsLeft: room.waveState === 'blessing' && room.blessingDeadlineAt ? Math.max(0, room.blessingDeadlineAt - now()) : null,
       enemies: (room.enemies || []).map(e => MP.publicEnemy(e)),
       boss: room.boss ? { id: 'boss', kind: room.boss.kind, x: +room.boss.x.toFixed(2), z: +room.boss.z.toFixed(2), hp: room.boss.hp, maxHp: room.boss.maxHp, alive: room.boss.alive } : null,
     };
@@ -847,6 +891,60 @@ function createElahServer(options = {}) {
   function broadcast(room, data, except = null, opts = {}) {
     for (const p of [...room.players.values()]) {
       if (p.connected && p.client && p.client !== except && room.players.get(p.id) === p) sendWS(p.client, data, opts);
+    }
+  }
+  // Pairwise block/mute keys: HMAC(secret, recipientSession, targetSession).
+  // The same target has a different key for every recipient, so a key
+  // stored on one device cannot be correlated with the same warrior on
+  // another device or reversed to a session id; it is stable only for
+  // that pair of guest sessions (see docs/MODERATION-ADMIN.md bounds).
+  function peerBlockKey(recipientSessionId, targetSessionId) {
+    if (!config.secretOk || !recipientSessionId || !targetSessionId ||
+        recipientSessionId === targetSessionId) return null;
+    return crypto.createHmac('sha256', config.secret)
+      .update(`elah-peer-block-v1\0${recipientSessionId}\0${targetSessionId}`)
+      .digest('base64url');
+  }
+  function sendPeerBlockKeys(client, room) {
+    if (!client || !room) return;
+    const keys = {};
+    for (const other of room.players.values()) {
+      if (other.sessionId === client.sessionId) continue;
+      const key = peerBlockKey(client.sessionId, other.sessionId);
+      if (key) keys[other.id] = key;
+    }
+    sendWS(client, { type: 'peer_block_keys', keys });
+  }
+  // Tell every existing member their pairwise key for a (re)joined
+  // player, individually: keys differ per recipient, so this can never
+  // be one broadcast payload. Sent before player_joined/reconnected so
+  // a blocked warrior's first chat is already filtered.
+  function notifyPeerBlockKey(room, subject) {
+    for (const other of room.players.values()) {
+      if (other.id === subject.id || !other.connected || !other.client) continue;
+      const key = peerBlockKey(other.sessionId, subject.sessionId);
+      if (key) sendWS(other.client, { type: 'peer_block_keys', keys: { [subject.id]: key } });
+    }
+  }
+  function projectileImpactMessage(proj, reason, pos, targetId) {
+    return {
+      type: 'projectile_impact', projectileId: proj.id, seq: proj.seq,
+      ownerId: proj.ownerId, kind: proj.kind, reason,
+      pos: pos.map(v => +v.toFixed(3)),
+      ...(targetId ? { targetId } : {}),
+    };
+  }
+  // Exactly-one terminal event per accepted projectile: anything still
+  // flying when the match ends is cancelled with an impact event so
+  // client visuals reconcile instead of flying on into the next state.
+  function flushProjectiles(room, reason = 'cancelled') {
+    if (!room.projectiles || !room.projectiles.length) return;
+    const flying = room.projectiles;
+    room.projectiles = [];
+    for (const proj of flying) {
+      if (proj.terminal) continue;
+      proj.terminal = true;
+      broadcast(room, projectileImpactMessage(proj, reason, proj.pos));
     }
   }
   function clearRoomTimer(room) {
@@ -862,13 +960,25 @@ function createElahServer(options = {}) {
   }
   function maybeAdvanceBlessing(room) {
     if (room.mode !== 'coop-endless' || room.state !== 'playing' || room.waveState !== 'blessing') return;
-    const waiting = [...room.players.values()].filter(p => p.connected && p.alive && !(room.blessingPicked && room.blessingPicked.has(p.id)));
-    if (!waiting.length && room.players.size) scheduleWave(room, room.waveIndex + 1, config.nextWaveDelayMs ?? 1200);
+    const standing = [...room.players.values()].filter(p => p.connected && p.alive);
+    const waiting = standing.filter(p => !(room.blessingPicked && room.blessingPicked.has(p.id)));
+    if (waiting.length || !room.players.size) return;
+    // Extraction (champion waves) needs every standing warrior to vote
+    // extract; a single blessing vote means the host stands and fights.
+    if (standing.length && room.extractVotes && standing.every(p => room.extractVotes.has(p.id))) {
+      room.extracted = true;
+      finishCoop(room, true, { extracted: true });
+      return;
+    }
+    scheduleWave(room, room.waveIndex + 1, config.nextWaveDelayMs ?? 1200);
   }
   function removePlayer(room, player, reason = 'left') {
     if (player.disconnectTimer) { clearTimeout(player.disconnectTimer); player.disconnectTimer = null; }
     if (player.respawnTimer) { clearTimeout(player.respawnTimer); player.respawnTimer = null; }
     room.players.delete(player.id);
+    for (const other of room.players.values()) {
+      if (other.connected && other.client) sendWS(other.client, { type: 'peer_block_keys', keys: {}, removed: [player.id] });
+    }
     if (room.players.size === 0) {
       clearRoomTimer(room);
       room.generation += 1;
@@ -889,6 +999,7 @@ function createElahServer(options = {}) {
     if (room.mode === 'pvp' && room.state === 'playing') {
       const winner = [...room.players.values()].find(p => p.connected) || room.players.values().next().value;
       room.state = 'finished'; room.generation += 1; clearRoomTimer(room);
+      flushProjectiles(room);
       broadcast(room, { type: 'pvp_victory', winnerId: winner.id, loserId: player.id, reason: 'forfeit' });
     }
     maybeAdvanceBlessing(room);
@@ -949,12 +1060,16 @@ function createElahServer(options = {}) {
     }
     return null;
   }
-  function newPlayer(client, name, hero, ready) {
+  function newPlayer(client, name, hero, ready, seqBaseline = -1) {
     return {
       id: client.playerId, sessionId: client.sessionId, name, hero, ready,
       client, connected: true, alive: true, hp: MP.PLAYER_MAX_HP, maxHp: MP.PLAYER_MAX_HP,
       pos: null, yaw: Math.PI, anim: 'Idle_Loop', posAt: 0, spawnIndex: 0,
-      cooldowns: {}, lastSeq: -1, disconnectTimer: null, respawnTimer: null,
+      // Fresh slot only: baseline to the client's last-used seq so a
+      // persisted high seq from an earlier room is not gap-rejected
+      // forever. Resume never re-baselines (see join_room), so replay
+      // protection on a resumed slot is unchanged.
+      cooldowns: {}, lastSeq: seqBaseline, disconnectTimer: null, respawnTimer: null,
       lastChat: '', lastChatAt: 0,
     };
   }
@@ -973,24 +1088,32 @@ function createElahServer(options = {}) {
     if (room.mode !== 'coop-endless') return 0;
     if (Number.isFinite(room.finalScore)) return room.finalScore;
     const seconds = room.startedAt ? Math.max(0, Math.floor((now() - room.startedAt) / 1000)) : 0;
-    return MP.endlessScore({ kills: room.kills, wave: Math.max(1, room.waveIndex + 1), seconds, revives: room.revives || 0 });
+    const base = MP.endlessScore({ kills: room.kills, wave: Math.max(1, room.waveIndex + 1), seconds, revives: room.revives || 0 });
+    return base + (room.extracted ? 1500 + (room.waveIndex + 1) * 250 : 0);
   }
   function endlessWaveCleared(room) {
     room.waveState = 'blessing';
     room.blessingChoices = MP.endlessBlessingChoices(room.code, room.waveIndex + 1);
     room.blessingPicked = new Set();
+    room.extractVotes = new Set();
+    const blessingMs = config.blessingMs ?? 20000;
+    room.blessingDeadlineAt = now() + blessingMs;
     broadcast(room, { type: 'wave_cleared', waveIndex: room.waveIndex, score: roomScore(room) });
-    broadcast(room, { type: 'blessing_choices', wave: room.waveIndex + 1, choices: room.blessingChoices, score: roomScore(room) });
+    broadcast(room, {
+      type: 'blessing_choices', wave: room.waveIndex + 1, choices: room.blessingChoices, score: roomScore(room),
+      extractAvailable: (room.waveIndex + 1) % 5 === 0, extractBonus: 1500 + (room.waveIndex + 1) * 250,
+      blessingMs,
+    });
     // Never soft-lock on a player who does not choose: advance after the
     // blessing window (tests shorten it via config.blessingMs).
-    scheduleWave(room, room.waveIndex + 1, config.blessingMs ?? 20000);
+    scheduleWave(room, room.waveIndex + 1, blessingMs);
   }
   function spawnWave(room, waveIndex) {
     if (room.state !== 'playing' || room.waveState === 'active' || room.waveState === 'boss') return;
     if (room.mode === 'coop-endless') {
       const plan = MP.endlessWave(room.code, waveIndex + 1, room.players.size);
       room.waveIndex = waveIndex;
-      room.blessingChoices = null; room.blessingPicked = null;
+      room.blessingChoices = null; room.blessingPicked = null; room.extractVotes = null; room.blessingDeadlineAt = null;
       room.enemies = plan.list.map((def, idx) => { const e = MP.makeEnemy(waveIndex, idx, def); e.maxHp = e.hp = Math.round(e.hp * plan.hpScale); return e; });
       if (plan.boss) {
         const hp = Math.round(MP.BOSS.hp * plan.hpScale);
@@ -1018,14 +1141,16 @@ function createElahServer(options = {}) {
     room.enemies = w.list.map((def, idx) => MP.makeEnemy(waveIndex, idx, def));
     broadcast(room, { type: 'server_wave_spawn', waveIndex, name: w.name, enemies: room.enemies.map(e => MP.publicEnemy(e)) });
   }
-  function finishCoop(room, victory) {
+  function finishCoop(room, victory, opts = {}) {
     if (room.state !== 'playing') return;
+    if (opts.extracted) room.extracted = true;
     room.finalScore = roomScore(room);
+    flushProjectiles(room);
     room.state = 'finished';
     room.waveState = victory ? 'won' : 'lost';
     room.generation += 1;
     clearRoomTimer(room);
-    broadcast(room, { type: victory ? 'coop_victory' : 'coop_defeat', kills: room.kills, score: roomScore(room), wave: room.waveIndex + 1, revives: room.revives || 0 });
+    broadcast(room, { type: victory ? 'coop_victory' : 'coop_defeat', kills: room.kills, score: roomScore(room), wave: room.waveIndex + 1, revives: room.revives || 0, extracted: !!room.extracted });
   }
   function damageEnemy(room, enemy, dmg, attackerId) {
     if (!enemy.alive || room.state !== 'playing') return;
@@ -1065,6 +1190,7 @@ function createElahServer(options = {}) {
       room.state = 'finished';
       room.generation += 1;
       clearRoomTimer(room);
+      flushProjectiles(room);
       broadcast(room, { type: 'pvp_victory', winnerId: sourceId, loserId: player.id });
       return;
     }
@@ -1088,51 +1214,48 @@ function createElahServer(options = {}) {
     const t = now();
     for (const room of rooms.values()) {
       if (room.state !== 'playing') continue;
-      // Authoritative projectiles (all modes): swept collision against
-      // server positions; ranged hit_* claims no longer exist.
+      // Authoritative projectiles (all modes): gravity-stepped swept
+      // collision against terrain-height actor spheres, Elah boulder
+      // cover and the terrain itself, truncated at range (see
+      // MP.stepProjectile). Every accepted projectile ends in exactly
+      // one projectile_impact broadcast.
       if (room.projectiles && room.projectiles.length) {
         const remaining = [];
         for (const proj of room.projectiles) {
-          const owner = room.players.get(proj.ownerId);
+          if (proj.terminal) continue;
           const dt = Math.min(0.5, Math.max(0, (t - proj.lastAt) / 1000));
           proj.lastAt = t;
-          const from = [...proj.pos];
-          proj.pos = proj.pos.map((v, i) => v + proj.dir[i] * proj.speed * dt);
-          proj.travelled += proj.speed * dt;
-          let hit = false;
-          // Scenery line-of-sight: visible Elah boulders stop the stone.
-          // A target whose closest approach is before the cover entry
-          // is still hit; behind cover is not.
-          const coverT = MP.segmentCoverT(from, proj.pos);
-          if (owner && room.state === 'playing') {
-            // Nearest target along the segment wins, not list order.
-            let bestTarget = null, bestT = Infinity;
+          let targets;
+          if (room.mode === 'pvp') {
+            targets = [...room.players.values()]
+              .filter(target => target.id !== proj.ownerId && target.alive && target.connected && target.pos)
+              .map(target => ({ id: target.id, ref: target, spheres: MP.playerSpheres(target) }));
+          } else {
+            targets = [
+              ...(room.enemies || []).filter(e => e.alive)
+                .map(e => ({ id: e.id, ref: e, spheres: MP.actorSpheres(e, false) })),
+              ...(room.boss && room.boss.alive
+                ? [{ id: 'boss', ref: room.boss, spheres: MP.actorSpheres(room.boss, true) }] : []),
+            ];
+          }
+          const impact = MP.stepProjectile(proj, dt, targets);
+          if (!impact && t <= proj.expiresAt) { remaining.push(proj); continue; }
+          proj.terminal = true;
+          const reason = impact ? impact.reason : 'expired';
+          const targetId = impact && impact.target ? impact.target.id : null;
+          broadcast(room, projectileImpactMessage(proj, reason, proj.pos, targetId));
+          if (impact && impact.target && room.state === 'playing') {
             if (room.mode === 'pvp') {
-              for (const target of room.players.values()) {
-                if (target.id === owner.id || !target.alive || !target.connected || !target.pos) continue;
-                const hitT = MP.segmentPointHitT(from, proj.pos, [target.pos[0], target.pos[1] + 1.25, target.pos[2]], 1.3);
-                if (hitT !== null && hitT < bestT) { bestT = hitT; bestTarget = target; }
-              }
-              if (bestTarget && (coverT === null || bestT < coverT)) {
-                damagePlayerServer(room, bestTarget, MP.ATTACKS[proj.kind].dmg * MP.PVP_DAMAGE_SCALE, owner.id, proj.kind);
-                hit = true;
-              }
+              damagePlayerServer(room, impact.target.ref, MP.ATTACKS[proj.kind].dmg * MP.PVP_DAMAGE_SCALE, proj.ownerId, proj.kind);
             } else {
-              const targets = [...(room.enemies || []).filter(e => e.alive), ...(room.boss && room.boss.alive ? [room.boss] : [])];
-              for (const target of targets) {
-                const hitT = MP.segmentPointHitT(from, proj.pos, [target.x, 1.25, target.z], 1.4);
-                if (hitT !== null && hitT < bestT) { bestT = hitT; bestTarget = target; }
-              }
-              if (bestTarget && (coverT === null || bestT < coverT)) {
-                damageEnemy(room, bestTarget, Math.round(MP.ATTACKS[proj.kind].dmg * (owner.dmgMul || 1)), owner.id);
-                hit = true;
-              }
+              damageEnemy(room, impact.target.ref, Math.round(MP.ATTACKS[proj.kind].dmg * (proj.dmgMul || 1)), proj.ownerId);
             }
           }
-          if (!hit && coverT !== null) hit = true; // stone dies on the boulder
-          if (!hit && proj.travelled <= MP.ATTACKS[proj.kind].range && t <= proj.expiresAt) remaining.push(proj);
+          // Damage may have finished the match and flushed the rest;
+          // the loop then only sees terminal projectiles.
+          if (room.state !== 'playing') break;
         }
-        room.projectiles = remaining;
+        if (room.state === 'playing') room.projectiles = remaining;
       }
       if (room.mode !== 'coop' && room.mode !== 'coop-endless') continue;
       const dtMs = room.lastTickAt ? t - room.lastTickAt : 100;
@@ -1175,8 +1298,15 @@ function createElahServer(options = {}) {
         .map(r => ({ code: r.code, mode: r.mode, level: r.level, playersCount: r.players.size, maxPlayers: r.mode === 'pvp' ? 2 : 4 }));
       return sendWS(client, { type: 'room_list', rooms: list });
     }
+    // Fresh-slot seq baseline: the client's last-used seq, so a new
+    // slot starts where the client is instead of gap-rejecting every
+    // intent from a persisted high seq. Only ever applied to a brand
+    // new player slot; resume keeps the slot's own lastSeq.
+    const seqBaseline = msg.seq === undefined ? -1
+      : (Number.isInteger(msg.seq) && msg.seq >= 0 && msg.seq <= 2_000_000_000 ? msg.seq : null);
     if (msg.type === 'create_room') {
-      if (!hasOnlyKeys(msg, ['type', 'name', 'mode', 'level', 'hero', 'visibility']) || limited('room', 10, 60_000)) return wsError(client, 'Invalid room request');
+      if (!hasOnlyKeys(msg, ['type', 'name', 'mode', 'level', 'hero', 'visibility', 'seq']) || limited('room', 10, 60_000)) return wsError(client, 'Invalid room request');
+      if (seqBaseline === null) return wsError(client, 'Invalid room request');
       const name = cleanDisplayName(msg.name);
       const mode = MODES.has(msg.mode) ? msg.mode : null;
       const level = intIn(msg.level === undefined ? 1 : msg.level, 1, 12);
@@ -1198,16 +1328,18 @@ function createElahServer(options = {}) {
         code, mode, level, visibility, hostId: client.playerId, state: 'lobby',
         players: new Map(), kills: 0, waveIndex: -1, waveState: 'waiting',
         enemies: [], boss: null, timer: null, generation: 0, lastTickAt: 0, reports: [],
-        revives: 0, startedAt: 0, blessingChoices: null, blessingPicked: null, revision: 0, projectiles: [],
+        revives: 0, startedAt: 0, blessingChoices: null, blessingPicked: null, extractVotes: null, extracted: false, blessingDeadlineAt: null, revision: 0, projectiles: [],
       };
-      const player = newPlayer(client, name, hero, true);
+      const player = newPlayer(client, name, hero, true, seqBaseline);
       room.players.set(client.playerId, player);
       rooms.set(code, room);
       client.roomCode = code;
+      sendPeerBlockKeys(client, room);
       return sendWS(client, { type: 'room_joined', playerId: client.playerId, lastSeq: player.lastSeq, room: roomSnapshot(room) });
     }
     if (msg.type === 'join_room' || msg.type === 'resume_room') {
-      if (!hasOnlyKeys(msg, ['type', 'code', 'name', 'hero']) || limited('room', 20, 60_000)) return wsError(client, 'Invalid join request');
+      if (!hasOnlyKeys(msg, ['type', 'code', 'name', 'hero', 'seq']) || limited('room', 20, 60_000)) return wsError(client, 'Invalid join request');
+      if (seqBaseline === null) return wsError(client, 'Invalid join request');
       const code = typeof msg.code === 'string' ? msg.code.trim().toUpperCase() : '';
       const name = cleanDisplayName(msg.name);
       const hero = MP_HEROES.has(msg.hero) ? msg.hero : null;
@@ -1221,6 +1353,7 @@ function createElahServer(options = {}) {
       if (existing) {
         if (existing.connected && existing.client !== client) return wsError(client, 'Already connected to this room');
         if (existing.connected && existing.client === client && client.roomCode === code) {
+          sendPeerBlockKeys(client, room);
           sendWS(client, { type: 'room_resumed', playerId: existing.id, lastSeq: existing.lastSeq, snapshot: gameSnapshot(room, existing), room: roomSnapshot(room) });
           return;
         }
@@ -1232,6 +1365,10 @@ function createElahServer(options = {}) {
         client.playerId = existing.id;
         client.roomCode = code;
         migrateHost(room);
+        // Resume: lastSeq is the slot's own, never the client's
+        // baseline — replayed intents stay duplicates.
+        sendPeerBlockKeys(client, room);
+        notifyPeerBlockKey(room, existing);
         sendWS(client, { type: 'room_resumed', playerId: existing.id, lastSeq: existing.lastSeq, snapshot: gameSnapshot(room, existing), room: roomSnapshot(room) });
         return broadcast(room, { type: 'player_reconnected', playerId: existing.id, room: roomSnapshot(room) }, client);
       }
@@ -1241,10 +1378,12 @@ function createElahServer(options = {}) {
       if (room.players.size >= (room.mode === 'pvp' ? 2 : 4)) return wsError(client, 'Room is full');
       if (elsewhere) removePlayer(elsewhere.room, elsewhere.player, 'left');
       leaveRoom(client);
-      const player = newPlayer(client, name, hero, false);
+      const player = newPlayer(client, name, hero, false, seqBaseline);
       room.players.set(client.playerId, player);
       client.roomCode = code;
       migrateHost(room); // ghost host must not wedge a joined lobby
+      sendPeerBlockKeys(client, room);
+      notifyPeerBlockKey(room, player);
       sendWS(client, { type: 'room_joined', playerId: client.playerId, lastSeq: player.lastSeq, room: roomSnapshot(room) });
       return broadcast(room, {
         type: 'player_joined',
@@ -1330,7 +1469,7 @@ function createElahServer(options = {}) {
         if ([...room.players.values()].some(p => !p.ready)) return wsError(client, 'Every warrior must be ready');
         if ((room.mode === 'coop' || room.mode === 'coop-endless') && room.level !== 1) return wsError(client, 'Co-op currently supports David (Level 1) only');
         room.state = 'playing';
-        room.kills = 0; room.revives = 0; room.startedAt = now(); room.blessingChoices = null; room.blessingPicked = null;
+        room.kills = 0; room.revives = 0; room.startedAt = now(); room.blessingChoices = null; room.blessingPicked = null; room.extractVotes = null; room.extracted = false; room.finalScore = undefined; room.blessingDeadlineAt = null;
         room.waveIndex = -1;
         room.waveState = 'waiting';
         room.enemies = [];
@@ -1417,30 +1556,60 @@ function createElahServer(options = {}) {
         return broadcast(room, { type: 'attack', senderId: client.playerId, atkType: msg.atkType, pos: player.pos, yaw: player.yaw }, client, { droppable: true });
       }
       case 'shoot_projectile': {
-        if (room.state !== 'playing' || !player.alive || !hasOnlyKeys(msg, ['type', 'seq', 'kind', 'dir']) || limited('projectile', 40, 10_000)) return wsError(client, 'Invalid projectile');
+        // Every shoot intent gets exactly one correlated terminal
+        // event: projectile_rejected (by seq) if refused here, or one
+        // projectile_impact after acceptance — so the shooter's local
+        // visual, spawned optimistically, always reconciles. A
+        // duplicate seq is the one exception: it is a replay of an
+        // intent whose terminal event is still coming, so it gets no
+        // second terminal event (seq_resync covers the client).
+        const rejectProjectile = (reason, message) => {
+          sendWS(client, {
+            type: 'projectile_rejected',
+            seq: Number.isInteger(msg.seq) ? msg.seq : null,
+            kind: ['stone', 'arrow'].includes(msg.kind) ? msg.kind : null,
+            reason,
+          });
+          if (message) wsError(client, message);
+        };
+        if (room.state !== 'playing' || !player.alive) { rejectProjectile('not_playing', 'Invalid projectile'); return; }
+        if (!hasOnlyKeys(msg, ['type', 'seq', 'kind', 'dir']) || limited('projectile', 40, 10_000)) { rejectProjectile('invalid', 'Invalid projectile'); return; }
         const dir = direction(msg.dir);
         const expectedKind = room.mode === 'pvp' ? 'stone' : (room.level === 3 || room.level >= 5) ? 'arrow' : 'stone'; // PvP is always the Elah arena
-        if (!dir || msg.kind !== expectedKind || !player.pos || now() - player.posAt > 3000) return wsError(client, 'Invalid projectile');
+        if (!dir || msg.kind !== expectedKind || !player.pos || now() - player.posAt > 3000) { rejectProjectile('invalid', 'Invalid projectile'); return; }
         // Aim must roughly match facing; no backwards hitscan.
         const horiz = Math.hypot(dir[0], dir[2]);
-        if (horiz < 0.2) return wsError(client, 'Invalid projectile');
+        if (horiz < 0.2) { rejectProjectile('invalid', 'Invalid projectile'); return; }
         let diff = Math.atan2(dir[0], dir[2]) - player.yaw;
         while (diff > Math.PI) diff -= Math.PI * 2;
         while (diff < -Math.PI) diff += Math.PI * 2;
-        if (Math.abs(diff) > 1.2) return wsError(client, 'Invalid projectile');
+        if (Math.abs(diff) > 1.2) { rejectProjectile('facing', 'Invalid projectile'); return; }
         const seq = acceptSeq(msg.seq);
-        if (seq === 'invalid') return wsError(client, 'Invalid sequence');
+        if (seq === 'invalid') { rejectProjectile('invalid_seq', 'Invalid sequence'); return; }
         if (seq === 'duplicate') return;
         const verdict = MP.resolveAttack(player, msg.kind, player.pos, now()); // cooldown/alive only; target is simulated
-        if (!verdict.ok) return;
+        if (!verdict.ok) { rejectProjectile(verdict.reason || 'cooldown'); return; }
         MP.stampCooldown(player, msg.kind, now());
         const pos = [player.pos[0], player.pos[1] + 1.3, player.pos[2]];
+        const proj = {
+          id: crypto.randomBytes(8).toString('hex'), seq: msg.seq,
+          ownerId: player.id, kind: msg.kind,
+          pos: [...pos], dir, speed: MP.PROJECTILE_SPEED,
+          vel: dir.map(v => v * MP.PROJECTILE_SPEED),
+          travelled: 0, range: MP.ATTACKS[msg.kind].range,
+          dmgMul: player.dmgMul || 1,
+          lastAt: now(), expiresAt: now() + 2000, terminal: false,
+        };
         room.projectiles = room.projectiles || [];
-        room.projectiles.push({
-          id: crypto.randomBytes(6).toString('hex'), ownerId: player.id, kind: msg.kind,
-          pos: [...pos], dir, speed: 36, travelled: 0, lastAt: now(), expiresAt: now() + 2000,
-        });
-        return broadcast(room, { type: 'shoot_projectile', senderId: client.playerId, kind: msg.kind, pos, dir, speed: 36 }, client, { droppable: true });
+        room.projectiles.push(proj);
+        // Shooter tags its optimistic visual with the projectile id;
+        // peers spawn theirs from the broadcast. Both reconcile on the
+        // single projectile_impact carrying the same id (+ seq).
+        sendWS(client, { type: 'projectile_accepted', projectileId: proj.id, seq: proj.seq, kind: proj.kind });
+        return broadcast(room, {
+          type: 'shoot_projectile', projectileId: proj.id, senderId: client.playerId,
+          kind: msg.kind, pos, dir, speed: MP.PROJECTILE_SPEED, gravity: MP.PROJECTILE_GRAVITY,
+        }, client, { droppable: true });
       }
       case 'spirit': {
         if (room.state !== 'playing' || !hasOnlyKeys(msg, ['type', 'seq']) || limited('spirit', 20, 10_000)) return wsError(client, 'Invalid spirit event');
@@ -1501,7 +1670,9 @@ function createElahServer(options = {}) {
       case 'choose_blessing': {
         if (room.mode !== 'coop-endless' || room.state !== 'playing' || room.waveState !== 'blessing' || !player.alive ||
             !hasOnlyKeys(msg, ['type', 'seq', 'blessingId']) || limited('blessing', 20, 60_000)) return wsError(client, 'Invalid blessing choice');
-        const choice = (room.blessingChoices || []).find(b => b.id === msg.blessingId);
+        const isExtract = msg.blessingId === 'extract';
+        if (isExtract && (room.waveIndex + 1) % 5 !== 0) return wsError(client, 'Extraction is only offered after a champion wave');
+        const choice = isExtract ? { id: 'extract' } : (room.blessingChoices || []).find(b => b.id === msg.blessingId);
         if (!choice) return wsError(client, 'Blessing not offered');
         const seq = acceptSeq(msg.seq);
         if (seq === 'invalid') return wsError(client, 'Invalid sequence');
@@ -1509,6 +1680,7 @@ function createElahServer(options = {}) {
         if (!room.blessingPicked) room.blessingPicked = new Set();
         if (room.blessingPicked.has(player.id)) return wsError(client, 'Blessing already chosen this wave');
         room.blessingPicked.add(player.id);
+        if (isExtract) { if (!room.extractVotes) room.extractVotes = new Set(); room.extractVotes.add(player.id); }
         player.blessings = [...(player.blessings || []), choice.id];
         if (choice.id === 'heal') player.hp = Math.min(player.maxHp, player.hp + Math.round(player.maxHp * 0.35));
         else if (choice.id === 'might') player.dmgMul = (player.dmgMul || 1) * 1.12;
