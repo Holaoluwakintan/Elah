@@ -13,13 +13,24 @@
   var deferredInstall = null;
   // Banners must never cover touch controls mid-battle: queue until the
   // HUD is hidden (menu/title/win) or the game is paused.
+  var bannerSeq = 0;
+  function cancelBanner(banner) {
+    if (!banner) return;
+    banner.dataset.elahBannerToken = String(++bannerSeq);
+    banner.classList.add('hidden');
+  }
   function showWhenSafe(banner) {
     if (!banner) return;
-    var hud = document.getElementById('hud');
-    var paused = document.getElementById('paused');
-    var safe = !hud || hud.classList.contains('hidden') || (paused && paused.classList.contains('show'));
-    if (safe) { banner.classList.remove('hidden'); return; }
-    setTimeout(function () { showWhenSafe(banner); }, 2000);
+    var token = String(++bannerSeq);
+    banner.dataset.elahBannerToken = token;
+    (function poll() {
+      if (banner.dataset.elahBannerToken !== token) return; // dismissed/installed/superseded
+      var hud = document.getElementById('hud');
+      var paused = document.getElementById('paused');
+      var safe = !hud || hud.classList.contains('hidden') || (paused && paused.classList.contains('show'));
+      if (safe) { banner.classList.remove('hidden'); return; }
+      setTimeout(poll, 2000);
+    })();
   }
   var installBanner = document.getElementById('pwa-banner');
   var installBtn = document.getElementById('pwa-install-btn');
@@ -43,22 +54,22 @@
   });
   window.addEventListener('appinstalled', function () {
     deferredInstall = null;
-    if (installBanner) installBanner.classList.add('hidden');
+    cancelBanner(installBanner);
   });
   if (installBtn) installBtn.addEventListener('click', function () {
-    if (!deferredInstall) { if (installBanner) installBanner.classList.add('hidden'); return; }
+    if (!deferredInstall) { cancelBanner(installBanner); return; }
     var promptEvent = deferredInstall;
     deferredInstall = null;
     promptEvent.prompt();
     promptEvent.userChoice.then(function (choice) {
-      if (installBanner) installBanner.classList.add('hidden');
+      cancelBanner(installBanner);
       if (choice && choice.outcome === 'accepted') {
         document.dispatchEvent(new CustomEvent('elah:installed'));
       }
-    }).catch(function () { if (installBanner) installBanner.classList.add('hidden'); });
+    }).catch(function () { cancelBanner(installBanner); });
   });
   if (dismissBtn) dismissBtn.addEventListener('click', function () {
-    if (installBanner) installBanner.classList.add('hidden');
+    cancelBanner(installBanner);
     try {
       localStorage.setItem('elah-pwa-dismissed-at', String(Date.now()));
       localStorage.removeItem('elah-pwa-dismissed');
@@ -73,8 +84,11 @@
   var updateBtn = document.getElementById('update-reload-btn');
   var updateDismiss = document.getElementById('update-dismiss-btn');
   var waitingWorker = null;
+  var dismissedWorker = null;
   var reloading = false;
   function offerUpdate(worker) {
+    if (worker === dismissedWorker) return;
+    if (worker === waitingWorker && updateBanner && !updateBanner.classList.contains('hidden')) return;
     waitingWorker = worker;
     showWhenSafe(updateBanner);
   }
@@ -91,7 +105,7 @@
   if (updateDismiss) updateDismiss.addEventListener('click', function () {
     // Dismissing keeps playing this version; the update applies on the
     // next full restart (all tabs closed), never mid-battle.
-    if (updateBanner) updateBanner.classList.add('hidden');
+    dismissedWorker = waitingWorker; cancelBanner(updateBanner);
   });
   function register() {
     navigator.serviceWorker.register('./sw.js').then(function (reg) {

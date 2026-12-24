@@ -100,7 +100,7 @@ function applyReducedMotion() {
   if (SETTINGS.reducedMotion && typeof G !== 'undefined') { G.shake = 0; G.flashV = Math.min(G.flashV || 0, 0.03); G.hitstop = Math.min(G.hitstop || 0, 0.03); }
 }
 let _storageWarned=false;function storageFailed(kind,err){captureLocalError(kind,err);if(_storageWarned)return;_storageWarned=true;const msg=()=>{try{const v=i18n(SETTINGS.lang||'en','storage.failed');return v==='storage.failed'?'This browser could not save progress. Export your save from Settings before closing.':v}catch(e){return 'This browser could not save progress. Export your save from Settings before closing.'}};toastText(msg(),6000);}
-function saveSettings() { try { localStorage.setItem(SET_KEY, JSON.stringify(SETTINGS)); return true; } catch (e) { storageFailed('settings-storage',e); return false; } }
+function saveSettings() { try { localStorage.setItem(SET_KEY, JSON.stringify(SETTINGS)); _storageWarned=false; return true; } catch (e) { storageFailed('settings-storage',e); return false; } }
 if (!SETTINGS.auto) { SETTINGS.auto = detectQuality(); saveSettings(); }
 const QQ = Q.get('q');
 let QUALITY = ['low', 'med', 'high'].includes(QQ) ? QQ : SETTINGS.q !== 'auto' ? SETTINGS.q : SETTINGS.auto;
@@ -207,7 +207,7 @@ function loadSave() {
 let SAVE = loadSave();
 let _persistState='unknown',_persistAsked=false;
 function requestPersistentStorage(){if(_persistAsked)return;_persistAsked=true;try{const st=navigator.storage;if(!st||!st.persist){_persistState='unsupported';return}st.persisted?.().then(p=>{if(p){_persistState='persisted';return}return st.persist().then(ok=>{_persistState=ok?'persisted':'denied'})}).catch(()=>{_persistState='denied'})}catch(e){_persistState='unsupported'}}
-function writeSave() { if (SAVE_READ_ONLY) { storageFailed('save-read-only', new Error('future/corrupt save preserved read-only')); return false; } try { SAVE._v = 2; localStorage.setItem(SAVE_KEY, JSON.stringify(SAVE)); requestPersistentStorage(); return true; } catch (e) { storageFailed('save-storage',e); return false; } }
+function writeSave() { if (SAVE_READ_ONLY) { storageFailed('save-read-only', new Error('future/corrupt save preserved read-only')); return false; } try { SAVE._v = 2; localStorage.setItem(SAVE_KEY, JSON.stringify(SAVE)); _storageWarned=false; requestPersistentStorage(); return true; } catch (e) { storageFailed('save-storage',e); return false; } }
 // Cross-tab: adopt other tabs' save/settings so stale tabs never clobber/resurrect.
 addEventListener('storage',e=>{try{
   if(e.key===null||e.key==='elah-erase-epoch'){location.reload();return;} // clear()/erase-all in another tab: no stale resurrection
@@ -223,8 +223,8 @@ addEventListener('storage',e=>{try{
     if(typeof G!=='undefined'){
       if(['play','adullam','upgrade','cine'].includes(G.phase)){
         const bonus=G._joshuaBonus||0;
-        G.coins=SAVE.coins+bonus+((G.coins-bonus)-(prev.coins||0));
-        G.armour=SAVE.armour+(G.armour-(prev.armour||0));
+        G.coins=Math.max(bonus,SAVE.coins+bonus+((G.coins-bonus)-(prev.coins||0)));
+        G.armour=Math.max(0,SAVE.armour+(G.armour-(prev.armour||0)));
         const up={...SAVE.up};for(const k of Object.keys(G.up||{}))up[k]=Math.max(up[k]||0,G.up[k]||0);G.up=up;
       }else{G.coins=SAVE.coins+(G._joshuaBonus||0);G.armour=SAVE.armour;G.up={...SAVE.up};}
     }
@@ -277,25 +277,38 @@ function exportSave() {
 // fields) into the backup slot and verify the readback. Returns the raw
 // snapshot, or null when it could not be kept — callers must abort rather
 // than replace progress without an undo copy.
-function snapshotCurrentRaw() {
+function restoreBackupSlot(prev) {
   try {
+    if (prev.backup == null) localStorage.removeItem(SAVE_BACKUP_KEY);
+    else localStorage.setItem(SAVE_BACKUP_KEY, prev.backup);
+    if (prev.meta == null) localStorage.removeItem(SAVE_PRESERVED_META_KEY);
+    else localStorage.setItem(SAVE_PRESERVED_META_KEY, prev.meta);
+  } catch (e) {}
+}
+function snapshotCurrentRaw() {
+  const prev = { backup: null, meta: null };
+  try {
+    prev.backup = localStorage.getItem(SAVE_BACKUP_KEY);
+    prev.meta = localStorage.getItem(SAVE_PRESERVED_META_KEY);
     let raw = localStorage.getItem(SAVE_KEY);
     if (raw == null) raw = JSON.stringify(SAVE);
     localStorage.setItem(SAVE_BACKUP_KEY, raw);
-    if (localStorage.getItem(SAVE_BACKUP_KEY) !== raw) return null;
+    if (localStorage.getItem(SAVE_BACKUP_KEY) !== raw) { restoreBackupSlot(prev); return null; }
     // The backup slot is reused: force its preserved date to this
     // snapshot, and abort the transaction if that metadata cannot be
-    // kept truthful (Recovery would misdate the undo copy).
-    if (!notePreserved(SAVE_BACKUP_KEY, true)) return null;
-    return raw;
-  } catch (e) { return null; }
+    // kept truthful (Recovery would misdate the undo copy). A failed
+    // snapshot must not destroy the backup that was already there.
+    if (!notePreserved(SAVE_BACKUP_KEY, true)) { restoreBackupSlot(prev); return null; }
+    return { raw, prev };
+  } catch (e) { restoreBackupSlot(prev); return null; }
 }
 // Replace the stored save only after a verified raw snapshot; verify the
 // new write classifies v2 with the expected summary, else roll back to
 // the snapshot and leave in-memory SAVE / SAVE_READ_ONLY untouched.
 function replaceSaveTransaction(nextSave) {
-  const snapshot = snapshotCurrentRaw();
-  if (snapshot == null) return false;
+  const snap = snapshotCurrentRaw();
+  if (snap == null) return false;
+  const snapshot = snap.raw;
   const want = summarizePreservedSave(JSON.stringify(nextSave), LEVEL_ORDER.map(l => l.run));
   try {
     const raw = JSON.stringify({ ...nextSave, _v: 2 });
@@ -304,6 +317,7 @@ function replaceSaveTransaction(nextSave) {
     if (got.kind !== 'v2' || got.doneCount !== want.doneCount || got.level !== want.level || got.coins !== want.coins) throw new Error('verify');
   } catch (e) {
     try { localStorage.setItem(SAVE_KEY, snapshot); } catch (_) {}
+    restoreBackupSlot(snap.prev);
     return false;
   }
   SAVE = normalizeSave(nextSave); SAVE_READ_ONLY = false;
@@ -1440,11 +1454,11 @@ function setEnv(name) {
   setEmbers(name === 'carmel' || name === 'belly' || name === 'temple' || name === 'lehi');
   makeEnv();
 }
-function buildWorld(name) {
-  if (WORLD === name) return;
+function buildWorld(name, force = false) {
+  if (WORLD === name && !force) return;
   clearBiomeOverlay();
   scene.remove(W); const sharedTex = new Set([DETAIL, FIRETEX, SCALE_TEX, _BM && _BM.map].filter(Boolean));
-  W.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) { (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => { for (const k of ['map','normalMap','roughnessMap','metalnessMap','emissiveMap','alphaMap','aoMap','bumpMap']) if (m[k] && m[k].isTexture && !sharedTex.has(m[k])) m[k].dispose(); m.dispose(); }); } });
+  W.traverse(o => { if (o.isInstancedMesh && o.dispose) o.dispose(); if (o.geometry) o.geometry.dispose(); if (o.material) { (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => { for (const k of ['map','normalMap','roughnessMap','metalnessMap','emissiveMap','alphaMap','aoMap','bumpMap']) if (m[k] && m[k].isTexture && !sharedTex.has(m[k])) m[k].dispose(); m.dispose(); }); } });
   W = new THREE.Group(); scene.add(W); COL.length = 0; FIRES.length = 0; ADULLAM = null; SNOW = null; KISHON = null; TEMPLE = null; DAN = null; WILD = null; JERICHO = null; MOREH = null; DEN = null; CARMEL = null; BELLY = null; HEZEKIAH = null; LEHI_HORDE = null; WORLD = name; musicMode(name);
   Object.assign(ARENA, ARENA_BY[name]); HGT = name === 'elah' ? hgtElah : name === 'lehi' ? hgtLehi : name === 'dan' ? hgtDan : name === 'wild' ? hgtWild : name === 'moab' ? hgtMoab : name === 'pit' ? hgtPit : name === 'kishon' ? hgtKishon : name === 'beth' ? hgtBeth : name === 'moreh' ? hgtMoreh : name === 'jericho' ? hgtJericho : name === 'den' ? hgtDen : name === 'carmel' ? hgtCarmel : name === 'belly' ? hgtBelly : name === 'adullam' ? hgtAdullam : name === 'jerusalem' ? hgtJerusalem : () => 0;
   RS = name === 'elah' ? 1234567 : name === 'lehi' ? 7654321 : name === 'dan' ? 3141592 : name === 'wild' ? 2718281 : 424242;
@@ -2276,6 +2290,7 @@ function disposeOwned(root){
   if(typeof LIONMAT!=='undefined')for(const m of Object.values(LIONMAT))_sharedActorMat.add(m);
   const seenG=new Set(),seenM=new Set(),seenS=new Set();
   root.traverse(o=>{
+    if(o.isInstancedMesh&&o.dispose)o.dispose();
     if(o.geometry&&!o.isSprite&&!_sharedActorGeo.has(o.geometry)&&!seenG.has(o.geometry)){seenG.add(o.geometry);o.geometry.dispose();}
     for(const m of[].concat(o.material||[]))if(m&&!_sharedActorMat.has(m)&&!seenM.has(m)){seenM.add(m);m.dispose();}
     if(o.isSkinnedMesh&&o.skeleton&&!seenS.has(o.skeleton)){seenS.add(o.skeleton);o.skeleton.dispose();}
@@ -2865,7 +2880,7 @@ function motifTick(c){
 }
 function bossPatternTrigger(e,phase){
   const pattern=e.bossPattern;if(!pattern)return;const action=phase===2?pattern.phase2:pattern.phase3;
-  const spawn=(kind,x,z,delay=0)=>{const a=spawnEnemy(kind,x,z,delay);a.objectiveAdd=true;return a;};
+  const spawn=(kind,x,z,delay=0)=>{const zz=WORLD==='jericho'?Math.max(z,-24):z;const a=spawnEnemy(kind,Math.max(ARENA.x0+1,Math.min(ARENA.x1-1,x)),zz,delay);a.objectiveAdd=true;return a;};
   if(action==='adds'){for(let i=0;i<(e.growthBoss?.adds||2);i++)spawn(i%2?'archer':'phil',e.pos.x+(i?5:-5),e.pos.z-4,i*.35);}
   else if(action==='shields'){spawn('shield',e.pos.x-3.2,e.pos.z-2);spawn('shield',e.pos.x+3.2,e.pos.z-2,.25);}
   else if(action==='archers'){spawn('archer',e.pos.x-10,e.pos.z-7);spawn('archer',e.pos.x+10,e.pos.z-7,.3);if(phase===3)spawn('archer',e.pos.x,e.pos.z-12,.55);}
@@ -3244,6 +3259,10 @@ function pollGamepad(dt = 1 / 60) {
   // button press as the new binding, swapping with any action that held
   // it (same rule as keyboard remap). Menus/gameplay see nothing of it.
   if (padRemapListening) {
+    const top = typeof topUiScreen === 'function' ? topUiScreen() : null;
+    if (top && top.id !== 'settings') { const a=padRemapListening; padRemapListening=null; try{renderPadRemap(a);}catch(e){} }
+    else {
+    for (let idx = 12; idx <= 15; idx++) { const b=gp.buttons[idx]; const down=!!(b&&(typeof b==='object'?b.pressed:b>0.5)); const was=GP.lastButtons[idx]; GP.lastButtons[idx]=down; if(down&&!was){const a=padRemapListening;padRemapListening=null;renderPadRemap(a);IN.kx=0;IN.ky=0;IN.pushPad=false;IN.attackPad=false;return;} }
     for (let idx = 0; idx <= 11; idx++) {
       const b = gp.buttons[idx];
       const down = !!(b && (typeof b === 'object' ? b.pressed : b > 0.5));
@@ -3262,6 +3281,7 @@ function pollGamepad(dt = 1 / 60) {
     }
     IN.kx = 0; IN.ky = 0; IN.pushPad = false; IN.attackPad = false;
     return;
+    }
   }
 
   // Sticks: left moves / right looks by default; Left-Stick Camera swaps
@@ -3341,7 +3361,7 @@ function pollGamepad(dt = 1 / 60) {
       dx = 0;
     }
     if (dx || dy) moveFocus(dx, dy);
-    if (root.id === 'paused' && uiPressed[SETTINGS.padRemap.pause]) { togglePause(false); return; }
+    if (root.id === 'paused' && SETTINGS.padRemap.pause !== 0 && SETTINGS.padRemap.pause !== 1 && uiPressed[SETTINGS.padRemap.pause]) { togglePause(false); return; }
     if (uiPressed[0]) {
       audioInit();
       if (G.skipStory) G.skipStory();
@@ -3617,7 +3637,7 @@ function closeHiddenDialog(id, restore = true) {
 let _confirmResolve=null, _confirmToken=null;
 function confirmDialog({titleKey,titleFallback,titleParams,textKey,textFallback,textParams,okKey,okFallback,okParams,cancelKey='dialog.cancel',cancelFallback='Cancel'}){
   if(_confirmResolve)return Promise.resolve(false);
-  const token={}; _confirmToken=token;
+  const token={}; _confirmToken=token; try{remapListening=null;}catch(e){} try{padRemapListening=null;}catch(e){} try{if(typeof renderRemap==='function')renderRemap();if(typeof renderPadRemap==='function')renderPadRemap();}catch(e){}
   const render=()=>{const t=$('confirm-title'),x=$('confirm-text'),ok=$('confirm-ok'),ca=$('confirm-cancel');if(t)t.textContent=tx(titleKey,titleFallback,titleParams);if(x)x.textContent=tx(textKey,textFallback,textParams);if(ok)ok.textContent=tx(okKey,okFallback,okParams);if(ca)ca.textContent=tx(cancelKey,cancelFallback);};
   render();show('confirm-dialog',true);
   const cancelBtn=$('confirm-cancel');if(cancelBtn)focusVisible(cancelBtn);
@@ -4175,7 +4195,7 @@ function hurtEnemy(e, dmg, dir, src, crit = false, from = P) {
       return;
     }
   }
-  e.hp -= dmg; e.flash = 1; e.impactT = crit ? 1 : 0.65; if(e.maxHp>=420&&e.hp>0){const f=e.hp/e.maxHp; if(f<=0.34)bossPhase(e,3,e.bossName||e.kind); else if(f<=0.67)bossPhase(e,2,e.bossName||e.kind);} LOG('enemy_hit', { src, dmg: Math.round(dmg), hp: Math.round(e.hp), kind: e.kind }); if (from === P) comboHit();
+  e.hp -= dmg; e.flash = 1; e.impactT = crit ? 1 : 0.65; if((e.growthBoss||e.bossPattern)&&e.hp>0){const f=e.hp/e.maxHp; if(f<=0.34)bossPhase(e,3,e.bossName||e.kind); else if(f<=0.67)bossPhase(e,2,e.bossName||e.kind);} LOG('enemy_hit', { src, dmg: Math.round(dmg), hp: Math.round(e.hp), kind: e.kind }); if (from === P) comboHit();
   const poiseDmg = (src === 'staff' ? 35 : src === 'sling' ? 25 : src === 'spirit' ? 100 : 22) * (crit ? 1.8 : 1.0);
   e.poise = Math.max(0, (e.poise ?? e.maxPoise) - poiseDmg);
   if (e.poise <= 0 && e.stagger <= 0 && e.alive) {
@@ -4205,7 +4225,7 @@ function hurtEnemy(e, dmg, dir, src, crit = false, from = P) {
 }
 function killEnemy(e, opts = {}) {
   if(!e||!e.alive)return;
-  const wasGrowthBoss=!!e.growthBoss; e.alive = false; if(wasGrowthBoss){G.growthBossRef=null;$('boss-wrap').classList.add('hidden');for(const o of G.enemies)if(o!==e&&o.alive){o.state='flee';o.fleeing=true;o.fleeX=o.pos.x*0.6;o.st=0;releaseAttackToken(o);}toastText(tx('toast.championFalls','The champion falls — his host routs!'),2600);LOG('growth_boss_rout',{level:LEVEL});} e.state = 'dead'; e.st = 0;
+  const wasGrowthBoss=!!e.growthBoss; e.alive = false; if(wasGrowthBoss){G.growthBossRef=null;$('boss-wrap').classList.add('hidden');for(const o of G.enemies)if(o!==e&&o.alive){o.state='flee';o.fleeing=true;o.fleeX=o.pos.x*0.6;o.fleeZ=Math.max(ARENA.z0-16,o.pos.z-30);o.fleeT=0;o.st=0;releaseAttackToken(o);}toastText(tx('toast.championFalls','The champion falls — his host routs!'),2600);LOG('growth_boss_rout',{level:LEVEL});} e.state = 'dead'; e.st = 0;
   // Server deaths reconcile the corpse only: kills/spirit/covenant/
   // relic/spoils are server-owned in co-op, never local economy.
   if (!opts.server) { G.kills++; cvOnKill(e); gainSpirit(10); if (WORLD === 'lehi') onLehiKill(e); }
@@ -4279,9 +4299,9 @@ function updateEnemy(e, dt) {
     case 'hit': if (e.st > (e.stun || 0.5)) { e.state = e.fleeing ? 'flee' : 'chase'; e.stun = 0; } break;
     case 'flee': {
       // the rout: they run north toward Hobah (Genesis 14:15)
-      const fx = e.fleeX - e.pos.x, fz = (ARENA.z0 - 16) - e.pos.z, fd = Math.hypot(fx, fz) || 1;
+      e.fleeT=(e.fleeT||0)+dt; const targetZ=e.fleeZ??Math.max(ARENA.z0-16,e.pos.z-30); const fx = e.fleeX - e.pos.x, fz = targetZ - e.pos.z, fd = Math.hypot(fx, fz) || 1;
       e.yaw = turnTo(e.yaw, Math.atan2(fx, fz), dt * 5); e.pos.x += fx / fd * e.speed * 1.55 * dt; e.pos.z += fz / fd * e.speed * 1.55 * dt; e.play('Sprint_Loop', { ts: 0.85 });
-      if (e.pos.z < ARENA.z0 - 9) { e.alive = false; e.escaped = true; e.gone = true; e.remove(); scene.remove(e.bar); LOG('enemy_escaped'); return; }
+      if (e.pos.z <= targetZ + 1 || e.fleeT > 7) { e.alive = false; e.escaped = true; e.gone = true; e.remove(); scene.remove(e.bar); LOG('enemy_escaped'); return; }
       e.pos.addScaledVector(e.vel, dt); collide(e.pos, 0.35); ground(e); e.update(dt);
       e.bar.visible = e.obj.visible; if (e.bar.visible) { e.bar.position.set(e.pos.x, e.pos.y + 2.25 * e.scale, e.pos.z); e.bar.quaternion.copy(camera.quaternion); e.bar.userData.fg.scale.x = Math.max(0.001, e.hp / e.maxHp); }
       return;
@@ -5385,6 +5405,7 @@ function resetRun(full) {
   prompt('');
   if (G.jawItem) { scene.remove(G.jawItem.m); scene.remove(G.jawItem.gl); G.jawItem = null; }
   if (full) { exitEndless(); G.parries = 0; G.deaths = 0; G.activeSeconds = 0; G.resumed = false; G.coins = SAVE.coins; G.armour = SAVE.armour; G.up = Object.assign(UP0(), SAVE.up); updateHeroArmorVisuals(); G.kills = 0; G.covenant = null; G.relics = []; G._joshuaCoins = false; G._joshuaBonus = 0; G._jawKills = 0; G._chariotT = 0; G._brookStoneReady = false; updateRelicHUD && updateRelicHUD(); }
+  buildWorld(WORLD_OF(LEVEL), true); // replay/retry/title: stateful worlds (Jericho wall, Carmel storm/trench, heaps, lights) must not leak into the next run
   G.nonCombat=false;G.objective=null;G.growthBossRef=null;if(typeof clearObjectiveRing==='function')clearObjectiveRing();G.angelUsed = false; syncAngelIcon(); if (G.angel) { G.angel = null; if (ANGEL) ANGEL.obj.visible = false; FX.pillar.visible = false; } G.fin = null; G.stage = null; G.wave = 0; G.spirit = 0; if (typeof setLockedTarget === 'function') setLockedTarget(null);
   if (LEVEL === 2 && WORLD !== 'lehi' && full) buildWorld('lehi');
   if (LEVEL === 3 && WORLD !== 'dan') buildWorld('dan');
@@ -5415,7 +5436,7 @@ function cineActor(kind, look, x, z, yaw, anim, scale = 1, ts = 1) { const a = n
 function cineFire(x, y, z, s) { const n0 = W.children.length, f0 = FIRES.length; addFire(x, y, z, s); CINE.objs.push(...W.children.slice(n0)); CINE.fires.push(...FIRES.slice(f0)); }
 function cineClear() {
   for (const a of CINE.actors) a.remove(); CINE.actors.length = 0;
-  for (const o of CINE.objs) { if (o.parent) o.parent.remove(o); if (o.geometry && !o.isSprite) o.geometry.dispose(); }
+  for (const o of CINE.objs) { if (o.parent) o.parent.remove(o); if (o.isInstancedMesh && o.dispose) o.dispose(); if (o.geometry && !o.isSprite) o.geometry.dispose(); for (const m of [].concat(o.material || [])) if (m && m.dispose) m.dispose(); }
   CINE.objs.length = 0; for (const f of CINE.fires) { const i = FIRES.indexOf(f); if (i >= 0) FIRES.splice(i, 1); } CINE.fires.length = 0;
   // Release the cinematic camera/action lock too: sequences that end with
   // cineClear() then return to play (Jericho breach, Gideon raid, Kishon
@@ -6758,7 +6779,7 @@ async function collapse() {
 function goTitle() {
   bumpFlow();
   show('win', false); show('lose', false); show('paused', false); G.paused = false; $('hud').classList.add('hidden'); $('touch').classList.add('hidden');
-  G.cine = null; document.body.classList.remove('cine'); G.phase = 'title'; clearBiomeOverlay(); resetRun(true); buildWorld(WORLD_OF(LEVEL)); MOSES.obj.visible = true; P.obj.visible = true; renderTitle(); show('title');
+  G.cine = null; document.body.classList.remove('cine'); G.phase = 'title'; clearBiomeOverlay(); resetRun(true); MOSES.obj.visible = true; P.obj.visible = true; renderTitle(); show('title');
 }
 // Pause-aware, flow-scoped story timers. sleep/until/after do not advance while
 // paused (or while the tab is hidden, except for the QA bot), and a flow bump
@@ -7418,7 +7439,7 @@ async function startEndlessHorde(mode='laststand',seed=null,challenge=null,varia
     G.weeklyBossKind=wk?wk.kind:null;G.weeklyModifier=wk?wk.modifier:null;G.weeklyBossName=wk?wk.name:null; }
   G.hordeWave=1;G.kills=0;G.parries=0;G.deaths=0;G.relics=[];G.covenant=null;G.blessings=[];G.blessingMods={dmg:1,spirit:1,cd:1,parry:0,maxHp:0};G.extracted=false;G.endlessT0=now();G.endlessActive=0;G.t0=now();G.phase='cine';G.spirit=0;G.angelUsed=false;syncAngelIcon();G.angel=null;G.boss=null;G.growthBossRef=null;clearDead();clearCaptives();for(const b of (G.extraBosses||[])){b.remove();if(b.marker)scene.remove(b.marker);}G.extraBosses=[];for(const x of spoils){x.live=false;x.count=0;x.m.visible=false;}for(const x of arrows){x.life=0;x.m.visible=false;}for(const x of stones){x.life=0;x.m.visible=false;}prompt('');
   if(!SAVE.growth)SAVE=normalizeSave(SAVE);SAVE.growth.runs++;SESSION.endless++;trackGrowth('endless_start',{mode,seed:G.endlessSeed});
-  G.dailyKey=mode==='daily'?((String(G.endlessSeed).match(/\d{4}-\d{2}-\d{2}/)||[])[0]||dateKey()):null;clearBiomeOverlay();buildWorld(variant.world);makeHero();if(P.look!==variant.hero){P.remove();P=new Actor(variant.hero,1.02,variant.hero);P.pos.set(0,0,10);ground(P);P.yaw=Math.PI;P.play('Idle_Loop');}setLevelUI();$('who-name').textContent=mode==='daily'?`DAILY · ${variant.short}`:mode==='weekly'?'WEEKLY BOSS':variant.short;updateHeroArmorVisuals();P.hp=STATS().maxHp;P.state='idle';P.bound=false;P._rage=false;P._rageFx=false;P.parryWindow=0.24;spawnAllies(variant.allies);toast(`<b>${variantName(variant).toUpperCase()}</b><br>${tx('endless.variant.'+variant.id+'.objective',variant.objective)}<br><i>${tx('endless.variant.'+variant.id+'.hazard',variant.hazard)}</i>`,4200);announceSr('announce.objective',{objective:tx('endless.variant.'+variant.id+'.objective',variant.objective)});
+  G.dailyKey=mode==='daily'?((String(G.endlessSeed).match(/\d{4}-\d{2}-\d{2}/)||[])[0]||dateKey()):null;clearBiomeOverlay();buildWorld(variant.world,true);makeHero();if(P.look!==variant.hero){P.remove();P=new Actor(variant.hero,1.02,variant.hero);P.pos.set(0,0,10);ground(P);P.yaw=Math.PI;P.play('Idle_Loop');}setLevelUI();$('who-name').textContent=mode==='daily'?`DAILY · ${variant.short}`:mode==='weekly'?'WEEKLY BOSS':variant.short;updateHeroArmorVisuals();P.hp=STATS().maxHp;P.state='idle';P.bound=false;P._rage=false;P._rageFx=false;P.parryWindow=0.24;spawnAllies(variant.allies);toast(`<b>${variantName(variant).toUpperCase()}</b><br>${tx('endless.variant.'+variant.id+'.objective',variant.objective)}<br><i>${tx('endless.variant.'+variant.id+'.hazard',variant.hazard)}</i>`,4200);announceSr('announce.objective',{objective:tx('endless.variant.'+variant.id+'.objective',variant.objective)});
   $('hud').classList.remove('hidden');if(isTouch||BOT)$('touch').classList.remove('hidden');
   if(G.challengeTarget)toastText(tx('toast.friendChallenge',`Friend challenge: beat ${G.challengeTarget.score.toLocaleString()} by ${G.challengeTarget.name}`,{score:G.challengeTarget.score.toLocaleString(),name:G.challengeTarget.name}),4200);
   await covenantPanel();unlockFeat('covenant_vow');runEndlessLoop();
@@ -8545,7 +8566,7 @@ if($('set-flash'))$('set-flash').onclick=()=>{SETTINGS.flashReduction=!SETTINGS.
 if($('set-captions'))$('set-captions').onclick=()=>{SETTINGS.soundCaptions=!SETTINGS.soundCaptions;saveSettings();renderSettings();if(SETTINGS.soundCaptions)soundCaption('caption.incomingAttack',{},1800);};
 let remapListening=null;
 function renderRemap(focusAction){const grid=$('remap-grid');if(!grid)return;grid.innerHTML='';for(const action of Object.keys(DEFAULT_REMAP)){const b=document.createElement('button');b.type='button';b.dataset.remap=action;b.className=remapListening===action?'listening':'';const labelKey=actionLabelKey(action);const label=I18N?i18n(SETTINGS.lang||'en',labelKey):action.toUpperCase();b.textContent=remapListening===action?tx('settings.remapPressKey','PRESS KEY · '+label,{action:label}):label+' · '+SETTINGS.remap[action].replace('Key','').replace('Space','SPACE').replace('Arrow','');b.onclick=()=>{remapListening=action;renderRemap(action);};grid.appendChild(b);}if(focusAction){const f=grid.querySelector(`[data-remap="${focusAction}"]`);if(f)f.focus({preventScroll:true});}}
-addEventListener('keydown',e=>{if(padRemapListening&&e.code==='Escape'){const a=padRemapListening;padRemapListening=null;renderPadRemap(a);e.preventDefault();e.stopImmediatePropagation();return;}if(!remapListening)return;e.preventDefault();e.stopImmediatePropagation();if(e.code==='Escape'){const a=remapListening;remapListening=null;renderRemap(a);return;}if(!/^(Key[A-Z]|Digit[0-9]|Space|ArrowUp|ArrowDown|ArrowLeft|ArrowRight)$/.test(e.code)){toastText(tx('settings.remapInvalid','That key cannot be used for remapping.'),2200);return;}if(RESERVED_KEYS.has(e.code)){toastText(I18N?i18n(SETTINGS.lang||'en','remap.reserved'):'That key is reserved for a fixed control. Choose another key.',2600);return;}const action=remapListening;SETTINGS.remap=swapRemap(SETTINGS.remap,action,e.code);remapListening=null;saveSettings();renderRemap(action);toastText(tx('settings.remapDone',action.toUpperCase()+' is now '+e.code.replace('Key',''),{action:curLang()==='yo'&&I18N?i18n('yo',actionLabelKey(action)):action.toUpperCase(),key:e.code.replace('Key','')}),1800);},true);
+addEventListener('keydown',e=>{const _t=e.target,_editable=_t&&(_t.isContentEditable||/^(INPUT|TEXTAREA|SELECT)$/.test(_t.tagName||''));if(_editable&&(remapListening||padRemapListening)){ /* confirmDialog cancels capture when it opens */remapListening=null;padRemapListening=null;try{renderRemap();renderPadRemap();}catch(_){}return;}if(padRemapListening&&e.code==='Escape'){const a=padRemapListening;padRemapListening=null;renderPadRemap(a);e.preventDefault();e.stopImmediatePropagation();return;}if(!remapListening)return;e.preventDefault();e.stopImmediatePropagation();if(e.code==='Escape'){const a=remapListening;remapListening=null;renderRemap(a);return;}if(!/^(Key[A-Z]|Digit[0-9]|Space|ArrowUp|ArrowDown|ArrowLeft|ArrowRight)$/.test(e.code)){toastText(tx('settings.remapInvalid','That key cannot be used for remapping.'),2200);return;}if(RESERVED_KEYS.has(e.code)){toastText(I18N?i18n(SETTINGS.lang||'en','remap.reserved'):'That key is reserved for a fixed control. Choose another key.',2600);return;}const action=remapListening;SETTINGS.remap=swapRemap(SETTINGS.remap,action,e.code);remapListening=null;saveSettings();renderRemap(action);toastText(tx('settings.remapDone',action.toUpperCase()+' is now '+e.code.replace('Key',''),{action:curLang()==='yo'&&I18N?i18n('yo',actionLabelKey(action)):action.toUpperCase(),key:e.code.replace('Key','')}),1800);},true);
 if($('remap-reset'))$('remap-reset').onclick=()=>{SETTINGS.remap={...DEFAULT_REMAP};remapListening=null;saveSettings();renderRemap();};
 function renderPadRemap(focusAction){const grid=$('pad-remap-grid');if(!grid)return;grid.innerHTML='';for(const action of Object.keys(DEFAULT_PAD_REMAP)){const b=document.createElement('button');b.type='button';b.dataset.padRemap=action;b.className=padRemapListening===action?'listening':'';const labelKey=actionLabelKey(action);const label=I18N?i18n(SETTINGS.lang||'en',labelKey):action.toUpperCase();b.textContent=padRemapListening===action?(I18N?i18n(SETTINGS.lang||'en','settings.padRemapPress',{action:label}):'PRESS BUTTON · '+label):label+' · '+PAD_BUTTON_LABELS[SETTINGS.padRemap[action]];b.onclick=()=>{padRemapListening=padRemapListening===action?null:action;renderPadRemap(action);};grid.appendChild(b);}if(focusAction){const f=grid.querySelector(`[data-pad-remap="${focusAction}"]`);if(f)f.focus({preventScroll:true});}}
 if($('pad-remap-reset'))$('pad-remap-reset').onclick=()=>{SETTINGS.padRemap={...DEFAULT_PAD_REMAP};padRemapListening=null;saveSettings();renderPadRemap();};
@@ -9531,7 +9552,7 @@ async function carmelChariotSprintSeq() {
   if (G.phase === 'lost') return;
 
   if (CARMEL.ahabChariot) {
-    scene.remove(CARMEL.ahabChariot.obj);
+    CARMEL.ahabChariot.remove();
     CARMEL.ahabChariot = null;
   }
   if (CARMEL.rain) CARMEL.rain.visible = false;
@@ -12032,7 +12053,7 @@ async function enterAdullam(fromWin = false) {
   // keep simulating in the sanctuary (reproduced §49).
   clearDead(); if (G.boss) { G.boss.remove(); if (G.boss.marker) scene.remove(G.boss.marker); G.boss = null; }
   for (const b of (G.extraBosses || [])) { b.remove(); if (b.marker) scene.remove(b.marker); } G.extraBosses = [];
-  clearCaptives(); clearAllies(); escClear(); cineClear(); clearChariots();
+  clearCaptives(); clearAllies(); escClear(); cineClear(); clearChariots(); if (typeof clearObjectiveRing === 'function') clearObjectiveRing(); if (G.jawItem) { scene.remove(G.jawItem.m); scene.remove(G.jawItem.gl); G.jawItem = null; } if (typeof CARMEL !== 'undefined' && CARMEL && CARMEL.ahabChariot) { CARMEL.ahabChariot.remove(); CARMEL.ahabChariot = null; }
   for (const x of spoils) { x.live = false; x.count = 0; x.m.visible = false; }
   for (const x of arrows) { x.life = 0; x.m.visible = false; }
   for (const x of stones) { x.life = 0; x.hostile = false; x.m.visible = false; }
@@ -12041,7 +12062,7 @@ async function enterAdullam(fromWin = false) {
   document.body.classList.remove('cine','escape','vision','dark');
   LEVEL = 1;
   UPG = UPG1; if (!fromWin && G.coins === 0 && G.armour === 0 && !Object.values(G.up).some(v => v > 0)) { G.coins = SAVE.coins; G.armour = SAVE.armour; G.up = Object.assign(UP0(), SAVE.up); }
-  buildWorld('adullam');
+  buildWorld('adullam', true);
   makeHero();
   P.pos.set(0, 0, 4);
   ground(P);

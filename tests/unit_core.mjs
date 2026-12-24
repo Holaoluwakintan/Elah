@@ -869,7 +869,7 @@ test('§50 audit: erase/WebGL/pause/resize/Joshua/non-combat', () => {
   assert.match(game, /never resume under the rotate prompt/, 'resume guard');
   // Pause binding unpauses keyboard + remapped gamepad.
   assert.match(game, /e\.code === SETTINGS\.remap\.pause/, 'keyboard pause unpause');
-  assert.match(game, /root\.id === 'paused' && uiPressed\[SETTINGS\.padRemap\.pause\]/, 'pad pause unpause');
+  assert.match(game, /root\.id === 'paused' && SETTINGS\.padRemap\.pause !== 0 && SETTINGS\.padRemap\.pause !== 1 && uiPressed\[SETTINGS\.padRemap\.pause\]/, 'pad pause unpause');
   // Resize redraws once while paused and recomputes DPR.
   assert.match(game, /_resizeRenderPending/, 'resize render pending flag');
   assert.match(game, /_lastDeviceDpr/, 'DPR recomputed on resize');
@@ -1013,4 +1013,30 @@ test('§54 invisible spawn, Jericho/Adullam spawns, results spoils, dialog guard
       assert.ok(z >= -40, `adullam wave ${wave} spawn z ${z} bounded`);
     }
   }
+});
+
+test('§56 world reset, boss phases, flee bound, save/backup, remap/PWA guards', () => {
+  const game = fs.readFileSync(new URL('../js/game.js', import.meta.url), 'utf8');
+  const pwa = fs.readFileSync(new URL('../js/pwa.js', import.meta.url), 'utf8');
+  const sw = fs.readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
+  const server = fs.readFileSync(new URL('../server.js', import.meta.url), 'utf8');
+  assert.match(game, /function buildWorld\(name, force = false\)/);
+  assert.match(game, /buildWorld\(WORLD_OF\(LEVEL\), true\)/);
+  assert.match(game, /buildWorld\(variant\.world,true\)/);
+  assert.match(game, /\(e\.growthBoss\|\|e\.bossPattern\)&&e\.hp>0/);
+  assert.doesNotMatch(game, /e\.maxHp>=420&&e\.hp>0/);
+  assert.match(game, /o\.fleeZ=Math\.max\(ARENA\.z0-16,o\.pos\.z-30\)/);
+  assert.match(game, /e\.fleeT > 7/);
+  assert.match(game, /WORLD==='jericho'\?Math\.max\(z,-24\):z/);
+  assert.match(game, /restoreBackupSlot\(snap\.prev\)/);
+  assert.match(game, /G\.coins=Math\.max\(bonus,/);
+  assert.match(game, /SETTINGS\.padRemap\.pause !== 0/);
+  assert.match(game, /_editable/);
+  assert.match(pwa, /elahBannerToken/);
+  assert.match(pwa, /dismissedWorker/);
+  assert.match(sw, /CACHE_SCOPE/);
+  assert.match(sw, /pinned miss stays network-only/);
+  assert.match(server, /Directory\+extension allowlist parity/);
+  assert.match(server, /room-create/);
+  assert.match(server, /finishedRoomTtlMs/);
 });

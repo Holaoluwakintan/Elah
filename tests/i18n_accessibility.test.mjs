@@ -1067,7 +1067,7 @@ test('§55 audit: language/save/settings/liveops/HUD/pad/beta client guards', as
   assert.match(game, /if\(SAVE_V1_BLOCKED\)location\.reload\(\);/);
   // Preserved backup metadata force-updates with the reused slot.
   assert.match(game, /function notePreserved\(key, force = false\)/);
-  assert.match(game, /if \(!notePreserved\(SAVE_BACKUP_KEY, true\)\) return null;/);
+  assert.match(game, /if \(!notePreserved\(SAVE_BACKUP_KEY, true\)\) \{ restoreBackupSlot\(prev\); return null; \}/);
   assert.match(game, /notePreserved\(key, true\); return true;/);
   // Cross-tab settings side effects: mute, latches, reduced motion,
   // audio gains, gyro listener, narrator.

@@ -9,7 +9,7 @@ import { promisify } from 'node:util';
 import { startApp, guestCookie, wsConnect, sleep } from './ws_test_client.mjs';
 
 const require = createRequire(import.meta.url);
-const { containsBlockedTerm, isReservedName, ModerationStore, trimReports, trimActions, trimScoreFlags, cleanNote } = require('../server/moderation.js');
+const { containsBlockedTerm, identityNameKey, isReservedName, ModerationStore, trimReports, trimActions, trimScoreFlags, cleanNote } = require('../server/moderation.js');
 const { cleanDisplayName, cleanChatText, parseCookies, RateLimiter } = require('../server/security.js');
 const { LeaderboardStore } = require('../server/store.js');
 const { executeAdminAction } = require('../server/admin_actions.js');
@@ -529,4 +529,30 @@ test('aggregate IP report bucket (20/60s) applies across players, per-player lim
   a.send({ type: 'report_player', targetId: joinedB.playerId, reason: 'chat' });
   const err = await a.waitFor(m => m.type === 'error');
   assert.match(err.message, /Invalid report/, 'aggregate IP 20/60s enforced for a fresh player');
+});
+
+test('§56 non-Latin sanction identity, split-chunk profanity, trim resurrection', () => {
+  assert.notEqual(identityNameKey('李雷'), '');
+  assert.notEqual(identityNameKey('a李'), identityNameKey('a雷'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'elah-mod56-'));
+  const store = new ModerationStore(dir);
+  store.addAction({ action: 'block', targetName: '李雷' });
+  assert.equal(store.isBlocked({ name: '李雷', sessionId: 'sess123' }), true);
+  assert.equal(store.isBlocked({ name: '韩梅', sessionId: 'other' }), false);
+  for (const bad of ['Fu Ck', 'f uck', 'fu ck', 'sh it', 'b itch', 'kill your self']) {
+    assert.equal(containsBlockedTerm(bad), true, bad);
+    assert.equal(cleanChatText(bad), null, bad);
+  }
+  assert.equal(containsBlockedTerm('stand firm, brother'), false);
+  assert.equal(containsBlockedTerm('Kyson'), false);
+  const hash = require('node:crypto').createHash('sha256').update('victim-session').digest('hex');
+  const actions = [
+    { action: 'block', targetNameKey: 'bob', targetSessionHash: '', expiresAt: null },
+    { action: 'unblock', targetNameKey: '', targetSessionHash: hash, expiresAt: null },
+    { action: 'mute', targetNameKey: 'filler', targetSessionHash: '', expiresAt: null },
+  ];
+  const trimmed = trimActions(actions, 2);
+  assert.ok(trimmed.some(a => a.action === 'unblock'), 'cross-identity cancellation retained');
+  const many = Array.from({ length: 50000 }, (_, i) => ({ status: i % 2 ? 'open' : 'resolved' }));
+  assert.equal(trimReports(many, 1000).length, 1000);
 });

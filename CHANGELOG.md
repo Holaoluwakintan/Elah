@@ -6,6 +6,25 @@ every store upload and never decreases. The service-worker cache name
 embeds the version so PWA updates cannot be trapped on a stale build.
 
 ## 2.0.0 — unreleased (roadmap Phases 0–10 + growth build, 2026-12-23)
+- Audit batch §56 (2026-12-24): replay/retry/title/endless force-rebuild
+  stateful worlds (Jericho wall, Carmel storm/trench, heaps/lights no
+  longer leak); growth/endless boss phases gate on boss identity, not an
+  HP threshold eight bosses could never reach; boss-rout fleeing is
+  distance/time bounded and Jericho pattern adds spawn breach-side;
+  Ahab/objective/jaw teardown and InstancedMesh disposal repaired.
+  Failed save import/restore preserves the previous backup slot and its
+  date; cross-tab economy cannot go negative; storage warnings re-arm
+  after a successful write; remap capture cannot leak over confirm
+  dialogs or text entry, D-pad cancels pad capture, and Pause-on-A no
+  longer breaks A-confirm. Blank beta structured choices parse empty and
+  cannot create a false severity floor. PWA banners cannot resurrect
+  after dismiss/install/update-dismiss, and SW caches are scope-scoped
+  so sibling deployments survive. Dev-online server: non-Latin name
+  sanctions match the right people, split-chunk profanity is caught,
+  action trimming cannot resurrect cross-identity cancellations, report
+  trimming is linear, bundle verification matches builder directory/
+  extension rules, and rooms gain aggregate IP create/join limits, a
+  per-IP quota, and lobby/finished TTLs. Online remains hidden/disabled.
 - Audit batch §55 (2026-12-24): language rerender preserves boot/WebGL
   recovery and refreshes pause/menu copy; corrupt/future v1 saves are
   quarantined/read-only, backup dates stay truthful, cross-tab settings

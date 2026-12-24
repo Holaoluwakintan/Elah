@@ -10,7 +10,11 @@
 // builders (scripts/sw_cache.js) over the whole bundle + SW logic after
 // QA stripping. Any shell change therefore creates a fresh cache; no manual
 // vN bump can be forgotten. The unstamped token only appears in dev source.
-const CACHE = 'elah-__ELAH_CACHE_HASH__-2.0.0';
+const CACHE_BASE = 'elah-__ELAH_CACHE_HASH__-2.0.0';
+// Scope suffix: sibling ELAH deployments under different paths on one
+// origin must not delete each other's offline cache on activate.
+const CACHE_SCOPE = (() => { try { return new URL(self.registration.scope).pathname.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '') || 'root'; } catch (e) { return 'root'; } })();
+const CACHE = CACHE_BASE + '-' + CACHE_SCOPE;
 const MAX_RUNTIME_ENTRIES = 140;
 // Critical shell: install fails (and the old worker keeps serving) if any
 // of these cannot be fetched, rather than activating a half-broken build.
@@ -100,7 +104,7 @@ self.addEventListener('activate', e => {
     const keys = await caches.keys();
     // Only our own caches: on a shared origin (project pages, a path on
     // someone else's domain) other apps' caches are not ours to delete.
-    await Promise.all(keys.filter(k => k !== CACHE && k.startsWith('elah-')).map(k => caches.delete(k)));
+    await Promise.all(keys.filter(k => k !== CACHE && k.startsWith('elah-') && k.endsWith('-' + CACHE_SCOPE)).map(k => caches.delete(k)));
     await self.clients.claim();
   })());
 });
@@ -192,7 +196,7 @@ self.addEventListener('fetch', e => {
     // metered data on every load (hero GLB/game.js/three) and the
     // response was deliberately discarded (§49).
     if (pinned && cached) return cached;
-    const runtimeCacheable = !pinned && /\/(audio|assets)\//.test(url.pathname) && !/\.(?:js|html|json)$/i.test(url.pathname);
+    const runtimeCacheable = !pinned && /\/(audio|assets)\//.test(url.pathname) && !/\.(?:js|html|json)$/i.test(url.pathname); // pinned miss stays network-only: never mix next-deploy shell into this cache
     const net = fetch(e.request).then(async res => {
       // Runtime-cache media/assets only: lazy JS (net.js) must never
       // mix a next-deploy module into this worker's versioned cache.

@@ -1539,3 +1539,36 @@ code, not a public-online launch.
   refs, P0-6, Android/signing/store, Yorùbá native review, human/
   device/SR/balance, history, online launch. Online hidden/disabled;
   nothing merged, deployed, signed, submitted, spent or contacted.
+
+
+### §56 — audit batch: world reset, boss phases, save/remap/PWA, server guards (2026-12-24)
+- Gameplay/environment: `buildWorld(name, force)` and reset/endless/
+  Adullam entry force-rebuild stateful worlds, so Jericho's fallen wall,
+  Carmel storm/trench, Gideon/Daniel lights and Lehi heaps cannot leak
+  into replay/retry/title/endless. Boss phases gate on growthBoss/
+  bossPattern identity (eight ched/egypt bosses were below the old
+  420-HP gate and never fired advertised patterns; scaled regular
+  endless captains/shields no longer phase). Rout fleeing targets at
+  most 30 m and escapes by 7 s; Jericho pattern adds clamp breach-side.
+  Ahab chariot, objective ring and jawbone teardown on Adullam entry;
+  InstancedMesh buffers disposed in world/actor/cine teardown.
+- Client/beta/accessibility: failed import/restore rolls back the prior
+  backup slot and preserved-date metadata, not only the current save;
+  cross-tab coin/armour deltas clamp at zero/bonus; storage warning
+  re-arms after success. Remap capture cancels over confirm dialogs and
+  text entry, D-pad cancels pad capture, Pause remapped to A/B no longer
+  steals pause-screen confirm/back. Blank beta category/severity/
+  frequency parse empty; only known severity words set a triage floor.
+  PWA show-when-safe loops carry cancellation tokens, update dismiss is
+  per-worker, and SW cache names are registration-scope-scoped.
+- Security (online hidden/disabled): Unicode-preserving sanction name
+  keys (non-Latin blocks match, mixed-script collisions separated);
+  split-chunk profanity concatenations caught without substring false
+  positives; action trimming retains cross-identity cancellations;
+  report trimming is linear; server bundle verification enforces the
+  builder directory+extension allowlist; room create/join gain
+  aggregate IP buckets, per-IP room quota, and lobby/finished TTL sweep.
+- Still delight/human: hosting/multi-instance, character commission/
+  refs, P0-6, Android/signing/store, Yorùbá native review, human/
+  device/SR/balance, history, online launch. Online hidden/disabled;
+  nothing merged, deployed, signed, submitted, spent or contacted.

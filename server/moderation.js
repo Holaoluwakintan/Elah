@@ -46,6 +46,18 @@ function normalizeForFilter(value) {
 function compactForFilter(value) {
   return normalizeForFilter(value).replace(/\s+/g, '').replace(/(.)\1{2,}/g, '$1$1');
 }
+// Sanction identity must distinguish valid non-Latin names: the filter
+// normalizer drops them to '' (or a colliding Latin fragment), so a
+// name-only block on 李雷 never matched and a李 sanctioned a雷. Keep
+// Unicode letters/numbers (confusables/leet folded as in the filter).
+function identityNameKey(value) {
+  return String(value || '')
+    .split('').map(ch => CONFUSABLES[ch.toLowerCase()] || ch).join('')
+    .normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+    .split('').map(ch => LEET[ch] || ch).join('')
+    .replace(/[^\p{L}\p{N}]+/gu, '')
+    .replace(/(.)\1{2,}/gu, '$1$1');
+}
 function containsBlockedTerm(value) {
   const rawTokens = normalizeForFilter(value).split(' ').filter(Boolean);
   // Join separator evasion ("f u c k") without substring-matching inside
@@ -64,9 +76,23 @@ function containsBlockedTerm(value) {
   ]);
   const tokenVariants = tokens.map(variants);
   const joined = ` ${tokens.join(' ')} `;
+  // Split-chunk evasion ("Fu Ck", "f uck", "kill your self"): bounded
+  // concatenations of adjacent tokens, compared whole — never substring
+  // matching inside ordinary words.
+  const chunks = new Set();
+  for (let i = 0; i < tokens.length; i++) {
+    let acc = '';
+    for (let j = i; j < Math.min(tokens.length, i + 4); j++) {
+      acc += tokens[j];
+      if (acc.length > 16) break;
+      if (j > i) chunks.add(acc);
+    }
+  }
   return BLOCKED_TERMS.some(term => {
     const t = normalizeForFilter(term);
     if (joined.includes(` ${t} `)) return true;
+    const compactTerm = t.replace(/\s+/g, '');
+    if ([...chunks].some(c => variants(c).has(compactTerm) || c === compactTerm)) return true;
     if (t.includes(' ')) return false;
     const termVariants = variants(t);
     return tokenVariants.some(set => [...set].some(v => termVariants.has(v)));
@@ -109,12 +135,18 @@ const IDEMPOTENCY_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const MAX_STORE_BYTES = 8 * 1024 * 1024;
 
 function trimReports(reports, cap = MAX_REPORTS) {
-  const out = reports.slice();
-  while (out.length > cap) {
-    const i = out.findIndex(r => r.status !== 'open'); // resolved/dismissed go first
-    out.splice(i === -1 ? 0 : i, 1); // all open: oldest open is the bound's price
+  if (reports.length <= cap) return reports.slice();
+  // Linear selection (a restored/tampered store must not hang startup):
+  // resolved/dismissed oldest first, then oldest open.
+  let excess = reports.length - cap;
+  const drop = new Set();
+  for (let i = 0; i < reports.length && excess > 0; i++) {
+    if (reports[i].status !== 'open') { drop.add(i); excess--; }
   }
-  return out;
+  for (let i = 0; i < reports.length && excess > 0; i++) {
+    if (!drop.has(i)) { drop.add(i); excess--; }
+  }
+  return reports.filter((_, i) => !drop.has(i));
 }
 function _sameIdentity(a, b) {
   return !!((a.targetSessionHash && a.targetSessionHash === b.targetSessionHash) ||
@@ -127,8 +159,15 @@ function trimActions(actions, cap = MAX_ACTIONS, now = Date.now()) {
   // An unmute/unblock is only load-bearing while an earlier sanction it
   // cancels is still active; expired sanctions are inert. Both go before
   // anything that currently enforces or cancels enforcement.
+  // _active matches by name OR hash, so a name-only sanction cancelled
+  // by a hash-only unblock (or reverse) may be load-bearing: retain the
+  // cancellation unless the identities positively conflict.
+  const couldCancel = (prev, a) =>
+    !(prev.targetSessionHash && a.targetSessionHash && prev.targetSessionHash !== a.targetSessionHash) &&
+    !(prev.targetNameKey && a.targetNameKey && prev.targetNameKey !== a.targetNameKey) &&
+    !!((prev.targetSessionHash || prev.targetNameKey) && (a.targetSessionHash || a.targetNameKey));
   const cancellable = (a, i) => (a.action === 'unmute' || a.action === 'unblock') &&
-    out.slice(0, i).some(prev => prev.action === a.action.slice(2) && _sanctionActive(prev, now) && _sameIdentity(prev, a));
+    out.slice(0, i).some(prev => prev.action === a.action.slice(2) && _sanctionActive(prev, now) && couldCancel(prev, a));
   while (out.length > cap) {
     let i = out.findIndex((a, idx) =>
       (_isSanction(a) && !_sanctionActive(a, now)) ||
@@ -446,7 +485,7 @@ class ModerationStore {
       id: crypto.randomBytes(12).toString('base64url'),
       action,
       targetName: stripSpoof(targetName).slice(0, 40),
-      targetNameKey: compactForFilter(targetName),
+      targetNameKey: identityNameKey(targetName),
       targetSessionHash: String(targetSessionHash || ''),
       minutes: entryMinutes,
       note: stripSpoof(note).slice(0, 240),
@@ -462,7 +501,7 @@ class ModerationStore {
     return this._mutate(() => this._applyAction(args));
   }
   _active(kind, { name = '', sessionId = '', hash = '' } = {}, at = Date.now()) {
-    const nameKey = compactForFilter(name);
+    const nameKey = identityNameKey(name);
     const h = hash || (sessionId ? sessionHash(sessionId) : '');
     let active = false;
     for (const a of this.data.actions) {
@@ -532,7 +571,7 @@ class ModerationStore {
 }
 
 module.exports = {
-  BLOCKED_TERMS, normalizeForFilter, compactForFilter, containsBlockedTerm,
+  BLOCKED_TERMS, normalizeForFilter, compactForFilter, identityNameKey, containsBlockedTerm,
   isReservedName, sessionHash, cleanNote, stripSpoof, ModerationStore,
   trimReports, trimActions, trimScoreFlags,
   MAX_REPORTS, MAX_ACTIONS, MAX_AUDIT, MAX_SCORE_FLAGS,

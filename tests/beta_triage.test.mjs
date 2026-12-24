@@ -404,3 +404,26 @@ test('dedupe: report id first (edited resend), then full-feedback fingerprint', 
   assert.equal(full[2].duplicateOf, 'ELAH-B1-001');
   assert.notEqual(full[0].fingerprint, full[1].fingerprint);
 });
+
+test('§56 blank structured choices parse empty and never create a false floor', () => {
+  const blank = parseReport([
+    'ELAH WARRIOR beta report',
+    'version: 2.0.0-beta.1',
+    'category:  · severity:  · frequency:  · expected/screenshot/network/save attached/contact: write in feedback if relevant',
+    'errors: none captured',
+    'feedback: I love it',
+  ].join('\n'));
+  assert.equal(blank.category, '');
+  assert.equal(blank.playerSeverity, '');
+  assert.equal(blank.frequency, '');
+  assert.notEqual(classify(blank).severity, 'S0');
+  const crashNoSeverity = parseReport([
+    'ELAH WARRIOR beta report',
+    'category: Crash/freeze · severity:  · frequency:  · expected/screenshot/network/save attached/contact: write in feedback if relevant',
+    'errors: none captured',
+    'feedback: I love it',
+  ].join('\n'));
+  assert.equal(crashNoSeverity.category, 'Crash/freeze');
+  assert.equal(crashNoSeverity.playerSeverity, '');
+  assert.notEqual(classify(crashNoSeverity).severity, 'S0');
+});

@@ -74,11 +74,16 @@ export function parseReport(raw) {
   const anywhere = (labels) => grab(new RegExp(`\\b(?:${labels})\\s*[:=]\\s*([^\\n]+?)${STOP}`, 'im'));
   const feedbackLabel = grab(/(?:^|·\s*)\s*\*{0,2}feedback:\*{0,2}\s*([\s\S]*)$/im);
   const structured = /ELAH WARRIOR (?:beta|early boot) report|^\s*(?:version|errors|report id)\s*:/im.test(text);
+  const cleanStructured = (v) => {
+    let out = String(v || '').replace(/^·\s*/, '').replace(/\s*·.*$/, '').trim();
+    out = out.replace(/\s+expected\/screenshot.*$/i, '').replace(/^expected\/screenshot.*$/i, '').trim();
+    return /^[\p{L}\p{N}]/u.test(out) ? out : '';
+  };
   return {
     reportId: seg('report id'),
-    category: seg('category'),
-    playerSeverity: seg('severity'),
-    frequency: seg('frequency'),
+    category: cleanStructured(seg('category')),
+    playerSeverity: cleanStructured(seg('severity')),
+    frequency: cleanStructured(seg('frequency')),
     version: grab(/version:\s*([^\s·]+)/),
     level: grab(/level\/world:\s*(\d+)/),
     phase: grab(/level\/world:[^\n]*?· phase:\s*([^\s·]+)/) || grab(/(?<!boss )phase:\s*([^\s·]+)/),
@@ -302,7 +307,7 @@ export function classify(report) {
     'difficulty/balance': ['balance/difficulty', 'S2'],
     other: ['other', 'S2'],
   }[playerCategory];
-  if (structured && playerSeverity) {
+  if (structured && ['blocks me','annoying','minor','suggestion'].includes(playerSeverity)) {
     const rank = RANK;
     let floor = structured[1];
     if (playerSeverity === 'annoying' && rank[floor] < 2) floor = 'S2';

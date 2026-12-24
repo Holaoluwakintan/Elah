@@ -11,8 +11,8 @@ function loadSw(){
   const handlers={};let skipped=false,claimed=false;const deleted=[];
   const cache={addAll:async()=>{},add:async()=>{},keys:async()=>[],put:async()=>{throw new Error('nav must not write versioned cache')},match:async req=>String(req&&req.url||req).includes('index.html')?{status:200,body:'cached-shell'}:null};
   const self={addEventListener:(n,f)=>handlers[n]=f,skipWaiting:async()=>{skipped=true},clients:{claim:async()=>{claimed=true}},location:{origin:'https://elah.test'}};
-  const currentCache=fs.readFileSync(new URL('../sw.js',import.meta.url),'utf8').match(/const CACHE = '([^']+)'/)[1];
-  const caches={open:async()=>cache,keys:async()=>[currentCache,'elah-old-cache','other-app-cache'],delete:async k=>{deleted.push(k);return true},match:async()=>null};
+  const currentCache=fs.readFileSync(new URL('../sw.js',import.meta.url),'utf8').match(/const CACHE_BASE = '([^']+)'/)[1]+'-root';
+  const caches={open:async()=>cache,keys:async()=>[currentCache,'elah-old-root','elah-old-other','other-app-cache'],delete:async k=>{deleted.push(k);return true},match:async()=>null};
   vm.runInNewContext(fs.readFileSync(new URL('../sw.js',import.meta.url),'utf8'),{self,caches,URL,Request:class{constructor(url,opts){this.url=url;this.cache=opts&&opts.cache}},fetch:async()=>({status:200,body:'network'}),Response:{error:()=>({status:0})}});
   return {handlers,state:()=>({skipped,claimed,deleted})};
 }
@@ -25,7 +25,7 @@ test('PWA update: install waits, SKIP_WAITING activates, old caches cleared',asy
   handlers.message({data:{type:'SKIP_WAITING'}});
   assert.equal(state().skipped,true);
   e=event();handlers.activate(e);await e.done();
-  assert.deepEqual(state().deleted,['elah-old-cache'],'only own elah-* caches are deleted on a shared origin');
+  assert.deepEqual(state().deleted,['elah-old-root'],'only own scope elah-* caches are deleted; sibling deployments survive');
   assert.equal(state().claimed,true);
 });
 
