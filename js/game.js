@@ -11,9 +11,9 @@ let NET={isMultiplayer:false,isCoop:false,isCoopEndless:false,isPvP:false,isHost
 let netLoadPromise=null;
 async function loadNet(){if(!netLoadPromise)netLoadPromise=import('./net.js').then(m=>{NET=m.NET;return NET;});return netLoadPromise;}
 import { FEATURES } from './features.js';
-import { SET_KEY, SAVE_KEY, SAVE_KEY_V1, UP0, normalizeSettings, normalizeSave, DEFAULT_REMAP, DEFAULT_PAD_REMAP, PAD_BUTTON_LABELS, RESERVED_KEYS, DIFFICULTY, migrateSaveV1toV2, encodeSaveText, decodeSaveText, classifySaveRaw } from './core/save.js';
+import { SET_KEY, SAVE_KEY, SAVE_KEY_V1, UP0, normalizeSettings, normalizeSave, swapRemap, DEFAULT_REMAP, DEFAULT_PAD_REMAP, PAD_BUTTON_LABELS, RESERVED_KEYS, DIFFICULTY, migrateSaveV1toV2, encodeSaveText, decodeSaveText, classifySaveRaw, SAVE_BACKUP_KEY, SAVE_PRESERVED_META_KEY, quarantineKey, summarizePreservedSave, planRestore } from './core/save.js';
 import { createLevelNav, WORLD_OF } from './core/level-nav.js';
-import { hash, vnoise, fbm, angDiff, turnTo, clampArenaPoint } from './core/math.js';
+import { hash, vnoise, fbm, angDiff, turnTo, clampArenaPoint, earliestCoverT } from './core/math.js';
 import { stripTags, narrId } from './core/text.js';
 import { isTypingTarget, createPressQueue, nextSprintLatch, sprintLatchAfterTick } from './core/input.js';
 import { createFlowTimers, createSerialQueue } from './core/timers.js';
@@ -87,16 +87,19 @@ const HD = +(Q.get('hd') || 0);
 // ---- save system: versioned schema migration (v1 → v2); pure normalisation in js/core/save.js ----
 
 let SAVE_READ_ONLY = false;
+let SAVE_BOOT_NOTICE = false; // corrupt/future preserved this boot: tell the player once at menu
+function preservedMeta() { try { const m = JSON.parse(localStorage.getItem(SAVE_PRESERVED_META_KEY) || '{}'); return m && typeof m === 'object' && !Array.isArray(m) ? m : {}; } catch (e) { return {}; } }
+function notePreserved(key) { try { const m = preservedMeta(); if (!m[key]) { m[key] = { at: Date.now() }; localStorage.setItem(SAVE_PRESERVED_META_KEY, JSON.stringify(m)); } } catch (e) {} }
 function quarantineSave(raw) {
   // Preserve every distinct corrupt/future blob, not just the first:
   // base slot, then -2, -3, ... Identical raw already kept counts as done.
   if (!raw) return false;
   try {
     for (let i = 1; i <= 20; i++) {
-      const key = SAVE_KEY + '-quarantine' + (i === 1 ? '' : '-' + i);
+      const key = quarantineKey(i);
       const existing = localStorage.getItem(key);
-      if (existing === raw) return true;
-      if (!existing) { localStorage.setItem(key, raw); return true; }
+      if (existing === raw) { notePreserved(key); return true; }
+      if (!existing) { localStorage.setItem(key, raw); notePreserved(key); return true; }
     }
   } catch (e) { return false; }
   return false;
@@ -110,13 +113,13 @@ function loadSave() {
     // Play a normalised copy read-only; never rewrite the future blob
     // as v2 and destroy unknown fields (PWA update overlap safety).
     quarantineSave(raw);
-    SAVE_READ_ONLY = true;
+    SAVE_READ_ONLY = true; SAVE_BOOT_NOTICE = true;
     return normalizeSave(classified.data);
   }
   if (classified.kind === 'corrupt') {
     // v2 exists but is unreadable: quarantine it and start fresh. Never
     // resurrect stale v1 progress over a newer corrupt v2.
-    const kept = quarantineSave(raw);
+    const kept = quarantineSave(raw); SAVE_BOOT_NOTICE = true;
     const fresh = normalizeSave({});
     if (!kept) { SAVE_READ_ONLY = true; return fresh; }
     try { localStorage.setItem(SAVE_KEY, JSON.stringify(fresh)); } catch (e) { SAVE_READ_ONLY = true; }
@@ -149,9 +152,11 @@ addEventListener('storage',e=>{try{
     if(typeof G!=='undefined'){G.coins=SAVE.coins;G.armour=SAVE.armour;G.up={...SAVE.up};}
     if(typeof LEVEL!=='undefined'&&typeof G!=='undefined'&&G.phase==='title')LEVEL=(ORD(SAVE.level)&&isOpen(SAVE.level)?SAVE.level:1);
     if(typeof G!=='undefined'&&G.phase==='title'&&typeof renderTitle==='function')renderTitle();
-    if(typeof renderGrowthSummary==='function')renderGrowthSummary();
+    if(typeof renderMenu==='function')renderMenu(); else if(typeof renderGrowthSummary==='function')renderGrowthSummary();
+    if(typeof renderRecovery==='function')renderRecovery();
     if(typeof updateRelicHUD==='function')updateRelicHUD();
   }
+  else if(e.key===SAVE_BACKUP_KEY||e.key===SAVE_PRESERVED_META_KEY||(e.key&&e.key.startsWith(SAVE_KEY+'-quarantine'))){ if(typeof renderRecovery==='function')renderRecovery(); }
   else if(e.key===SET_KEY){
     let parsed={};try{parsed=e.newValue?JSON.parse(e.newValue):{};}catch(_){location.reload();return;}
     Object.assign(SETTINGS,normalizeSettings(parsed,{shake:!_prefersReduced,reducedMotion:_prefersReduced}));applyAccessibilitySettings();if(typeof applyTouchLayout==='function')applyTouchLayout();if(typeof syncLatchVisuals==='function')syncLatchVisuals();if(typeof IN!=='undefined'){IN.attackTouch=false;IN.attackPad=false;}if(typeof _holdAttackArmed!=='undefined')_holdAttackArmed=false;if(!SETTINGS.autoLock&&typeof setLockedTarget==='function')setLockedTarget(null);if(typeof applyLanguage==='function')applyLanguage();if(typeof renderSettings==='function'&&document.querySelector('#settings.show'))renderSettings();
@@ -173,23 +178,161 @@ function exportSave() {
   } catch (e) { toastText(tx('toast.exportFailed','Export failed: '+e.message,{error:e.message}), 3000); }
 }
 
+// Snapshot the current raw save verbatim (future blobs keep unknown
+// fields) into the backup slot and verify the readback. Returns the raw
+// snapshot, or null when it could not be kept — callers must abort rather
+// than replace progress without an undo copy.
+function snapshotCurrentRaw() {
+  try {
+    let raw = localStorage.getItem(SAVE_KEY);
+    if (raw == null) raw = JSON.stringify(SAVE);
+    localStorage.setItem(SAVE_BACKUP_KEY, raw);
+    if (localStorage.getItem(SAVE_BACKUP_KEY) !== raw) return null;
+    notePreserved(SAVE_BACKUP_KEY);
+    return raw;
+  } catch (e) { return null; }
+}
+// Replace the stored save only after a verified raw snapshot; verify the
+// new write classifies v2 with the expected summary, else roll back to
+// the snapshot and leave in-memory SAVE / SAVE_READ_ONLY untouched.
+function replaceSaveTransaction(nextSave) {
+  const snapshot = snapshotCurrentRaw();
+  if (snapshot == null) return false;
+  const want = summarizePreservedSave(JSON.stringify(nextSave), LEVEL_ORDER.map(l => l.run));
+  try {
+    const raw = JSON.stringify({ ...nextSave, _v: 2 });
+    localStorage.setItem(SAVE_KEY, raw);
+    const got = summarizePreservedSave(localStorage.getItem(SAVE_KEY), LEVEL_ORDER.map(l => l.run));
+    if (got.kind !== 'v2' || got.doneCount !== want.doneCount || got.level !== want.level || got.coins !== want.coins) throw new Error('verify');
+  } catch (e) {
+    try { localStorage.setItem(SAVE_KEY, snapshot); } catch (_) {}
+    return false;
+  }
+  SAVE = normalizeSave(nextSave); SAVE_READ_ONLY = false;
+  if (typeof renderRecovery === 'function') renderRecovery();
+  return true;
+}
 async function importSaveText(text) { await ensureI18n();
   try {
     if (typeof text !== 'string' || !text.trim()) throw new Error('No save text provided');
     if (text.length > 262144) throw new Error('save text too large');
     const data = decodeSaveText(text);
     if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('Invalid save');
-    const known = ['_v', 'done', 'coins', 'armour', 'up', 'level', 'unlocked', 'feats', 'highKills'];
+    const known = ['_v', 'done', 'coins', 'armour', 'up', 'level', 'unlocked', 'feats', 'highKills', 'growth', 'open', 'highWave', 'covenants', 'relics'];
     if (!known.some(k => k in data)) throw new Error('That is not an ELAH save');
     if (typeof data._v === 'number' && data._v > 2) throw new Error('That save is from a newer version of ELAH');
     if (!(await confirmDialog({titleKey:'settings.importSave',titleFallback:'IMPORT',textKey:'settings.importConfirm',textFallback:'Importing replaces your current progress on this device. Continue?',okKey:'settings.importSave',okFallback:'IMPORT'}))) { toastText(tx('settings.importCancelled','Import cancelled — progress unchanged'), 3000); return false; }
-    try { localStorage.setItem(SAVE_KEY + '-backup-before-import', JSON.stringify(SAVE)); } catch (e) {}
-    SAVE_READ_ONLY = false; SAVE = (data._v === 2) ? normalizeSave(data) : migrateSaveV1toV2(data, LEVEL_ORDER.map(l => l.run));
-    if (!writeSave()) { toastText('❌ '+tx('storage.failed','This browser could not save progress. Export your save from Settings before closing.'), 5000); return false; } // imported SAVE stays in memory; never claim success/reload into the old save
+    const next = (data._v === 2) ? normalizeSave(data) : migrateSaveV1toV2(data, LEVEL_ORDER.map(l => l.run));
+    if (!replaceSaveTransaction(next)) { toastText('❌ '+tx('settings.restoreFailed','Restore failed — your current progress was kept unchanged.'), 5000); return false; }
     toastText('✅ '+tx('settings.saveImported','Save imported! Reloading…'), 2000);
     setTimeout(() => location.reload(), 2200);
     return true;
   } catch (e) { toastText(tx('toast.importFailed','❌ Import failed: '+e.message,{error:e.message}), 4000); return false; }
+}
+// ---- preserved-save recovery UI (Settings) ----
+function preservedCopies() {
+  const meta = preservedMeta(), out = [];
+  const add = (key, slot) => { let raw = null; try { raw = localStorage.getItem(key); } catch (e) {} if (raw == null) return;
+    out.push({ key, slot, raw, at: meta[key] && Number.isFinite(meta[key].at) ? meta[key].at : null,
+      summary: summarizePreservedSave(raw, LEVEL_ORDER.map(l => l.run)) }); };
+  add(SAVE_BACKUP_KEY, 0);
+  for (let i = 1; i <= 20; i++) add(quarantineKey(i), i);
+  return out;
+}
+function preserveFocus(fn) {
+  const a = document.activeElement;
+  const sel = a && a.id ? '#' + CSS.escape(a.id)
+    : a && a.dataset && a.dataset.remap ? `[data-remap="${a.dataset.remap}"]`
+    : a && a.dataset && a.dataset.padRemap ? `[data-pad-remap="${a.dataset.padRemap}"]`
+    : a && a.dataset && a.dataset.recKey ? `[data-rec-key="${a.dataset.recKey}"][data-rec-action="${a.dataset.recAction}"]` : null;
+  fn();
+  if (sel && (!a.isConnected || document.activeElement === document.body)) {
+    const next = document.querySelector(sel); if (next) next.focus({ preventScroll: true });
+  }
+}
+let _recoverySig = '';
+function recoverySummaryText(entry) {
+  const s = entry.summary;
+  const label = entry.slot === 0 ? tx('settings.preservedBackup', 'Backup before import/restore')
+    : tx('settings.preservedQuarantine', 'Preserved copy ' + entry.slot, { slot: entry.slot });
+  const detail = s.kind === 'future' ? tx('settings.preservedFuture', 'from a newer game version — export only, cannot restore here')
+    : s.kind === 'unreadable' ? tx('settings.preservedUnreadable', 'unreadable — export or delete only')
+    : tx('settings.preservedSummary', `${s.doneCount}/36 chapters · level ${s.level} · ${s.coins} coins`, { done: s.doneCount, level: s.level, coins: s.coins })
+      + (s.kind === 'salvageable' ? ' · ' + tx('settings.preservedSalvageable', 'older format — can be restored') : '');
+  const date = entry.at ? new Date(entry.at).toLocaleDateString() : tx('settings.preservedDateUnknown', 'date unknown');
+  return `${label} — ${detail} · ${date}`;
+}
+function renderRecovery() {
+  const box = document.getElementById('save-recovery-box'), list = document.getElementById('save-recovery-list');
+  if (!box || !list) return;
+  const entries = preservedCopies();
+  const sig = JSON.stringify([entries.map(e => [e.key, e.raw, e.at]), SAVE_READ_ONLY, curLang(), !!I18N]);
+  if (sig === _recoverySig) return;
+  _recoverySig = sig;
+  box.hidden = !entries.length && !SAVE_READ_ONLY;
+  const ro = document.getElementById('save-recovery-readonly'); if (ro) ro.hidden = !SAVE_READ_ONLY;
+  preserveFocus(() => {
+    list.replaceChildren();
+    for (const entry of entries) {
+      const li = document.createElement('li');
+      const text = recoverySummaryText(entry);
+      const div = document.createElement('div'); div.className = 'rec-summary'; div.textContent = text; li.appendChild(div);
+      const actions = document.createElement('div'); actions.className = 'beta-actions';
+      const mk = (action, key, fallback, fn) => { const b = document.createElement('button'); b.type = 'button';
+        b.textContent = tx(key, fallback); b.dataset.recKey = entry.key; b.dataset.recAction = action;
+        b.setAttribute('aria-label', b.textContent + ': ' + text); b.onclick = () => fn(entry); actions.appendChild(b); };
+      if (entry.summary.restorable) mk('restore', 'settings.restoreCopy', 'RESTORE', restorePreserved);
+      mk('export', 'settings.exportCopy', 'EXPORT COPY', exportPreserved);
+      mk('delete', 'settings.deleteCopy', 'DELETE', deletePreserved);
+      li.appendChild(actions); list.appendChild(li);
+    }
+  });
+}
+async function restorePreserved(entry) {
+  await ensureI18n();
+  let raw = null; try { raw = localStorage.getItem(entry.key); } catch (e) {}
+  const plan = planRestore(raw, LEVEL_ORDER.map(l => l.run));
+  if (!plan.ok) { renderRecovery(); toastText(tx('settings.restoreFailed', 'Restore failed — your current progress was kept unchanged.'), 5000); return; }
+  const summary = recoverySummaryText({ ...entry, raw, summary: plan.summary });
+  if (!(await confirmDialog({ titleKey: 'settings.recoveryTitle', titleFallback: 'RECOVER PRESERVED SAVES',
+    textKey: 'settings.restoreConfirm', textFallback: `Restore this copy (${summary})? Your current progress becomes the backup copy, so you can undo by restoring that. The preserved copy itself is kept.`,
+    textParams: { summary }, okKey: 'settings.restoreCopy', okFallback: 'RESTORE' }))) return;
+  // Re-read after the confirm: another tab may have changed the slot.
+  try { raw = localStorage.getItem(entry.key); } catch (e) { raw = null; }
+  const fresh = planRestore(raw, LEVEL_ORDER.map(l => l.run));
+  if (!fresh.ok || !replaceSaveTransaction(fresh.save)) {
+    toastText(tx('settings.restoreFailed', 'Restore failed — your current progress was kept unchanged.'), 5000);
+    if (typeof announceSrText === 'function') announceSrText(tx('settings.restoreFailed', 'Restore failed — your current progress was kept unchanged.'), true);
+    renderRecovery(); return;
+  }
+  toastText('✅ ' + tx('settings.restoreDone', 'Save restored! Reloading…'), 2000);
+  setTimeout(() => location.reload(), 2200);
+}
+function exportPreserved(entry) {
+  let raw = entry.raw; try { raw = localStorage.getItem(entry.key) ?? raw; } catch (e) {}
+  const cls = classifySaveRaw(raw);
+  const parseable = !!cls.data;
+  const body = parseable ? encodeSaveText(cls.data) : raw;
+  const blob = new Blob([body], { type: 'text/plain' });
+  const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob),
+    download: parseable ? 'elah-preserved-save.txt' : 'elah-preserved-save-quarantine-raw.txt' });
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  toastText('✅ ' + tx('settings.copyExported', 'Preserved copy exported — keep the file safe.'), 3000);
+}
+async function deletePreserved(entry) {
+  await ensureI18n();
+  const summary = recoverySummaryText(entry);
+  if (!(await confirmDialog({ titleKey: 'settings.deleteCopy', titleFallback: 'DELETE',
+    textKey: 'settings.deleteConfirm', textFallback: `Delete this preserved copy (${summary})? This cannot be undone.`,
+    textParams: { summary }, okKey: 'settings.deleteCopy', okFallback: 'DELETE' }))) return;
+  try { localStorage.removeItem(entry.key);
+    const m = preservedMeta(); delete m[entry.key]; localStorage.setItem(SAVE_PRESERVED_META_KEY, JSON.stringify(m));
+  } catch (e) {}
+  _recoverySig = ''; renderRecovery();
+  toastText(tx('settings.deletedCopy', 'Preserved copy deleted.'), 3000);
+  const next = document.querySelector('#save-recovery-list button') || document.getElementById('save-recovery-summary');
+  if (next && document.getElementById('settings')?.classList.contains('show')) next.focus({ preventScroll: true });
 }
 function importSave() {
   const inp = Object.assign(document.createElement('input'), { type: 'file', accept: '.txt' });
@@ -647,7 +790,7 @@ function addBoulders(list, color) {
   for (let i = 0; i < p.count; i++) { const k = 1 + vnoise(p.getX(i) * 3 + 7, p.getZ(i) * 3 + p.getY(i) * 2) * 0.16; p.setXYZ(i, p.getX(i) * k, p.getY(i) * k, p.getZ(i) * k); }
   g.computeVertexNormals();
   const m = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
-  scatter(g, m, list.length, (() => { let i = 0; return () => { const [x, z, s] = list[i++]; COL.push({ x, z, r: s * 1.0 }); return { x, y: hgt(x, z) + s * 0.25, z, s, sy: 0.75, ry: i * 1.7, rx: 0.2 }; }; })(), true);
+  scatter(g, m, list.length, (() => { let i = 0; return () => { const [x, z, s] = list[i++]; COL.push({ x, z, r: s * 1.0, top: hgt(x, z) + s }); return { x, y: hgt(x, z) + s * 0.25, z, s, sy: 0.75, ry: i * 1.7, rx: 0.2 }; }; })(), true);
 }
 let DETAIL = null;
 function detailTex() {
@@ -1190,6 +1333,9 @@ function buildWorld(name) {
   if (name === 'adullam') buildAdullam(); else if (name === 'elah') { buildTerrain(); buildProps(); } else if (name === 'lehi') buildLehi(); else if (name === 'dan') buildDan(); else if (name === 'wild') buildWild(); else if (name === 'moab') buildMoab(); else if (name === 'pit') buildPit(); else if (name === 'kishon') buildKishon(); else if (name === 'beth') buildBeth(); else if (name === 'jericho') buildJericho(); else if (name === 'moreh') buildMoreh(); else if (name === 'den') buildDen(); else if (name === 'carmel') buildCarmel(); else if (name === 'belly') buildBelly(); else if (name === 'jerusalem') buildJerusalem(); else buildTemple();
   LOG('world', { name });
 }
+const coverTop = c => c.top !== undefined ? c.top : hgt(c.x, c.z) + Math.min(2.6, Math.max(0, (c.r - 0.25) * 2.2));
+const projectileCoverT = (a, b) => earliestCoverT(a, b, COL, coverTop);
+const hasLineOfSight = (a, b) => projectileCoverT(a, b) === null;
 function collide(p, r) { let hit = false; for (const c of COL) { const dx = p.x - c.x, dz = p.z - c.z, R = r + c.r, d2 = dx * dx + dz * dz; if (d2 < R * R) { const d = Math.sqrt(d2) || 0.001; p.x = c.x + dx / d * R; p.z = c.z + dz / d * R; hit = true; } } return hit; }
 function updateWorld(dt) {
   const t = now();
@@ -2354,15 +2500,21 @@ function fireArrow(e, T = P) {
   const a = arrows.find(a => a.life <= 0); if (!a) return;
   const from = e.handPos(new THREE.Vector3()); from.y = Math.max(from.y, e.pos.y + 1.35);
   const aim = T.pos.clone().setY(T.pos.y + 1.1); const tt = from.distanceTo(aim) / 21; if (T === P) aim.addScaledVector(P.mv || tmpV.set(0, 0, 0), tt * 0.6);
+  if (!hasLineOfSight(from, aim)) return;
   a.v.copy(aim).sub(from).normalize().multiplyScalar(21); a.v.y += tt * 0.9; a.m.position.copy(from); a.m.lookAt(from.clone().add(a.v)); a.m.visible = true; a.life = 1.8; a.dmg = e.dmg;
   SFX.bow(); LOG('arrow');
 }
 function updateArrows(dt) {
   for (const a of arrows) {
-    if (a.life <= 0) continue; a.life -= dt; a.v.y -= 1.8 * dt; const p = a.m.position; p.addScaledVector(a.v, dt); a.m.lookAt(tmpV.copy(p).add(a.v));
-    let done = a.life <= 0 || p.y < hgt(p.x, p.z) || collide(tmpV2.set(p.x, 0, p.z), 0.02);
+    if (a.life <= 0) continue; a.life -= dt; const p = a.m.position;
+    const nSub = Math.max(1, Math.ceil(a.v.length() * dt / 0.3)), sdt = dt / nSub; let done = a.life <= 0;
+    for (let k = 0; k < nSub && !done; k++) {
+    const prev = tmpV2.copy(p); a.v.y -= 1.8 * sdt; p.addScaledVector(a.v, sdt);
+    done = p.y < hgt(p.x, p.z) || projectileCoverT(prev, p) !== null;
     if (!done && P.state !== 'dead') { const dx = p.x - P.pos.x, dz = p.z - P.pos.z; if (dx * dx + dz * dz < 0.42 * 0.42 && p.y > P.pos.y + 0.2 && p.y < P.pos.y + 1.9) { damagePlayer(a.dmg, p.clone().sub(a.v.clone().setY(0).normalize())); done = true; } }
     if (!done) for (const al of ALLIES) { if (al.down) continue; const dx = p.x - al.pos.x, dz = p.z - al.pos.z; if (dx * dx + dz * dz < 0.42 * 0.42 && p.y > al.pos.y + 0.2 && p.y < al.pos.y + 1.9) { hurtAlly(al, a.dmg * 0.8, p.clone().sub(a.v.clone().setY(0).normalize())); done = true; break; } }
+    }
+    a.m.lookAt(tmpV.copy(p).add(a.v));
     if (done) { a.life = 0; a.m.visible = false; }
   }
 }
@@ -3140,7 +3292,7 @@ const srQueues={
   polite:createSerialQueue({max:4,onShow:item=>{const el=$('sr-announce');if(!el)return;el.textContent='';requestAnimationFrame(()=>{el.textContent=item.text;});}}),
   assertive:createSerialQueue({max:4,onShow:item=>{const el=$('sr-alert');if(!el)return;el.textContent='';requestAnimationFrame(()=>{el.textContent=item.text;});}}),
 };
-function announceSrText(text,assertive=false){if(!text)return;srQueues[assertive?'assertive':'polite'].push({key:'t:'+text,text:String(text),ms:1400});}
+function announceSrText(text,assertive=false){if(!text)return;const t=String(text);srQueues[assertive?'assertive':'polite'].push({key:'t:'+t,text:t,ms:Math.min(6000,Math.max(1400,t.length*55))});}
 function announceSr(key,params={},assertive=false,fallback){if(!I18N){ensureI18n().then(()=>announceSr(key,params,assertive,fallback));return;}announceSrText(tx(key,fallback||key,params),assertive);}
 // Sound captions, likewise queued: a boss tell followed by an incoming
 // attack shows both, in order, instead of the second erasing the first.
@@ -3242,9 +3394,9 @@ function closeHiddenDialog(id, restore = true) {
 // the destructive one. Shows immediately with English fallback copy,
 // then re-localizes in place if the dictionary was still loading.
 let _confirmResolve=null;
-function confirmDialog({titleKey,titleFallback,textKey,textFallback,okKey,okFallback,cancelKey='dialog.cancel',cancelFallback='Cancel'}){
+function confirmDialog({titleKey,titleFallback,titleParams,textKey,textFallback,textParams,okKey,okFallback,okParams,cancelKey='dialog.cancel',cancelFallback='Cancel'}){
   if(_confirmResolve)return Promise.resolve(false);
-  const render=()=>{const t=$('confirm-title'),x=$('confirm-text'),ok=$('confirm-ok'),ca=$('confirm-cancel');if(t)t.textContent=tx(titleKey,titleFallback);if(x)x.textContent=tx(textKey,textFallback);if(ok)ok.textContent=tx(okKey,okFallback);if(ca)ca.textContent=tx(cancelKey,cancelFallback);};
+  const render=()=>{const t=$('confirm-title'),x=$('confirm-text'),ok=$('confirm-ok'),ca=$('confirm-cancel');if(t)t.textContent=tx(titleKey,titleFallback,titleParams);if(x)x.textContent=tx(textKey,textFallback,textParams);if(ok)ok.textContent=tx(okKey,okFallback,okParams);if(ca)ca.textContent=tx(cancelKey,cancelFallback);};
   render();show('confirm-dialog',true);
   const cancelBtn=$('confirm-cancel');if(cancelBtn)cancelBtn.focus({preventScroll:true});
   if(!I18N)ensureI18n().then(()=>{if(_confirmResolve)render();});
@@ -3265,6 +3417,7 @@ async function maybeFlashWarning(){
   // First-run setup reuses Settings (language/difficulty/text/controls);
   // DONE marks it complete. Existing users default setupDone=true.
   if(!SETTINGS.setupDone && typeof openSettings==='function') openSettings('menu',true);
+  if(SAVE_BOOT_NOTICE){SAVE_BOOT_NOTICE=false;const msg=tx('settings.recoveryNotice','A preserved save copy needs attention — open Settings, then Recover Preserved Saves.');toastText(msg,7000);announceSrText(msg,true);if(!I18N)ensureI18n().then(()=>announceSr('settings.recoveryNotice',{},true));}
 }
 document.addEventListener('keydown', (e) => {
   // A hidden-toggled dialog overlays any .screen, so it wins the trap.
@@ -3315,10 +3468,11 @@ function inputVec() {
 const isTargetable = e => !!e && e.alive && !e.gone && !e.escaped && e.state !== 'spawn' && e.obj && e.obj.visible;
 const isLockable = e => isTargetable(e) && e.state !== 'intro' && e.state !== 'flee' && !e.fleeing;
 function targets() { const t = G.enemies.filter(isTargetable); const bosses = [G.boss, ...(G.extraBosses || [])]; for (const b of bosses) if (isTargetable(b) && b.state !== 'intro' && !t.includes(b)) t.push(b); return t; }
-function pickTarget(maxD = 30, cone = 1.4) {
-  if (typeof LOCKED_TARGET !== 'undefined' && isLockable(LOCKED_TARGET) && LOCKED_TARGET.pos.distanceTo(P.pos) <= maxD) return LOCKED_TARGET;
+function pickTarget(maxD = 30, cone = 1.4, requireLos = false) {
+  const visible = e => !requireLos || hasLineOfSight(tmpV.set(P.pos.x, P.pos.y + 1.3, P.pos.z), tmpV2.set(e.pos.x, e.pos.y + 1.25, e.pos.z));
+  if (typeof LOCKED_TARGET !== 'undefined' && isLockable(LOCKED_TARGET) && LOCKED_TARGET.pos.distanceTo(P.pos) <= maxD && visible(LOCKED_TARGET)) return LOCKED_TARGET;
   const fwd = P.yaw; let best = null, bs = 1e9;
-  for (const e of targets()) { const dx = e.pos.x - P.pos.x, dz = e.pos.z - P.pos.z, d = Math.hypot(dx, dz); if (d > maxD) continue; const a = Math.abs(angDiff(fwd, Math.atan2(dx, dz))); const s = d * (1 + a * 1.5) + (a > cone ? 40 : 0); if (s < bs) { bs = s; best = e; } }
+  for (const e of targets()) { const dx = e.pos.x - P.pos.x, dz = e.pos.z - P.pos.z, d = Math.hypot(dx, dz); if (d > maxD || !visible(e)) continue; const a = Math.abs(angDiff(fwd, Math.atan2(dx, dz))); const s = d * (1 + a * 1.5) + (a > cone ? 40 : 0); if (s < bs) { bs = s; best = e; } }
   return best;
 }
 function startAttack() { if(G.nonCombat){toastText('Stephen witnesses without striking back — dodge, parry, endure.',1800);return;}
@@ -3347,7 +3501,7 @@ function staffHit() {
 }
 function startSling() { if(G.nonCombat)return false;
   if (P.slingCd > 0) return false;
-  const tg = (G.boss && G.boss.alive && bossWindow(G.boss)) ? G.boss : pickTarget(32, 1.9); if (tg) P.yaw = Math.atan2(tg.pos.x - P.pos.x, tg.pos.z - P.pos.z);
+  const tg = (G.boss && G.boss.alive && bossWindow(G.boss)) ? G.boss : pickTarget(32, 1.9, true); if (tg) P.yaw = Math.atan2(tg.pos.x - P.pos.x, tg.pos.z - P.pos.z);
   P.slingTarget = tg; P.state = 'sling'; P.st = 0; P.released = false;
   const ts = 1.9; P.atkDur = P.dur('Spell_Simple_Shoot') / ts; P.relT = P.atkDur * 0.3; P.play('Spell_Simple_Shoot', { loop: false, ts, restart: true, fade: 0.08 });
   P.slingCd = STATS().slingCd; return true;
@@ -3372,8 +3526,8 @@ function updateStones(dt) {
     // sub-steps so a fast stone can't skip past a head on a slow (low-fps) phone
     const nSub = Math.max(1, Math.ceil(s.v.length() * dt / 0.3)), sdt = dt / nSub; let done = false;
     for (let k = 0; k < nSub && !done; k++) {
-    s.m.position.addScaledVector(s.v, sdt); s.v.y -= 2 * sdt;
-    const p = s.m.position; done = s.life <= 0 || p.y < hgt(p.x, p.z);
+    const prev = tmpV2.copy(s.m.position); s.m.position.addScaledVector(s.v, sdt); s.v.y -= 2 * sdt;
+    const p = s.m.position; done = s.life <= 0 || p.y < hgt(p.x, p.z) || projectileCoverT(prev, p) !== null;
     if (!done && s.hostile) {
       // Enemy-thrown stone (Goliath phase 2): hits the player/allies, never enemies.
       if (P.state !== 'dead') { const dx = p.x - P.pos.x, dz = p.z - P.pos.z; if (dx * dx + dz * dz < 0.5 * 0.5 && p.y > P.pos.y + 0.2 && p.y < P.pos.y + 1.9) { damagePlayer(s.dmg, p.clone().sub(s.v.clone().setY(0).normalize())); done = true; } }
@@ -4878,15 +5032,16 @@ const WIN_TXT = {
   },
 };
 function winGame() {
+  if (G._winFlow === (G.flowId || 0)) return; G._winFlow = G.flowId || 0;
   haptic && haptic('win');
   G.phase = 'won'; $('boss-wrap').classList.add('hidden'); SFX.win(); if(P&&P.alive)P.play('Dance_Loop',{ts:0.85}); for(const a of ALLIES)if(!a.down)a.play('Dance_Loop',{ts:0.8}); LOG('win', { level: LEVEL }); SESSION.won.add(LEVEL);
   const FEAT_BY_RUN = { 1:'goliath', 4:'lion_snow', 5:'kishon_flood', 6:'barley_stand', 7:'jericho_shofar', 8:'gideon_torch', 9:'daniel_den', 10:'carmel_fire', 11:'hezekiah_angel', 12:'jonah_deep' };
   if (FEAT_BY_RUN[LEVEL]) unlockFeat(FEAT_BY_RUN[LEVEL]);
   if (LEVEL === 2 && G.kills >= 30) unlockFeat('lehi_heaps');
   SAVE.done[LEVEL] = true; const NX = NEXT_RUN(LEVEL); if (NX) SAVE.open[ORD(NX).key] = true; SAVE.unlocked = Math.max(SAVE.unlocked, LEVEL + 1); saveProgress();
-  const t = Math.round(now() - G.t0), ups = UPG.reduce((s, u) => s + G.up[u.k], 0);
+  const t = Math.round(G.activeSeconds > 0 ? G.activeSeconds : now() - G.t0), ups = UPG.reduce((s, u) => s + G.up[u.k], 0);
   if(!SAVE.growth) SAVE=normalizeSave(SAVE); const stars=masteryStars({done:true,seconds:t,kills:G.kills,deaths:G.deaths||0}); SAVE.growth.mastery[LEVEL]=Math.max(SAVE.growth.mastery[LEVEL]||0,stars); trackGrowth('chapter_clear',{level:LEVEL,seconds:t,kills:G.kills,stars}); writeSave();
-  $('wstats').innerHTML = `<span>Time <b>${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}</b></span><span>${LEVEL >= 3 ? 'Enemies' : 'Philistines'} <b>${G.kills}</b></span>${LEVEL === 3 ? `<span>Captives freed <b>${(G.captives || []).filter(c => c.freed).length}</b></span>` : ''}${LEVEL === 1 && ESC ? `<span>Caught <b>${ESC.caught}×</b></span>` : ''}<span>Upgrades <b>${ups}</b></span><span>Mastery <b>${'★'.repeat(stars)}${'☆'.repeat(3-stars)}</b></span>`;
+  $('wstats').innerHTML = `<span>${tx('win.time','Time')} <b>${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}</b></span><span>${LEVEL >= 3 ? tx('win.enemies','Enemies') : tx('win.philistines','Philistines')} <b>${G.kills}</b></span>${LEVEL === 3 ? `<span>${tx('win.captivesFreed','Captives freed')} <b>${(G.captives || []).filter(c => c.freed).length}</b></span>` : ''}${LEVEL === 1 && ESC ? `<span>${tx('win.caught','Caught')} <b>${ESC.caught}×</b></span>` : ''}<span>${tx('win.upgrades','Upgrades')} <b>${ups}</b></span><span>${tx('win.mastery','Mastery')} <b>${'★'.repeat(stars)}${'☆'.repeat(3-stars)}</b></span>`;
   const B2=growthChapter(LEVEL); const W_ = WIN_TXT[LEVEL] || (B2?{h2:B2.name+' — the LORD gave victory',verse:B2.verse+'<span>'+B2.ref+'</span>',bridge:B2.objective}:WIN_TXT[12]); W_.tag = tx('menu.levelComplete',`LEVEL ${NUM(LEVEL)} COMPLETE`,{level:NUM(LEVEL)}); W_.next = (W_.bridge ? `<div class="wbridge">${W_.bridge}</div>` : '') + (NX ? tx('menu.nextUnlocked',`NEXT: ${ORD(NX).name.toUpperCase()} · Level ${NUM(NX)} is unlocked`,{name:ORD(NX).name.toUpperCase(),level:NUM(NX)}).replace(ORD(NX).name.toUpperCase(),`<b>${ORD(NX).name.toUpperCase()}</b>`) : 'MORE OF THE STORY IS COMING'); W_.btn = NX ? tx('menu.nextLevel',`PLAY LEVEL ${NUM(NX)}`,{level:NUM(NX)}) : tx('menu.levelSelect','LEVEL SELECT'); $('wtag').textContent = W_.tag; $('wh2').textContent = W_.h2; $('wverse').innerHTML = W_.verse; $('wnext').innerHTML = W_.next; $('btn-next').textContent = W_.btn;
   if (LEVEL === 1 && WILD) {
     const cv = WILD.cave; P.state = 'cine'; G.cine = { pos: new THREE.Vector3(cv.x + 2.5, cv.y + 2.2, cv.z + 9), look: new THREE.Vector3(cv.x, cv.y + 1.6, cv.z) };
@@ -4929,15 +5084,15 @@ function requestRunToken() {
   })().catch(() => '');
 }
 async function submitScore() {
-  if (!FEATURES.leaderboard) return;
+  if (!FEATURES.leaderboard || G.resumed) return; // resumed retry is not a full clear
   try {
     const token = G.matchToken || (G.matchTokenPromise ? await G.matchTokenPromise : '');
     if (!token) return; // no server-issued run, no submission
     G.matchToken = '';
-    const name = (localStorage.getItem('elah_mp_name') || localStorage.getItem('elah-player-name') || 'Anonymous').slice(0, 20);
+    const name = playerDisplayName('A Mighty Man').slice(0, 20);
     const heroRaw = ($('who-name') && $('who-name').textContent) || 'DAVID';
     const hero = heroRaw.toLowerCase().split(/[^a-z]+/)[0] || 'david';
-    const payload = { name, hero, level: LEVEL, kills: G.kills, time: Math.round(now() - G.t0), token };
+    const payload = { name, hero, level: LEVEL, kills: G.kills, time: Math.round(G.activeSeconds > 0 ? G.activeSeconds : now() - G.t0), token };
     const r = await fetch('/api/score', {
       method: 'POST', credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json', 'X-ELAH-Client': '1' },
@@ -4954,7 +5109,7 @@ function resetRun(full) {
   clearDead(); if (G.boss) { G.boss.remove(); if (G.boss.marker) scene.remove(G.boss.marker); G.boss = null; } for (const b of (G.extraBosses || [])) { b.remove(); if (b.marker) scene.remove(b.marker); } G.extraBosses = []; $('boss-wrap').classList.add('hidden'); FX.ring.visible = FX.ringFill.visible = false;
   for (const s of spoils) { s.live = false; s.m.visible = false; } for (const a of arrows) { a.life = 0; a.m.visible = false; } prompt('');
   if (G.jawItem) { scene.remove(G.jawItem.m); scene.remove(G.jawItem.gl); G.jawItem = null; }
-  if (full) { exitEndless(); G.coins = SAVE.coins; G.armour = SAVE.armour; G.up = Object.assign(UP0(), SAVE.up); updateHeroArmorVisuals(); G.kills = 0; G.covenant = null; G.relics = []; G._joshuaCoins = false; G._jawKills = 0; G._chariotT = 0; G._brookStoneReady = false; updateRelicHUD && updateRelicHUD(); }
+  if (full) { exitEndless(); G.deaths = 0; G.activeSeconds = 0; G.resumed = false; G.coins = SAVE.coins; G.armour = SAVE.armour; G.up = Object.assign(UP0(), SAVE.up); updateHeroArmorVisuals(); G.kills = 0; G.covenant = null; G.relics = []; G._joshuaCoins = false; G._jawKills = 0; G._chariotT = 0; G._brookStoneReady = false; updateRelicHUD && updateRelicHUD(); }
   G.nonCombat=false;G.objective=null;G.growthBossRef=null;if(typeof clearObjectiveRing==='function')clearObjectiveRing();G.angelUsed = false; $('angel-ico').classList.remove('used'); if (G.angel) { G.angel = null; if (ANGEL) ANGEL.obj.visible = false; FX.pillar.visible = false; } G.fin = null; G.stage = null; G.wave = 0; G.spirit = 0; if (typeof setLockedTarget === 'function') setLockedTarget(null);
   if (LEVEL === 2 && WORLD !== 'lehi' && full) buildWorld('lehi');
   if (LEVEL === 3 && WORLD !== 'dan') buildWorld('dan');
@@ -6780,7 +6935,7 @@ function frame() {
   }
   if (document.hidden) return;
   if (G.paused) { pollGamepad(rdt); return; }
-  if (G.isEndless && G.phase === 'play' && !document.querySelector('#blessing-screen.show,#covenant-screen.show,#relic-screen.show,#upgrade.show')) G.endlessActive = (G.endlessActive || 0) + rdt; // controller must still reach pause/menu UI
+  if (G.phase === 'play' && !document.querySelector('#blessing-screen.show,#covenant-screen.show,#relic-screen.show,#upgrade.show')) { if (G.isEndless) G.endlessActive = (G.endlessActive || 0) + rdt; else G.activeSeconds = (G.activeSeconds || 0) + rdt; } // pause/hidden/panels never inflate score or mastery time // controller must still reach pause/menu UI
   if (G.hitstop > 0) { G.hitstop -= rdt; rdt *= reducedMotion() ? 0.55 : 0.05; }
   if (G.slowT > 0) { G.slowT -= rdt; if (G.slowT <= 0) G.slow = 1; }
   const dt = rdt * QA_SPEED * (reducedMotion() ? Math.max(G.slow, 0.78) : G.slow);
@@ -6993,11 +7148,12 @@ function recordEndlessBest(extracted){
   SAVE.growth.variantBest[G.endlessVariant||'laststand']=Math.max(SAVE.growth.variantBest[G.endlessVariant||'laststand']||0,score);SAVE.growth.mastery.laststand=Math.max(SAVE.growth.mastery.laststand||0,G.hordeWave>=10?3:G.hordeWave>=5?2:1);
   writeSave();return score;
 }
-function currentChallenge(){return encodeChallenge({mode:G.endlessMode,variant:G.endlessVariant,seed:G.endlessSeed,score:endlessScore(!!G.extracted),wave:G.hordeWave,kills:G.kills,seconds:endlessSeconds(),name:(localStorage.getItem('elah-player-name')||'A Mighty Man')})}
+function playerDisplayName(fallback='A Mighty Man'){try{return String((SAVE.growth&&SAVE.growth.playerName)||localStorage.getItem('elah_mp_name')||localStorage.getItem('elah-player-name')||fallback).trim().slice(0,24)||fallback;}catch(e){return fallback;}}
+function currentChallenge(){return encodeChallenge({mode:G.endlessMode,variant:G.endlessVariant,seed:G.endlessSeed,score:endlessScore(!!G.extracted),wave:G.hordeWave,kills:G.kills,seconds:endlessSeconds(),name:playerDisplayName()})}
 function challengeLink(){const u=new URL(location.href);u.search='';u.searchParams.set('challenge',currentChallenge());return u.toString()}
 function exitEndless(){G.isEndless=false;G.challengeTarget=null;G.dailyKey=null;}
 function finishEndless(extracted){
-  if(!G.isEndless&&G._endlessFinished)return;G.isEndless=false;G._endlessFinished=true;setTimeout(()=>G._endlessFinished=false,1000);
+  if(!G.isEndless||G._endlessFlow===(G.flowId||0))return;G._endlessFlow=G.flowId||0;G.isEndless=false;
   const prevBest=SAVE.growth?SAVE.growth.bestScore||0:0;const score=recordEndlessBest(extracted);if(extracted){SAVE.growth.extractions++;writeSave();}
   const name=SAVE.growth.playerName||SAVE.growth.groupName||'You';const prev=(SAVE.growth.groupScores||[]).find(r=>r.name===name);SAVE.growth.groupScores=sortGroupScores([...(SAVE.growth.groupScores||[]).filter(r=>r.name!==name),(prev&&prev.score>=score?prev:{name,score,wave:G.hordeWave})]);writeSave();
   trackGrowth(extracted?'endless_extract':'endless_death',{mode:G.endlessMode,wave:G.hordeWave,kills:G.kills,score,seconds:endlessSeconds(),parries:G.parries||0});
@@ -7046,6 +7202,7 @@ function betaDiagnostics(){
     `session: ${sessionLine(true)}`,
     `fps: ${G.fps || 0} · fps min/median last60s: ${fpsMin}/${fpsMedian} · quality: ${QUALITY} · quality setting/auto: ${SETTINGS.q}/${SETTINGS.auto} · AQE bloom=${!!(typeof bloomPass!=='undefined'&&bloomPass&&bloomPass.enabled)} shadows=${!!(typeof sun!=='undefined'&&sun.castShadow)} post=${!!POST} downgrades/upgrades=${aqeDown}/${aqeUp} · DPR: ${DPR.toFixed(2)} · draw calls: ${renderer.info.render.calls} · tris: ${renderer.info.render.triangles}`,
     `cpu update/render ms: ${(G.cpuU || 0).toFixed(1)}/${(G.cpuR || 0).toFixed(1)} · frame median/p95/long/worst: ${perfSummary(G.frameMs||[]).medianMs}/${perfSummary(G.frameMs||[]).p95Ms}/${perfSummary(G.frameMs||[]).longFrames}/${perfSummary(G.frameMs||[]).worstMs}ms · load ms: ${nav ? Math.round(nav.duration) : 'n/a'}`,
+    `preserved saves: readOnly=${SAVE_READ_ONLY} copies=${preservedCopies().map(e=>e.slot+':'+e.summary.kind).join(',')||'none'}`,
     `storage: persisted=${_persistState} (denied/unsupported = browser may evict; Export save in Settings) · device: touch=${isTouch} cores=${navigator.hardwareConcurrency || '?'} memoryGB=${navigator.deviceMemory || '?'} screen=${innerWidth}x${innerHeight} orientation=${innerWidth>=innerHeight?'landscape':'portrait'} standalone=${!!(window.matchMedia && matchMedia('(display-mode: standalone)').matches)} capacitor=${!!window.Capacitor} online=${navigator.onLine} connection=${navigator.connection?.effectiveType||'?'} input=${_lastInputKind||(isTouch?'touch':'keyboard/mouse')} ua=${navigator.userAgent}`,
     `settings: q=${SETTINGS.q} music=${SETTINGS.music} sfx=${SETTINGS.sfx} vib=${!!SETTINGS.vib} narr=${!!SETTINGS.narr} gyro=${!!SETTINGS.gyro} subs=${!!SETTINGS.subs} difficulty=${SETTINGS.difficulty} cameraSens=${SETTINGS.cameraSens} subtitleSize=${SETTINGS.subtitleSize} hudScale=${SETTINGS.hudScale} highContrast=${!!SETTINGS.highContrast} flashReduction=${!!SETTINGS.flashReduction} soundCaptions=${!!SETTINGS.soundCaptions} lang=${SETTINGS.lang || 'en'} reducedMotion=${!!SETTINGS.reducedMotion} shake=${!!SETTINGS.shake} touch=${SETTINGS.touchLayout || 'standard'} touchOpacity=${SETTINGS.touchOpacity} pushMode=${SETTINGS.pushMode} sprintMode=${SETTINGS.sprintMode} textScale=${SETTINGS.textScale} holdAttack=${!!SETTINGS.holdAttack} autoLock=${!!SETTINGS.autoLock} setupDone=${!!SETTINGS.setupDone} gyroSens=${SETTINGS.gyroSens} gyroState=${typeof GYRO!=='undefined'?`${GYRO.permission}/${GYRO.listening?'listening':'idle'}`:'n/a'} invertY=${!!SETTINGS.invertY} leftStickCamera=${!!SETTINGS.leftStickCamera} remap=${JSON.stringify(SETTINGS.remap)} padRemap=${JSON.stringify(SETTINGS.padRemap)}`,
     `errors: ${ERROR_RING.length?ERROR_RING.slice(-20).map(e=>`${e.at} ${e.kind} L${e.level??'-'}/${e.phase||'-'}: ${e.msg}${e.stack?' | '+e.stack:''}`).join(' || '):'none captured'}`,
@@ -7069,7 +7226,7 @@ function renderSessionSummary(){
 function clearBetaDraft(){try{localStorage.removeItem('elah-beta-draft');}catch(e){} _betaReportId=null; for(const id of ['beta-category','beta-severity','beta-frequency']){const el=$(id);if(el)el.selectedIndex=0;} const fb=$('beta-feedback');if(fb)fb.value=''; renderDiagnostics();}
 async function copyBetaReport(){
   const text = betaDiagnostics();
-  try { await navigator.clipboard.writeText(text); clearBetaDraft(); toastText(tx('toast.betaCopied','✅ Beta report copied — paste it to the Blossom team.'), 3200); }
+  try { await navigator.clipboard.writeText(text); toastText(tx('toast.betaCopied','✅ Beta report copied — paste it to the Blossom team.'), 3200); }
   catch (e) { renderDiagnostics(); const el=$('beta-diagnostics'); if(el){const r=document.createRange();r.selectNodeContents(el);const sel=getSelection();sel.removeAllRanges();sel.addRange(r);el.focus&&el.focus();toastText(tx('toast.betaCopyBlocked','Copy blocked — diagnostics selected; copy manually or download.'),3500);}else downloadBetaReport(); }
 }
 function downloadBetaReport(){
@@ -7079,7 +7236,7 @@ function downloadBetaReport(){
 }
 async function shareBetaReport(){
   const text = betaDiagnostics();
-  if (navigator.share) { try { await navigator.share({ title: 'ELAH beta report', text }); clearBetaDraft(); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
+  if (navigator.share) { try { await navigator.share({ title: 'ELAH beta report', text }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
   copyBetaReport();
 }
 // Beta draft survives reload/rotation: typed words are the valuable part.
@@ -7115,7 +7272,7 @@ function applyLanguage(){
   setI('a11y-title','a11y.title');setI('set-motion-label','a11y.reducedMotion');setI('set-motion-note','a11y.reducedMotionNote');
   setI('set-subs-label','a11y.subtitles');setI('set-subs-note','a11y.subtitlesNote');
   setI('set-contrast-label','a11y.highContrast');setI('set-flash-label','a11y.flashReduction');setI('set-flash-note','a11y.flashReductionNote');setI('set-captions-label','a11y.captions');setI('set-captions-note','a11y.captionsNote');
-  setI('beta-copy','settings.copyReport');setI('beta-download','settings.downloadReport');setI('beta-share','settings.shareReport');
+  setI('beta-copy','settings.copyReport');setI('beta-download','settings.downloadReport');setI('beta-share','settings.shareReport');setI('beta-clear','settings.clearDraft');setI('beta-summary','settings.betaTitle');{const fb=$('beta-feedback');if(fb)fb.placeholder=i18n(lang,'settings.betaPlaceholder');document.querySelectorAll('[data-beta-i18n]').forEach(el=>{el.textContent=i18n(lang,el.dataset.betaI18n);});}
   // Pause / win / lose
   setI('paused-title','pause.title');setI('btn-resume','pause.resume');setI('btn-restart','pause.restart');setI('btn-menu','menu.mainMenu');
   setI('win-bygrace','win.byGrace');setI('lose-encouragement','lose.encouragement');
@@ -7131,6 +7288,7 @@ function applyLanguage(){
   setI('set-subsize-label','a11y.subtitleSize');setI('set-save-note','settings.saveNote');setI('set-apply','settings.restartToApply');
   setI('save-paste-summary','settings.pasteSave');setI('save-paste-label','settings.pasteSaveLabel');setI('set-import-paste','settings.importPastedSave');
   {const sp=$('save-paste');if(sp)sp.placeholder=i18n(lang,'settings.pasteSavePlaceholder');}
+  setI('save-recovery-summary','settings.recoveryTitle');setI('save-recovery-note','settings.recoveryNote');setI('save-recovery-readonly','settings.recoveryReadOnly');renderRecovery();
   renderSessionSummary();
   setI('btn-again','menu.playAgain');setI('btn-win-adullam','menu.returnAdullam');setI('btn-retry','lose.riseAgain');
   for(const [id,k] of [['btn-adullam','menu.adullam'],['ho-btn-again','endless.fightAgain'],['ho-btn-copy','endless.copyChallenge'],['ho-btn-adullam','menu.returnAdullam'],['ho-btn-menu','menu.mainMenu'],['btn-extract','endless.extract'],['btn-stand','endless.stand'],['lose-title','lose.title'],['beta-feedback-label','settings.whatHappened'],['remap-summary','settings.keyboardControls'],['remap-note','settings.remapNote'],['remap-reset','settings.resetKeys'],['pad-remap-summary','settings.gamepadControls'],['pad-remap-note','settings.padRemapNote'],['pad-remap-reset','settings.resetPad'],['pwa-install-note','menu.installNote'],['pwa-install-btn','menu.install'],['update-title','menu.updateReady'],['update-note','menu.updateNote'],['update-reload-btn','menu.update'],['btn-pause-report','settings.reportBug'],['btn-reset','menu.resetProgress'],['beta-category-label','settings.reportCategory'],['beta-severity-label','settings.reportSeverity'],['beta-frequency-label','settings.reportFrequency'],['set-erase-all','settings.eraseAll']])setI(id,k);
@@ -7152,7 +7310,7 @@ function applyLanguage(){
   setI('feats-title','feats.title');setI('feats-close','feats.close');
   setI('upgrade-title','upgrade.title');setI('upgrade-spend','upgrade.spend');setI('covenant-title','covenant.title');setI('covenant-sub','covenant.sub');setI('relic-title','relic.title');setI('relic-sub','relic.sub');setI('relic-skip','relic.skip');
   if($('btn-liveops'))$('btn-liveops').textContent='📜 '+seasonFor().name.toUpperCase();
-  renderRemap();renderPadRemap();renderSettings();
+  preserveFocus(()=>{renderRemap();renderPadRemap();renderSettings();});
   const skip=$('story-skip');if(skip)skip.textContent=i18n(lang,'prompt.tapToSkip');
   const escUI=typeof G!=='undefined'&&G.stage==='escape';
   for(const[id,k]of[['b-attack',escUI?'hud.sprint':'action.staff'],['b-sling',escUI?'hud.hide':'action.sling'],['b-push','action.pushPillars'],['hub-prompt','action.interact'],['b-dodge',escUI?'hud.roll':'action.dodge'],['b-parry','action.parry'],['b-exec','action.execute'],['b-lock','action.lockOn'],['btn-pause','action.pause'],['btn-mute','action.sound'],['c','hud.gameView'],['angel-ico','hud.angelReady'],['endless-variants','menu.endlessVariants'],['set-music','settings.musicVolume'],['set-sfx','settings.soundVolume'],['set-camera','settings.cameraSensitivity'],['set-hudscale','settings.hudScale'],['set-textscale','settings.textScale'],['set-touch-opacity','settings.touchOpacity'],['set-gyrosens','settings.gyroSensitivity']])aria(id,k);
@@ -7178,21 +7336,27 @@ function renderNextGoal(){
   const small=document.createElement('small');small.textContent=`${detail} · ${tx('menu.mastery','Mastery')} ${stars}★ · ${masteryTitle(stars)}`;
   el.replaceChildren(b,small);
 }
+let _clipRecording=false;
 async function recordClip(){
+  if(_clipRecording)return;
   const canvas=renderer&&renderer.domElement;
   if(!canvas||!canvas.captureStream||typeof MediaRecorder==='undefined'){toastText(tx('endless.clipUnsupported','Clip recording is not supported on this device — share the record card instead.'),3600);return;}
+  _clipRecording=true;let stream=null,rec=null;
   try{
-    const stream=canvas.captureStream(30);const mime=['video/webm;codecs=vp9','video/webm','video/mp4'].find(m=>MediaRecorder.isTypeSupported(m));
-    const rec=new MediaRecorder(stream,mime?{mimeType:mime}:undefined);const chunks=[];
-    rec.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data)};
+    stream=canvas.captureStream(30);const mime=['video/webm;codecs=vp9','video/webm','video/mp4'].find(m=>MediaRecorder.isTypeSupported(m));
+    rec=new MediaRecorder(stream,mime?{mimeType:mime}:undefined);const chunks=[];let bytes=0;
+    rec.ondataavailable=e=>{if(e.data&&e.data.size&&bytes<25*1024*1024){chunks.push(e.data);bytes+=e.data.size;}};
     const done=new Promise(res=>rec.onstop=res);
-    toastText(tx('toast.recordingClip','🎬 Recording 6 seconds — fight on, Mighty Man!'),2600);rec.start();await sleep(6000);rec.stop();await done;
+    toastText(tx('toast.recordingClip','🎬 Recording 6 seconds of the Last Stand scene…'),2600);rec.start();
+    await new Promise(res=>setTimeout(res,6000)); // raw timer: flow/pause can never strand the recorder
+    if(rec.state!=='inactive')rec.stop();await done;
     const blob=new Blob(chunks,{type:rec.mimeType||'video/webm'});const ext=(rec.mimeType||'').includes('mp4')?'mp4':'webm';
     const file=new File([blob],'elah-last-stand.'+ext,{type:blob.type});trackGrowth('record_clip',{bytes:blob.size});
     if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:'ELAH Mighty Men: Last Stand',text:tx('share.clipText','Can you stand longer in ELAH?')});return;}
     const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=file.name;a.click();after(3000,()=>URL.revokeObjectURL(a.href));
     toastText(tx('toast.clipDownloaded','Clip downloaded — share it on WhatsApp Status.'),3400);
   }catch(e){toastText(tx('toast.clipCancelled','Clip recording was cancelled or unavailable.'),3000);}
+  finally{_clipRecording=false;try{if(rec&&rec.state!=='inactive')rec.stop();}catch(e){}if(stream)stream.getTracks().forEach(t=>t.stop());}
 }
 function renderGrowthSummary(){applyLanguage();renderNextGoal();const el=$('growth-summary');if($('btn-liveops'))$('btn-liveops').textContent='📜 '+seasonFor().name.toUpperCase();if(!el)return;if(!SAVE.growth)SAVE=normalizeSave(SAVE);const wb=weeklyBoss();const lang=SETTINGS.lang||'en';const summary=I18N?i18n(lang,'menu.bestSummary',{score:SAVE.growth.bestScore.toLocaleString(),wave:SAVE.highWave||0,dailyBest:(SAVE.growth.dailyBest[dateKey()]||0).toLocaleString()}):`LAST STAND BEST ${SAVE.growth.bestScore.toLocaleString()} · WAVE ${SAVE.highWave||0} · DAILY BEST ${(SAVE.growth.dailyBest[dateKey()]||0).toLocaleString()}`;el.textContent=`${summary} · ${dailyVariant().short} · WEEKLY BOSS ${wb.name.toUpperCase()}`;}
 if($('btn-endless'))$('btn-endless').onclick=()=>startEndlessHorde('laststand');
@@ -7566,7 +7730,7 @@ async function flowGrowthChapter(retry=false){
 const flowBook2=flowGrowthChapter;const book2Overlay=growthOverlay;
 
 function startLevel() {
-  bumpFlow();
+  bumpFlow(); startEndlessHorde._urlChallengeUsed=true; try{const u=new URL(location.href);if(u.searchParams.has('challenge')){u.searchParams.delete('challenge');history.replaceState(null,'',u);}}catch(e){} // friend link expires once campaign starts
   requestRunToken();
   show('title', false); show('win', false); $('hud').classList.remove('hidden'); if (isTouch || BOT) $('touch').classList.remove('hidden');
   SAVE.level = LEVEL; writeSave(); G.cine = null; if(LEVEL===1&&!Object.keys(SAVE.done||{}).length&&!BOT)after(900,()=>toast(`<b>${tx('objective.firstFight','Your first fight: move, strike, dodge. David stands with you.')}</b>`,4200));
@@ -7580,7 +7744,7 @@ $('btn-start').onclick = async () => {
 };
 $('btn-again').onclick = () => { buildWorld(WORLD_OF(LEVEL)); startLevel(); };
 $('btn-next').onclick = () => { const nx = NEXT_RUN(LEVEL); if (nx) { switchLevel(nx); startLevel(); } else goTitle(); };
-$('btn-retry').onclick = () => { bumpFlow(); requestRunToken(); SESSION.tried.add(LEVEL); SESSION.attempts++; const esc = LEVEL === 1 && G.stage === 'escape'; show('lose', false); resetRun(false); G.t0 = now(); G.kills = 0; if (esc) { runEscape(true); return; } G.phase = 'play'; if (LEVEL <= 6 && (G.resumeWave ?? 0) < curWaves().length) runWaves(G.resumeWave ?? 0); else if (LEVEL === 4) { if (G.resumeWave >= 4) egyptFight(); else pitFight(); } else if (LEVEL === 5) { if (G.resumeWave >= 4) pursueSisera(); else if (G.resumeWave >= 3) riverSeq(); else chariotSeq(); } else if (LEVEL === 6) { if (G.resumeWave >= 4) wellSeq(); else if (G.resumeWave >= 3) lentilSeq(); else barleySeq(); } else if (LEVEL>=13) { flowGrowthChapter(true); return; } else if (LEVEL === 11) { flow11(); return; } else if (LEVEL === 12) { flow12(); return; } else if (LEVEL === 10) { flow10(); return; } else if (LEVEL === 9) { flow9(); return; } else if (LEVEL === 8) { flow8(); return; } else if (LEVEL === 7) { flow7(); return; } else if (LEVEL === 2) finale(true); else if (LEVEL === 3) { if (G.resumeWave >= 4) chaseToHobah(); else kingFight(); } else { G.bossRetrying = true; bossFight(true); } };
+$('btn-retry').onclick = () => { bumpFlow(); G.resumed=true; G.matchToken=''; G.matchTokenPromise=null; SESSION.tried.add(LEVEL); SESSION.attempts++; const esc = LEVEL === 1 && G.stage === 'escape'; show('lose', false); resetRun(false); if (esc) { runEscape(true); return; } G.phase = 'play'; if (LEVEL <= 6 && (G.resumeWave ?? 0) < curWaves().length) runWaves(G.resumeWave ?? 0); else if (LEVEL === 4) { if (G.resumeWave >= 4) egyptFight(); else pitFight(); } else if (LEVEL === 5) { if (G.resumeWave >= 4) pursueSisera(); else if (G.resumeWave >= 3) riverSeq(); else chariotSeq(); } else if (LEVEL === 6) { if (G.resumeWave >= 4) wellSeq(); else if (G.resumeWave >= 3) lentilSeq(); else barleySeq(); } else if (LEVEL>=13) { flowGrowthChapter(true); return; } else if (LEVEL === 11) { flow11(); return; } else if (LEVEL === 12) { flow12(); return; } else if (LEVEL === 10) { flow10(); return; } else if (LEVEL === 9) { flow9(); return; } else if (LEVEL === 8) { flow8(); return; } else if (LEVEL === 7) { flow7(); return; } else if (LEVEL === 2) finale(true); else if (LEVEL === 3) { if (G.resumeWave >= 4) chaseToHobah(); else kingFight(); } else { G.bossRetrying = true; bossFight(true); } };
 $('btn-pause').onclick = () => togglePause();
 $('btn-resume').onclick = () => togglePause(false);
 $('btn-restart').onclick = () => { location.reload(); };
@@ -7591,7 +7755,7 @@ $('btn-mute').classList.toggle('off', !AU.on);
 // music never plays over another app; returning resumes the audio clock
 // but leaves the game paused for the player to resume deliberately.
 function lifecycleHide() {
-  if (G.phase === 'play') togglePause(true);
+  if (G.phase === 'play' || G.phase === 'adullam') togglePause(true);
   if (TRACK.el && !TRACK.el.paused) TRACK.el.pause();
   if (AU.ctx && AU.ctx.state === 'running') AU.ctx.suspend().catch(() => {});
 }
@@ -7600,6 +7764,7 @@ function lifecycleShow() {
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden) lifecycleHide(); else lifecycleShow(); });
 addEventListener('pagehide', lifecycleHide);
+addEventListener('pageshow', lifecycleShow); // bfcache restore resumes audio clock
 // Android back button (Capacitor WebView has no @capacitor/app plugin):
 // keep a history sentinel so Back pauses/closes instead of exiting the
 // app mid-battle. At the title screen Back is left to exit normally.
@@ -7743,7 +7908,7 @@ function switchLevel(l) {
       };
     } else {
       const prev = PREV(o.run); b.dataset.l = o.run;
-      b.innerHTML = `<div class="art" data-art="${chapterCardArt(o.run)}"></div><small class="lvc-arc">${o.arcShort || 'CAMPAIGN'}</small><b>LEVEL ${NUM(o.run)}</b><span>${o.name}</span><i>${o.place}</i>${prev ? `<em>🔒 Finish Level ${NUM(prev.run)}</em>` : ''}`;
+      b.innerHTML = `<div class="art" data-art="${chapterCardArt(o.run)}"></div><small class="lvc-arc">${o.arcShort || tx('level.campaign','CAMPAIGN')}</small><b>${tx('level.level','LEVEL')} ${NUM(o.run)}</b><span>${o.name}</span><i>${o.place}</i>${prev ? `<em>🔒 ${tx('level.finishLevel','Finish Level {level}',{level:NUM(prev.run)})}</em>` : ''}`;
       b.onclick = async () => {
         const l = o.run; audioInit();
         if (!isOpen(l)) {
@@ -7820,7 +7985,7 @@ function renderSettings() {
   const con=$('set-contrast'); if(con){con.textContent=onOff(SETTINGS.highContrast);con.classList.toggle('on',SETTINGS.highContrast);con.setAttribute('aria-pressed',String(SETTINGS.highContrast));}
   const fl=$('set-flash'); if(fl){fl.textContent=onOff(SETTINGS.flashReduction);fl.classList.toggle('on',!!SETTINGS.flashReduction);fl.setAttribute('aria-pressed',String(!!SETTINGS.flashReduction));}
   const cap=$('set-captions'); if(cap){cap.textContent=onOff(SETTINGS.soundCaptions);cap.classList.toggle('on',!!SETTINGS.soundCaptions);cap.setAttribute('aria-pressed',String(!!SETTINGS.soundCaptions));}
-  renderRemap(); renderPadRemap(); applyAccessibilitySettings(); renderSessionSummary();
+  preserveFocus(()=>{renderRemap(); renderPadRemap();}); applyAccessibilitySettings(); renderSessionSummary(); renderRecovery();
   // Show/hide export+import buttons (always visible in settings)
   const expBtn = $('set-export-save'); if (expBtn) expBtn.style.display = '';
   const impBtn = $('set-import-save'); if (impBtn) impBtn.style.display = '';
@@ -7860,7 +8025,7 @@ if($('set-flash'))$('set-flash').onclick=()=>{SETTINGS.flashReduction=!SETTINGS.
 if($('set-captions'))$('set-captions').onclick=()=>{SETTINGS.soundCaptions=!SETTINGS.soundCaptions;saveSettings();renderSettings();if(SETTINGS.soundCaptions)soundCaption('caption.incomingAttack',{},1800);};
 let remapListening=null;
 function renderRemap(focusAction){const grid=$('remap-grid');if(!grid)return;grid.innerHTML='';for(const action of Object.keys(DEFAULT_REMAP)){const b=document.createElement('button');b.type='button';b.dataset.remap=action;b.className=remapListening===action?'listening':'';const labelKey={forward:'action.forward',back:'action.back',left:'action.left',right:'action.right',cameraLeft:'action.cameraLeft',cameraRight:'action.cameraRight',attack:'action.staff',sling:'action.sling',dodge:'action.dodge',parry:'action.parry',execute:'action.execute',interact:'action.interact',push:'action.pushPillars',pause:'action.pause'}[action];const label=I18N?i18n(SETTINGS.lang||'en',labelKey):action.toUpperCase();b.textContent=remapListening===action?tx('settings.remapPressKey','PRESS KEY · '+label,{action:label}):label+' · '+SETTINGS.remap[action].replace('Key','').replace('Space','SPACE').replace('Arrow','');b.onclick=()=>{remapListening=action;renderRemap(action);};grid.appendChild(b);}if(focusAction){const f=grid.querySelector(`[data-remap="${focusAction}"]`);if(f)f.focus({preventScroll:true});}}
-addEventListener('keydown',e=>{if(padRemapListening&&e.code==='Escape'){const a=padRemapListening;padRemapListening=null;renderPadRemap(a);e.preventDefault();e.stopImmediatePropagation();return;}if(!remapListening)return;e.preventDefault();e.stopImmediatePropagation();if(e.code==='Escape'){const a=remapListening;remapListening=null;renderRemap(a);return;}if(!/^(Key[A-Z]|Digit[0-9]|Space|ArrowUp|ArrowDown|ArrowLeft|ArrowRight)$/.test(e.code)){toastText(tx('settings.remapInvalid','That key cannot be used for remapping.'),2200);return;}if(RESERVED_KEYS.has(e.code)){toastText(I18N?i18n(SETTINGS.lang||'en','remap.reserved'):'That key is reserved for a fixed control. Choose another key.',2600);return;}const action=remapListening;const oldCode=SETTINGS.remap[action];for(const other of Object.keys(SETTINGS.remap))if(other!==action&&SETTINGS.remap[other]===e.code&&!(e.code===oldCode))SETTINGS.remap[other]=oldCode;SETTINGS.remap[action]=e.code;remapListening=null;saveSettings();renderRemap(action);toastText(tx('settings.remapDone',action.toUpperCase()+' is now '+e.code.replace('Key',''),{action:curLang()==='yo'&&I18N?i18n('yo',{forward:'action.forward',back:'action.back',left:'action.left',right:'action.right',cameraLeft:'action.cameraLeft',cameraRight:'action.cameraRight',attack:'action.staff',sling:'action.sling',dodge:'action.dodge',parry:'action.parry',execute:'action.execute',interact:'action.interact',push:'action.pushPillars',pause:'action.pause'}[action]):action.toUpperCase(),key:e.code.replace('Key','')}),1800);},true);
+addEventListener('keydown',e=>{if(padRemapListening&&e.code==='Escape'){const a=padRemapListening;padRemapListening=null;renderPadRemap(a);e.preventDefault();e.stopImmediatePropagation();return;}if(!remapListening)return;e.preventDefault();e.stopImmediatePropagation();if(e.code==='Escape'){const a=remapListening;remapListening=null;renderRemap(a);return;}if(!/^(Key[A-Z]|Digit[0-9]|Space|ArrowUp|ArrowDown|ArrowLeft|ArrowRight)$/.test(e.code)){toastText(tx('settings.remapInvalid','That key cannot be used for remapping.'),2200);return;}if(RESERVED_KEYS.has(e.code)){toastText(I18N?i18n(SETTINGS.lang||'en','remap.reserved'):'That key is reserved for a fixed control. Choose another key.',2600);return;}const action=remapListening;SETTINGS.remap=swapRemap(SETTINGS.remap,action,e.code);remapListening=null;saveSettings();renderRemap(action);toastText(tx('settings.remapDone',action.toUpperCase()+' is now '+e.code.replace('Key',''),{action:curLang()==='yo'&&I18N?i18n('yo',{forward:'action.forward',back:'action.back',left:'action.left',right:'action.right',cameraLeft:'action.cameraLeft',cameraRight:'action.cameraRight',attack:'action.staff',sling:'action.sling',dodge:'action.dodge',parry:'action.parry',execute:'action.execute',interact:'action.interact',push:'action.pushPillars',pause:'action.pause'}[action]):action.toUpperCase(),key:e.code.replace('Key','')}),1800);},true);
 if($('remap-reset'))$('remap-reset').onclick=()=>{SETTINGS.remap={...DEFAULT_REMAP};remapListening=null;saveSettings();renderRemap();};
 function renderPadRemap(focusAction){const grid=$('pad-remap-grid');if(!grid)return;grid.innerHTML='';for(const action of Object.keys(DEFAULT_PAD_REMAP)){const b=document.createElement('button');b.type='button';b.dataset.padRemap=action;b.className=padRemapListening===action?'listening':'';const labelKey={attack:'action.staff',sling:'action.sling',dodge:'action.dodge',parry:'action.parry',execute:'action.execute',lock:'action.lockOn',push:'action.pushPillars',pause:'action.pause'}[action];const label=I18N?i18n(SETTINGS.lang||'en',labelKey):action.toUpperCase();b.textContent=padRemapListening===action?(I18N?i18n(SETTINGS.lang||'en','settings.padRemapPress',{action:label}):'PRESS BUTTON · '+label):label+' · '+PAD_BUTTON_LABELS[SETTINGS.padRemap[action]];b.onclick=()=>{padRemapListening=padRemapListening===action?null:action;renderPadRemap(action);};grid.appendChild(b);}if(focusAction){const f=grid.querySelector(`[data-pad-remap="${focusAction}"]`);if(f)f.focus({preventScroll:true});}}
 if($('pad-remap-reset'))$('pad-remap-reset').onclick=()=>{SETTINGS.padRemap={...DEFAULT_PAD_REMAP};padRemapListening=null;saveSettings();renderPadRemap();};
@@ -7870,14 +8035,14 @@ document.querySelectorAll('#set-touch-layout button').forEach(b => b.onclick = (
   applyTouchLayout();
   renderSettings();
 });
-initBetaDraft(); if($('beta-copy'))$('beta-copy').onclick=copyBetaReport; if($('beta-share'))$('beta-share').onclick=shareBetaReport; if($('beta-download'))$('beta-download').onclick=downloadBetaReport; if($('beta-refresh'))$('beta-refresh').onclick=renderDiagnostics; renderDiagnostics();
+initBetaDraft(); if($('beta-copy'))$('beta-copy').onclick=copyBetaReport; if($('beta-share'))$('beta-share').onclick=shareBetaReport; if($('beta-download'))$('beta-download').onclick=downloadBetaReport; if($('beta-refresh'))$('beta-refresh').onclick=renderDiagnostics; if($('beta-clear'))$('beta-clear').onclick=clearBetaDraft; renderDiagnostics();
 const bExport = $('set-export-save'); if (bExport) bExport.onclick = exportSave;
 const bImport = $('set-import-save'); if (bImport) bImport.onclick = importSave;
 const bImportPaste = $('set-import-paste'); if (bImportPaste) bImportPaste.onclick = () => importSaveText(($('save-paste') && $('save-paste').value) || '');
 $('set-narr').onclick = () => { if (!NARRATOR_RECORDINGS_AVAILABLE) return; SETTINGS.narr = !SETTINGS.narr; saveSettings(); if (!SETTINGS.narr) narrStop(); renderSettings(); };
 const eraseAllElahData=()=>{for(const store of [localStorage,sessionStorage]){try{for(let i=store.length-1;i>=0;i--){const k=store.key(i);if(k&&/^elah(?:[-_]|$)/.test(k))store.removeItem(k);}}catch(e){}}};
 if($('set-erase-all'))$('set-erase-all').onclick=async()=>{if(!(await confirmDialog({titleKey:'settings.eraseAll',titleFallback:'ERASE ALL DATA ON THIS DEVICE',textKey:'settings.eraseConfirm',textFallback:'Erase ALL ELAH data on this device, including progress, settings, names and block/mute lists? Export a save first if needed. This cannot be undone.',okKey:'settings.eraseAll',okFallback:'ERASE ALL DATA ON THIS DEVICE'})))return;eraseAllElahData();try{localStorage.setItem('elah-erase-epoch',String(Date.now()));}catch(e){}location.href=location.pathname;};
-$('btn-reset').onclick = async e => { e.preventDefault(); if (!(await confirmDialog({titleKey:'menu.resetProgress',titleFallback:'Reset progress',textKey:'menu.resetConfirm',textFallback:'Reset all saved progress? Export a backup first if you may want it back. Choose Cancel to open Save Backup. This cannot be undone.',okKey:'menu.resetProgress',okFallback:'Reset progress'}))) { openSettings('menu'); const ex=$('set-export-save'); if(ex){ex.scrollIntoView({block:'center'});ex.focus();} return; } try { for (const k of [SAVE_KEY, SAVE_KEY_V1, SAVE_KEY + '-backup-before-import']) localStorage.removeItem(k); for (let i=localStorage.length-1;i>=0;i--){const k=localStorage.key(i);if(k&&k.startsWith(SAVE_KEY+'-quarantine'))localStorage.removeItem(k);} } catch (e) { } location.href = location.pathname; };
+$('btn-reset').onclick = async e => { e.preventDefault(); if (!(await confirmDialog({titleKey:'menu.resetProgress',titleFallback:'Reset progress',textKey:'menu.resetConfirm',textFallback:'Reset all saved progress? Export a backup first if you may want it back. Choose Cancel to open Save Backup. This cannot be undone.',okKey:'menu.resetProgress',okFallback:'Reset progress'}))) { openSettings('menu'); const ex=$('set-export-save'); if(ex){ex.scrollIntoView({block:'center'});ex.focus();} return; } try { for (const k of [SAVE_KEY, SAVE_KEY_V1, SAVE_BACKUP_KEY, SAVE_PRESERVED_META_KEY]) localStorage.removeItem(k); for (let i=localStorage.length-1;i>=0;i--){const k=localStorage.key(i);if(k&&k.startsWith(SAVE_KEY+'-quarantine'))localStorage.removeItem(k);} localStorage.setItem('elah-erase-epoch',String(Date.now())); } catch (e) { } location.href = location.pathname; };
 
 // QA hook
 window.__elah = { G, camera, scene, version:BUILD_VERSION, settings:()=>SETTINGS, errors:()=>ERROR_RING.slice(), diagnostics: () => betaDiagnostics(), session: () => sessionLine(true), input: () => ({ x: IN.x, y: IN.y, kx: IN.kx, ky: IN.ky, push: !!pushHeld(), pushLatch: !!IN.pushLatch, sprint: !!sprintHeld(), sprintLatch: !!IN.sprintLatch, attackHeld: attackHeld(), yaw: CAM.yaw, pitchOff: CAM.pitchOff || 0 }), gyro: () => (typeof GYRO !== 'undefined' ? { active: !!GYRO.active, listening: !!GYRO.listening, permission: GYRO.permission, baseGamma: GYRO.baseGamma } : null), overlay: () => BOOK2_OVERLAY ? { terrain: BOOK2_OVERLAY.userData.terrain, stats: BOOK2_OVERLAY.userData.stats, hazardZones: BOOK2_OVERLAY.userData.hazardZones } : null, growth: () => ({ mode:G.endlessMode, variant:G.endlessVariant, nonCombat:!!G.nonCombat, seed:G.endlessSeed, wave:G.hordeWave, score:typeof endlessScore==='function'?endlessScore(!!G.extracted):0, challenge:typeof currentChallenge==='function'?currentChallenge():null, card:typeof makeRecordCard==='function'?(()=>{const c=makeRecordCard();return {w:c.width,h:c.height,data:c.toDataURL('image/png').length}})():null, save:SAVE.growth, objective:G.objective||null, perf:perfSummary(G.frameMs||[]) }), get calls() { G.wantCalls = true; return G.calls || null; }, get quality() { return QUALITY; }, bindStats() { let a = null; BASE.traverse(o => { if (o.isSkinnedMesh && o.name === 'SuperHero_Male') a = o.geometry.attributes.aBind; }); const rows = {}; for (let i = 0; i < a.count; i++) { const y = a.getY(i), z = a.getZ(i), x = a.getX(i); if (y < 1.45 || Math.abs(x) > 0.12) continue; const k = y.toFixed(2); const r = rows[k] || (rows[k] = { zmax: -9, zmin: 9, xmax: 0, n: 0 }); r.zmax = Math.max(r.zmax, z); r.zmin = Math.min(r.zmin, z); r.xmax = Math.max(r.xmax, Math.abs(x)); r.n++; } return rows; }, faceshot(kind, look, sc) {
@@ -9460,13 +9625,13 @@ async function initMultiplayerUI() {
   if (heroGrid) {
     heroGrid.innerHTML = '';
     for (const h of MP_HEROES) {
-      const card = document.createElement('div');
+      const card = document.createElement('button'); card.type='button'; card.setAttribute('aria-pressed', String(h.key === mpSelectedHero));
       card.className = 'mp-hero-card' + (h.key === mpSelectedHero ? ' sel' : '');
       card.dataset.hero = h.key;
       card.innerHTML = `<b>${h.name}</b><span>${h.sub}</span>`;
       card.onclick = () => {
-        document.querySelectorAll('.mp-hero-card').forEach(c => c.classList.remove('sel'));
-        card.classList.add('sel');
+        document.querySelectorAll('.mp-hero-card').forEach(c => { c.classList.remove('sel'); c.setAttribute('aria-pressed','false'); });
+        card.classList.add('sel'); card.setAttribute('aria-pressed','true');
         mpSelectedHero = h.key;
         if (NET.room) NET.updateLobby({ hero: mpSelectedHero });
       };
@@ -9962,7 +10127,7 @@ function renderLobbyView(room) {
   $('mp-player-count').textContent = room.players.length;
 
   // ── Invite link: build and display ─────────────────────────
-  const baseUrl = location.origin + location.pathname;
+  const baseUrl = location.origin + location.pathname + (new URLSearchParams(location.search).get('online') === '1' ? '?online=1' : ''); // preserve dev gate only, never QA params
   const inviteUrl = baseUrl + '#coop=' + encodeURIComponent(room.code);
   const inviteLinkEl = $('mp-invite-link');
   if (inviteLinkEl) inviteLinkEl.textContent = inviteUrl;
@@ -10496,9 +10661,19 @@ function fetchLeaderboard() {
   // Wait for the dictionary so messages never flash raw i18n keys.
   ensureI18n().then(() => {
     lbMessage(listEl, 'leaderboard.loading');
-    fetch('/api/leaderboard', { credentials: 'same-origin' })
+    // Fetch both orderings: kills-only retention would starve the speed tab.
+    const board = sort => fetch('/api/leaderboard?limit=100&sort=' + sort, { credentials: 'same-origin' })
       .then(r => { if (!r.ok) throw new Error('unavailable'); return r.json(); })
-      .then(d => renderLeaderboard(Array.isArray(d) ? d : d.scores))
+      .then(d => (Array.isArray(d) ? d : d.scores) || []);
+    Promise.all([board('kills'), board('speed')])
+      .then(([kills, speed]) => {
+        const seen = new Set(), merged = [];
+        for (const row of [...kills, ...speed]) {
+          const key = [row.name, row.level, row.kills, row.time, row.date].join('|');
+          if (!seen.has(key)) { seen.add(key); merged.push(row); }
+        }
+        renderLeaderboard(merged);
+      })
       .catch(() => lbMessage(listEl, 'leaderboard.unavailable'));
   });
 }
@@ -11202,7 +11377,7 @@ function updateAdullam(dt) {
 
 // Function to enter the Cave of Adullam Hub directly
 async function enterAdullam(fromWin = false) {
-  bumpFlow(); exitEndless(); clearBiomeOverlay();
+  bumpFlow(); startEndlessHorde._urlChallengeUsed=true; exitEndless(); clearBiomeOverlay();
   audioInit();
   show('menu', false);
   show('title', false);
@@ -11227,7 +11402,7 @@ async function enterAdullam(fromWin = false) {
 
   // ── First-visit: cinematic pull to the Anointing Stone + Forge card ──
   const isFirstVisit = !SAVE.done || !SAVE.done['adullam_forge'];
-  if (fromWin || isFirstVisit) {
+  if (isFirstVisit) { // returning from later wins enters the hub directly
     // Mark as visited
     if (SAVE.done) SAVE.done['adullam_forge'] = true;
     writeSave();

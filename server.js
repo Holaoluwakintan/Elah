@@ -33,6 +33,7 @@ const {
 } = require('./server/security');
 const { LeaderboardStore } = require('./server/store');
 const { ModerationStore, cleanNote, sessionHash } = require('./server/moderation');
+const { InstanceLock } = require('./server/instance_lock');
 
 const ROOT = __dirname;
 const SESSION_COOKIE = 'elah_session';
@@ -122,6 +123,7 @@ function envConfig(env = process.env) {
   return {
     port: Number(env.PORT || 8791),
     online: env.ELAH_ONLINE === '1',
+    singleInstance: env.ELAH_SINGLE_INSTANCE === '1', // operator asserts exactly one instance (rooms/stores are per-process)
     secret,
     secretOk: typeof secret === 'string' && secret.length >= 32,
     dataDir: env.ELAH_DATA_DIR || path.join(ROOT, '.elah-data'),
@@ -145,6 +147,16 @@ function createElahServer(options = {}) {
   config.trustedProxies = Array.isArray(config.trustedProxies) ? config.trustedProxies : [];
   const now = options.now || (() => Date.now());
   const log = options.log || console;
+  // Single-instance guard: rooms are in-memory and stores are whole-file
+  // JSON, so a second process on one data dir must fail online/admin
+  // closed rather than diverge. Static-only instances need no lock.
+  const instanceLock = new InstanceLock(config.dataDir);
+  const lockNeeded = !!(config.online || config.moderationAdmin);
+  const lockHeld = lockNeeded ? instanceLock.acquire() : false;
+  if (lockNeeded && !lockHeld) {
+    log.error('Another ELAH instance owns ' + config.dataDir +
+      ' — online/admin fail closed on this process (multi-instance hosting is undecided).');
+  }
   const store = options.store || new LeaderboardStore(config.dataDir);
   const moderation = options.moderation || new ModerationStore(config.dataDir);
   const limiter = new RateLimiter({ now });
@@ -152,7 +164,7 @@ function createElahServer(options = {}) {
   const wsClients = new Set();
   let nextPlayerSeq = 1;
 
-  const onlineReady = () => config.online && config.secretOk && store.healthy && moderation.healthy && (staticReady || (config.devSource && !config.staticDir)); // corrupt storage / unverified bundle fail closed
+  const onlineReady = () => config.online && config.singleInstance && instanceLock.held && config.secretOk && store.healthy && moderation.healthy && (staticReady || (config.devSource && !config.staticDir)); // corrupt storage / unverified bundle / second instance fail closed
 
   // --- static root: stripped public bundle by default, source dev-only ---
   // Precedence: explicit ELAH_STATIC_DIR > ELAH_DEV_SOURCE=1 (repo source)
@@ -167,24 +179,33 @@ function createElahServer(options = {}) {
   // is self-attested, so this is skew/tamper-evidence rather than a
   // signature: exact file list, every size/hash, no symlinks or special
   // files, no forbidden paths, and QA-marker scan of gate-carrying files.
+  // Verified bytes are kept in memory and served from the snapshot:
+  // swapping/tampering dist-web after startup cannot change what this
+  // process serves (post-start static-swap). Bundle is ~8 MiB; the cap
+  // stops an operator-pointed huge directory from exhausting memory.
+  const MAX_SNAPSHOT_BYTES = 64 * 1024 * 1024;
   function verifyPublicBundle() {
     try {
-      const manifest = JSON.parse(fs.readFileSync(path.join(staticRoot, 'build-manifest.json'), 'utf8'));
-      if (manifest.qaStripped !== true || manifest.realismIncluded === true) return false;
-      if (!Array.isArray(manifest.files) || !manifest.files.length) return false;
+      const manifestPath = path.join(staticRoot, 'build-manifest.json');
+      if (fs.lstatSync(manifestPath).size > 1024 * 1024) return null; // bounded manifest
+      const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+      if (manifest.qaStripped !== true || manifest.realismIncluded === true) return null;
+      if (!Array.isArray(manifest.files) || !manifest.files.length || manifest.files.length > 2000) return null;
       const expected = new Map();
       let total = 0;
       for (const entry of manifest.files) {
-        if (!entry || typeof entry.path !== 'string' || expected.has(entry.path)) return false;
+        if (!entry || typeof entry.path !== 'string' || entry.path.length > 200 || expected.has(entry.path)) return null;
+        if (/^(realism|dev-arena|character-compare|moderation-dev)|^js\/(realism|dev-arena|character-compare|moderation-dev|procedural-preview)|^js\/core\/procedural-actor|^assets\/(real|tex|mh|models|procedural|cc0-prototypes)\//i.test(entry.path)) return null; // dev/realism never in a public bundle, any flags
         const parts = entry.path.split('/');
-        if (!parts.length || parts.some(part => !part || part === '.' || part === '..' || part.startsWith('.'))) return false;
-        if (!(parts.length === 1 ? STATIC_ROOT_FILES.has(parts[0]) : STATIC_DIRS.has(parts[0]))) return false;
-        if (!MIME[path.extname(parts[parts.length - 1]).toLowerCase()]) return false;
-        if (!Number.isSafeInteger(entry.bytes) || entry.bytes < 0 || !/^[a-f0-9]{64}$/.test(entry.sha256 || '')) return false;
+        if (!parts.length || parts.some(part => !part || part === '.' || part === '..' || part.startsWith('.'))) return null;
+        if (!(parts.length === 1 ? STATIC_ROOT_FILES.has(parts[0]) : STATIC_DIRS.has(parts[0]))) return null;
+        if (!MIME[path.extname(parts[parts.length - 1]).toLowerCase()]) return null;
+        if (!Number.isSafeInteger(entry.bytes) || entry.bytes < 0 || !/^[a-f0-9]{64}$/.test(entry.sha256 || '')) return null;
         expected.set(entry.path, entry); total += entry.bytes;
       }
-      if (manifest.totalBytes !== undefined && manifest.totalBytes !== total) return false;
-      for (const rel of ['index.html', 'sw.js', 'js/game.js', 'js/features.js']) if (!expected.has(rel)) return false;
+      if (manifest.totalBytes !== undefined && manifest.totalBytes !== total) return null;
+      if (total > MAX_SNAPSHOT_BYTES) return null;
+      for (const rel of ['index.html', 'sw.js', 'js/game.js', 'js/features.js']) if (!expected.has(rel)) return null;
       const actual = [];
       const walk = (dir, base = '') => {
         for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -199,18 +220,21 @@ function createElahServer(options = {}) {
       };
       walk(staticRoot);
       actual.sort(); const wanted = [...expected.keys()].sort();
-      if (JSON.stringify(actual) !== JSON.stringify(wanted)) return false;
+      if (JSON.stringify(actual) !== JSON.stringify(wanted)) return null;
+      const snapshot = new Map();
       for (const [rel, entry] of expected) {
         const data = fs.readFileSync(path.join(staticRoot, ...rel.split('/')));
-        if (data.length !== entry.bytes) return false;
-        if (crypto.createHash('sha256').update(data).digest('hex') !== entry.sha256) return false;
+        if (data.length !== entry.bytes) return null;
+        if (crypto.createHash('sha256').update(data).digest('hex') !== entry.sha256) return null;
         if ((rel === 'js/game.js' || rel === 'js/features.js') &&
-            /window\.__elah|Q\.has\('bot'\)|'qaSpeed'|'botMenu'|params\.get\('online'\)/.test(data.toString('utf8'))) return false;
+            /window\.__elah|Q\.has\('bot'\)|'qaSpeed'|'qaRender'|'botMenu'|params\.get\('online'\)|params\.get\('realism'\)|params\.get\('dev'\)|Q\.get\('l'\)|Q\.get\('hd'\)|Q\.get\('shotx'\)/.test(data.toString('utf8'))) return null;
+        snapshot.set(rel, { data, sha256: entry.sha256 });
       }
-      return true;
-    } catch { return false; }
+      return snapshot;
+    } catch { return null; }
   }
-  const staticReady = config.devSource && !config.staticDir ? true : verifyPublicBundle();
+  const staticSnapshot = config.devSource && !config.staticDir ? null : verifyPublicBundle();
+  const staticReady = config.devSource && !config.staticDir ? true : !!staticSnapshot;
   if (!staticReady) {
     log.error('Public bundle missing/unverified at ' + staticRoot +
       ' — static serving fails closed. Run: node scripts/build_web.js' +
@@ -391,7 +415,7 @@ function createElahServer(options = {}) {
     return isLoopbackIp(peerIp(req)) && isLoopbackIp(clientIp(req));
   }
   function adminAuthorized(req) {
-    if (!config.moderationAdmin || !isLoopback(req)) return false;
+    if (!config.moderationAdmin || !instanceLock.held || !isLoopback(req)) return false;
     const token = config.adminToken;
     const supplied = String(req.headers['x-elah-admin'] || '');
     if (typeof token !== 'string' || token.length < 32) return false;
@@ -515,8 +539,9 @@ function createElahServer(options = {}) {
         const levelRaw = url.searchParams.get('level');
         const limit = limitRaw === null ? 50 : intIn(Number(limitRaw), 1, 100);
         const level = levelRaw === null ? null : intIn(Number(levelRaw), 1, CAMPAIGN_LEVELS);
-        if (limit === null || (levelRaw !== null && level === null)) return sendError(req, res, 400, 'Invalid query');
-        return sendJson(req, res, 200, { scores: store.listScores({ limit, level }) });
+        const sort = url.searchParams.get('sort') || 'kills';
+        if (limit === null || (levelRaw !== null && level === null) || !['kills', 'speed'].includes(sort)) return sendError(req, res, 400, 'Invalid query');
+        return sendJson(req, res, 200, { scores: store.listScores({ limit, level, sort }) });
       }
       if (route === 'POST /api/runs') {
         if (rateLimited(req, res, `runs:${ip}`, 30, 60_000)) return;
@@ -608,11 +633,58 @@ function createElahServer(options = {}) {
     return candidate;
   }
 
+  // Serve verified snapshot bytes (public mode). The filesystem is never
+  // consulted after startup, so a post-start swap/tamper/delete/symlink
+  // of dist-web cannot change responses; restart to pick up a new build.
+  function serveSnapshot(req, res, url) {
+    let decoded;
+    try { decoded = decodeURIComponent(url.pathname); } catch { return sendError(req, res, 404, 'Not found'); }
+    if (decoded.includes('\0') || decoded.includes('\\')) return sendError(req, res, 404, 'Not found');
+    if (decoded === '/') decoded = '/index.html';
+    const parts = decoded.split('/').filter(Boolean);
+    const rel = parts.join('/');
+    if (!parts.length || !staticPathAllowed(rel)) return sendError(req, res, 404, 'Not found');
+    const entry = staticSnapshot.get(rel);
+    if (!entry) return sendError(req, res, 404, 'Not found');
+    const ext = path.extname(rel).toLowerCase();
+    const data = entry.data;
+    const compressible = ['.html', '.js', '.css', '.json', '.webmanifest', '.svg', '.glb', '.hdr'].includes(ext);
+    const acceptEncoding = String(req.headers['accept-encoding'] || '').toLowerCase();
+    const encoding = compressible && data.length > 1024 && !req.headers.range
+      ? (/(^|,)\s*br\b/.test(acceptEncoding) ? 'br' : /(^|,)\s*gzip\b/.test(acceptEncoding) ? 'gzip' : '') : '';
+    const etag = `W/"${entry.sha256.slice(0, 32)}${encoding ? '-' + encoding : ''}"`;
+    const noCache = ext === '.html' || path.basename(rel) === 'sw.js';
+    const headers = { ...securityHeaders(req), 'Content-Type': MIME[ext], 'ETag': etag,
+      'Cache-Control': noCache ? 'no-cache' : 'public, max-age=3600, stale-while-revalidate=86400',
+      'Accept-Ranges': 'bytes', 'Vary': 'Accept-Encoding' };
+    if (req.headers['if-none-match'] === etag) { res.writeHead(304, headers); return res.end(); }
+    const range = req.headers.range && /^bytes=(\d*)-(\d*)$/.exec(req.headers.range);
+    if (range && (range[1] || range[2])) {
+      const start = range[1] ? parseInt(range[1], 10) : Math.max(0, data.length - parseInt(range[2], 10));
+      const end = range[1] && range[2] ? Math.min(parseInt(range[2], 10), data.length - 1) : data.length - 1;
+      if (start > end || start >= data.length) {
+        res.writeHead(416, { ...headers, 'Content-Range': `bytes */${data.length}` }); return res.end();
+      }
+      res.writeHead(206, { ...headers, 'Content-Range': `bytes ${start}-${end}/${data.length}`, 'Content-Length': end - start + 1 });
+      return res.end(req.method === 'HEAD' ? undefined : data.subarray(start, end + 1));
+    }
+    if (encoding) {
+      const body = encoding === 'br'
+        ? zlib.brotliCompressSync(data, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 5 } })
+        : zlib.gzipSync(data, { level: 6 });
+      res.writeHead(200, { ...headers, 'Content-Encoding': encoding, 'Content-Length': body.length });
+      return res.end(req.method === 'HEAD' ? undefined : body);
+    }
+    res.writeHead(200, { ...headers, 'Content-Length': data.length });
+    return res.end(req.method === 'HEAD' ? undefined : data);
+  }
+
   function handleStatic(req, res, url) {
     if (req.method !== 'GET' && req.method !== 'HEAD') {
       return sendError(req, res, 405, 'Method not allowed', { Allow: 'GET, HEAD' });
     }
     if (!staticReady) return sendError(req, res, 503, 'Public bundle unavailable');
+    if (staticSnapshot) return serveSnapshot(req, res, url);
     const filePath = resolveStatic(url.pathname);
     if (!filePath) return sendError(req, res, 404, 'Not found');
     fs.realpath(filePath, (realErr, realPath) => {
@@ -788,6 +860,11 @@ function createElahServer(options = {}) {
     broadcast(room, { type: 'host_changed', hostId: room.hostId, room: roomSnapshot(room) });
     return true;
   }
+  function maybeAdvanceBlessing(room) {
+    if (room.mode !== 'coop-endless' || room.state !== 'playing' || room.waveState !== 'blessing') return;
+    const waiting = [...room.players.values()].filter(p => p.connected && p.alive && !(room.blessingPicked && room.blessingPicked.has(p.id)));
+    if (!waiting.length && room.players.size) scheduleWave(room, room.waveIndex + 1, config.nextWaveDelayMs ?? 1200);
+  }
   function removePlayer(room, player, reason = 'left') {
     if (player.disconnectTimer) { clearTimeout(player.disconnectTimer); player.disconnectTimer = null; }
     if (player.respawnTimer) { clearTimeout(player.respawnTimer); player.respawnTimer = null; }
@@ -808,6 +885,13 @@ function createElahServer(options = {}) {
     // Co-op defeat can become true when the last living player leaves.
     if ((room.mode === 'coop' || room.mode === 'coop-endless') && room.state === 'playing' &&
         [...room.players.values()].every(p => !p.alive)) finishCoop(room, false);
+    // PvP forfeit: leaving/timing out mid-duel ends it for the remaining player.
+    if (room.mode === 'pvp' && room.state === 'playing') {
+      const winner = [...room.players.values()].find(p => p.connected) || room.players.values().next().value;
+      room.state = 'finished'; room.generation += 1; clearRoomTimer(room);
+      broadcast(room, { type: 'pvp_victory', winnerId: winner.id, loserId: player.id, reason: 'forfeit' });
+    }
+    maybeAdvanceBlessing(room);
   }
   function leaveRoom(client, notify = true) {
     if (!client.roomCode) return;
@@ -832,6 +916,7 @@ function createElahServer(options = {}) {
     player.disconnectedAt = now();
     broadcast(room, { type: 'player_disconnected', playerId: player.id, graceMs: reconnectGraceMs, room: roomSnapshot(room) });
     migrateHost(room);
+    maybeAdvanceBlessing(room);
     if (player.disconnectTimer) clearTimeout(player.disconnectTimer);
     player.disconnectTimer = setTimeout(() => {
       player.disconnectTimer = null;
@@ -1015,27 +1100,36 @@ function createElahServer(options = {}) {
           proj.pos = proj.pos.map((v, i) => v + proj.dir[i] * proj.speed * dt);
           proj.travelled += proj.speed * dt;
           let hit = false;
+          // Scenery line-of-sight: visible Elah boulders stop the stone.
+          // A target whose closest approach is before the cover entry
+          // is still hit; behind cover is not.
+          const coverT = MP.segmentCoverT(from, proj.pos);
           if (owner && room.state === 'playing') {
+            // Nearest target along the segment wins, not list order.
+            let bestTarget = null, bestT = Infinity;
             if (room.mode === 'pvp') {
               for (const target of room.players.values()) {
                 if (target.id === owner.id || !target.alive || !target.connected || !target.pos) continue;
-                const centre = [target.pos[0], target.pos[1] + 1.25, target.pos[2]];
-                if (MP.segmentPointDistance(from, proj.pos, centre) <= 1.3) {
-                  damagePlayerServer(room, target, MP.ATTACKS[proj.kind].dmg * MP.PVP_DAMAGE_SCALE, owner.id, proj.kind);
-                  hit = true; break;
-                }
+                const hitT = MP.segmentPointHitT(from, proj.pos, [target.pos[0], target.pos[1] + 1.25, target.pos[2]], 1.3);
+                if (hitT !== null && hitT < bestT) { bestT = hitT; bestTarget = target; }
+              }
+              if (bestTarget && (coverT === null || bestT < coverT)) {
+                damagePlayerServer(room, bestTarget, MP.ATTACKS[proj.kind].dmg * MP.PVP_DAMAGE_SCALE, owner.id, proj.kind);
+                hit = true;
               }
             } else {
               const targets = [...(room.enemies || []).filter(e => e.alive), ...(room.boss && room.boss.alive ? [room.boss] : [])];
               for (const target of targets) {
-                const centre = [target.x, 1.25, target.z];
-                if (MP.segmentPointDistance(from, proj.pos, centre) <= 1.4) {
-                  damageEnemy(room, target, Math.round(MP.ATTACKS[proj.kind].dmg * (owner.dmgMul || 1)), owner.id);
-                  hit = true; break;
-                }
+                const hitT = MP.segmentPointHitT(from, proj.pos, [target.x, 1.25, target.z], 1.4);
+                if (hitT !== null && hitT < bestT) { bestT = hitT; bestTarget = target; }
+              }
+              if (bestTarget && (coverT === null || bestT < coverT)) {
+                damageEnemy(room, bestTarget, Math.round(MP.ATTACKS[proj.kind].dmg * (owner.dmgMul || 1)), owner.id);
+                hit = true;
               }
             }
           }
+          if (!hit && coverT !== null) hit = true; // stone dies on the boulder
           if (!hit && proj.travelled <= MP.ATTACKS[proj.kind].range && t <= proj.expiresAt) remaining.push(proj);
         }
         room.projectiles = remaining;
@@ -1325,7 +1419,7 @@ function createElahServer(options = {}) {
       case 'shoot_projectile': {
         if (room.state !== 'playing' || !player.alive || !hasOnlyKeys(msg, ['type', 'seq', 'kind', 'dir']) || limited('projectile', 40, 10_000)) return wsError(client, 'Invalid projectile');
         const dir = direction(msg.dir);
-        const expectedKind = (room.level === 3 || room.level >= 5) ? 'arrow' : 'stone';
+        const expectedKind = room.mode === 'pvp' ? 'stone' : (room.level === 3 || room.level >= 5) ? 'arrow' : 'stone'; // PvP is always the Elah arena
         if (!dir || msg.kind !== expectedKind || !player.pos || now() - player.posAt > 3000) return wsError(client, 'Invalid projectile');
         // Aim must roughly match facing; no backwards hitscan.
         const horiz = Math.hypot(dir[0], dir[2]);
@@ -1422,8 +1516,7 @@ function createElahServer(options = {}) {
         else if (choice.id === 'swift') { player.hp = Math.min(player.maxHp, player.hp + Math.round(player.maxHp * 0.18)); player.dmgMul = (player.dmgMul || 1) * 1.06; }
         else if (choice.id === 'endure') player.hp = Math.min(player.maxHp, player.hp + Math.round(player.maxHp * 0.25));
         broadcast(room, { type: 'blessing_chosen', playerId: player.id, blessingId: choice.id, hp: player.hp, maxHp: player.maxHp, score: roomScore(room) });
-        const waiting = [...room.players.values()].filter(p => p.connected && p.alive && !room.blessingPicked.has(p.id));
-        if (!waiting.length) scheduleWave(room, room.waveIndex + 1, config.nextWaveDelayMs ?? 1200);
+        maybeAdvanceBlessing(room);
         return;
       }
       case 'revive_player': {
@@ -1547,7 +1640,13 @@ function createElahServer(options = {}) {
         buffer = buffer.subarray(offset + payloadLen);
 
         if (opcode === 8) return closeWS(client, 1000);
-        if (opcode === 9) { if (!socket.destroyed) socket.write(wsFrame(10, payload)); continue; }
+        if (opcode === 9) {
+          const tPing = Date.now();
+          if (!client.pingWindowAt || tPing - client.pingWindowAt > 10000) { client.pingWindowAt = tPing; client.pingCount = 0; }
+          if (++client.pingCount > 30) return closeWS(client, 1008); // ping flood
+          if (!socket.destroyed && socket.writableLength <= MAX_WS_BUFFERED) socket.write(wsFrame(10, payload));
+          continue;
+        }
         if (opcode === 10) { client.awaitingPongSince = 0; continue; }
         if (opcode === 2) return closeWS(client, 1003); // text only
         if (opcode === 1) {
@@ -1583,6 +1682,7 @@ function createElahServer(options = {}) {
   });
 
   function shutdown() {
+    instanceLock.release();
     clearInterval(simTimer);
     for (const room of rooms.values()) {
       clearRoomTimer(room);
@@ -1597,7 +1697,7 @@ function createElahServer(options = {}) {
     return new Promise(resolve => server.close(() => resolve()));
   }
 
-  return { server, config, store, moderation, rooms, wsClients, shutdown, onlineReady, staticRoot, staticReady };
+  return { server, config, store, moderation, rooms, wsClients, shutdown, onlineReady, staticRoot, staticReady, instanceLock };
 }
 
 if (require.main === module) {
@@ -1612,6 +1712,8 @@ if (require.main === module) {
     console.log(`Server listening on http://${host}:${app.config.port}`);
     if (!app.config.online) console.log('Online features disabled (set ELAH_ONLINE=1 only for local development)');
     else if (!app.config.secretOk) console.log('Online requested but ELAH_HMAC_SECRET is missing/short; API and WebSocket fail closed');
+    else if (!app.config.singleInstance) console.log('Online requested but ELAH_SINGLE_INSTANCE=1 not set; API and WebSocket fail closed (rooms/stores are per-process)');
+    else if (!app.instanceLock.held) console.log('Online requested but another instance owns the data directory; API and WebSocket fail closed');
     else if (!app.store.healthy) console.log('Online requested but leaderboard storage is corrupt; API and WebSocket fail closed');
     else console.log('Online development features enabled on /api and /ws (not a public launch)');
   });

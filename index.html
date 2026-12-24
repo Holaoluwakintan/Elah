@@ -63,7 +63,7 @@
   <div id="goal" class="hidden"><i id="goal-arrow">▲</i><span>CAVE OF ADULLAM</span><b id="goal-d"></b></div>
   <div id="boss-wrap" class="hidden"><div class="bname" id="bname">GOLIATH OF GATH</div><div class="hpbar boss" id="boss-bar" role="progressbar" aria-label="Boss health" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><div id="boss-fill"></div></div><div id="boss-badge" class="boss-badge">👑 PHASE 1 · ARMOURED</div></div>
   <div id="topbtns"><button id="btn-mute" aria-label="Sound">♪</button><button id="btn-pause" aria-label="Pause">❚❚</button></div>
-  <div id="prompt" aria-live="polite" aria-atomic="true"></div><div id="sound-caption" aria-live="polite" aria-atomic="true"></div>
+  <div id="prompt"></div> <!-- SR queue is the single announcement channel --><div id="sound-caption" aria-live="polite" aria-atomic="true"></div>
   <div id="combo" aria-hidden="true"><b>×2</b><span id="combo-label">COMBO</span></div>
 </div>
 
@@ -121,6 +121,12 @@
       <textarea id="save-paste" rows="3" maxlength="262144" autocomplete="off" spellcheck="false" placeholder="Paste save text here"></textarea>
       <div class="beta-actions"><button id="set-import-paste" type="button">IMPORT PASTED SAVE</button></div>
     </details>
+    <details class="beta-box" id="save-recovery-box" hidden>
+      <summary id="save-recovery-summary">RECOVER PRESERVED SAVES</summary>
+      <div class="snote" id="save-recovery-note">Copies kept when a save could not be read, was from a newer version, or before an import replaced it. Restoring keeps your current progress as the backup copy, so restoring again undoes it.</div>
+      <div class="snote" id="save-recovery-readonly" role="alert" hidden>Your current save is read-only, so new progress cannot be stored. Export a preserved copy, or restore a readable one, before playing on.</div>
+      <ul id="save-recovery-list"></ul>
+    </details>
     <h4 id="play-title">Play</h4>
     <div class="srow"><label id="set-difficulty-label">Difficulty</label><div class="seg" id="set-difficulty" role="group" aria-labelledby="set-difficulty-label"><button data-difficulty="story">STORY</button><button data-difficulty="warrior">WARRIOR</button><button data-difficulty="mighty">MIGHTY</button></div></div>
     <div class="snote" id="set-difficulty-note">Story softens damage taken; Mighty is for mastery runs. Progress and unlocks are the same.</div>
@@ -173,11 +179,11 @@
       <summary id="beta-summary">BETA FEEDBACK &amp; DIAGNOSTICS</summary>
       <div class="snote" id="beta-privacy-note">Nothing is sent automatically. Copy or download a report and share it with the Blossom team yourself.</div>
       <label class="beta-label" for="beta-category" id="beta-category-label">Category:</label>
-      <select id="beta-category"><option>Crash/freeze</option><option>Softlock/stuck</option><option>Save/progress</option><option>Controls</option><option>Performance</option><option>Visual</option><option>Audio</option><option>Story/text</option><option>Difficulty/balance</option><option>Accessibility</option><option>Other</option></select>
+      <select id="beta-category"><option value="Crash/freeze" data-beta-i18n="beta.catCrash">Crash/freeze</option><option value="Softlock/stuck" data-beta-i18n="beta.catSoftlock">Softlock/stuck</option><option value="Save/progress" data-beta-i18n="beta.catSave">Save/progress</option><option value="Controls" data-beta-i18n="beta.catControls">Controls</option><option value="Performance" data-beta-i18n="beta.catPerformance">Performance</option><option value="Visual" data-beta-i18n="beta.catVisual">Visual</option><option value="Audio" data-beta-i18n="beta.catAudio">Audio</option><option value="Story/text" data-beta-i18n="beta.catStory">Story/text</option><option value="Difficulty/balance" data-beta-i18n="beta.catBalance">Difficulty/balance</option><option value="Accessibility" data-beta-i18n="beta.catA11y">Accessibility</option><option value="Other" data-beta-i18n="beta.catOther">Other</option></select>
       <label class="beta-label" for="beta-severity" id="beta-severity-label">Severity:</label>
-      <select id="beta-severity"><option>Blocks me</option><option>Annoying</option><option>Minor</option><option>Suggestion</option></select>
+      <select id="beta-severity"><option value="Blocks me" data-beta-i18n="beta.sevBlocks">Blocks me</option><option value="Annoying" data-beta-i18n="beta.sevAnnoying">Annoying</option><option value="Minor" data-beta-i18n="beta.sevMinor">Minor</option><option value="Suggestion" data-beta-i18n="beta.sevSuggestion">Suggestion</option></select>
       <label class="beta-label" for="beta-frequency" id="beta-frequency-label">Frequency:</label>
-      <select id="beta-frequency"><option>Every time</option><option>Sometimes</option><option>Once</option></select>
+      <select id="beta-frequency"><option value="Every time" data-beta-i18n="beta.freqEvery">Every time</option><option value="Sometimes" data-beta-i18n="beta.freqSometimes">Sometimes</option><option value="Once" data-beta-i18n="beta.freqOnce">Once</option></select>
       <label class="beta-label" for="beta-feedback" id="beta-feedback-label">What happened? Steps to repeat, chapter, device:</label>
       <textarea id="beta-feedback" rows="3" maxlength="1200" placeholder="What happened, steps to repeat, expected result, screenshot/save attached?"></textarea>
       <div class="beta-actions">
@@ -185,13 +191,14 @@
         <button id="beta-download" type="button">DOWNLOAD REPORT</button>
         <button id="beta-share" type="button">SHARE REPORT</button>
         <button id="beta-refresh" type="button">REFRESH DIAGNOSTICS</button>
+        <button id="beta-clear" type="button">CLEAR DRAFT</button>
       </div>
       <pre id="beta-diagnostics" aria-label="Beta diagnostics preview" tabindex="0">Diagnostics loading…</pre>
       <div class="beta-check" id="beta-checklist">
-        <b>Beta checklist</b>
-        <span>☐ Finish one chapter &nbsp; ☐ Try Last Stand &nbsp; ☐ Daily Trial</span>
-        <span>☐ Pause/resume &nbsp; ☐ Export save &nbsp; ☐ Rotate / lock phone</span>
-        <span>☐ Touch or controller &nbsp; ☐ Note FPS, heat, battery, load time</span>
+        <b data-beta-i18n="settings.betaChecklist">Beta checklist</b>
+        <span data-beta-i18n="beta.check1">☐ Finish one chapter &nbsp; ☐ Try Last Stand &nbsp; ☐ Daily Trial</span>
+        <span data-beta-i18n="beta.check2">☐ Pause/resume &nbsp; ☐ Export save &nbsp; ☐ Rotate / lock phone</span>
+        <span data-beta-i18n="beta.check3">☐ Touch or controller &nbsp; ☐ Note FPS, heat, battery, load time</span>
       </div>
     </details>
     <div class="beta-actions"><button id="set-erase-all" type="button">ERASE ALL DATA ON THIS DEVICE</button></div>

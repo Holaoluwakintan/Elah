@@ -25,6 +25,27 @@ export const PAD_BUTTON_LABELS = Object.freeze(['A / ✕','B / ○','X / □','Y
 export const DIFFICULTY = Object.freeze({ story:{taken:.62,dealt:1.18,label:'Story'}, warrior:{taken:1,dealt:1,label:'Warrior'}, mighty:{taken:1.38,dealt:.92,label:'Mighty'} });
 
 // defaults: { shake, reducedMotion } booleans derived from the device by the caller.
+// Swap-safe remap: assigning `code` to `action` displaces any other holder
+// to the action's old code — except the shared cameraRight/interact pair,
+// where a displaced holder must take a spare instead of creating a duplicate
+// normalisation would silently "repair" to unrelated keys on reload.
+// Invariant: normalizeSettings({remap: swapRemap(r,a,c)}).remap deep-equals it.
+export function swapRemap(remap, action, code) {
+  const out = { ...DEFAULT_REMAP, ...(remap || {}) };
+  if (!(action in DEFAULT_REMAP) || typeof code !== 'string' || RESERVED_KEYS.has(code)) return out;
+  const oldCode = out[action];
+  if (oldCode === code) return out;
+  const displaced = Object.keys(out).filter(a => a !== action && out[a] === code);
+  out[action] = code;
+  const used = new Set(Object.entries(out).filter(([a]) => !displaced.includes(a)).map(([, c]) => c));
+  const spares = [oldCode, ...Object.values(DEFAULT_REMAP), 'Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9', 'Digit0'];
+  for (const a of displaced) {
+    const next = spares.find(c => !used.has(c)) || oldCode;
+    out[a] = next; used.add(next);
+  }
+  return out;
+}
+
 export function normalizeSettings(raw, defaults = {}) {
   let s = (raw && typeof raw === 'object' && !Array.isArray(raw)) ? raw : {};
   const vol = (v, d) => (typeof v === 'number' && Number.isFinite(v)) ? Math.min(1, Math.max(0, v)) : d;
@@ -158,4 +179,55 @@ export function classifySaveRaw(raw) {
   if (data._v === 2) return { kind: 'v2', data };
   if (typeof data._v === 'number' && data._v > 2) return { kind: 'future', data };
   return { kind: 'corrupt', data };
+}
+
+// Preserved-copy recovery (backup-before-import + quarantine slots).
+// Future and unparseable blobs are export/delete only: restoring a future
+// save would re-enter read-only and destroy current progress, and an
+// unparseable blob has nothing safe to restore. Parseable pre-v2 objects
+// with known progress fields are salvageable through the v1 migration.
+export const SAVE_BACKUP_KEY = 'elah-save-v2-backup-before-import';
+export const SAVE_PRESERVED_META_KEY = 'elah-save-v2-preserved-meta';
+export function quarantineKey(i) {
+  return i <= 1 ? 'elah-save-v2-quarantine' : `elah-save-v2-quarantine-${i}`;
+}
+const KNOWN_SAVE_FIELDS = ['done', 'level', 'coins', 'armour', 'up', 'open', 'highWave',
+  'highKills', 'feats', 'growth', 'covenants', 'relics', 'unlocked'];
+export function summarizePreservedSave(raw, orderRuns = []) {
+  const bytes = typeof raw === 'string'
+    ? (typeof TextEncoder !== 'undefined' ? new TextEncoder().encode(raw).length : raw.length) : 0;
+  const cls = classifySaveRaw(raw);
+  if (cls.kind === 'absent') return { kind: 'absent', restorable: false, bytes };
+  if (cls.kind === 'corrupt' && !cls.data) return { kind: 'unreadable', restorable: false, bytes };
+  const data = cls.data;
+  const known = KNOWN_SAVE_FIELDS.some(k => {
+    const v = data[k];
+    return ['done', 'up', 'open', 'feats', 'growth', 'covenants', 'relics'].includes(k)
+      ? !!v && typeof v === 'object' && !Array.isArray(v)
+      : typeof v === 'number' && Number.isFinite(v);
+  });
+  if (cls.kind === 'future') {
+    const s = normalizeSave(data);
+    return { kind: 'future', restorable: false, version: data._v, bytes,
+      doneCount: countDone(s), level: s.level, coins: s.coins };
+  }
+  if (cls.kind === 'v2') {
+    const s = normalizeSave(data);
+    return { kind: 'v2', restorable: true, version: 2, bytes,
+      doneCount: countDone(s), level: s.level, coins: s.coins };
+  }
+  if (!known) return { kind: 'unreadable', restorable: false, bytes };
+  const s = migrateSaveV1toV2(data, orderRuns);
+  return { kind: 'salvageable', restorable: true, version: data._v ?? null, bytes,
+    doneCount: countDone(s), level: s.level, coins: s.coins };
+}
+function countDone(save) {
+  return Object.keys(save.done || {}).filter(k => save.done[k] && /^(?:[1-9]|[12]\d|3[0-6])$/.test(k)).length;
+}
+export function planRestore(raw, orderRuns = []) {
+  const summary = summarizePreservedSave(raw, orderRuns);
+  if (!summary.restorable) return { ok: false, reason: summary.kind, summary };
+  const data = classifySaveRaw(raw).data;
+  const save = summary.kind === 'v2' ? normalizeSave(data) : migrateSaveV1toV2(data, orderRuns);
+  return { ok: true, save, summary };
 }

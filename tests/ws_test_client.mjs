@@ -14,7 +14,7 @@ export const SECRET = 'test-secret-that-is-at-least-32-chars-long';
 export async function startApp(t, config = {}, nowRef = { t: Date.now() }) {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'elah-mp-'));
   const app = createElahServer({
-    config: { online: true, secret: SECRET, secretOk: true, dataDir, allowedOrigins: [], trustProxy: false, devSource: true, ...config }, // devSource: online requires verified bundle or explicit dev source (CI has no dist-web yet)
+    config: { online: true, singleInstance: true, secret: SECRET, secretOk: true, dataDir, allowedOrigins: [], trustProxy: false, devSource: true, ...config }, // devSource: online requires verified bundle or explicit dev source (CI has no dist-web yet)
     now: () => nowRef.t,
     log: { log() {}, error() {}, warn() {} },
   });

@@ -8,8 +8,8 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 
-const ROOT = path.join(__dirname, '..');
-const OUT = path.join(ROOT, 'dist-web');
+const { resolveBuildPaths } = require('./build_paths.js');
+const { ROOT, OUT } = resolveBuildPaths(path.join(__dirname, '..'), 'dist-web');
 const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
 
 const INCLUDE_REALISM_DEV = process.argv.includes('--include-realism-dev');
@@ -37,16 +37,38 @@ function listFiles(dir, base = dir) {
 
 if (process.argv.includes('--check')) {
   const manifestPath = path.join(OUT, 'build-manifest.json');
-  if (!fs.existsSync(manifestPath)) { console.error('✗ dist-web/build-manifest.json missing — run node scripts/build_web.js first'); process.exit(1); }
+  let manifestStat = null; try { manifestStat = fs.lstatSync(manifestPath); } catch { /* missing below */ }
+  if (!manifestStat) { console.error('✗ dist-web/build-manifest.json missing — run node scripts/build_web.js first'); process.exit(1); }
+  if (manifestStat.isSymbolicLink() || !manifestStat.isFile()) { console.error('✗ dist-web/build-manifest.json is not a regular file'); process.exit(1); }
   const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
   const actual = listFiles(OUT).filter(f => f !== 'build-manifest.json');
   const expected = (manifest.files || []).map(f => f.path);
+  // Manifest paths are untrusted input to --check: reject escapes/dupes
+  // before any of them is read or hashed.
+  const seenPaths = new Set();
+  for (const rel of expected) {
+    if (typeof rel !== 'string' || !rel || rel.startsWith('/') || rel.includes('\\') || rel.split('/').includes('..') || seenPaths.has(rel)) {
+      console.error(`✗ unsafe/duplicate manifest path: ${rel}`); process.exit(1);
+    }
+    seenPaths.add(rel);
+  }
+  // Exact tree: an extra empty directory is drift too.
+  const listDirs = (dir, base = dir) => fs.readdirSync(dir, { withFileTypes: true })
+    .filter(e => e.isDirectory()).flatMap(e => {
+      const rel = path.relative(base, path.join(dir, e.name)).split(path.sep).join('/');
+      return [rel, ...listDirs(path.join(dir, e.name), base)];
+    }).sort();
+  const expectedDirs = [...new Set(expected.flatMap(rel => {
+    const parts = rel.split('/').slice(0, -1);
+    return parts.map((_, i) => parts.slice(0, i + 1).join('/'));
+  }))].sort();
   let bad = 0;
   // --check is the public-bundle gate: a dev-qa / realism-dev build must
   // not print "verified" here even though its hashes are self-consistent.
   if (manifest.qaStripped !== true) { console.error('✗ dist-web is not QA-stripped (dev-qa build?)'); bad++; }
   if (manifest.realismIncluded === true) { console.error('✗ dist-web includes realism dev files'); bad++; }
-  if (JSON.stringify(actual) !== JSON.stringify(expected)) { console.error('✗ dist-web file list differs from manifest'); bad++; }
+  if (JSON.stringify(actual) !== JSON.stringify([...expected].sort())) { console.error('✗ dist-web file list differs from manifest'); bad++; }
+  if (JSON.stringify(listDirs(OUT)) !== JSON.stringify(expectedDirs)) { console.error('✗ dist-web directory list differs from manifest'); bad++; }
   let total = 0;
   for (const f of manifest.files || []) {
     const p = path.join(OUT, f.path);
@@ -68,46 +90,43 @@ if (process.argv.includes('--check')) {
   process.exit(0);
 }
 
-fs.rmSync(OUT, { recursive: true, force: true });
-fs.mkdirSync(OUT, { recursive: true });
-let files = 0, bytes = 0;
-for (const f of ROOT_FILES) {
-  const src = path.join(ROOT, f);
-  if (!fs.existsSync(src)) { console.error(`✗ required web file missing: ${f}`); process.exit(1); }
-  assertNoSymlink(src, f);
-  fs.copyFileSync(src, path.join(OUT, f)); files++; bytes += fs.statSync(src).size;
-}
-for (const d of DIRS) {
-  const srcDir = path.join(ROOT, d);
-  assertNoSymlink(srcDir, d);
-  for (const rel of listFiles(srcDir)) {
-    if (excluded(`${d}/${rel}`)) continue;
-    assertNoSymlink(path.join(srcDir, rel), `${d}/${rel}`);
-    const dest = path.join(OUT, d, rel);
+let plan;
+try { plan = bundleExclusions.planBundleSource({ root: ROOT, rootFiles: ROOT_FILES, dirs: DIRS, isExcluded: excluded }); }
+catch (e) { console.error(`✗ ${e.message}`); process.exit(1); }
+const TMP = bundleExclusions.prepareTmpOut(OUT);
+try {
+  let files = 0, bytes = 0;
+  for (const rel of plan.files) {
+    const dest = path.join(TMP, rel);
     fs.mkdirSync(path.dirname(dest), { recursive: true });
-    fs.copyFileSync(path.join(srcDir, rel), dest); files++; bytes += fs.statSync(dest).size;
+    fs.copyFileSync(path.join(ROOT, rel), dest); files++; bytes += fs.statSync(dest).size;
   }
-}
-if (!DEV_QA) {
-  for (const rel of ['js/game.js', 'js/features.js']) {
-    const dest = path.join(OUT, rel);
-    const before = fs.statSync(dest).size;
-    fs.writeFileSync(dest, stripBundleFile(rel, fs.readFileSync(dest, 'utf8')));
-    assertFileParses(dest); // stripped bundle must still parse
-    assertNoQa(rel, fs.readFileSync(dest, 'utf8')); // and carry no QA gates
-    bytes += fs.statSync(dest).size - before;
+  if (!DEV_QA) {
+    for (const rel of ['js/game.js', 'js/features.js']) {
+      const dest = path.join(TMP, rel);
+      const before = fs.statSync(dest).size;
+      fs.writeFileSync(dest, stripBundleFile(rel, fs.readFileSync(dest, 'utf8')));
+      assertFileParses(dest); // stripped bundle must still parse
+      assertNoQa(rel, fs.readFileSync(dest, 'utf8')); // and carry no QA gates
+      bytes += fs.statSync(dest).size - before;
+    }
   }
-}
-{ const before=fs.statSync(path.join(OUT,'sw.js')).size; stampSwCache(OUT); bytes+=fs.statSync(path.join(OUT,'sw.js')).size-before; }
-// Defence in depth: nothing server-side may ever enter the web bundle.
-for (const rel of listFiles(OUT)) {
-  if (bundleExclusions.forbiddenInBundle(rel, { includeRealismDev: INCLUDE_REALISM_DEV })) {
-    console.error(`✗ forbidden file in web bundle: ${rel}`); process.exit(1);
+  { const before = fs.statSync(path.join(TMP, 'sw.js')).size; stampSwCache(TMP); bytes += fs.statSync(path.join(TMP, 'sw.js')).size - before; }
+  // Defence in depth: nothing server-side may ever enter the web bundle.
+  for (const rel of listFiles(TMP)) {
+    if (bundleExclusions.forbiddenInBundle(rel, { includeRealismDev: INCLUDE_REALISM_DEV })) {
+      throw new Error(`forbidden file in web bundle: ${rel}`);
+    }
   }
+  const manifest = {
+    name: pkg.name, version: pkg.version, totalBytes: bytes, realismIncluded: INCLUDE_REALISM_DEV, qaStripped: !DEV_QA,
+    files: listFiles(TMP).map(rel => ({ path: rel, bytes: fs.statSync(path.join(TMP, rel)).size, sha256: sha256(path.join(TMP, rel)) })),
+  };
+  fs.writeFileSync(path.join(TMP, 'build-manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
+  bundleExclusions.commitTmpOut(TMP, OUT); // previous bundle survives any failure above
+  var builtFiles = files, builtBytes = bytes;
+} catch (e) {
+  bundleExclusions.discardTmpOut(TMP);
+  console.error(`✗ ${e.message}`); process.exit(1);
 }
-const manifest = {
-  name: pkg.name, version: pkg.version, totalBytes: bytes, realismIncluded: INCLUDE_REALISM_DEV, qaStripped: !DEV_QA,
-  files: listFiles(OUT).map(rel => ({ path: rel, bytes: fs.statSync(path.join(OUT, rel)).size, sha256: sha256(path.join(OUT, rel)) })),
-};
-fs.writeFileSync(path.join(OUT, 'build-manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
-console.log(`✓ Web bundle: ${files} files, ${(bytes / 1048576).toFixed(2)} MiB, version ${pkg.version} -> dist-web/ (allowlist only; realism ${INCLUDE_REALISM_DEV ? 'DEV-ONLY included' : 'excluded pending provenance'}; QA gates ${DEV_QA ? 'RETAINED (dev-qa)' : 'stripped'})`);
+console.log(`✓ Web bundle: ${builtFiles} files, ${(builtBytes / 1048576).toFixed(2)} MiB, version ${pkg.version} -> dist-web/ (allowlist only; realism ${INCLUDE_REALISM_DEV ? 'DEV-ONLY included' : 'excluded pending provenance'}; QA gates ${DEV_QA ? 'RETAINED (dev-qa)' : 'stripped'})`);

@@ -112,10 +112,13 @@ going public, as does real-device/network playtesting.
 ## Remaining fairness limits (honest)
 
 - Server enemy simulation is simple steering, not the campaign AI: no
-  navmesh, line-of-sight, shield facing, boss phases/weak points or
-  ally simulation. Ranged hit intents check range/cooldown, not LOS or
-  projectile collision, so a modified client can land ranged hits
-  through scenery within range — bounded damage/cooldown, not perfect.
+  navmesh, shield facing, boss phases/weak points or ally simulation.
+  Ranged attacks are server-simulated projectiles with swept collision
+  and height-aware line-of-sight against the six visible Elah boulders
+  (nearest target wins; target-before-cover hits, behind-cover does
+  not). Remaining LOS limits: no terrain-height enemy centres, no
+  projectile impact events for peer visuals, tents/walls outside the
+  Elah arena are not server cover.
 - Client position is still client-reported within speed/arena sanity
   (no server physics/collision), so wall-clipping inside the arena is
   possible. Full server physics is a larger project.

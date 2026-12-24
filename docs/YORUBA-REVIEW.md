@@ -24,7 +24,7 @@ speaker / pastor / hymn-Bible wording check. Watch diacritics (tone
 marks and underdots ẹ ọ ṣ change meaning), loanwords, and Bible/hymn
 phrasing delight wants echoed.
 
-## All 583 keys
+## All 636 keys
 
 | Key | English | Yorùbá (draft) | Delight decision |
 |---|---|---|---|
@@ -101,6 +101,27 @@ phrasing delight wants echoed.
 | `announce.spiritReady` | Spirit ready | Ẹ̀mí ti ṣetán |  |
 | `announce.victory` | Victory. Level {level} complete | Ìṣẹ́gun. Ìpele {level} ti parí |  |
 | `announce.wave` | Wave {wave} begins | Ìgbì {wave} ti bẹ̀rẹ̀ |  |
+| `beta.catA11y` | Accessibility | Ìrọ̀rùn ìlò |  |
+| `beta.catAudio` | Audio | Ohùn |  |
+| `beta.catBalance` | Difficulty/balance | Ìṣòro/ìwọ̀n |  |
+| `beta.catControls` | Controls | Ìdarí |  |
+| `beta.catCrash` | Crash/freeze | Ìdádúró/ìkùnà |  |
+| `beta.catOther` | Other | Òmíràn |  |
+| `beta.catPerformance` | Performance | Ìṣiṣẹ́ |  |
+| `beta.catSave` | Save/progress | Ìfipamọ́/ìtẹ̀síwájú |  |
+| `beta.catSoftlock` | Softlock/stuck | Ìdènà/ìdúró |  |
+| `beta.catStory` | Story/text | Ìtàn/ọ̀rọ̀ |  |
+| `beta.catVisual` | Visual | Àwòrán |  |
+| `beta.check1` | ☐ Finish one chapter · ☐ Try Last Stand · ☐ Daily Trial | ☐ Parí orí kan · ☐ Gbìyànjú Last Stand · ☐ Ìdánwò ojoojúmọ́ |  |
+| `beta.check2` | ☐ Pause/resume · ☐ Export save · ☐ Rotate / lock phone | ☐ Dúró/tẹ̀síwájú · ☐ Kó ìfipamọ́ jáde · ☐ Yí/ti fóònù |  |
+| `beta.check3` | ☐ Touch or controller · ☐ Note FPS, heat, battery, load time | ☐ Fọwọ́kàn tàbí olùdarí · ☐ Kíyèsí FPS, ooru, bátìrì, àkókò ìgbéwọlé |  |
+| `beta.freqEvery` | Every time | Ní gbogbo ìgbà |  |
+| `beta.freqOnce` | Once | Ẹ̀ẹ̀kan |  |
+| `beta.freqSometimes` | Sometimes | Nígbà mìíràn |  |
+| `beta.sevAnnoying` | Annoying | Ó ń yọ mí lẹ́nu |  |
+| `beta.sevBlocks` | Blocks me | Ó dènà mí |  |
+| `beta.sevMinor` | Minor | Kékeré |  |
+| `beta.sevSuggestion` | Suggestion | Ìmọ̀ràn |  |
 | `blessing.clearedSub` | {wave} cleared · {score} {scoreValue} · Choose 1 of 3 | {wave} ti parí · {score} {scoreValue} · Yan 1 nínú 3 |  |
 | `blessing.endure.desc` | Restore 18% health and gain 40 Spirit. | Mú 18% ìlera padà kí o sì gba Ẹ̀mí 40. |  |
 | `blessing.guard.desc` | +25 max health and heal 25. | +25 ìlera tó pọ̀ jùlọ, kí o sì wo 25 sàn. |  |
@@ -272,9 +293,11 @@ phrasing delight wants echoed.
 | `leaderboard.title` | HALL OF VALOR | GBỌ̀NGÀN ÀWỌN AKÍKANJÚ |  |
 | `leaderboard.unavailable` | Chronicles unavailable — the server must be running locally. | Ìtàn náà kò sí ní ìsinsìnyí — server náà gbọ́dọ̀ máa ṣiṣẹ́ níbí. |  |
 | `level.back` | BACK | PADÀ SẸ́YÌN |  |
+| `level.campaign` | CAMPAIGN | ÌRÌNÀJÒ |  |
 | `level.card` | Level {level}: {name}, {place} | Ìpele {level}: {name}, {place} |  |
 | `level.completed` | completed | ó ti parí |  |
 | `level.finishLevel` | Finish Level {level} | Parí Ìpele {level} |  |
+| `level.level` | LEVEL | ÌPELE |  |
 | `level.locked` | locked | ó ti sé |  |
 | `level.lockedFinishFirst` | locked — finish Level {level} first | ó ti sé — parí Ìpele {level} ní àkọ́kọ́ |  |
 | `level.lockedText` | Level {level} unlocks when you finish {name} (Level {prev}). | Ìpele {level} yóò ṣí nígbà tí o bá parí {name} (Ìpele {prev}). |  |
@@ -434,11 +457,18 @@ phrasing delight wants echoed.
 | `settings.autoLock` | Auto Lock-On | Ìdìmọ́ fúnra rẹ̀ |  |
 | `settings.autoLockNote` | Automatically lock the nearest enemy and retarget when it falls. Press Lock to release it for a few seconds. | Dìmọ́ ọ̀tá tó súnmọ́ jùlọ fúnra rẹ̀, kí o sì yí ìfojúsùn padà nígbà tó bá ṣubú. Tẹ Ìdìmọ́ láti tú u sílẹ̀ fún ìṣẹ́jú díẹ̀. |  |
 | `settings.betaChecklist` | Beta Checklist | Àkójọ ìdánwò Beta |  |
+| `settings.betaPlaceholder` | What happened, steps to repeat, expected result, screenshot/save attached? | Kí ló ṣẹlẹ̀, ìgbésẹ̀ láti tún un ṣe, èsì tí o retí, ṣé àwòrán/fìfipamọ́ wà? |  |
 | `settings.betaPrivacyNote` | Nothing is sent automatically. Copy or download a report and share it with the Blossom team yourself. | Kò sí ohun tí a fi ránṣẹ́ fúnra rẹ̀. Da ìròyìn kọ tàbí gbà á, kí o sì pín in pẹ̀lú ẹgbẹ́ Blossom fúnra rẹ. |  |
+| `settings.betaTitle` | BETA FEEDBACK & DIAGNOSTICS | ÈSÌ BETA ÀTI ÀYẸ̀WÒ Ẹ̀RỌ |  |
 | `settings.cameraSensitivity` | Camera Sensitivity | Ìmọ̀lára kámẹ́rà |  |
 | `settings.cameraShake` | Camera Shake | Ìmì kámẹ́rà |  |
+| `settings.clearDraft` | CLEAR DRAFT | PA ÀKỌSÍLẸ̀ RẸ́ |  |
 | `settings.controls` | Controls | Àwọn ìdarí |  |
+| `settings.copyExported` | Preserved copy exported — keep the file safe. | A ti kó ẹ̀dà tí a pa mọ́ jáde — pa fáìlì náà mọ́ dáadáa. |  |
 | `settings.copyReport` | COPY REPORT | DAKỌ ÌRÒYÌN |  |
+| `settings.deleteConfirm` | Delete this preserved copy ({summary})? This cannot be undone. | Ṣé kí a pa ẹ̀dà tí a pa mọ́ yìí rẹ́ ({summary})? A kò lè dá a padà. |  |
+| `settings.deleteCopy` | DELETE | PA RẸ́ |  |
+| `settings.deletedCopy` | Preserved copy deleted. | A ti pa ẹ̀dà tí a pa mọ́ rẹ́. |  |
 | `settings.diagnostics` | Diagnostics | Àyẹ̀wò ẹ̀rọ |  |
 | `settings.difficulty` | Difficulty | Ìṣòro |  |
 | `settings.difficultyMighty` | MIGHTY | ALÁGBÁRA |  |
@@ -448,6 +478,7 @@ phrasing delight wants echoed.
 | `settings.downloadReport` | DOWNLOAD REPORT | GBÀ ÌRÒYÌN SÍLẸ̀ |  |
 | `settings.eraseAll` | ERASE ALL DATA ON THIS DEVICE | PA GBOGBO DÁTÀ LÓRÍ Ẹ̀RỌ YÌÍ RẸ́ |  |
 | `settings.eraseConfirm` | Erase ALL ELAH data on this device, including progress, settings, names and block/mute lists? Export a save first if needed. This cannot be undone. | Ṣé kí a pa GBOGBO dátà ELAH lórí ẹ̀rọ yìí rẹ́, pẹ̀lú ìtẹ̀síwájú, ètò, orúkọ àti àtòjọ ìdènà/ìdákẹ́jẹ́ẹ́? Kọ́kọ́ kó ìfipamọ́ jáde bí ó bá yẹ. A kò lè dá a padà. |  |
+| `settings.exportCopy` | EXPORT COPY | KÓ Ẹ̀DÀ JÁDE |  |
 | `settings.exportSave` | EXPORT | KÓ JÁDE |  |
 | `settings.feedback` | Feedback | Èsì |  |
 | `settings.gamepadControls` | GAMEPAD CONTROLS · TAP TO REMAP | ÌDARÍ OLÙDARÍ · TẸ̀ LÁTI YÍ PADÀ |  |
@@ -490,7 +521,18 @@ phrasing delight wants echoed.
 | `settings.pasteSaveLabel` | Paste an exported save from WhatsApp or notes: | Lẹ̀ ìfipamọ́ tí a kó jáde láti WhatsApp tàbí àkọsílẹ̀ síbí: |  |
 | `settings.pasteSavePlaceholder` | Paste save text here | Lẹ̀ ọ̀rọ̀ ìfipamọ́ síbí |  |
 | `settings.play` | Play | Ṣeré |  |
+| `settings.preservedBackup` | Backup before import/restore | Àfipamọ́ ṣáájú kíkó wọlé/gbígbà padà |  |
+| `settings.preservedDateUnknown` | date unknown | ọjọ́ kò mọ̀ |  |
+| `settings.preservedFuture` | from a newer game version — export only, cannot restore here | láti ìtẹ̀jáde eré tuntun — kíkó jáde nìkan, a kò lè gbà á padà níbí |  |
+| `settings.preservedQuarantine` | Preserved copy {slot} | Ẹ̀dà tí a pa mọ́ {slot} |  |
+| `settings.preservedSalvageable` | older format — can be restored | àtijọ́ àtẹ̀jáde — a lè gbà á padà |  |
+| `settings.preservedSummary` | {done}/36 chapters · level {level} · {coins} coins | {done}/36 ìpele · ìpele {level} · owó {coins} |  |
+| `settings.preservedUnreadable` | unreadable — export or delete only | a kò lè kà á — kíkó jáde tàbí pípa rẹ́ nìkan |  |
 | `settings.pushMode` | Push Pillars | Tí àwọn ọ̀pọ̀ náà |  |
+| `settings.recoveryNote` | Copies kept when a save could not be read, was from a newer version, or before an import replaced it. Restoring keeps your current progress as the backup copy, so restoring again undoes it. | Àwọn ẹ̀dà tí a pa mọ́ nígbà tí a kò lè ka ìfipamọ́ kan, tàbí ó wá láti ìtẹ̀jáde tuntun, tàbí ṣáájú kí kíkó wọlé rọ́pò rẹ̀. Gbígbà padà ń pa ìtẹ̀síwájú rẹ lọ́wọ́lọ́wọ́ mọ́ gẹ́gẹ́ bí ẹ̀dà àfipamọ́, nítorí náà gbígbà padà lẹ́ẹ̀kan sí i yóò dá a padà. |  |
+| `settings.recoveryNotice` | A preserved save copy needs attention — open Settings, then Recover Preserved Saves. | Ẹ̀dà ìfipamọ́ tí a pa mọ́ nílò àfiyèsí — ṣí Ètò, lẹ́yìn náà Gba Àwọn Ìfipamọ́ Tí A Pa Mọ́ Padà. |  |
+| `settings.recoveryReadOnly` | Your current save is read-only, so new progress cannot be stored. Export a preserved copy, or restore a readable one, before playing on. | Ìfipamọ́ rẹ lọ́wọ́lọ́wọ́ jẹ́ kíka-nìkan, nítorí náà a kò lè pa ìtẹ̀síwájú tuntun mọ́. Kó ẹ̀dà tí a pa mọ́ jáde, tàbí gba èyí tí a lè kà padà, ṣáájú kí o tó tẹ̀síwájú. |  |
+| `settings.recoveryTitle` | RECOVER PRESERVED SAVES | GBA ÀWỌN ÌFIPAMỌ́ TÍ A PA MỌ́ PADÀ |  |
 | `settings.refreshDiagnostics` | REFRESH DIAGNOSTICS | TÚN ÀYẸ̀WÒ ṢE |  |
 | `settings.remapDone` | {action} is now {key} | {action} ti di {key} nísinsìnyí |  |
 | `settings.remapInvalid` | That key cannot be used for remapping. | A kò lè lo bọ́tìnì yẹn fún yíyí padà. |  |
@@ -503,6 +545,10 @@ phrasing delight wants echoed.
 | `settings.resetKeys` | RESET KEYS | DÁ ÀWỌN BỌ́TÌNÌ PADÀ |  |
 | `settings.resetPad` | RESET GAMEPAD | DÁ OLÙDARÍ PADÀ |  |
 | `settings.restartToApply` | RESTART TO APPLY | BẸ̀RẸ̀ PADÀ LÁTI FI Í LÒ |  |
+| `settings.restoreConfirm` | Restore this copy ({summary})? Your current progress becomes the backup copy, so you can undo by restoring that. The preserved copy itself is kept. | Ṣé kí a gba ẹ̀dà yìí padà ({summary})? Ìtẹ̀síwájú rẹ lọ́wọ́lọ́wọ́ yóò di ẹ̀dà àfipamọ́, nítorí náà o lè dá a padà nípa gbígbà èyẹn padà. A ó pa ẹ̀dà tí a pa mọ́ fúnra rẹ̀ mọ́. |  |
+| `settings.restoreCopy` | RESTORE | GBÀ PADÀ |  |
+| `settings.restoreDone` | Save restored! Reloading… | A ti gba ìfipamọ́ padà! À ń tún gbé e wọlé… |  |
+| `settings.restoreFailed` | Restore failed — your current progress was kept unchanged. | Gbígbà padà kùnà — a pa ìtẹ̀síwájú rẹ lọ́wọ́lọ́wọ́ mọ́ láìyí padà. |  |
 | `settings.saveBackup` | Save Backup | Àfipamọ́ ìtẹ̀síwájú |  |
 | `settings.saveExported` | Save exported! Keep elah-warrior-save.txt safe. | A ti kó ìfipamọ́ náà jáde! Pa elah-warrior-save.txt mọ́ dáadáa. |  |
 | `settings.saveImported` | Save imported! Reloading… | A ti kó ìfipamọ́ náà wọlé! À ń tún gbé e wọlé… |  |
@@ -554,7 +600,7 @@ phrasing delight wants echoed.
 | `title.thumbOne` | One | Ẹyọ kan |  |
 | `title.thumbRight` | Right | Ọ̀tún |  |
 | `toast.ambushRead` | Ambush read — Spirit rises. | Ìbùba ti hàn — Ẹ̀mí ń dìde. |  |
-| `toast.betaCopied` | ✅ Beta report copied — paste it to the Blossom team. | ✅ Ìròyìn beta ti dàkọ — lẹ̀ ẹ́ sí ẹgbẹ́ Blossom. |  |
+| `toast.betaCopied` | ✅ Beta report copied — paste it to the Blossom team. Draft kept until you clear it. | ✅ Ìròyìn beta ti dàkọ — lẹ̀ ẹ́ sí ẹgbẹ́ Blossom. A pa àkọsílẹ̀ mọ́ títí tí o fi pa á rẹ́. |  |
 | `toast.betaCopyBlocked` | Copy blocked — diagnostics selected; copy manually or download. | Ìdàkọ kò ṣiṣẹ́ — a ti yan àyẹ̀wò náà; dà á kọ fúnra rẹ. |  |
 | `toast.betaDownloaded` | ✅ Beta report downloaded. | ✅ Ìròyìn beta ti gbà. |  |
 | `toast.challengeCopied` | Challenge link copied. | Ìjápọ̀ ìpèníjà ti dàkọ. |  |
@@ -582,7 +628,7 @@ phrasing delight wants echoed.
 | `toast.qualityBloomOff` | ⚡ Quality: bloom disabled for smooth play | ⚡ Dídára: a ti pa ìmọ́lẹ̀ bloom láti jẹ́ kí eré rọrùn |  |
 | `toast.rallied` | Rallied — your companion rises sooner. | Ó ti dìde — ẹlẹgbẹ́ rẹ yóò dìde kíákíá. |  |
 | `toast.recordCardDownloaded` | Record card downloaded — share it on WhatsApp Status. | Káàdì ìkọsílẹ̀ ti gbà — pín in lórí WhatsApp Status. |  |
-| `toast.recordingClip` | 🎬 Recording 6 seconds — fight on, Mighty Man! | 🎬 Ń gba ìṣẹ́jú mẹ́fà sílẹ̀ — tẹ̀síwájú jà, Akíkanjú! |  |
+| `toast.recordingClip` | 🎬 Recording 6 seconds of the Last Stand scene… | 🎬 Ń gba ìṣẹ́jú mẹ́fà ti ojú Last Stand sílẹ̀… |  |
 | `toast.targetLocked` | TARGET LOCKED: {kind} | ÌFOJÚSÙN TI DÌMỌ́: {kind} |  |
 | `toast.trainingParry` | TRAINING: Watch for the gold flash, then tap PARRY (or press {key}) to deflect! | ÌDÁNILẸ́KỌ̀Ọ́: Wo ìmọ́lẹ̀ wúrà náà, lẹ́yìn náà tẹ DÈNÀ (tàbí tẹ {key}) láti yí ìkọlù padà! |  |
 | `toast.weaponsForged` | ⚒️ WEAPONS FORGED · Explore the Cave of Adullam | ⚒️ OHUN ÌJÀ TI RỌ · Ṣàwárí Ihò Adullam |  |
@@ -610,13 +656,20 @@ phrasing delight wants echoed.
 | `upgrade.spend` | Spend what you gathered. | Lo ohun tí o kó jọ. |  |
 | `upgrade.title` | SPOILS OF THE FALLEN | ÌKÓGUN ÀWỌN TÍ Ó ṢUBÚ |  |
 | `win.byGrace` | The battle is the LORD’S | Ogun náà jẹ́ ti OLÚWA |  |
+| `win.captivesFreed` | Captives freed | Àwọn ìgbèkùn tí a dá sílẹ̀ |  |
+| `win.caught` | Caught | Ìmú |  |
+| `win.enemies` | Enemies | Àwọn ọ̀tá |  |
+| `win.mastery` | Mastery | Ìmọ̀ ìṣeré |  |
+| `win.philistines` | Philistines | Àwọn ará Filísítì |  |
+| `win.time` | Time | Àkókò |  |
 | `win.title` | VICTORY | ÌṢẸ́GUN |  |
+| `win.upgrades` | Upgrades | Ìgbéga |  |
 
 ## Status
 
 - **Status: DRAFT — shipped as labelled draft, pending delight /
   native-speaker review. Not approved, not final.**
-- Coverage: all 583 dictionary keys listed above.
+- Coverage: all 636 dictionary keys listed above.
 - Next step: delight corrects/approves each row (or marks rows for a
   second native reviewer); approved wording lands in `js/core/i18n.js`
   in a separate reviewed change, then this sheet is regenerated.

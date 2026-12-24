@@ -26,16 +26,21 @@ const MAX_NONCES = 10000;
 function compareScores(a, b) {
   return b.kills - a.kills || a.time - b.time || String(a.date).localeCompare(String(b.date));
 }
+const compareSpeed = (a, b) => a.time - b.time || b.kills - a.kills || String(a.date).localeCompare(String(b.date));
+// Retain the union of top-by-kills and fastest-by-time per chapter, so the
+// speed board cannot be starved by high-kill rows (Stephen/Daniel clears).
 function retainScores(scores, perLevel = MAX_PER_LEVEL) {
-  const kept = [];
-  const counts = new Map();
-  for (const score of scores.slice().sort(compareScores)) {
-    const n = counts.get(score.level) || 0;
-    if (n >= perLevel) continue;
-    counts.set(score.level, n + 1);
-    kept.push(score);
+  const kept = new Map();
+  for (const cmp of [compareScores, compareSpeed]) {
+    const counts = new Map();
+    for (const score of scores.slice().sort(cmp)) {
+      const n = counts.get(score.level) || 0;
+      if (n >= perLevel) continue;
+      counts.set(score.level, n + 1);
+      kept.set(score.id, score);
+    }
   }
-  return kept;
+  return [...kept.values()].sort(compareScores);
 }
 function clampLimit(limit, fallback, max) {
   return Number.isFinite(limit) ? Math.min(max, Math.max(1, Math.floor(limit))) : fallback;
@@ -194,11 +199,12 @@ class LeaderboardStore {
     });
   }
 
-  listScores({ limit = 50, level = null } = {}) {
+  listScores({ limit = 50, level = null, sort = 'kills' } = {}) {
     if (this.loadError) throw this.loadError;
     return this.data.scores
       .filter(s => !s.hidden)
       .filter(s => level === null || s.level === level)
+      .sort(sort === 'speed' ? compareSpeed : compareScores)
       .slice(0, clampLimit(limit, 50, 500))
       .map(s => ({
         name: s.name, hero: s.hero, level: s.level, kills: s.kills,
@@ -220,4 +226,4 @@ class LeaderboardStore {
   }
 }
 
-module.exports = { LeaderboardStore, retainScores, compareScores, MAX_PER_LEVEL };
+module.exports = { LeaderboardStore, retainScores, compareScores, compareSpeed, MAX_PER_LEVEL };

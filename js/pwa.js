@@ -11,6 +11,16 @@
 
   // ---- install prompt -------------------------------------------------
   var deferredInstall = null;
+  // Banners must never cover touch controls mid-battle: queue until the
+  // HUD is hidden (menu/title/win) or the game is paused.
+  function showWhenSafe(banner) {
+    if (!banner) return;
+    var hud = document.getElementById('hud');
+    var paused = document.getElementById('paused');
+    var safe = !hud || hud.classList.contains('hidden') || (paused && paused.classList.contains('show'));
+    if (safe) { banner.classList.remove('hidden'); return; }
+    setTimeout(function () { showWhenSafe(banner); }, 2000);
+  }
   var installBanner = document.getElementById('pwa-banner');
   var installBtn = document.getElementById('pwa-install-btn');
   var dismissBtn = document.getElementById('pwa-dismiss-btn');
@@ -29,7 +39,7 @@
   window.addEventListener('beforeinstallprompt', function (e) {
     e.preventDefault();
     deferredInstall = e;
-    if (!native && !standalone && !dismissedRecently() && installBanner) installBanner.classList.remove('hidden');
+    if (!native && !standalone && !dismissedRecently()) showWhenSafe(installBanner);
   });
   window.addEventListener('appinstalled', function () {
     deferredInstall = null;
@@ -66,7 +76,7 @@
   var reloading = false;
   function offerUpdate(worker) {
     waitingWorker = worker;
-    if (updateBanner) updateBanner.classList.remove('hidden');
+    showWhenSafe(updateBanner);
   }
   if (updateBtn) updateBtn.addEventListener('click', function () {
     if (!waitingWorker) { location.reload(); return; }

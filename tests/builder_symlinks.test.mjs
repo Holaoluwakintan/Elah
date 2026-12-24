@@ -1,0 +1,234 @@
+// Functional builder symlink tests: run the real web/mobile builders
+// against minimal temp fixtures (ELAH_BUILD_ROOT/OUT temp-only override)
+// and prove symlinks are refused, never followed, and outside content
+// never reaches the bundle. Excluded-path symlinks are skipped, not
+// shipped. Regex-only source checks live in bundle_exclusions.test.mjs.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+const SECRET = 'OUTSIDE-SECRET-CONTENT';
+
+const GAME_JS = [
+  "const Q = new URLSearchParams(location.search);",
+  "const BOT = Q.has('bot');",
+  "const QA_SPEED = BOT ? Math.max(1, Math.min(4, +Q.get('qaSpeed') || 1)) : 1;",
+  "const BOT_MENU = BOT && Q.has('botMenu');",
+  "const QA_RENDER = BOT ? Math.max(1, Math.min(6, +Q.get('qaRender') || 1)) : 1;",
+  "const HD = +(Q.get('hd') || 0);",
+  "const qaLevel = () => null;",
+  "const LQ = BOT ? Q.get('l') : null, LQO = qaLevel(LQ);",
+  "const SHOT_X = Math.max(0.2, +(Q.get('shotx') || 1));",
+  'window.__elah = { qa: true };',
+  '',
+].join('\n');
+const FEATURES_JS = [
+  "const params = new URLSearchParams(location.search);",
+  "const devOnline = params.get('online') === '1';",
+  'export const FEATURES = {',
+  "  proceduralArena: params.get('dev') === '1',",
+  "  realismPreview: params.get('realism') === '1' &&",
+  '    !(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()),',
+  '};',
+  '',
+].join('\n');
+const SW_JS = [
+  "const CACHE = 'elah-__ELAH_CACHE_HASH__';",
+  "const PRECACHE = ['./index.html', './js/game.js'];",
+  'const PRECACHE_OPTIONAL = [];',
+  '',
+].join('\n');
+
+function makeFixture() {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'elah-builder-test-'));
+  const root = path.join(base, 'root');
+  const outside = path.join(base, 'outside');
+  fs.mkdirSync(path.join(root, 'js'), { recursive: true });
+  fs.mkdirSync(path.join(root, 'audio'), { recursive: true });
+  fs.mkdirSync(path.join(root, 'assets'), { recursive: true });
+  fs.mkdirSync(path.join(root, 'vendor'), { recursive: true });
+  fs.mkdirSync(outside, { recursive: true });
+  const w = (rel, body) => fs.writeFileSync(path.join(root, rel), body);
+  w('package.json', JSON.stringify({ name: 'elah-fixture', version: '0.0.1' }));
+  w('index.html', '<!doctype html><title>fixture</title>');
+  w('style.css', 'body{}');
+  w('credits.html', '<!doctype html>credits');
+  w('sw.js', SW_JS);
+  w('manifest.webmanifest', '{}');
+  w('icon.svg', '<svg xmlns="http://www.w3.org/2000/svg"></svg>');
+  w('og.jpg', 'jpeg-bytes');
+  w('js/game.js', GAME_JS);
+  w('js/features.js', FEATURES_JS);
+  w('js/pwa.js', '// pwa');
+  w('assets/hero2.glb', 'glb-bytes');
+  fs.writeFileSync(path.join(outside, 'secret.js'), SECRET);
+  fs.writeFileSync(path.join(outside, 'secret.css'), SECRET);
+  return { base, root, outside, out: path.join(base, 'out') };
+}
+
+function runBuilder(script, fx, args = []) {
+  return spawnSync(process.execPath, [path.join(REPO, 'scripts', script), ...args], {
+    encoding: 'utf8',
+    env: { ...process.env, ELAH_BUILD_ROOT: fx.root, ELAH_BUILD_OUT: fx.out },
+  });
+}
+function bundleContains(fx, needle) {
+  if (!fs.existsSync(fx.out)) return false;
+  const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).some((e) => {
+    const p = path.join(dir, e.name);
+    return e.isDirectory() ? walk(p) : fs.readFileSync(p, 'utf8').includes(needle);
+  });
+  return walk(fx.out);
+}
+const cleanup = (fx) => fs.rmSync(fx.base, { recursive: true, force: true });
+
+for (const script of ['build_web.js', 'build_mobile.js']) {
+  test(`${script}: clean fixture builds, QA stripped`, () => {
+    const fx = makeFixture();
+    try {
+      const r = runBuilder(script, fx);
+      assert.equal(r.status, 0, r.stderr + r.stdout);
+      const game = fs.readFileSync(path.join(fx.out, 'js/game.js'), 'utf8');
+      assert.match(game, /const BOT = false;/);
+      assert.ok(!game.includes('window.__elah'));
+      if (script === 'build_web.js') {
+        const check = runBuilder(script, fx, ['--check']);
+        assert.equal(check.status, 0, check.stderr + check.stdout);
+      }
+    } finally { cleanup(fx); }
+  });
+
+  test(`${script}: included file symlink refused, outside content absent`, () => {
+    const fx = makeFixture();
+    try {
+      fs.symlinkSync(path.join(fx.outside, 'secret.js'), path.join(fx.root, 'js/evil.js'));
+      const r = runBuilder(script, fx);
+      assert.notEqual(r.status, 0);
+      assert.match(r.stderr + r.stdout, /symlink/);
+      assert.equal(bundleContains(fx, SECRET), false);
+    } finally { cleanup(fx); }
+  });
+
+  test(`${script}: root file symlink refused`, () => {
+    const fx = makeFixture();
+    try {
+      fs.rmSync(path.join(fx.root, 'style.css'));
+      fs.symlinkSync(path.join(fx.outside, 'secret.css'), path.join(fx.root, 'style.css'));
+      const r = runBuilder(script, fx);
+      assert.notEqual(r.status, 0);
+      assert.match(r.stderr + r.stdout, /symlink/);
+      assert.equal(bundleContains(fx, SECRET), false);
+    } finally { cleanup(fx); }
+  });
+
+  test(`${script}: nested directory symlink refused`, () => {
+    const fx = makeFixture();
+    try {
+      fs.symlinkSync(fx.outside, path.join(fx.root, 'js/subdir'));
+      const r = runBuilder(script, fx);
+      assert.notEqual(r.status, 0);
+      assert.match(r.stderr + r.stdout, /symlink/);
+      assert.equal(bundleContains(fx, SECRET), false);
+    } finally { cleanup(fx); }
+  });
+
+  test(`${script}: excluded-path symlink skipped, never shipped`, () => {
+    const fx = makeFixture();
+    try {
+      fs.symlinkSync(path.join(fx.outside, 'secret.js'), path.join(fx.root, 'js/realism.js'));
+      const r = runBuilder(script, fx);
+      assert.equal(r.status, 0, r.stderr + r.stdout);
+      assert.equal(fs.existsSync(path.join(fx.out, 'js/realism.js')), false);
+      assert.equal(bundleContains(fx, SECRET), false);
+    } finally { cleanup(fx); }
+  });
+}
+
+test('builder override outside temp is refused before touching output', () => {
+  const fx = makeFixture();
+  try {
+    const r = spawnSync(process.execPath, [path.join(REPO, 'scripts/build_web.js')], {
+      encoding: 'utf8',
+      env: { ...process.env, ELAH_BUILD_ROOT: REPO, ELAH_BUILD_OUT: fx.out },
+    });
+    assert.notEqual(r.status, 0);
+    assert.match(r.stderr + r.stdout, /override refused/);
+    assert.equal(fs.existsSync(fx.out), false);
+  } finally { cleanup(fx); }
+});
+
+for (const script of ['build_web.js', 'build_mobile.js']) {
+  test(`${script}: failed build preserves previous good bundle`, () => {
+    const fx = makeFixture();
+    try {
+      assert.equal(runBuilder(script, fx).status, 0);
+      fs.writeFileSync(path.join(fx.out, 'previous-marker.txt'), 'keep-me');
+      fs.symlinkSync(path.join(fx.outside, 'secret.js'), path.join(fx.root, 'js/evil.js'));
+      assert.notEqual(runBuilder(script, fx).status, 0);
+      assert.equal(fs.readFileSync(path.join(fx.out, 'previous-marker.txt'), 'utf8'), 'keep-me');
+      assert.equal(bundleContains(fx, SECRET), false);
+    } finally { cleanup(fx); }
+  });
+
+  test(`${script}: case-variant realism file never ships`, () => {
+    const fx = makeFixture();
+    try {
+      fs.writeFileSync(path.join(fx.root, 'js/REALISM.js'), SECRET);
+      const r = runBuilder(script, fx);
+      assert.equal(r.status, 0, r.stderr + r.stdout);
+      assert.equal(fs.existsSync(path.join(fx.out, 'js/REALISM.js')), false);
+      assert.equal(bundleContains(fx, SECRET), false);
+    } finally { cleanup(fx); }
+  });
+
+  test(`${script}: excluded dir symlink and broken links inside excluded tree are skipped`, () => {
+    const fx = makeFixture();
+    try {
+      fs.symlinkSync(fx.outside, path.join(fx.root, 'assets/real'));
+      fs.mkdirSync(path.join(fx.root, 'assets/tex'), { recursive: true });
+      fs.symlinkSync(path.join(fx.root, 'assets/tex/nope.png'), path.join(fx.root, 'assets/tex/broken.png'));
+      fs.symlinkSync(path.join(fx.root, 'assets/tex'), path.join(fx.root, 'assets/tex/cycle'));
+      const r = runBuilder(script, fx);
+      assert.equal(r.status, 0, r.stderr + r.stdout);
+      assert.equal(bundleContains(fx, SECRET), false);
+    } finally { cleanup(fx); }
+  });
+
+  test(`${script}: missing required file/dir fails cleanly`, () => {
+    const fx = makeFixture();
+    try {
+      fs.rmSync(path.join(fx.root, 'credits.html'));
+      const r = runBuilder(script, fx);
+      assert.notEqual(r.status, 0);
+      assert.match(r.stderr + r.stdout, /missing: credits\.html/);
+      assert.equal(fs.existsSync(fx.out), false);
+    } finally { cleanup(fx); }
+  });
+}
+
+test('build_web --check: manifest symlink, extra empty dir and ../ entry fail', () => {
+  const fx = makeFixture();
+  try {
+    assert.equal(runBuilder('build_web.js', fx).status, 0);
+    fs.mkdirSync(path.join(fx.out, 'empty-extra'));
+    assert.notEqual(runBuilder('build_web.js', fx, ['--check']).status, 0);
+    fs.rmSync(path.join(fx.out, 'empty-extra'), { recursive: true });
+    const manifestPath = path.join(fx.out, 'build-manifest.json');
+    const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+    manifest.files.push({ path: '../outside/secret.js', bytes: 1, sha256: 'x' });
+    fs.writeFileSync(manifestPath, JSON.stringify(manifest));
+    const escape = runBuilder('build_web.js', fx, ['--check']);
+    assert.notEqual(escape.status, 0);
+    assert.match(escape.stderr + escape.stdout, /unsafe\/duplicate manifest path/);
+    manifest.files.pop();
+    fs.writeFileSync(path.join(fx.outside, 'manifest.json'), JSON.stringify(manifest));
+    fs.rmSync(manifestPath);
+    fs.symlinkSync(path.join(fx.outside, 'manifest.json'), manifestPath);
+    assert.notEqual(runBuilder('build_web.js', fx, ['--check']).status, 0);
+  } finally { cleanup(fx); }
+});

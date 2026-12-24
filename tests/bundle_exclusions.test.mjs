@@ -79,9 +79,12 @@ test('both builders use the shared module and scan the whole tree', () => {
 });
 
 test('bundle builders refuse to follow symlinks out of the repo', () => {
+  // §45: the refusal lives in the shared preflight planner so web and
+  // mobile cannot drift; functional cases are in builder_symlinks.test.
+  const shared = read('scripts/bundle_exclusions.js');
+  assert.match(shared, /isSymbolicLink/);
+  assert.match(shared, /symlink in bundle source/);
   for (const rel of ['scripts/build_web.js', 'scripts/build_mobile.js']) {
-    const src = read(rel);
-    assert.match(src, /isSymbolicLink/, rel);
-    assert.match(src, /symlink in (web|mobile) bundle source/, rel);
+    assert.match(read(rel), /planBundleSource/, rel);
   }
 });

@@ -12,6 +12,7 @@ scripts/*
 !scripts/strip_qa.js
 !scripts/bundle_exclusions.js
 !scripts/sw_cache.js
+!scripts/build_paths.js
 tests
 .elah-data
 scores.json

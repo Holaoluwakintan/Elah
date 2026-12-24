@@ -1221,3 +1221,98 @@ code, not a public-online launch.
   post-start static swap re-verification, multi-instance rooms,
   line-of-sight scenery for projectiles. Yorùbá remains DRAFT;
   human/device/SR evidence still required.
+
+### §45 — preserved-save recovery, two-tab evidence, builder/static hardening, projectile LOS, audit batch (2026-12-24)
+- **Recover Preserved Saves (Settings):** backup-before-import + all 20
+  quarantine slots are now enumerated with kind/progress/date summaries
+  (metadata sidecar for new copies, "date unknown" for older). Valid v2
+  and salvageable pre-v2 copies restore through a verified transaction:
+  current raw save snapshotted verbatim to the backup slot and read back
+  before any write, restored write verified, failure rolls back with
+  in-memory state untouched; restoring the backup swaps, so restoring
+  again undoes it. Future-version and unreadable copies are export/delete
+  only, never restorable. Export copy uses the save-text codec for
+  parseable copies and verbatim raw text for unparseable ones. Import
+  shares the same transaction (raw snapshot, abort if it cannot be kept,
+  no mutate-before-verify). Boot notice + read-only warning direct the
+  player to recovery; diagnostics list preserved copies. Reset now
+  broadcasts the erase epoch (other tabs reload instead of resurrecting),
+  cross-tab adoption re-renders the menu, backup/quarantine storage
+  events refresh the recovery list, and focused remap/gamepad/recovery
+  controls survive cross-tab re-renders.
+- **Two-tab browser evidence:** `tests/save_two_tab_browser.js`
+  (`npm run test:save-two-tab`, in CI) runs two Chromium targets in one
+  browser context sharing localStorage: save adoption without reload,
+  language adoption with focus preservation, recovery classification,
+  restore + undo, live delete propagation, corrupt/future cross-tab
+  reload + quarantine + read-only, reset epoch with no resurrection.
+  Seeded storage is labelled QA setup; actions are visible clicks.
+- **Builders:** shared preflight planner (identical web/mobile rules:
+  required root files/dirs, symlink/special refusal, excluded trees
+  counted via lstat only) + atomic tmp-dir build/swap, so a failed build
+  never destroys the previous bundle. Exclusion matching is
+  case-insensitive and strips Windows trailing dots/spaces
+  (`js/REALISM.js` cannot ship). `--check` rejects manifest symlinks,
+  unsafe/duplicate/`../` manifest paths before reading them, and extra
+  empty directories. Functional tests: 20 builder cases in `npm test`
+  (temp-only root/output override, outside content never shipped,
+  previous bundle preserved, excluded-dir/broken/cycle links skipped).
+- **Post-start static swap:** public-bundle verification returns an
+  in-memory snapshot (64 MiB cap) of verified bytes; the server serves
+  only from that snapshot (ETag = verified SHA-256, range/304/HEAD/
+  gzip/Brotli preserved). Tampering, deleting, symlink-swapping or
+  adding files after startup cannot change responses; restart adopts a
+  new build. Manifest size/file-count/path-length caps, dev/realism
+  paths rejected in verification regardless of flags, QA-marker scan at
+  strip_qa parity. Docker bundle/server are root-owned read-only to the
+  runtime user; only `/data` is writable. Manifest remains
+  self-attested, not a signature.
+- **Projectile line-of-sight:** server stones/arrows stop on the six
+  visible Elah boulders (height-aware: chest shots pass over low rocks,
+  target-before-cover still hits, nearest target along the segment
+  wins, PvP kind is always stone, arena Y bound tightened to terrain +
+  jump). Single-player stones/hostile stones/arrows use swept
+  segment-vs-cylinder cover with per-collider tops (boulders exact,
+  other props inferred from radius; tiny props no longer block chest
+  shots), arrows substep against tunnelling, sling aim-assist requires
+  line of sight, archers hold fire when cover blocks the lane.
+- **Multi-instance guard (no hosting decision):** heartbeat instance
+  lock on the data directory plus explicit `ELAH_SINGLE_INSTANCE=1`
+  acknowledgement; a second process serves static but online/admin fail
+  closed. This is not multi-instance support: rooms stay in-memory,
+  stores stay whole-file JSON, shared-filesystem clock skew can defeat
+  heartbeat assumptions. SQLite/Postgres/hosting remains delight's call.
+- **Audit batch:** swap-safe keyboard remap (shared cameraRight/interact
+  pair cannot cascade unrelated bindings on reload; invariant-tested),
+  campaign deaths reset per fresh chapter, campaign time is active-play
+  only (pause/hidden/panels excluded), retry-from-resume keeps
+  cumulative time/kills/deaths and never submits as a full clear,
+  win/endless finish idempotent per flow, clip recorder re-entry guard
+  + raw timer + track stop + chunk cap, canonical warrior name for
+  challenge/leaderboard, PWA banners deferred out of battle + 44px
+  install target, friend-challenge link expires on campaign/Adullam
+  start, Adullam Forge sequence only on first visit, beta draft kept
+  until explicit CLEAR DRAFT, prompt single SR channel with
+  length-scaled dwell, lifecycle pause in Adullam + pageshow audio
+  resume, MP hero cards are real buttons, invite link preserves only
+  `?online=1`, PvP forfeit on leave/timeout, co-op blessing advances
+  when remaining players have picked, leaderboard speed retention union
+  + `sort=speed` + client fetches both boards, reserved-name filter no
+  longer rejects Modupe/Model/Modern/Supporter, WebSocket ping flood
+  rate-limited with backpressure guard.
+- **i18n:** beta category/severity/frequency options, placeholder and
+  checklist, win stats labels, level-card LEVEL/CAMPAIGN/finish-first
+  are dictionary-driven EN/Yorùbá DRAFT (583 -> 636 keys incl. recovery;
+  ratchet + review sheet regenerated). Names/scripture/story stay
+  English; Yorùbá remains unreviewed DRAFT.
+- Perf ceilings: shell +~20.7KB raw/+~6.3KB gzip, critical precache
+  +~28.3KB incl. dictionary (recovery/LOS/remap/audit code). No new
+  assets/requests/draw calls. Minimal raise to measured +~100B.
+- Still open (not claimed fixed): true multi-instance rooms/stores
+  (hosting/database decision), admin mutation+audit atomicity, local
+  block/mute stable identity, projectile impact events/terrain-height
+  enemy centres, boss-pattern/Samson/escape/growth-card instruction
+  i18n subset. Yorùbá native review and human/device/SR evidence still
+  required. Public online remains hidden/disabled; nothing merged,
+  deployed, signed, submitted, spent or contacted; no character
+  tweaking; P0-6 undecided.

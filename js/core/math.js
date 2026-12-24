@@ -22,3 +22,31 @@ export function clampArenaPoint(p, arena, world, m = 0) {
   if (!arena) return p;
   p.x = clamp(p.x, arena.x0 + m, arena.x1 - m); p.z = clamp(p.z, arena.z0 + m, arena.z1 - m); return p;
 }
+// Projectile line-of-sight: earliest segment entry into a vertical cylinder
+// {x,z,r} whose solid span is [bottom, top]. Height matters — a chest-high
+// shot passes over a low boulder but is stopped by a tent/wall/pillar.
+export function segmentCylinderHitT(a, b, c, top, bottom = -2) {
+  if (!a || !b || !c || ![a.x,a.y,a.z,b.x,b.y,b.z,c.x,c.z,c.r,top,bottom].every(Number.isFinite) || c.r <= 0 || top < bottom) return null;
+  const dx = b.x - a.x, dz = b.z - a.z, fx = a.x - c.x, fz = a.z - c.z;
+  const A = dx * dx + dz * dz, C = fx * fx + fz * fz - c.r * c.r;
+  let t0 = 0, t1 = 1;
+  if (A < 1e-12) { if (C > 0) return null; }
+  else {
+    const B = 2 * (fx * dx + fz * dz), disc = B * B - 4 * A * C;
+    if (disc < 0) return null;
+    const root = Math.sqrt(disc);
+    t0 = Math.max(0, (-B - root) / (2 * A));
+    t1 = Math.min(1, (-B + root) / (2 * A));
+    if (t0 > t1) return null;
+  }
+  const y0 = a.y + (b.y - a.y) * t0, y1 = a.y + (b.y - a.y) * t1;
+  return Math.max(Math.min(y0, y1), bottom) <= Math.min(Math.max(y0, y1), top) ? t0 : null;
+}
+export function earliestCoverT(a, b, cover, topOf) {
+  let best = null;
+  for (const c of cover || []) {
+    const t = segmentCylinderHitT(a, b, c, topOf(c));
+    if (t !== null && (best === null || t < best)) best = t;
+  }
+  return best;
+}

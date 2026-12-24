@@ -6,7 +6,7 @@
 FROM node:22-alpine AS build
 WORKDIR /app
 COPY package.json ./
-COPY scripts/build_web.js scripts/strip_qa.js scripts/bundle_exclusions.js scripts/sw_cache.js ./scripts/
+COPY scripts/build_web.js scripts/strip_qa.js scripts/bundle_exclusions.js scripts/sw_cache.js scripts/build_paths.js ./scripts/
 COPY index.html credits.html style.css sw.js manifest.webmanifest icon.svg og.jpg ./
 COPY js ./js
 COPY assets ./assets
@@ -21,7 +21,7 @@ COPY package.json ./
 COPY server.js ./
 COPY server ./server
 COPY --from=build /app/dist-web ./dist-web
-RUN mkdir -p /data && chown -R node:node /app /data
+RUN mkdir -p /data && chown -R node:node /data # bundle/server stay root-owned read-only to the runtime user
 USER node
 EXPOSE 8791
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s CMD wget -qO- http://127.0.0.1:8791/healthz || exit 1

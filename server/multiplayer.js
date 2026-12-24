@@ -18,7 +18,7 @@ const COOP_SUPPORTED_LEVELS = new Set([1]);
 
 // Valley of Elah arena (js/data/config.js ARENA_BY.elah), shared by PvP
 // and co-op. Positions outside it are rejected, not clamped-and-trusted.
-const ARENA = { x0: -30, x1: 30, z0: -16, z1: 17, y0: -2, y1: 8 };
+const ARENA = { x0: -30, x1: 30, z0: -16, z1: 17, y0: -2, y1: 4.5 }; // Elah arena terrain + jump allowance; y=8 floating claims rejected
 
 // Fastest legitimate horizontal speed: sprint/dodge bursts in game.js stay
 // under ~11 u/s; 14 + slack absorbs latency jitter without allowing
@@ -153,6 +153,52 @@ function segmentPointDistance(a, b, point) {
   const c = [a[0]+ab[0]*t, a[1]+ab[1]*t, a[2]+ab[2]*t];
   return Math.hypot(point[0]-c[0], point[1]-c[1], point[2]-c[2]);
 }
+// Parameter t of closest approach if the segment passes within radius
+// of point, else null. Ordering cover vs target along one tick segment
+// needs t, not just distance: a target in front of a boulder is hit,
+// a target behind it is not.
+function segmentPointHitT(a, b, point, radius) {
+  const ab = [b[0]-a[0], b[1]-a[1], b[2]-a[2]];
+  const len2 = ab[0]*ab[0] + ab[1]*ab[1] + ab[2]*ab[2];
+  const t = len2 ? Math.max(0, Math.min(1, ((point[0]-a[0])*ab[0] + (point[1]-a[1])*ab[1] + (point[2]-a[2])*ab[2]) / len2)) : 0;
+  const c = [a[0]+ab[0]*t, a[1]+ab[1]*t, a[2]+ab[2]*t];
+  return Math.hypot(point[0]-c[0], point[1]-c[1], point[2]-c[2]) <= radius ? t : null;
+}
+
+// Authoritative Valley of Elah cover: the six visible boulders from
+// js/game.js buildProps addBoulders([x,z,s]...). Radius = s (the client
+// collider radius); top approximates the seated boulder height over
+// sloped ground (client top is hgt(x,z)+s exactly). Small scatter rocks
+// deliberately do not block chest-height shots. No invisible cover.
+const ELAH_COVER = [
+  [-17, -7, 1.0], [18, -5, 0.9], [-22, 9, 1.2],
+  [23, 11, 1.0], [-10, 13, 0.7], [12, -12, 0.8],
+].map(([x, z, s]) => ({ x, z, r: s, top: s * 1.35, bottom: -1.5 }));
+// Earliest t where segment a->b enters a cover cylinder below its top,
+// or null. Segment-circle entry in XZ, height checked at entry.
+function segmentCoverT(a, b, cover = ELAH_COVER) {
+  const dx = b[0] - a[0], dz = b[2] - a[2];
+  const len2 = dx * dx + dz * dz;
+  let best = null;
+  for (const c of cover) {
+    const fx = a[0] - c.x, fz = a[2] - c.z;
+    let t;
+    if (fx * fx + fz * fz <= c.r * c.r) t = 0; // starts inside cover footprint
+    else {
+      if (!len2) continue;
+      const bq = 2 * (fx * dx + fz * dz);
+      const cq = fx * fx + fz * fz - c.r * c.r;
+      const disc = bq * bq - 4 * len2 * cq;
+      if (disc < 0) continue;
+      t = (-bq - Math.sqrt(disc)) / (2 * len2);
+      if (t < 0 || t > 1) continue;
+    }
+    const y = a[1] + (b[1] - a[1]) * t;
+    if (y > c.top || y < c.bottom) continue; // shot passes over (or under) the boulder
+    if (best === null || t < best) best = t;
+  }
+  return best;
+}
 
 function stampCooldown(player, kind, nowMs) {
   if (!player.cooldowns) player.cooldowns = {};
@@ -182,7 +228,7 @@ function publicEnemy(e) {
  * One server simulation step for co-op enemies + boss. Enemies walk to
  * the nearest living, connected player and hit on their own cooldown;
  * damage events are returned for the caller to apply/broadcast. This is
- * deliberately simple (no navmesh/LOS — documented limit), but HP,
+ * deliberately simple (no navmesh; projectile cover is ELAH_COVER), but HP,
  * positions and player damage are server-decided, so clients cannot
  * forge outcomes or diverge.
  */
@@ -270,5 +316,6 @@ module.exports = {
   ENEMY_TYPES, BOSS, COOP_WAVES, ANIM_ALLOWLIST,
   inArena, validateMove, dist2d, facingOk, resolveAttack, stampCooldown,
   makeEnemy, publicEnemy, tickEnemies, spawnSlot, segmentPointDistance,
+  segmentPointHitT, segmentCoverT, ELAH_COVER,
   ENDLESS_BLESSINGS, endlessWave, endlessBlessingChoices, endlessScore,
 };

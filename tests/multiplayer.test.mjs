@@ -389,9 +389,10 @@ test('duplicate same-socket join is a no-op; coalesced legal frames survive', as
   assert.equal(resumed.playerId, idA);
   assert.equal(resumed.room.players.length, 2);
   assert.equal(ctx.app.rooms.size, 1);
-  // 3,000 masked ping frames in one TCP write: each frame is legal even
-  // though the aggregate exceeds the single-message cap.
-  const frame = Buffer.from([0x89, 0x81, 1, 2, 3, 4, 0x78 ^ 1]);
+  // 3,000 masked pong frames in one TCP write: each frame is legal even
+  // though the aggregate exceeds the single-message cap. (Ping frames are
+  // rate-limited separately — see ping-flood test below.)
+  const frame = Buffer.from([0x8a, 0x81, 1, 2, 3, 4, 0x78 ^ 1]);
   a.socket.write(Buffer.concat(Array.from({ length: 3000 }, () => frame)));
   await sleep(250);
   assert.equal(a.closed, false);
@@ -492,4 +493,39 @@ test('pvp ranged: server-simulated projectile, no hitscan claim, seq resync/gap'
   state(a2, [0, 0, 8]);
   await b.waitFor(m => m.type === 'state' && m.pos[2] === 8);
   void idA;
+});
+
+test('unit: projectile cover — boulder blocks, over/clear pass, ordering by t', () => {
+  // Largest Elah boulder [-22,9] r=1.2 top=1.62.
+  const coverT = MP.segmentCoverT([-26, 1.3, 9], [-18, 1.3, 9]);
+  assert.ok(coverT !== null && coverT > 0.3 && coverT < 0.4, `cover entry t=${coverT}`);
+  assert.equal(MP.segmentCoverT([-26, 2.2, 9], [-18, 2.2, 9]), null, 'shot over boulder passes');
+  assert.equal(MP.segmentCoverT([-26, 1.3, 0], [-18, 1.3, 0]), null, 'clear lane passes');
+  assert.equal(MP.segmentCoverT([-26, 1.3, 12], [-18, 1.3, 12]), null, 'grazing outside radius passes');
+  const before = MP.segmentPointHitT([-26, 1.3, 9], [-18, 1.3, 9], [-24.5, 1.25, 9], 1.3);
+  const behind = MP.segmentPointHitT([-26, 1.3, 9], [-18, 1.3, 9], [-19.5, 1.25, 9], 1.3);
+  assert.ok(before !== null && before < coverT, 'target in front of cover is hit first');
+  assert.ok(behind !== null && behind > coverT, 'target behind cover is shielded');
+  assert.equal(MP.segmentPointHitT([-26, 1.3, 9], [-18, 1.3, 9], [-22, 4, 9], 1.3), null, 'high target missed');
+  assert.equal(MP.ELAH_COVER.length, 6, 'six visible Elah boulders, no invisible cover');
+});
+
+test('ping flood is rate-limited and closes the socket', async t => {
+  const { a } = await pair(t, 'coop');
+  const frame = Buffer.from([0x89, 0x81, 1, 2, 3, 4, 0x78 ^ 1]);
+  a.socket.write(Buffer.concat(Array.from({ length: 60 }, () => frame)));
+  await sleep(300);
+  assert.equal(a.closed, true);
+});
+
+test('pvp forfeit: leaving mid-duel finishes the room for the remaining player', async t => {
+  const { ctx, a, b, idA, idB } = await pair(t, 'pvp');
+  a.send({ type: 'start_game' });
+  await a.waitFor(m => m.type === 'game_started'); await b.waitFor(m => m.type === 'game_started');
+  b.send({ type: 'leave_room' });
+  const victory = await a.waitFor(m => m.type === 'pvp_victory');
+  assert.equal(victory.winnerId, idA);
+  assert.equal(victory.loserId, idB);
+  assert.equal(victory.reason, 'forfeit');
+  assert.equal([...ctx.app.rooms.values()][0].state, 'finished');
 });

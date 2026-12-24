@@ -2,10 +2,10 @@
 // Run: node --test tests/unit_core.mjs  (also wired into npm test)
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { normalizeSave, migrateSaveV1toV2, normalizeSettings, UP0, DEFAULT_REMAP, DEFAULT_PAD_REMAP, DIFFICULTY, encodeSaveText, decodeSaveText, classifySaveRaw } from '../js/core/save.js';
+import { normalizeSave, migrateSaveV1toV2, normalizeSettings, swapRemap, UP0, DEFAULT_REMAP, DEFAULT_PAD_REMAP, DIFFICULTY, encodeSaveText, decodeSaveText, classifySaveRaw, summarizePreservedSave, planRestore, quarantineKey, SAVE_BACKUP_KEY } from '../js/core/save.js';
 import { createLevelNav, WORLD_OF } from '../js/core/level-nav.js';
 import { LEVEL_ORDER } from '../js/data/levels.js';
-import { hash, vnoise, fbm, angDiff, turnTo, clamp, clampArenaPoint } from '../js/core/math.js';
+import { hash, vnoise, fbm, angDiff, turnTo, clamp, clampArenaPoint, segmentCylinderHitT, earliestCoverT } from '../js/core/math.js';
 import { stripTags, fnv, narrId } from '../js/core/text.js';
 import { isTypingTarget, createPressQueue, nextSprintLatch, sprintLatchAfterTick } from '../js/core/input.js';
 import { createFlowTimers } from '../js/core/timers.js';
@@ -653,4 +653,59 @@ test('classifySaveRaw: corrupt/future v2 never falls back to stale v1',()=>{
   assert.match(game,/G\.coins=SAVE\.coins;G\.armour=SAVE\.armour/,'cross-tab economy refresh');
   assert.match(game,/elah-erase-epoch/,'erase broadcast to other tabs');
   assert.match(game,/newer version of ELAH/,'future import refused');
+});
+
+test('preserved-save recovery: future/unreadable never restorable, salvageable migrates',()=>{
+  const order=[1,4,6,8];
+  const v2=summarizePreservedSave('{"_v":2,"done":{"1":true,"99":true},"level":6,"coins":5}',order);
+  assert.deepEqual([v2.kind,v2.restorable,v2.doneCount,v2.level,v2.coins],['v2',true,1,6,5]);
+  const future=summarizePreservedSave('{"_v":3,"done":{"1":true},"coins":9}',order);
+  assert.equal(future.kind,'future'); assert.equal(future.restorable,false);
+  assert.equal(planRestore('{"_v":3,"done":{"1":true}}',order).ok,false);
+  for(const raw of ['{broken','[1,2]','{}','{"coins":"x"}','null','42']){
+    const s=summarizePreservedSave(raw,order);
+    assert.equal(s.kind,'unreadable',raw); assert.equal(s.restorable,false,raw);
+    assert.equal(planRestore(raw,order).ok,false,raw);
+  }
+  const salv=planRestore('{"_v":1,"done":{"1":true},"coins":7}',order);
+  assert.equal(salv.ok,true); assert.equal(salv.summary.kind,'salvageable');
+  assert.equal(salv.save._v,2); assert.equal(salv.save.coins,7); assert.equal(salv.save.done[1],true);
+  const noVer=planRestore('{"unlocked":3,"coins":2}',order);
+  assert.equal(noVer.ok,true); assert.equal(noVer.save.done[1],true); assert.equal(noVer.save.done[4],true);
+  assert.equal(quarantineKey(1),'elah-save-v2-quarantine');
+  assert.equal(quarantineKey(20),'elah-save-v2-quarantine-20');
+  assert.equal(SAVE_BACKUP_KEY,'elah-save-v2-backup-before-import');
+  const game=fs.readFileSync(new URL('../js/game.js',import.meta.url),'utf8');
+  assert.match(game,/snapshotCurrentRaw/,'raw snapshot before replace');
+  assert.match(game,/replaceSaveTransaction/,'verified replace transaction');
+  assert.match(game,/renderRecovery/,'recovery UI rendered');
+  assert.ok(!/innerHTML[^\n]*recoverySummaryText/.test(game),'recovery rows never innerHTML');
+});
+
+test('swapRemap: shared cameraRight/interact pair never cascades on reload', () => {
+  const codes = [...new Set([...Object.values(DEFAULT_REMAP), 'Digit1', 'KeyU', 'ArrowUp'])];
+  for (const action of Object.keys(DEFAULT_REMAP)) {
+    for (const code of codes) {
+      const swapped = swapRemap({ ...DEFAULT_REMAP }, action, code);
+      assert.equal(swapped[action], code, `${action} -> ${code}`);
+      assert.deepEqual(normalizeSettings({ remap: swapped }).remap, swapped, `reload idempotent ${action} -> ${code}`);
+    }
+  }
+  const moved = swapRemap({ ...DEFAULT_REMAP }, 'cameraRight', 'KeyJ');
+  assert.equal(moved.interact, 'KeyE'); // shared partner untouched
+  assert.notEqual(moved.attack, 'KeyE'); // displaced holder takes a spare, not the shared key
+});
+
+test('projectile LOS: cylinder cover respects height, earliest entry wins', () => {
+  const boulder = { x: 0, z: 0, r: 1 };
+  assert.equal(segmentCylinderHitT({x:-3,y:1.3,z:0},{x:3,y:1.3,z:0},boulder,1.0), null, 'chest shot over low boulder');
+  assert.ok(segmentCylinderHitT({x:-3,y:0.8,z:0},{x:3,y:0.8,z:0},boulder,1.0) !== null, 'low shot blocked');
+  assert.equal(segmentCylinderHitT({x:-3,y:1.3,z:1.5},{x:3,y:1.3,z:1.5},boulder,2.6), null, 'grazing outside radius passes');
+  assert.ok(segmentCylinderHitT({x:-3,y:1.3,z:0},{x:3,y:1.3,z:0},boulder,2.6) !== null, 'tall tent/wall blocks chest shot');
+  const cover = [{x:2,z:0,r:1,top:2.6},{x:-1,z:0,r:1,top:2.6}];
+  const t = earliestCoverT({x:-4,y:1.3,z:0},{x:4,y:1.3,z:0},cover,c=>c.top);
+  assert.ok(t < 0.5, 'earliest cover entry, not list order');
+  const game = fs.readFileSync(new URL('../js/game.js', import.meta.url), 'utf8');
+  assert.match(game, /projectileCoverT\(prev, p\)/, 'stones/arrows swept against cover');
+  assert.match(game, /pickTarget\(32, 1\.9, true\)/, 'sling aim assist requires line of sight');
 });

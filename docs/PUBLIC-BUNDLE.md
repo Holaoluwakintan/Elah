@@ -12,10 +12,10 @@ local browser tests (`--dev-qa` builds retain them; local only).
 
 | Surface | Serves | Notes |
 |---|---|---|
-| `node server.js` | `dist-web/` | Verifies `build-manifest.json` (`qaStripped`, no realism) and SHA-256 of `js/game.js` + `js/features.js` at startup. Missing/unverified bundle → static 503 and `/healthz` 503. **Never falls back to source.** |
+| `node server.js` | `dist-web/` | Verifies `build-manifest.json` (`qaStripped`, no realism/dev paths, bounded manifest) and every file's size/SHA-256 at startup, then serves only from the in-memory verified snapshot — post-start tamper/delete/symlink-swap/extra files cannot change responses; restart adopts a new build. Missing/unverified bundle → static 503 and `/healthz` 503. **Never falls back to source.** |
 | `ELAH_DEV_SOURCE=1 node server.js` / `--dev-source` | repo source | Explicit local-dev opt-in; QA/online/realism/dev gates live. Dev pages (realism, dev-arena, character-compare, moderation-dev) additionally need their own flags (`ELAH_REALISM_DEV` / `ELAH_DEV_ARENA` / `ELAH_MODERATION_ADMIN`) and are never served in public mode. |
 | `ELAH_STATIC_DIR=<dir>` | that bundle dir | Operator-explicit; same verification as `dist-web/`. |
-| Dockerfile | `dist-web/` built in a build stage | Final image contains only the bundle + `server.js`/`server/`/`package.json`; source, realism and dev trees never enter it. `.dockerignore` admits only the two builder scripts from `scripts/`. |
+| Dockerfile | `dist-web/` built in a build stage | Final image contains only the bundle + `server.js`/`server/`/`package.json`; source, realism and dev trees never enter it. `.dockerignore` admits only the builder scripts from `scripts/`. Bundle/server are root-owned read-only to the runtime user; only `/data` is writable. |
 | Procfile | builds, then `node server.js` | Bundle built at boot so a source checkout cannot serve unstripped files. |
 | Vercel / GitHub Pages | `dist-web/` | Build command + output directory pinned in `vercel.json` and `.github/workflows/deploy.yml`. |
 

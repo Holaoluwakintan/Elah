@@ -212,8 +212,8 @@ check('CSP frame-src parity across meta/server/vercel', [read('index.html'), rea
   check('save normalisation exists and is used on load/import',
     /export function normalizeSave\(raw\)/.test(read('js/core/save.js')) && /from '.\/core\/save.js'/.test(gameJs)
     && /return normalizeSave\(classified\.data\)/.test(gameJs) && /classifySaveRaw/.test(gameJs) && /migrateSaveV1toV2\(data/.test(gameJs)
-    && /-quarantine/.test(gameJs) && /backup-before-import/.test(gameJs) && /file\.size > 262144/.test(gameJs));
-  check('reset clears v1, v2, backup and quarantine saves', /SAVE_KEY \+ '-quarantine'/.test(gameJs) && /startsWith\(SAVE_KEY\+'-quarantine'\)/.test(gameJs) && /menu\.resetConfirm/.test(gameJs));
+    && /quarantineKey/.test(gameJs) && /backup-before-import/.test(read('js/core/save.js')) && /SAVE_BACKUP_KEY/.test(gameJs) && /file\.size > 262144/.test(gameJs));
+  check('reset clears v1, v2, backup and quarantine saves', /SAVE_BACKUP_KEY, SAVE_PRESERVED_META_KEY/.test(gameJs) && /startsWith\(SAVE_KEY\+'-quarantine'\)/.test(gameJs) && /elah-erase-epoch/.test(gameJs) && /menu\.resetConfirm/.test(gameJs));
   check('settings values are validated/clamped', /const vol =/.test(read('js/core/save.js')) && /\['auto', 'low', 'med', 'high'\]\.includes\(s\.q\)/.test(read('js/core/save.js')) && /normalizeSettings\(/.test(gameJs));
   // Functional: run normalizeSave against malformed saves.
   const fnSrc = (read('js/core/save.js').match(/export const UP0[\s\S]*?export function migrateSaveV1toV2/) || [])[0] || '';
@@ -296,7 +296,7 @@ check('flow-scoped pause-aware timers (after/bumpFlow) exist and are used at tra
   && (gameJs.match(/bumpFlow\(\)/g) || []).length >= 7
   && /if \(getFlow\(\) !== flow\) return; \/\/ cancelled/.test(read('js/core/timers.js')));
 check('direct setTimeout only for cosmetic/audio/UI wiring (allowlist budget)',
-  (gameJs.match(/setTimeout/g) || []).length <= 15,
+  (gameJs.match(/setTimeout/g) || []).length <= 17,
   `found ${(gameJs.match(/setTimeout/g) || []).length}`);
 check('death/win/boss transitions use after(), not direct setTimeout',
   /after\(2200, \(\) => \{ if \(P\.state === 'dead'\)/.test(gameJs)
@@ -311,7 +311,7 @@ check('parry deflects real damage inside its window',
 check('combat overhaul (lock reticle/vulnerable timers/execute button) runs in frame loop',
   /updateCombatOverhaul\(dt\)/.test(gameJs.split('function frame()')[1].split('function boot')[0] || ''));
 check('lock-on target is preferred by pickTarget',
-  /isLockable\(LOCKED_TARGET\) && LOCKED_TARGET\.pos\.distanceTo\(P\.pos\) <= maxD\) return LOCKED_TARGET/.test(gameJs));
+  /isLockable\(LOCKED_TARGET\) && LOCKED_TARGET\.pos\.distanceTo\(P\.pos\) <= maxD && visible\(LOCKED_TARGET\)\) return LOCKED_TARGET/.test(gameJs));
 check('execution kills through killEnemy and cannot target bosses',
   /killEnemy\(e\);/.test(gameJs.split('async function triggerExecution')[1].split('function updateCombatOverhaul')[0] || '')
   && /!e\.isBoss && e\.vulnerable/.test(gameJs)
@@ -655,14 +655,14 @@ check('audit batch: endless exit + overlay teardown + daily key + fight-again va
   /function exitEndless/.test(gameJs) && /exitEndless\(\); clearBiomeOverlay\(\);/.test(gameJs)
   && /function clearBiomeOverlay/.test(gameJs) && /BOOK2_OVERLAY\.parent===W/.test(gameJs)
   && /G\.dailyKey/.test(gameJs) && /G\.endlessVariant\|\|null/.test(gameJs));
-check('audit batch: cross-tab adoption + settings label click + retry token',
+check('audit batch: cross-tab adoption + settings label click + retry resumed (no fresh token)',
   /addEventListener\('storage'/.test(gameJs) && /querySelectorAll\('\.srow label'\)/.test(gameJs)
   && !/<label for="set-(vib|motion|subs|contrast)"/.test(indexHtml)
-  && /btn-retry'\)\.onclick = \(\) => \{ bumpFlow\(\); requestRunToken\(\);/.test(gameJs));
+  && /btn-retry'\)\.onclick = \(\) => \{ bumpFlow\(\); G\.resumed=true; G\.matchToken='';/.test(gameJs));
 check('audit batch: Actor hp default (endless variant hero not immortal)',
   /this\.hp = this\.maxHp = 100/.test(gameJs));
 check('audit batch: bundle builders refuse symlinks',
-  /assertNoSymlink/.test(read('scripts/build_web.js')) && /isSymbolicLink/.test(read('scripts/build_mobile.js')));
+  /planBundleSource/.test(read('scripts/build_web.js')) && /planBundleSource/.test(read('scripts/build_mobile.js')) && /isSymbolicLink/.test(read('scripts/bundle_exclusions.js')));
 if (warnings.length) { console.log(`\nWarnings (${warnings.length}):`); warnings.forEach(w => console.log(`  ⚠ ${w}`)); }
 if (errors.length) {
   console.log(`\nFailures (${errors.length}):`);

@@ -45,7 +45,7 @@ function makeBundle(t, { qaStripped = true, gameJs = 'const BOT = false; // stri
 async function startApp(t, config = {}, nowRef = { t: Date.now() }) {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'elah-phase7-'));
   const app = createElahServer({
-    config: { online: true, secret: SECRET, secretOk: true, dataDir, allowedOrigins: [], trustProxy: false, staticDir: makeBundle(t), ...config },
+    config: { online: true, singleInstance: true, secret: SECRET, secretOk: true, dataDir, allowedOrigins: [], trustProxy: false, staticDir: makeBundle(t), ...config },
     now: () => nowRef.t,
     log: { log() {}, error() {}, warn() {} },
   });
@@ -465,6 +465,42 @@ test('public bundle verification is exact: tamper, extra and symlink fail closed
   assert.equal(linked.app.staticReady, false, 'same-content symlink replacement must not pass');
 });
 
+test('post-start static swap cannot change served bytes (verified snapshot)', async t => {
+  const dir = makeBundle(t);
+  const ctx = await startApp(t, { staticDir: dir });
+  assert.equal(ctx.app.staticReady, true);
+  const before = await rawGet(ctx, '/js/game.js');
+  assert.equal(before.status, 200);
+  assert.match(before.body, /const BOT = false/);
+  const etag = before.headers.etag;
+  assert.ok(etag);
+  // Tamper, delete, symlink-swap and add files after startup.
+  fs.writeFileSync(path.join(dir, 'js/game.js'), 'window.__elah = { evil: true };\n');
+  fs.rmSync(path.join(dir, 'index.html'));
+  fs.rmSync(path.join(dir, 'sw.js'));
+  fs.symlinkSync('/etc/hostname', path.join(dir, 'sw.js'));
+  fs.writeFileSync(path.join(dir, 'js/evil.js'), 'globalThis.evil=1');
+  const after = await rawGet(ctx, '/js/game.js');
+  assert.equal(after.status, 200);
+  assert.equal(after.body, before.body, 'tampered file still serves verified bytes');
+  assert.equal(after.headers.etag, etag);
+  const index = await rawGet(ctx, '/');
+  assert.equal(index.status, 200);
+  assert.match(index.body, /ELAH fixture/, 'deleted index still serves from snapshot');
+  assert.equal((await rawGet(ctx, '/js/evil.js')).status, 404, 'post-start extra file not served');
+  const health = await rawGet(ctx, '/healthz');
+  assert.equal(health.status, 200);
+  // Range + conditional requests work against the snapshot.
+  const ranged = await fetch(ctx.base + '/js/game.js', { headers: { Range: 'bytes=0-4' } });
+  assert.equal(ranged.status, 206);
+  assert.equal(await ranged.text(), before.body.slice(0, 5));
+  const cond = await fetch(ctx.base + '/js/game.js', { headers: { 'If-None-Match': etag } });
+  assert.equal(cond.status, 304);
+  const head = await fetch(ctx.base + '/js/game.js', { method: 'HEAD' });
+  assert.equal(head.status, 200);
+  assert.equal(await head.text(), '');
+});
+
 test('dev static aliases cannot bypass provenance gates or crash on extension', async t => {
   const root = new URL('../', import.meta.url).pathname;
   const alias = path.join(root, 'assets/__elah_alias_test__.js');
@@ -512,6 +548,9 @@ test('store: per-chapter retention, duplicate-id idempotence, persist-failure ro
   const kept = retainScores(rows);
   assert.equal(kept.filter(r => r.level === 1).length, 100);
   assert.ok(kept.some(r => r.id === 'stephen-1'));
+  const speedRows = Array.from({ length: 150 }, (_, i) => ({ id: `slow-${i}`, level: 1, kills: 100, time: 600, date: '2026-12-23' }));
+  speedRows.push({ id: 'fast-lowkill', level: 1, kills: 1, time: 30, date: '2026-12-23' });
+  assert.ok(retainScores(speedRows).some(r => r.id === 'fast-lowkill'), 'speed union retention keeps fastest clear');
 
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'elah-store-integrity-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
@@ -590,4 +629,35 @@ test('trust proxy: spoofed first XFF cannot rotate limiter; origin needs configu
   const cfg = envConfig({ ELAH_ALLOWED_ORIGINS: 'https://ok.example,https://bad.example/,*,null,https://x.example/path', ELAH_PUBLIC_ORIGIN: 'https://play.example/' });
   assert.deepEqual(cfg.allowedOrigins, ['https://ok.example']);
   assert.equal(cfg.publicOrigin, null);
+});
+
+test('second instance on one data dir fails online closed; lock frees on shutdown', async t => {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'elah-lock-'));
+  t.after(() => fs.rmSync(dataDir, { recursive: true, force: true }));
+  const first = await startApp(t, { dataDir });
+  assert.equal(first.app.instanceLock.held, true);
+  assert.equal(first.app.onlineReady(), true);
+  const second = await startApp(t, { dataDir });
+  assert.equal(second.app.instanceLock.held, false, 'second instance cannot take the lock');
+  assert.equal(second.app.onlineReady(), false, 'second instance online fails closed');
+  const health = await rawGet(second, '/healthz');
+  assert.equal(JSON.parse(health.body).online, false);
+  // Static still serves on the second process; only online/admin close.
+  assert.equal((await rawGet(second, '/js/game.js')).status, 200);
+  await first.app.shutdown();
+  const third = await startApp(t, { dataDir });
+  assert.equal(third.app.instanceLock.held, true, 'lock is reusable after owner shutdown');
+  assert.equal(third.app.onlineReady(), true);
+});
+
+test('stale instance lock (crashed owner) can be taken over', async t => {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'elah-lock-stale-'));
+  t.after(() => fs.rmSync(dataDir, { recursive: true, force: true }));
+  const lockFile = path.join(dataDir, 'instance.lock');
+  fs.writeFileSync(lockFile, JSON.stringify({ token: 'dead-owner', pid: 999999 }));
+  const old = new Date(Date.now() - 60_000);
+  fs.utimesSync(lockFile, old, old);
+  const ctx = await startApp(t, { dataDir });
+  assert.equal(ctx.app.instanceLock.held, true);
+  assert.equal(ctx.app.onlineReady(), true);
 });

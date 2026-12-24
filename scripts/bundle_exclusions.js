@@ -24,7 +24,10 @@ const REALISM_EXCLUDE_PREFIXES = [
 const EXCLUDE_FILES = new Set(['audio/narration/narrator_script.txt']);
 
 const ALLOWED_EXTENSIONS = new Set(['.html','.css','.js','.json','.webmanifest','.svg','.jpg','.jpeg','.png','.webp','.mp3','.ogg','.wav','.glb','.hdr','.ico','.txt']);
-const norm = rel => String(rel).split('\\').join('/').replace(/^\.\//, '');
+// Case-insensitive + Windows trailing dot/space per segment: js/REALISM.js
+// or "realism.js." must not slip past the provenance gate on any filesystem.
+const norm = rel => String(rel).split('\\').join('/').replace(/^\.\//, '')
+  .split('/').map(seg => seg.toLowerCase().replace(/[. ]+$/, '')).join('/');
 
 // True when a source path must be kept out of the bundle being built.
 function excluded(rel, { includeRealismDev = false } = {}) {
@@ -51,4 +54,86 @@ function forbiddenInBundle(rel, { includeRealismDev = false } = {}) {
   return excluded(r, { includeRealismDev });
 }
 
-module.exports = { REALISM_EXCLUDE_PREFIXES, EXCLUDE_FILES, ALLOWED_EXTENSIONS, excluded, forbiddenInBundle };
+// Shared preflight planner: validate the whole source tree BEFORE any
+// output is touched, identically for web/mobile. Returns the copy list;
+// throws a clean Error on symlink/special/missing. Excluded trees are
+// counted with lstat only — never followed (broken/cycle links inside an
+// excluded dir cannot crash or leak).
+const fs = require('fs');
+const path = require('path');
+function planBundleSource({ root, rootFiles, dirs, isExcluded }) {
+  const files = [];
+  let excludedFiles = 0, excludedBytes = 0;
+  const countExcluded = (p) => {
+    let st; try { st = fs.lstatSync(p); } catch { return; }
+    if (st.isDirectory()) for (const n of fs.readdirSync(p)) countExcluded(path.join(p, n));
+    else if (st.isFile()) { excludedFiles++; excludedBytes += st.size; }
+  };
+  for (const f of rootFiles) {
+    const src = path.join(root, f);
+    let st; try { st = fs.lstatSync(src); } catch { throw new Error(`required bundle file missing: ${f}`); }
+    if (st.isSymbolicLink()) throw new Error(`symlink in bundle source (refusing to follow): ${f}`);
+    if (!st.isFile()) throw new Error(`special file in bundle source: ${f}`);
+    files.push(f);
+  }
+  const walk = (dirAbs, relBase) => {
+    for (const e of fs.readdirSync(dirAbs, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+      const rel = `${relBase}/${e.name}`;
+      const src = path.join(dirAbs, e.name);
+      if (e.isSymbolicLink()) {
+        if (isExcluded(rel) || isExcluded(rel + '/')) continue;
+        throw new Error(`symlink in bundle source (refusing to follow): ${rel}`);
+      }
+      if (isExcluded(rel) || isExcluded(rel + '/')) { countExcluded(src); continue; }
+      if (e.isDirectory()) walk(src, rel);
+      else if (!e.isFile()) throw new Error(`special file in bundle source: ${rel}`);
+      else files.push(rel);
+    }
+  };
+  for (const d of dirs) {
+    const srcDir = path.join(root, d);
+    let st; try { st = fs.lstatSync(srcDir); } catch { throw new Error(`required bundle directory missing: ${d}`); }
+    if (st.isSymbolicLink()) throw new Error(`symlink in bundle source (refusing to follow): ${d}`);
+    if (!st.isDirectory()) throw new Error(`special file in bundle source: ${d}`);
+    walk(srcDir, d);
+  }
+  return { files, excludedFiles, excludedBytes };
+}
+// Atomic output: build into a sibling temp dir, swap into place only on
+// success — a failed build never destroys the previous good bundle.
+function prepareTmpOut(out) {
+  const tmp = `${out}.tmp-${process.pid}`;
+  const clear = (p) => {
+    let st; try { st = fs.lstatSync(p); } catch { return; }
+    if (st.isSymbolicLink() || !st.isDirectory()) fs.unlinkSync(p);
+    else fs.rmSync(p, { recursive: true, force: true });
+  };
+  clear(tmp); clear(`${out}.old-${process.pid}`);
+  fs.mkdirSync(tmp, { recursive: true });
+  return tmp;
+}
+function commitTmpOut(tmp, out) {
+  const old = `${out}.old-${process.pid}`;
+  let movedOld = false;
+  try {
+    try { fs.lstatSync(out); fs.renameSync(out, old); movedOld = true; } catch (e) { if (e.code !== 'ENOENT') throw e; }
+    fs.renameSync(tmp, out);
+  } catch (e) {
+    if (movedOld) { try { fs.renameSync(old, out); } catch { /* keep old for operator */ } }
+    throw e;
+  }
+  if (movedOld) {
+    const st = fs.lstatSync(old);
+    if (st.isSymbolicLink() || !st.isDirectory()) fs.unlinkSync(old);
+    else fs.rmSync(old, { recursive: true, force: true });
+  }
+}
+function discardTmpOut(tmp) {
+  try {
+    const st = fs.lstatSync(tmp);
+    if (st.isSymbolicLink() || !st.isDirectory()) fs.unlinkSync(tmp);
+    else fs.rmSync(tmp, { recursive: true, force: true });
+  } catch { /* already gone */ }
+}
+
+module.exports = { REALISM_EXCLUDE_PREFIXES, EXCLUDE_FILES, ALLOWED_EXTENSIONS, excluded, forbiddenInBundle, planBundleSource, prepareTmpOut, commitTmpOut, discardTmpOut };

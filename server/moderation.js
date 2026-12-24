@@ -67,8 +67,13 @@ function containsBlockedTerm(value) {
   });
 }
 function isReservedName(value) {
-  const compact = compactForFilter(value).replace(/[0-9]+$/g, '');
-  return RESERVED_COMPACT.has(compact) || [...RESERVED_COMPACT].some(r => compact.startsWith(r) && compact.length <= r.length + 3);
+  // Exact reserved name (trailing digits stripped: admin123), or a reserved
+  // word as its own token ("admin team", "mod_ola"). Prefix matching
+  // rejected legitimate names like Modupe/Model/Modern/Supporter.
+  const cleaned = String(value || '').replace(/([a-zA-Z])[0-9]+(?=$|[^a-zA-Z0-9])/g, '$1');
+  const compact = compactForFilter(cleaned);
+  if (RESERVED_COMPACT.has(compact)) return true;
+  return normalizeForFilter(cleaned).split(' ').some(tok => RESERVED_COMPACT.has(tok));
 }
 function sessionHash(sessionId) {
   return crypto.createHash('sha256').update(String(sessionId || '')).digest('hex');

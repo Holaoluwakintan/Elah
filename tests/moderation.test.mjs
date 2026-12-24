@@ -23,6 +23,8 @@ test('moderation filters catch separator/leet/reserved variants without blocking
   assert.equal(isReservedName('ELAH Staff'), true);
   assert.equal(cleanDisplayName('Admin1'), null);
   assert.equal(cleanDisplayName('Olaoluwa'), 'Olaoluwa');
+  for (const ok of ['Modupe', 'Model', 'Modern', 'Supporter', 'Elahi', 'Modupeola', 'Gideon']) assert.equal(isReservedName(ok), false, ok);
+  for (const bad of ['admin', 'mod', 'official', 'admin team', 'mod_ola', 'support123']) assert.equal(isReservedName(bad), true, bad);
   assert.equal(cleanChatText('hello warrior'), 'hello warrior');
   assert.equal(cleanChatText('f.u.c.k'), null);
 });

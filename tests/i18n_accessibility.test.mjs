@@ -164,6 +164,10 @@ test('applyLanguage wiring targets exist and every i18n key is referenced (ratch
   // Literal references in game.js...
   const referenced = new Set([...game.matchAll(/'([a-z0-9]+\.[a-zA-Z0-9_.-]+)'/g)].map((m) => m[1])
     .filter((k) => STRINGS.en[k]));
+  // Beta option/checklist keys are referenced from index.html data attrs,
+  // applied by the [data-beta-i18n] loop in applyLanguage.
+  assert.ok(game.includes('[data-beta-i18n]'), 'beta i18n loop');
+  for (const m of html.matchAll(/data-beta-i18n="([^"]+)"/g)) referenced.add(m[1]);
   // ...plus the two dynamic template families, expanded only because the
   // templates and the id lists they iterate are both present in source:
   // goal.<id>.label/detail (nextGoal ids in growth2.js) and
@@ -430,8 +434,8 @@ test('leaderboard keys exist in both locales with matching placeholders', async 
   // Reset progress: localized label+confirm, deletes every progress copy.
   assert.ok(game.includes("['btn-reset','menu.resetProgress']"), 'reset label localized');
   assert.ok(game.includes("'menu.resetConfirm'"), 'reset confirm localized');
-  assert.ok(game.includes("SAVE_KEY + '-backup-before-import'"), 'reset deletes import backup');
-  assert.ok(game.includes("SAVE_KEY + '-quarantine'"), 'reset deletes quarantine copy');
+  assert.ok(game.includes('[SAVE_KEY, SAVE_KEY_V1, SAVE_BACKUP_KEY, SAVE_PRESERVED_META_KEY]'), 'reset deletes import backup + preserved meta');
+  assert.ok(game.includes("startsWith(SAVE_KEY+'-quarantine')"), 'reset deletes quarantine copy');
   assert.match(game, /btn-reset'\).*preventDefault/s, 'reset anchor does not jump');
 });
 
@@ -505,7 +509,7 @@ test('settings/angel/group aria-labels localized; live regions atomic; credits p
   // Group label needs a role or screen readers ignore it.
   assert.match(html, /id="endless-variants" role="group" aria-label="Endless variants"/);
   // Prompt/toast are read whole, not as garbled fragments (audit §2.4).
-  assert.match(html, /id="prompt" aria-live="polite" aria-atomic="true"/);
+  assert.ok(!/id="prompt" aria-live/.test(html), "prompt not a live region: SR queue is the single channel");
   assert.match(html, /id="toast" aria-live="polite" aria-atomic="true"/);
   // Credits page: same static-host security parity as index.html + focus.
   assert.match(credits, /<meta name="referrer" content="no-referrer">/);
@@ -816,7 +820,7 @@ test('§41 instruction i18n + hold/auto-lock + setup + text scale + one-hand+lar
   const css = fs.readFileSync(new URL('../style.css', import.meta.url), 'utf8');
   const groups = ['prompt.', 'toast.', 'liveops.', 'feats.', 'feat.', 'upgrade.'];
   for (const g of groups) assert.ok(Object.keys(STRINGS.en).some(k => k.startsWith(g)), g);
-  assert.equal(Object.keys(STRINGS.en).length, 583);
+  assert.equal(Object.keys(STRINGS.en).length, 636);
   assert.deepEqual(Object.keys(STRINGS.yo).sort(), Object.keys(STRINGS.en).sort());
   for (const k of ['settings.play','settings.controls','settings.graphicsSound','settings.setupBanner','settings.textScale','settings.holdAttack','settings.autoLock','settings.touchOneRightLarge','settings.touchOneLeftLarge','liveops.title','feats.title','upgrade.title','toast.lockOff','prompt.slingForeheadNow']) {
     assert.ok(STRINGS.en[k] && STRINGS.yo[k] && STRINGS.yo[k] !== STRINGS.en[k], k);
@@ -874,7 +878,7 @@ test('§42 audit fixes: interact, gamepad controls, hold disarm, HUD/endless', a
   assert.match(game, /G\.phase='cine';G\.spirit=0;G\.angelUsed=false/);
   assert.match(game, /P\.hp=STATS\(\)\.maxHp;P\.state='idle';P\.bound=false/);
   assert.match(game, /if\(!SAVE\.growth\)SAVE=normalizeSave\(SAVE\);saveProgress\(\);const score=endlessScore/);
-  assert.match(game, /resetRun\(false\); G\.t0 = now\(\); G\.kills = 0;/);
+  assert.match(game, /G\.resumed=true; G\.matchToken=''/); // retry keeps cumulative time/kills, never submits as a full clear
   assert.match(game, /a\.m\.position\.copy\(from\); a\.m\.lookAt/);
   assert.ok(!game.includes('a.pos.copy(from)') && !game.includes('s.pos.copy(from)'));
   assert.match(game, /SETTINGS\.flashReduction \? '0' : reducedMotion\(\) \? '0\.35' : '1'/);

@@ -63,7 +63,7 @@ async function main() {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'elah-mp-data-'));
   const app = createElahServer({
     config: {
-      online: true, secret: 'browser-test-secret-at-least-32-chars!!', secretOk: true,
+      online: true, singleInstance: true, secret: 'browser-test-secret-at-least-32-chars!!', secretOk: true,
       dataDir, allowedOrigins: [], trustProxy: false, waveDelayMs: 500,
       devSource: true, // ?online=1 gate exists only in source; public bundle strips it
     },
