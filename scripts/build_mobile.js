@@ -23,6 +23,7 @@ const { stripBundleFile, assertNoQa, assertFileParses } = require('./strip_qa.js
 // realism/dev provenance gate + internal working files. Mobile never
 // takes the web builder's --include-realism-dev opt-in.
 const bundleExclusions = require('./bundle_exclusions.js');
+const { stampSwCache } = require('./sw_cache.js');
 const excluded = rel => bundleExclusions.excluded(rel);
 const WWW  = path.join(ROOT, 'www');
 
@@ -102,6 +103,7 @@ if (!DEV_QA) {
     copiedBytes += fs.statSync(dest).size - before;
   }
 }
+{ const before=fs.statSync(path.join(WWW,'sw.js')).size; stampSwCache(WWW); copiedBytes+=fs.statSync(path.join(WWW,'sw.js')).size-before; }
 // Required runtime files must be present.
 for (const f of ['index.html', 'style.css', 'js/game.js', 'js/pwa.js', 'manifest.webmanifest', 'assets/hero2.glb']) {
   if (!fs.existsSync(path.join(WWW, f))) { console.error(`✗ required mobile file missing from www/: ${f}`); process.exit(1); }

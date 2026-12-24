@@ -18,6 +18,7 @@ const { stripBundleFile, assertNoQa, assertFileParses } = require('./strip_qa.js
 // Exclusion rules are shared with build_mobile.js (one list, no drift):
 // realism/dev provenance gate + internal working files. See that module.
 const bundleExclusions = require('./bundle_exclusions.js');
+const { stampSwCache } = require('./sw_cache.js');
 const excluded = rel => bundleExclusions.excluded(rel, { includeRealismDev: INCLUDE_REALISM_DEV });
 const ROOT_FILES = ['index.html', 'style.css', 'credits.html', ...(INCLUDE_REALISM_DEV ? ['realism.html', 'realism.css'] : []), 'sw.js', 'manifest.webmanifest', 'icon.svg', 'og.jpg'];
 const DIRS = ['js', 'audio', 'assets', 'vendor'];
@@ -83,6 +84,7 @@ if (!DEV_QA) {
     bytes += fs.statSync(dest).size - before;
   }
 }
+{ const before=fs.statSync(path.join(OUT,'sw.js')).size; stampSwCache(OUT); bytes+=fs.statSync(path.join(OUT,'sw.js')).size-before; }
 // Defence in depth: nothing server-side may ever enter the web bundle.
 for (const rel of listFiles(OUT)) {
   if (bundleExclusions.forbiddenInBundle(rel, { includeRealismDev: INCLUDE_REALISM_DEV })) {

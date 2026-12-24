@@ -452,7 +452,7 @@ check('save upgrade tracks clamped to panel caps; stale execute press cannot fir
   check('SW update contract: no install skipWaiting, prompt message, versioned cache, offline fallback',
     !/addEventListener\('install'[\s\S]*?skipWaiting\(\)[\s\S]*?\}\);/.test(sw.split("addEventListener('message'")[0])
     && /SKIP_WAITING/.test(sw) && /SKIP_WAITING/.test(pwa)
-    && sw.includes(`elah-v8-${pkg.version}`)
+    && sw.includes(`elah-__ELAH_CACHE_HASH__-${pkg.version}`)
     && /mode === 'navigate'/.test(sw) && /caches\.match\('\.\/index\.html'\)/.test(sw)
     && /update-banner/.test(indexHtml) && /controllerchange/.test(pwa));
   check('install prompt reaches handler; dismissed/standalone/native honoured',
@@ -600,22 +600,13 @@ check('a11y flash gate + progressbars + pause report',
   /SETTINGS\.flashReduction \? BLM\.base/.test(gameJs) && /role="progressbar"/.test(indexHtml)
   && /btn-pause-report/.test(indexHtml) && /caption\.bossTell/.test(gameJs));
 check('coop endless invite-dev private only', /coop-endless/.test(read('server.js')) && /invite-only/.test(read('server.js')) && /choose_blessing/.test(read('server.js')) && /revive_player/.test(read('server.js')) && indexHtml.includes('INVITE / DEV ONLY'));
-if (warnings.length) { console.log(`\nWarnings (${warnings.length}):`); warnings.forEach(w => console.log(`  ⚠ ${w}`)); }
-if (errors.length) {
-  console.log(`\nFailures (${errors.length}):`);
-  errors.forEach(e => console.log(`  ✗ ${e}`));
-  console.log('\n❌ Project checks failed. These are real blockers, not test noise.');
-  process.exit(1);
-}
-console.log('\n✅ All project checks passed.');
-
 check('growth retention: Last Stand/daily/blessing/extraction/share wired',
   /MIGHTY MEN · LAST STAND/.test(indexHtml) && /btn-daily/.test(indexHtml) && /blessingChoices/.test(gameJs)
   && /extractionPanel/.test(gameJs) && /makeRecordCard/.test(gameJs) && /navigator\.share/.test(gameJs)
   && /dailySeed/.test(gameJs) && /masteryStars/.test(gameJs) && /encodeChallenge/.test(gameJs));
 
 check('local season/social depth', /seasonObjectives/.test(gameJs) && /encodeGroup/.test(gameJs) && /analyticsFunnel/.test(gameJs) && /Public online stays off/.test(gameJs));
-check('premium human variation and atmosphere', /this\.variation/.test(gameJs) && /userData\.pts/.test(gameJs) && /envMapIntensity=1\.35/.test(gameJs));
+check('premium human variation and atmosphere', /this\.variation/.test(gameJs) && /new THREE\.Points/.test(gameJs) && /envMapIntensity=1\.35/.test(gameJs));
 check('endless variants dispatch', /ENDLESS_VARIANTS/.test(gameJs) && /data-variant/.test(indexHtml) && /dailyVariant/.test(gameJs) && /variantBest/.test(gameJs));
 check('Book II/III chapters playable dispatch', /flowGrowthChapter/.test(gameJs) && /BOOK3_CHAPTERS/.test(gameJs) && /growthOverlay/.test(gameJs) && /nonCombat/.test(gameJs));
 check('objective mechanics + boss patterns + effort voice + perf profile', /objectiveTick/.test(gameJs) && /objectiveRing/.test(gameJs) && /bossPatternTrigger/.test(gameJs) && /effortVoice/.test(gameJs) && /perfSummary/.test(gameJs) && /frameMs/.test(gameJs));
@@ -629,7 +620,20 @@ check('beta P1: visible version, local errors, 44px chrome, difficulty/remap/dis
   && /CONTROLLER DISCONNECTED — PAUSED/.test(gameJs)
   && /import\('\/net\.js'\)|import\('\.\/net\.js'\)/.test(gameJs) && !/^import \{ NET \}/m.test(gameJs));
 check('beta feedback/diagnostics/checklist wired, nothing auto-sent', /betaDiagnostics/.test(gameJs) && /beta-feedback/.test(indexHtml) && /Nothing is sent automatically/.test(indexHtml) && /downloadBetaReport/.test(gameJs));
-check('premium character pass 2 + trails + boss phases', /premium character pass 2/.test(gameJs) && /this\.trail/.test(gameJs) && /bossPhase/.test(gameJs) && /impactT/.test(gameJs));
+check('premium character pass 2 + trails + boss phases', /this\.variation\.accessory/.test(gameJs) && /this\.trail/.test(gameJs) && /bossPhase/.test(gameJs) && /impactT/.test(gameJs));
 check('terrain hazard zones + book1 dressing', /hazardZones/.test(read('js/core/biome-kit.js')) && /book1Dressing/.test(gameJs) && /terrainSlow/.test(gameJs));
 check('yoruba expanded settings/objectives/results', /localizePrompt/.test(gameJs) && /diagnostics/.test(read('js/core/growth2.js')) && exists('docs/YORUBA-REVIEW.md'));
 check('store prep assets/docs present, not published', exists('docs/STORE-LAUNCH-PREP.md') && exists('docs/store-assets/feature-graphic.svg') && exists('docs/BETA-READINESS.md'));
+check('P0 beta report fields/category/save prominence/reset export-first/erase-all/helmet finale',
+  /beta-category/.test(indexHtml) && /beta-severity/.test(indexHtml) && /report id:/.test(gameJs)
+  && /fps min\/median/.test(gameJs) && /settings\.eraseAll/.test(gameJs) && /eraseAllElahData/.test(gameJs)
+  && /relicOnWaveStart\(\); \/\/ finale/.test(gameJs) && indexHtml.indexOf('set-export-save') < indexHtml.indexOf('set-q-label'));
+if (warnings.length) { console.log(`\nWarnings (${warnings.length}):`); warnings.forEach(w => console.log(`  ⚠ ${w}`)); }
+if (errors.length) {
+  console.log(`\nFailures (${errors.length}):`);
+  errors.forEach(e => console.log(`  ✗ ${e}`));
+  console.log('\n❌ Project checks failed. These are real blockers, not test noise.');
+  process.exit(1);
+}
+console.log('\n✅ All project checks passed.');
+

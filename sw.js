@@ -6,16 +6,11 @@
 // until the player accepts the in-game update prompt (js/pwa.js posts
 // SKIP_WAITING) or every tab is closed, so a battle is never swapped
 // mid-run and players are never trapped on a stale build either.
-// CACHE embeds the app version; tests/check_project.js asserts it matches
-// package.json, so a release cannot ship with the old cache name. Bump the
-// vN prefix whenever the shipped bundle changes without a version bump —
-// v6 is the QA-stripped public bundle (server/Docker now serve dist-web,
-// not source), so installed PWAs must not keep the unstripped shell.
-// v7 adds the post-processing chain to the optional precache (below) and
-// the aria-atomic/credits-parity shell tweaks.
-// v8: HUD Size, gamepad remap/invert-Y/left-stick camera, touch-action
-// exemptions, narrator gate (shell + i18n strings changed).
-const CACHE = 'elah-v8-2.0.0';
+// CACHE embeds the app version plus a content hash stamped by the bundle
+// builders (scripts/sw_cache.js) over every precached file after QA
+// stripping. Any shell change therefore creates a fresh cache; no manual
+// vN bump can be forgotten. The unstamped token only appears in dev source.
+const CACHE = 'elah-__ELAH_CACHE_HASH__-2.0.0';
 const MAX_RUNTIME_ENTRIES = 140;
 // Critical shell: install fails (and the old worker keeps serving) if any
 // of these cannot be fetched, rather than activating a half-broken build.

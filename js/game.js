@@ -101,7 +101,7 @@ function exportSave() {
     const blob = new Blob([b64], { type: 'text/plain' });
     const url  = URL.createObjectURL(blob);
     const done = Object.keys(SAVE.done || {}).filter(k => SAVE.done[k] && /^(?:[1-9]|[12]\d|3[0-6])$/.test(k)).length;
-    const filename = `elah-save-${new Date().toISOString().slice(0, 10)}-${done}of36.txt`;
+    const d=new Date(),localDate=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; const filename = `elah-save-${localDate}-L${SAVE.level||1}-${done}of36.txt`;
     const a    = Object.assign(document.createElement('a'), { href: url, download: filename });
     document.body.appendChild(a); a.click(); document.body.removeChild(a);
     URL.revokeObjectURL(url);
@@ -109,7 +109,7 @@ function exportSave() {
   } catch (e) { toastText('Export failed: ' + e.message, 3000); }
 }
 
-function importSaveText(text) {
+async function importSaveText(text) { await ensureI18n(); const lang=SETTINGS.lang||'en',tx=(k,f)=>{const v=i18n(lang,k);return v===k?f:v};
   try {
     if (typeof text !== 'string' || !text.trim()) throw new Error('No save text provided');
     if (text.length > 262144) throw new Error('save text too large');
@@ -117,11 +117,11 @@ function importSaveText(text) {
     if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('Invalid save');
     const known = ['_v', 'done', 'coins', 'armour', 'up', 'level', 'unlocked', 'feats', 'highKills'];
     if (!known.some(k => k in data)) throw new Error('That is not an ELAH save');
-    if (!confirm('Importing replaces your current progress on this device. Continue?')) { toast('Import cancelled — progress unchanged', 3000); return false; }
+    if (!confirm(tx('settings.importConfirm','Importing replaces your current progress on this device. Continue?'))) { toastText(tx('settings.importCancelled','Import cancelled — progress unchanged'), 3000); return false; }
     try { localStorage.setItem(SAVE_KEY + '-backup-before-import', JSON.stringify(SAVE)); } catch (e) {}
     SAVE = (data._v >= 2) ? normalizeSave(data) : migrateSaveV1toV2(data, LEVEL_ORDER.map(l => l.run));
     writeSave();
-    toast('✅ Save imported! Reloading…', 2000);
+    toastText('✅ '+tx('settings.saveImported','Save imported! Reloading…'), 2000);
     setTimeout(() => location.reload(), 2200);
     return true;
   } catch (e) { toastText('❌ Import failed: ' + e.message, 4000); return false; }
@@ -4416,7 +4416,8 @@ function cvOnKill(e) { const pos = e.pos.clone(); const cv = activeCovenant(); i
 function cvOnSpirit() { const cv = activeCovenant(); if (cv && cv.onSpirit) cv.onSpirit(); }
 function cvOnParry() { for (const r of activeRelics()) if (r.onParry) r.onParry(); }
 function cvOnSling(dmg) { const cv = activeCovenant(); return cv && cv.onSling ? cv.onSling(dmg) : dmg; }
-function cvOnWaveStart() { const cv = activeCovenant(); if (cv && cv.onWaveStart) cv.onWaveStart(); for (const r of activeRelics()) if (r.onWaveStart) r.onWaveStart(); }
+function cvOnWaveStart() { const cv = activeCovenant(); if (cv && cv.onWaveStart) cv.onWaveStart(); relicOnWaveStart(); }
+function relicOnWaveStart(){for(const r of activeRelics())if(r.onWaveStart)r.onWaveStart();}
 
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 // COVENANT SELECTION PANEL
@@ -4624,6 +4625,7 @@ async function runWaves(from, pre = false) {
     await upgradePanel(i < WV.length - 1 ? 'NEXT WAVE' : LEVEL === 6 ? 'ON TO PASDAMMIM' : LEVEL === 5 ? 'THE CHARIOTS OF IRON' : LEVEL === 4 ? 'GO DOWN INTO THE PIT' : LEVEL === 3 ? 'FACE THE KING OF ELAM' : LEVEL === 2 ? 'ON TO GAZA' : 'FACE GOLIATH');
   }
   if (G.relics.length < RELIC_DEFS.length) await relicPanel();
+  relicOnWaveStart(); // finale is the next wave for relics (Helmet/Brook); covenant already fired
   if (LEVEL === 2) await finale(); else if (LEVEL === 3) await kingFight(); else if (LEVEL === 4) await pitFight(); else if (LEVEL === 5) await chariotSeq(); else if (LEVEL === 6) { G.horde = false; await barleySeq(); } else await bossFight();
 }
 async function bossFight(isRetry = false) {
@@ -6862,19 +6864,28 @@ async function shareRecordCard(){
 async function copyChallenge(){const text=`ELAH challenge: beat my ${endlessScore(!!G.extracted).toLocaleString()} in ${endlessVariant(G.endlessVariant).name}. ${challengeLink()}`;trackGrowth('copy_challenge',{score:endlessScore(!!G.extracted)});try{await navigator.clipboard.writeText(text);toast('Challenge link copied.',3000);}catch{prompt('Copy your ELAH challenge:',text);}}
 function betaDiagnostics(){
   const nav = performance.getEntriesByType ? performance.getEntriesByType('navigation')[0] : null;
-  const done = Object.keys(SAVE.done || {}).filter(k => SAVE.done[k] && /^(?:[1-9]|[12]\d|3[0-6])$/.test(k)).length;
+  const doneList = Object.keys(SAVE.done || {}).filter(k => SAVE.done[k] && /^(?:[1-9]|[12]\d|3[0-6])$/.test(k)).map(Number).sort((a,b)=>a-b);
+  const fpsSamples=(G.fpsLog||[]).slice(-60).filter(Number.isFinite), fpsSorted=[...fpsSamples].sort((a,b)=>a-b);
+  const fpsMedian=fpsSorted.length?fpsSorted[Math.floor(fpsSorted.length/2)]:0, fpsMin=fpsSorted.length?fpsSorted[0]:0;
+  const ord=typeof ORD==='function'?ORD(LEVEL):null, now=new Date(), tz=Intl.DateTimeFormat().resolvedOptions().timeZone||'local';
+  const reportId=`${now.getFullYear()}${String(now.getMonth()+1).padStart(2,'0')}${String(now.getDate()).padStart(2,'0')}-${String(now.getHours()).padStart(2,'0')}${String(now.getMinutes()).padStart(2,'0')}-${Math.random().toString(36).slice(2,6).toUpperCase()}`;
+  const aqeDown=(G.log||[]).filter(x=>x.type==='aqe_downgrade').length, aqeUp=(G.log||[]).filter(x=>x.type==='aqe_upgrade').length;
+  const val=id=>{const el=$(id);return el?el.value:'-'};
   return [
     'ELAH WARRIOR beta report',
+    `report id: ${reportId}`,
     `version: ${BUILD_VERSION} · chapters: 36 · online: hidden/disabled by default · realism: dev-only, not in public build`,
-    `date/time: ${new Date().toISOString()} · wave: ${G.hordeWave||G.wave||'-'} · endless variant: ${G.endlessVariant||'-'} · boss: ${G.boss?G.boss.kind||'boss':'-'}`,
-    `level/world: ${LEVEL}/${WORLD} · phase: ${G.phase} · stage: ${G.stage || '-'} · chapters done: ${done}/36`,
+    `date/time: ${now.toISOString()} · local: ${now.toLocaleString()} ${tz} · wave: ${G.hordeWave||G.wave||'-'} · endless mode: ${G.endlessMode||'-'} · endless variant: ${G.endlessVariant||'-'} · endless seed: ${G.endlessSeed??'-'} · boss: ${G.boss?G.boss.kind||'boss':'-'} · boss phase: ${G.boss?(G.boss._phaseShown??(G.boss.phase2?2:1)):'-'}`,
+    `category: ${val('beta-category')} · severity: ${val('beta-severity')} · frequency: ${val('beta-frequency')} · expected/screenshot/network/save attached/contact: write in feedback if relevant`,
+    `level/world: ${LEVEL}/${WORLD} · chapter: ${typeof NUM==='function'?NUM(LEVEL):LEVEL} ${ord?ord.name+' · '+ord.place:''} · phase: ${G.phase} · paused: ${!!G.paused} · stage: ${G.stage || '-'} · seq: ${G.seq??'-'} · chapters done: ${doneList.length}/36`,
+    `progress: save level=${SAVE.level||1} done=[${doneList.join(',')}] coins=${SAVE.coins||0} armour=${SAVE.armour||0} upgrades=${JSON.stringify(SAVE.up||{})} feats=${Object.keys(SAVE.feats||{}).length} highKills=${SAVE.highKills||0} highWave=${SAVE.highWave||0}`,
     `session: ${sessionLine(true)}`,
-    `fps: ${G.fps || 0} · quality: ${QUALITY} · DPR: ${DPR.toFixed(2)} · draw calls: ${renderer.info.render.calls} · tris: ${renderer.info.render.triangles}`,
+    `fps: ${G.fps || 0} · fps min/median last60s: ${fpsMin}/${fpsMedian} · quality: ${QUALITY} · quality setting/auto: ${SETTINGS.q}/${SETTINGS.auto} · AQE bloom=${!!(typeof bloomPass!=='undefined'&&bloomPass&&bloomPass.enabled)} shadows=${!!(typeof sun!=='undefined'&&sun.castShadow)} post=${!!POST} downgrades/upgrades=${aqeDown}/${aqeUp} · DPR: ${DPR.toFixed(2)} · draw calls: ${renderer.info.render.calls} · tris: ${renderer.info.render.triangles}`,
     `cpu update/render ms: ${(G.cpuU || 0).toFixed(1)}/${(G.cpuR || 0).toFixed(1)} · frame median/p95/long/worst: ${perfSummary(G.frameMs||[]).medianMs}/${perfSummary(G.frameMs||[]).p95Ms}/${perfSummary(G.frameMs||[]).longFrames}/${perfSummary(G.frameMs||[]).worstMs}ms · load ms: ${nav ? Math.round(nav.duration) : 'n/a'}`,
-    `device: touch=${isTouch} cores=${navigator.hardwareConcurrency || '?'} memoryGB=${navigator.deviceMemory || '?'} screen=${innerWidth}x${innerHeight} standalone=${!!(window.matchMedia && matchMedia('(display-mode: standalone)').matches)} input=${isTouch ? 'touch' : 'keyboard/mouse'} ua=${navigator.userAgent}`,
-    `settings: difficulty=${SETTINGS.difficulty} cameraSens=${SETTINGS.cameraSens} subtitleSize=${SETTINGS.subtitleSize} hudScale=${SETTINGS.hudScale} highContrast=${!!SETTINGS.highContrast} flashReduction=${!!SETTINGS.flashReduction} soundCaptions=${!!SETTINGS.soundCaptions} lang=${SETTINGS.lang || 'en'} reducedMotion=${!!SETTINGS.reducedMotion} shake=${!!SETTINGS.shake} touch=${SETTINGS.touchLayout || 'standard'} invertY=${!!SETTINGS.invertY} leftStickCamera=${!!SETTINGS.leftStickCamera} remap=${JSON.stringify(SETTINGS.remap)} padRemap=${JSON.stringify(SETTINGS.padRemap)}`,
-    `errors: ${ERROR_RING.length?ERROR_RING.slice(-5).map(e=>e.at+' '+e.kind+': '+e.msg).join(' || '):'none captured'}`,
-    `recent log: ${(G.log || []).slice(-8).map(x => x.type).join(', ') || '-'}`,
+    `device: touch=${isTouch} cores=${navigator.hardwareConcurrency || '?'} memoryGB=${navigator.deviceMemory || '?'} screen=${innerWidth}x${innerHeight} orientation=${innerWidth>=innerHeight?'landscape':'portrait'} standalone=${!!(window.matchMedia && matchMedia('(display-mode: standalone)').matches)} capacitor=${!!window.Capacitor} online=${navigator.onLine} connection=${navigator.connection?.effectiveType||'?'} input=${_lastInputKind||(isTouch?'touch':'keyboard/mouse')} ua=${navigator.userAgent}`,
+    `settings: q=${SETTINGS.q} music=${SETTINGS.music} sfx=${SETTINGS.sfx} vib=${!!SETTINGS.vib} narr=${!!SETTINGS.narr} gyro=${!!SETTINGS.gyro} subs=${!!SETTINGS.subs} difficulty=${SETTINGS.difficulty} cameraSens=${SETTINGS.cameraSens} subtitleSize=${SETTINGS.subtitleSize} hudScale=${SETTINGS.hudScale} highContrast=${!!SETTINGS.highContrast} flashReduction=${!!SETTINGS.flashReduction} soundCaptions=${!!SETTINGS.soundCaptions} lang=${SETTINGS.lang || 'en'} reducedMotion=${!!SETTINGS.reducedMotion} shake=${!!SETTINGS.shake} touch=${SETTINGS.touchLayout || 'standard'} invertY=${!!SETTINGS.invertY} leftStickCamera=${!!SETTINGS.leftStickCamera} remap=${JSON.stringify(SETTINGS.remap)} padRemap=${JSON.stringify(SETTINGS.padRemap)}`,
+    `errors: ${ERROR_RING.length?ERROR_RING.slice(-20).map(e=>`${e.at} ${e.kind} L${e.level??'-'}/${e.phase||'-'}: ${e.msg}${e.stack?' | '+e.stack:''}`).join(' || '):'none captured'}`,
+    `recent log: ${(G.log || []).slice(-30).map(x => `${x.t}:${x.type}`).join(', ') || '-'}`,
     'feedback: ' + (($('beta-feedback') && $('beta-feedback').value.trim()) || '(none written)'),
   ].join('\n');
 }
@@ -6894,7 +6905,7 @@ function renderSessionSummary(){
 async function copyBetaReport(){
   const text = betaDiagnostics();
   try { await navigator.clipboard.writeText(text); toast('✅ Beta report copied — paste it to the Blossom team.', 3200); }
-  catch (e) { downloadBetaReport(); }
+  catch (e) { renderDiagnostics(); const el=$('beta-diagnostics'); if(el){const r=document.createRange();r.selectNodeContents(el);const sel=getSelection();sel.removeAllRanges();sel.addRange(r);el.focus&&el.focus();toast('Copy blocked — diagnostics selected; copy manually or download.',3500);}else downloadBetaReport(); }
 }
 function downloadBetaReport(){
   const blob = new Blob([betaDiagnostics()], { type: 'text/plain' });
@@ -6927,7 +6938,7 @@ function applyLanguage(){
   {const sp=$('save-paste');if(sp)sp.placeholder=i18n(lang,'settings.pasteSavePlaceholder');}
   renderSessionSummary();
   setI('btn-again','menu.playAgain');setI('btn-win-adullam','menu.returnAdullam');setI('btn-retry','lose.riseAgain');
-  for(const [id,k] of [['btn-adullam','menu.adullam'],['btn-liveops','menu.season'],['ho-btn-again','endless.fightAgain'],['ho-btn-copy','endless.copyChallenge'],['ho-btn-adullam','menu.returnAdullam'],['ho-btn-menu','menu.mainMenu'],['blessing-title','endless.chooseBlessing'],['blessing-sub','endless.blessingSub'],['btn-extract','endless.extract'],['btn-stand','endless.stand'],['wh2','win.title'],['lose-title','lose.title'],['beta-feedback-label','settings.whatHappened'],['remap-summary','settings.keyboardControls'],['remap-note','settings.remapNote'],['remap-reset','settings.resetKeys'],['pad-remap-summary','settings.gamepadControls'],['pad-remap-note','settings.padRemapNote'],['pad-remap-reset','settings.resetPad'],['pwa-install-note','menu.installNote'],['pwa-install-btn','menu.install'],['update-title','menu.updateReady'],['update-note','menu.updateNote'],['update-reload-btn','menu.update'],['btn-pause-report','settings.reportBug'],['btn-reset','menu.resetProgress']])setI(id,k);
+  for(const [id,k] of [['btn-adullam','menu.adullam'],['btn-liveops','menu.season'],['ho-btn-again','endless.fightAgain'],['ho-btn-copy','endless.copyChallenge'],['ho-btn-adullam','menu.returnAdullam'],['ho-btn-menu','menu.mainMenu'],['blessing-title','endless.chooseBlessing'],['blessing-sub','endless.blessingSub'],['btn-extract','endless.extract'],['btn-stand','endless.stand'],['wh2','win.title'],['lose-title','lose.title'],['beta-feedback-label','settings.whatHappened'],['remap-summary','settings.keyboardControls'],['remap-note','settings.remapNote'],['remap-reset','settings.resetKeys'],['pad-remap-summary','settings.gamepadControls'],['pad-remap-note','settings.padRemapNote'],['pad-remap-reset','settings.resetPad'],['pwa-install-note','menu.installNote'],['pwa-install-btn','menu.install'],['update-title','menu.updateReady'],['update-note','menu.updateNote'],['update-reload-btn','menu.update'],['btn-pause-report','settings.reportBug'],['btn-reset','menu.resetProgress'],['beta-category-label','settings.reportCategory'],['beta-severity-label','settings.reportSeverity'],['beta-frequency-label','settings.reportFrequency'],['set-erase-all','settings.eraseAll']])setI(id,k);
   document.querySelectorAll('#endless-variants button').forEach(b=>b.textContent=i18n(lang,'endless.variant.'+b.dataset.variant+'.name'));
   aria('pwa-dismiss-btn','menu.dismiss');aria('update-dismiss-btn','menu.dismiss');
   setI('btn-leaderboard','leaderboard.button','🏆 ');setI('lb-title','leaderboard.title','🏆 ');aria('lb-close','a11y.closeLeaderboard');
@@ -7608,7 +7619,9 @@ const bExport = $('set-export-save'); if (bExport) bExport.onclick = exportSave;
 const bImport = $('set-import-save'); if (bImport) bImport.onclick = importSave;
 const bImportPaste = $('set-import-paste'); if (bImportPaste) bImportPaste.onclick = () => importSaveText(($('save-paste') && $('save-paste').value) || '');
 $('set-narr').onclick = () => { if (!NARRATOR_RECORDINGS_AVAILABLE) return; SETTINGS.narr = !SETTINGS.narr; saveSettings(); if (!SETTINGS.narr) narrStop(); renderSettings(); };
-$('btn-reset').onclick = async e => { e.preventDefault(); await ensureI18n(); if (!confirm(I18N ? i18n(SETTINGS.lang || 'en', 'menu.resetConfirm') : 'Reset all saved progress? This cannot be undone.')) return; try { for (const k of [SAVE_KEY, SAVE_KEY_V1, SAVE_KEY + '-backup-before-import', SAVE_KEY + '-quarantine']) localStorage.removeItem(k); } catch (e) { } location.href = location.pathname; };
+const eraseAllElahData=()=>{for(const store of [localStorage,sessionStorage]){try{for(let i=store.length-1;i>=0;i--){const k=store.key(i);if(k&&/^elah(?:[-_]|$)/.test(k))store.removeItem(k);}}catch(e){}}};
+if($('set-erase-all'))$('set-erase-all').onclick=async()=>{await ensureI18n();const lang=SETTINGS.lang||'en',msg=i18n(lang,'settings.eraseConfirm');if(!confirm(msg==='settings.eraseConfirm'?'Erase ALL ELAH data on this device? This cannot be undone.':msg))return;eraseAllElahData();location.href=location.pathname;};
+$('btn-reset').onclick = async e => { e.preventDefault(); await ensureI18n(); if (!confirm(I18N ? i18n(SETTINGS.lang || 'en', 'menu.resetConfirm') : 'Reset all saved progress? Export a backup first. Choose Cancel to open Save Backup. This cannot be undone.')) { openSettings('menu'); const ex=$('set-export-save'); if(ex){ex.scrollIntoView({block:'center'});ex.focus();} return; } try { for (const k of [SAVE_KEY, SAVE_KEY_V1, SAVE_KEY + '-backup-before-import', SAVE_KEY + '-quarantine']) localStorage.removeItem(k); } catch (e) { } location.href = location.pathname; };
 
 // QA hook
 window.__elah = { G, camera, scene, version:BUILD_VERSION, settings:()=>SETTINGS, errors:()=>ERROR_RING.slice(), diagnostics: () => betaDiagnostics(), session: () => sessionLine(true), input: () => ({ x: IN.x, y: IN.y, kx: IN.kx, ky: IN.ky, push: !!pushHeld(), sprint: !!IN.sprintBtn, yaw: CAM.yaw, pitchOff: CAM.pitchOff || 0 }), overlay: () => BOOK2_OVERLAY ? { terrain: BOOK2_OVERLAY.userData.terrain, stats: BOOK2_OVERLAY.userData.stats, hazardZones: BOOK2_OVERLAY.userData.hazardZones } : null, growth: () => ({ mode:G.endlessMode, variant:G.endlessVariant, nonCombat:!!G.nonCombat, seed:G.endlessSeed, wave:G.hordeWave, score:typeof endlessScore==='function'?endlessScore(!!G.extracted):0, challenge:typeof currentChallenge==='function'?currentChallenge():null, card:typeof makeRecordCard==='function'?(()=>{const c=makeRecordCard();return {w:c.width,h:c.height,data:c.toDataURL('image/png').length}})():null, save:SAVE.growth, objective:G.objective||null, perf:perfSummary(G.frameMs||[]) }), get calls() { G.wantCalls = true; return G.calls || null; }, get quality() { return QUALITY; }, bindStats() { let a = null; BASE.traverse(o => { if (o.isSkinnedMesh && o.name === 'SuperHero_Male') a = o.geometry.attributes.aBind; }); const rows = {}; for (let i = 0; i < a.count; i++) { const y = a.getY(i), z = a.getZ(i), x = a.getX(i); if (y < 1.45 || Math.abs(x) > 0.12) continue; const k = y.toFixed(2); const r = rows[k] || (rows[k] = { zmax: -9, zmin: 9, xmax: 0, n: 0 }); r.zmax = Math.max(r.zmax, z); r.zmin = Math.min(r.zmin, z); r.xmax = Math.max(r.xmax, Math.abs(x)); r.n++; } return rows; }, faceshot(kind, look, sc) {

@@ -347,7 +347,7 @@ level 1. Zero console errors/exceptions/failed requests.
   restores prior phase; covenant counters reset; save upgrade tracks
   clamped to panel caps; stale execute press expires; gamepad A
   confirm picks visible panel; Hezekiah bow draw speed scales.
-  Remaining audit items: Goliath's Helmet still unreachable in
+  Remaining audit items: Goliath's Helmet finale hook fixed 2026-12-24 (see GROWTH §33); formerly unreachable in
   campaign (relic chosen after last wave), Adullam shrine covenant
   wiped on level start, covenant/relic not saved, Benaiah UPG4
   fallback names, shared upgrade tracks mostly MAX by run 7,

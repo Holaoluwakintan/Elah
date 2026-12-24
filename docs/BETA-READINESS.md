@@ -89,7 +89,7 @@ evidence. Each item: gap → fix → acceptance check.
 
 ### P0 — before any unsupervised beta link goes out
 
-- [ ] **P0-1 · In-game "Report a problem / Send feedback" with one-tap
+- [x] **P0-1 · In-game "Report a problem / Send feedback" with one-tap
   diagnostics export.** Today there is *no* feedback, bug-report, mailto
   or WhatsApp affordance anywhere in `index.html`/`style.css`/`js/game.js`
   (grep: zero hits). The only share paths are endless record-card/clip/
@@ -125,7 +125,7 @@ evidence. Each item: gap → fix → acceptance check.
   ERROR REPORT**. Acceptance: force a boot failure (offline first load /
   blocked asset) → player can copy a report containing the error without
   opening devtools.
-- [ ] **P0-4 · Diagnostics snapshot in the export.** The data already
+- [x] **P0-4 · Diagnostics snapshot in the export.** The data already
   exists but is trapped: `G.log` (400-event ring, `js/game.js:2485`),
   `G.fpsLog` (120 s, `js/game.js:6313-6314`), AQE state/DPR/draw
   calls/tris/CPU ms (`js/game.js:6279-6304`), quality + Auto pick
@@ -138,7 +138,7 @@ evidence. Each item: gap → fix → acceptance check.
   `index.html:384`). Acceptance: a "slideshow" report contains fps
   min/median, quality tier, DPR, deviceMemory/hardwareConcurrency (when
   exposed), viewport, UA — enough to reproduce the tier decision.
-- [ ] **P0-5 · Save-backup prominence + pre-beta backup prompt.** Export/
+- [x] **P0-5 · Save-backup prominence + pre-beta backup prompt.** Export/
   Import exist but are the **last row of Settings**, below language and
   touch layout (`index.html:122-128`), with 10px labels and ~26px-tall
   buttons (`style.css:803-814`), and no explanation of *why*. Meanwhile
@@ -533,3 +533,22 @@ touch-action exemptions for fields/scrollable settings (canvas pinned
 with unit/i18n wiring tests. Yorùbá strings are DRAFT. Real-controller,
 real-device touch-selection/scroll, and small-screen 150% HUD evidence
 still required before launch claims.
+
+## Implementation update — 2026-12-24 P0 report/save close-out
+
+P0-1/P0-4/P0-5 are closed in code: category/severity/frequency pickers;
+report ID + local timezone; chapter/seq/paused/boss-phase/endless-seed;
+FPS min/median (last 60 s), quality setting/Auto/AQE state and
+downgrade/upgrade counts; orientation/Capacitor/online/connection/real
+input kind; full settings; progress snapshot; last 20 errors with stack
+heads; last 30 timestamped log entries; clipboard failure selects the
+diagnostics for manual copy. Save Backup is now at the top of Settings,
+reset warns to export first and Cancel opens/focuses Export, export
+filename uses local date + save level + chapters done, and Settings has
+a separate erase-all-data action (progress, settings, names, block/mute
+lists, PWA/error state) while ordinary reset keeps its prior semantics.
+`tests/check_project.js` summary/exit now runs after every check (the
+trailing checks previously could not fail the gate). P0-6 remains open:
+it needs delight's freeze/version/link decision and clean-profile
+verification on the issued link. Human/device/WhatsApp round-trip
+evidence is still required before unsupervised beta claims.

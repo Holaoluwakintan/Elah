@@ -33,6 +33,10 @@ export function parseReport(raw) {
   const text = redact(String(raw ?? '').slice(0, MAX_REPORT_CHARS));
   const grab = (re) => { const m = text.match(re); return m ? m[1].trim() : ''; };
   return {
+    reportId: grab(/report id:\s*([^\s·]+)/),
+    category: grab(/category:\s*([^·]+)/),
+    playerSeverity: grab(/severity:\s*([^·]+)/),
+    frequency: grab(/frequency:\s*([^·]+)/),
     version: grab(/version:\s*([^\s·]+)/),
     level: grab(/level\/world:\s*(\d+)/),
     phase: grab(/phase:\s*([^\s·]+)/),
@@ -116,7 +120,7 @@ export function triage(reports, { wave = 1, start = 1 } = {}) {
     const duplicateOf = seen.get(fp) || '';
     if (!duplicateOf) seen.set(fp, id);
     return {
-      id, wave, build: r.version || '?', level: r.level || '-', stage: r.stage || '-',
+      id, reportId:r.reportId||'', playerCategory:r.category||'', playerSeverity:r.playerSeverity||'', frequency:r.frequency||'', wave, build: r.version || '?', level: r.level || '-', stage: r.stage || '-',
       fps: r.fps, quality: r.quality || '-', screen: r.screen || '-', touch: r.touch || '-', dpr: r.dpr || '-', frameP95: r.frameP95 || '-', settings: r.settings || '', standalone: r.standalone || '-', input: r.input || '-', endlessVariant: r.endlessVariant || '-', boss: r.boss || '-',
       category, severity, fingerprint: fp, duplicateOf,
       status: duplicateOf ? 'duplicate' : 'new',

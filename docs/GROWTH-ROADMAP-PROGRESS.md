@@ -729,3 +729,26 @@ separate launch blocker if that preview ships publicly.
 - Device caveats: real-controller remap/invert/left-stick, touch
   text-selection/settings scroll and 150% HUD on small landscape
   phones still need human/device evidence.
+
+## 33. P0 beta report/save + Helmet + erase-all + content-keyed SW cache
+
+- Beta report: category/severity/frequency, report ID/timezone, full
+  where/progress/settings/device/input snapshot, FPS min/median, AQE
+  state/history, 20 errors with stacks, 30 timestamped log entries;
+  clipboard failure selects diagnostics for manual copy. Triage parser
+  reads report ID/category/player severity/frequency.
+- Save Backup moved to top of Settings; reset export-first warning with
+  Cancel opening/focusing Export; local-date/level export filename;
+  import confirm/toasts localized EN/Yorùbá DRAFT. Separate erase-all
+  removes every `elah*` local/session key (shared-device privacy);
+  ordinary reset semantics unchanged.
+- Gameplay: Goliath's Helmet (and Brook stone) relic wave-start hooks now
+  fire once on campaign finale entry, so the Helmet choice is no longer
+  dead in Levels 1–6; covenant hook is not double-fired.
+- PWA: builders stamp SW cache name with a hash of precached contents
+  after QA stripping (`scripts/sw_cache.js`); forgotten manual cache
+  bumps can no longer serve a stale shell.
+- `tests/check_project.js` dead trailing gate fixed (summary/exit moved
+  to EOF). Perf ceilings minimally raised with recorded reason.
+- Still delight/device gates: P0-6 freeze/version/link, human/device
+  beta, references/budget/Deborah/mapping, Android/history/online/Yorùbá.

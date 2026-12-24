@@ -2,6 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
+import os from 'node:os';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+const { stampSwCache } = createRequire(import.meta.url)('../scripts/sw_cache.js');
 
 function loadSw(){
   const handlers={};let skipped=false,claimed=false;const deleted=[];
@@ -62,4 +66,23 @@ test('PWA offline: post-processing dynamic imports + transitive deps are precach
     'vendor/addons/utils/BufferGeometryUtils.js'])assert.ok(listed.has(rel),rel);
   assert.ok(![...listed].some(p=>p.includes('net.js')||p.includes('realism')),
     'online/realism must not be precached');
+});
+
+test('PWA cache name is content-keyed by bundle builders',()=>{
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'elah-sw-'));
+  try{
+    const sw=fs.readFileSync(new URL('../sw.js',import.meta.url),'utf8');
+    assert.match(sw,/elah-__ELAH_CACHE_HASH__-/);
+    fs.writeFileSync(path.join(dir,'sw.js'),sw);
+    for(const m of sw.matchAll(/'\.\/([^']+)'/g)){
+      const p=path.join(dir,m[1]);fs.mkdirSync(path.dirname(p),{recursive:true});fs.writeFileSync(p,'x');
+    }
+    const first=stampSwCache(dir);
+    assert.match(fs.readFileSync(path.join(dir,'sw.js'),'utf8'),new RegExp(`elah-${first}-`));
+    fs.writeFileSync(path.join(dir,'sw.js'),sw);
+    assert.equal(stampSwCache(dir),first,'stable when content unchanged');
+    fs.writeFileSync(path.join(dir,'style.css'),'changed');
+    fs.writeFileSync(path.join(dir,'sw.js'),sw);
+    assert.notEqual(stampSwCache(dir),first,'changes when precached content changes');
+  }finally{fs.rmSync(dir,{recursive:true,force:true});}
 });

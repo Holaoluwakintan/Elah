@@ -106,6 +106,21 @@
 <div id="settings" class="screen" role="dialog" aria-modal="true" aria-labelledby="settings-title" tabindex="-1">
   <div class="setbox">
     <h3 id="settings-title">SETTINGS</h3>
+    <div class="srow save-backup-row">
+      <label id="set-save-label">Save Backup</label>
+      <div class="seg save-seg" role="group" aria-labelledby="set-save-label">
+        <button id="set-export-save">📤 EXPORT</button>
+        <button id="set-import-save">📥 IMPORT</button>
+      </div>
+    </div>
+    <div class="snote" id="set-save-note">Export before updating, changing device or clearing browser data. Import replaces progress on this device only.</div>
+    <div class="beta-actions"><button id="set-erase-all" type="button">ERASE ALL DATA ON THIS DEVICE</button></div>
+    <details class="beta-box" id="save-paste-box">
+      <summary id="save-paste-summary">PASTE SAVE TEXT</summary>
+      <label class="beta-label" for="save-paste" id="save-paste-label">Paste an exported save from WhatsApp or notes:</label>
+      <textarea id="save-paste" rows="3" maxlength="262144" autocomplete="off" spellcheck="false" placeholder="Paste save text here"></textarea>
+      <div class="beta-actions"><button id="set-import-paste" type="button">IMPORT PASTED SAVE</button></div>
+    </details>
     <div class="srow"><label id="set-q-label">Graphics</label><div class="seg" id="set-q" role="group" aria-labelledby="set-q-label"><button data-q="auto">AUTO</button><button data-q="low">LOW</button><button data-q="med">MEDIUM</button><button data-q="high">HIGH</button></div></div>
     <div class="snote" id="set-qnote"></div>
     <div class="srow"><label for="set-music" id="set-music-label">Music</label><input type="range" id="set-music" aria-label="Music volume" min="0" max="100" step="5"></div>
@@ -136,32 +151,24 @@
     <div class="snote build-version" data-build-version>ELAH WARRIOR v2.0.0-beta.1</div>
     <div class="srow"><label id="set-lang-label">Language / Èdè</label><div class="seg" id="set-lang" role="group" aria-labelledby="set-lang-label"><button data-lang="en">ENGLISH</button><button data-lang="yo">YORÙBÁ (DRAFT)</button></div></div><div class="snote" id="set-lang-note">Yorùbá (draft) covers key menus and objectives; the full translation awaits delight / native-speaker review.</div>
     <div class="srow"><label id="set-touch-label">Touch Controls</label><div class="seg" id="set-touch-layout" role="group" aria-labelledby="set-touch-label"><button data-tl="standard">DEFAULT</button><button data-tl="large">LARGE</button><button data-tl="left">SOUTHPAW</button><button data-tl="left-large">SOUTHPAW + LARGE</button></div></div>
-    <div class="srow save-backup-row">
-      <label id="set-save-label">Save Backup</label>
-      <div class="seg save-seg" role="group" aria-labelledby="set-save-label">
-        <button id="set-export-save">📤 EXPORT</button>
-        <button id="set-import-save">📥 IMPORT</button>
-      </div>
-    </div>
-    <div class="snote" id="set-save-note">Export before changing device or clearing browser data. Import replaces progress on this device only.</div>
-    <details class="beta-box" id="save-paste-box">
-      <summary id="save-paste-summary">PASTE SAVE TEXT</summary>
-      <label class="beta-label" for="save-paste" id="save-paste-label">Paste an exported save from WhatsApp or notes:</label>
-      <textarea id="save-paste" rows="3" maxlength="262144" autocomplete="off" spellcheck="false" placeholder="Paste save text here"></textarea>
-      <div class="beta-actions"><button id="set-import-paste" type="button">IMPORT PASTED SAVE</button></div>
-    </details>
     <div class="snote" id="beta-session-summary" aria-live="polite"></div>
     <details class="beta-box" id="beta-box">
       <summary id="beta-summary">BETA FEEDBACK &amp; DIAGNOSTICS</summary>
       <div class="snote" id="beta-privacy-note">Nothing is sent automatically. Copy or download a report and share it with the Blossom team yourself.</div>
+      <label class="beta-label" for="beta-category" id="beta-category-label">Category:</label>
+      <select id="beta-category"><option>Crash/freeze</option><option>Softlock/stuck</option><option>Save/progress</option><option>Controls</option><option>Performance</option><option>Visual</option><option>Audio</option><option>Story/text</option><option>Difficulty/balance</option><option>Accessibility</option><option>Other</option></select>
+      <label class="beta-label" for="beta-severity" id="beta-severity-label">Severity:</label>
+      <select id="beta-severity"><option>Blocks me</option><option>Annoying</option><option>Minor</option><option>Suggestion</option></select>
+      <label class="beta-label" for="beta-frequency" id="beta-frequency-label">Frequency:</label>
+      <select id="beta-frequency"><option>Every time</option><option>Sometimes</option><option>Once</option></select>
       <label class="beta-label" for="beta-feedback" id="beta-feedback-label">What happened? Steps to repeat, chapter, device:</label>
-      <textarea id="beta-feedback" rows="3" maxlength="1200" placeholder="e.g. Level 5, after the river rose, the boss stopped moving…"></textarea>
+      <textarea id="beta-feedback" rows="3" maxlength="1200" placeholder="What happened, steps to repeat, expected result, screenshot/save attached?"></textarea>
       <div class="beta-actions">
         <button id="beta-copy" type="button">COPY REPORT</button>
         <button id="beta-download" type="button">DOWNLOAD REPORT</button>
         <button id="beta-refresh" type="button">REFRESH DIAGNOSTICS</button>
       </div>
-      <pre id="beta-diagnostics" aria-live="polite">Diagnostics loading…</pre>
+      <pre id="beta-diagnostics" aria-live="polite" tabindex="0">Diagnostics loading…</pre>
       <div class="beta-check" id="beta-checklist">
         <b>Beta checklist</b>
         <span>☐ Finish one chapter &nbsp; ☐ Try Last Stand &nbsp; ☐ Daily Trial</span>

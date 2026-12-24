@@ -194,8 +194,11 @@ const shellGzip = shell.reduce((n, f) => n + gzipBytes(f), 0);
 // gamepad remap+invert-Y+left-stick camera, touch-action exemptions,
 // narrator gate: +~12.4KB raw/+~3.5KB gzip shell (Yoruba strings lazy in
 // i18n.js); minimal raise only, no new assets/requests/draw calls.
-budget('initial shell+code raw', shellRaw, 1849300);
-budget('initial shell+code gzip', shellGzip, 510500);
+// +P0 beta report fields/diagnostics, save prominence, erase-all, Helmet
+// finale hook (2026-12-24): +~5.1KB raw/+~1.8KB gzip shell; no new
+// assets/requests/draw calls. Minimal raise only.
+budget('initial shell+code raw', shellRaw, 1854400);
+budget('initial shell+code gzip', shellGzip, 512200);
 budget('initial static modules', graph.size, 20, 'files');
 if ([...graph].some(f => f.includes('postprocessing'))) { console.error('  ✗ post-processing leaked into static import graph (Low must not download it)'); errors++; }
 else console.log('  ✓ post-processing is dynamic-import only (Low initial graph excludes it)');
@@ -227,7 +230,7 @@ function swList(name) {
   return block ? [...block[1].matchAll(/'\.\/([^']+)'/g)].map(m => m[1]).filter(f => fs.existsSync(path.join(ROOT, f))) : [];
 }
 const precache = swList('PRECACHE');
-budget('service-worker critical precache raw', precache.reduce((n, f) => n + fileBytes(f), 0), 1925900); // +partly-shipped close-out shell + lazy i18n strings above // +level-card i18n strings in lazy i18n.js (precached) + tell shapes above; +P1-5 a11y leftovers shell growth above; +vendor addons already downloaded at boot; precache only stores them; +3KB for leaderboard i18n/focus trap above; +0.5KB aria i18n above
+budget('service-worker critical precache raw', precache.reduce((n, f) => n + fileBytes(f), 0), 1932000); // +P0 beta/erase shell + lazy i18n strings above // +partly-shipped close-out shell + lazy i18n strings above // +level-card i18n strings in lazy i18n.js (precached) + tell shapes above; +P1-5 a11y leftovers shell growth above; +vendor addons already downloaded at boot; precache only stores them; +3KB for leaderboard i18n/focus trap above; +0.5KB aria i18n above
 budget('service-worker critical precache files', precache.length, 24, 'files'); // +3 statically-imported vendor addons (offline boot)
 const precacheOptional = swList('PRECACHE_OPTIONAL');
 budget('service-worker optional precache raw (hero/icons/post, post-load)', precacheOptional.reduce((n, f) => n + fileBytes(f), 0), 1850000); // raw ceiling unchanged: +27KB post chain fits inside it
