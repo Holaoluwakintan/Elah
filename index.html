@@ -140,6 +140,13 @@
       </div>
     </div>
     <div class="snote" id="set-save-note">Export before changing device or clearing browser data. Import replaces progress on this device only.</div>
+    <details class="beta-box" id="save-paste-box">
+      <summary id="save-paste-summary">PASTE SAVE TEXT</summary>
+      <label class="beta-label" for="save-paste" id="save-paste-label">Paste an exported save from WhatsApp or notes:</label>
+      <textarea id="save-paste" rows="3" maxlength="262144" autocomplete="off" spellcheck="false" placeholder="Paste save text here"></textarea>
+      <div class="beta-actions"><button id="set-import-paste" type="button">IMPORT PASTED SAVE</button></div>
+    </details>
+    <div class="snote" id="beta-session-summary" aria-live="polite"></div>
     <details class="beta-box" id="beta-box">
       <summary id="beta-summary">BETA FEEDBACK &amp; DIAGNOSTICS</summary>
       <div class="snote" id="beta-privacy-note">Nothing is sent automatically. Copy or download a report and share it with the Blossom team yourself.</div>
@@ -280,7 +287,7 @@
   <button id="btn-retry" class="gold">RISE AGAIN</button>
 </div>
 
-<div id="paused" class="screen" role="dialog" aria-modal="true" aria-labelledby="paused-title" tabindex="-1"><h2 id="paused-title">Paused</h2><button id="btn-resume" class="gold">RESUME</button><button id="btn-pause-adullam" class="ghost" style="margin-top:4px">RETURN TO ADULLAM</button><button id="btn-pause-report" class="ghost" style="margin-top:4px">REPORT A BUG</button><div class="mrow"><button id="btn-restart" class="ghost">RESTART GAME</button><button id="btn-psettings" class="ghost">SETTINGS</button><button id="btn-menu" class="ghost">MAIN MENU</button></div></div>
+<div id="paused" class="screen" role="dialog" aria-modal="true" aria-labelledby="paused-title" aria-describedby="pause-objective pause-controls" tabindex="-1"><h2 id="paused-title">Paused</h2><p id="pause-objective" class="pause-recap"></p><p id="pause-controls" class="pause-recap"></p><button id="btn-resume" class="gold">RESUME</button><button id="btn-pause-adullam" class="ghost" style="margin-top:4px">RETURN TO ADULLAM</button><button id="btn-pause-report" class="ghost" style="margin-top:4px">REPORT A BUG</button><div class="mrow"><button id="btn-restart" class="ghost">RESTART GAME</button><button id="btn-psettings" class="ghost">SETTINGS</button><button id="btn-menu" class="ghost">MAIN MENU</button></div></div>
 
 <div id="rotate"><div class="phone"></div><div id="rotate-text">Turn your phone sideways to play</div></div>
 <div id="fade"></div>

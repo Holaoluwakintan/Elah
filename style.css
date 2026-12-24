@@ -944,7 +944,7 @@ body.reduced-motion *,body.reduced-motion *::before,body.reduced-motion *::after
 .beta-box{margin:10px 0;border:1px solid rgba(232,194,122,.4);border-radius:12px;padding:10px 12px;background:rgba(0,0,0,.28)}
 .beta-box summary{cursor:pointer;font:800 11px system-ui,sans-serif;letter-spacing:.16em;color:#ffda8a;min-height:44px;display:flex;align-items:center}
 .beta-label{display:block;font:700 11px system-ui,sans-serif;color:#f1e1bf;margin:8px 0 5px;text-align:left}
-#beta-feedback{width:100%;box-sizing:border-box;border-radius:10px;border:1px solid rgba(232,194,122,.45);background:rgba(10,5,1,.75);color:#fff6df;padding:10px;font:14px system-ui,sans-serif}
+#beta-feedback,#save-paste{width:100%;box-sizing:border-box;border-radius:10px;border:1px solid rgba(232,194,122,.45);background:rgba(10,5,1,.75);color:#fff6df;padding:10px;font:14px system-ui,sans-serif}
 .beta-actions{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
 .beta-actions button{min-height:44px;padding:10px 14px;border-radius:999px;border:1px solid #d6a650;background:#2a1a07;color:#ffe2a0;font:800 11px system-ui,sans-serif;letter-spacing:.08em}
 #beta-diagnostics{white-space:pre-wrap;word-break:break-word;text-align:left;font:11px/1.55 ui-monospace,monospace;color:#d8f3dc;background:rgba(0,0,0,.45);border-radius:10px;padding:9px;max-height:180px;overflow:auto}
@@ -999,3 +999,5 @@ body.flash-reduction #flash{opacity:0!important}
 }
 /* Reduced motion: stop pulsing/glowing control animations entirely */
 body.reduced-motion #b-push.on,body.reduced-motion #b-exec,body.reduced-motion #prompt.on{animation:none!important}
+
+.pause-recap{max-width:min(92vw,560px);margin:4px auto;color:#f4e7c8;font-size:clamp(13px,2.4vw,17px);line-height:1.35;text-align:center}

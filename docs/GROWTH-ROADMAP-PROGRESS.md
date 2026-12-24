@@ -537,3 +537,45 @@ separate launch blocker if that preview ships publicly.
   toast, credits.html CSP/referrer/focus parity.
 - Still need Moses/Elijah, Samson, Philistine, Valley references;
   Deborah mapping choice remains delight's.
+
+## 26. Commission brief; beta robustness, hazards, pause recap, security caps
+
+- Character direction: scripted/procedural work is at its ~4/10 ceiling;
+  no further card tweaking. `docs/CHARACTER-COMMISSION-BRIEF.md` prepares
+  (no spend/contact) a paid David test-slice-first commission on a CC0
+  base, licensed-asset shortlist criteria (extractable-GLB licence is the
+  gate; ordinary marketplace royalty-free is not enough), technical spec,
+  IP/provenance contract points, budget tiers for delight's decision, and
+  acceptance tests. Still need Moses/Elijah, Samson, Philistine and Valley
+  references, Deborah literal/translated choice, unlabelled-reference
+  mapping, and budget/artist decision.
+- Deborah/Esther obvious-defect fixes only: generator ribbon side vector
+  now radial/tangent-to-skull; Deborah long curls gained a scalp cap and
+  wider forehead exclusion; Esther detached fringe ribbons deleted (the
+  lowered scalp-cap edge forms the fringe) and bob roots sit on the skull
+  ellipsoid; prayer clip now keys hand pronation + finger curl with elbows
+  in. Prototypes regenerated (dev-only, bundle-excluded, still ~4/10).
+  Campaign Deborah headband raised; Esther circlet/earrings tightened and
+  sceptre angled upright clear of the skirt.
+- Beta: paste-text save import beside file import (shared validation,
+  confirm, backup-before-import), dated/progress save export filename,
+  Settings session summary, WebGL context-loss pause + reload/copy-report
+  overlay, and one-time storage-failure warning instead of silent loss.
+- Gameplay/environment: hazard zones are rectangles matching the visible
+  river/sea/furnace/gold channels (not small circles); heat timer decays
+  outside the channel (no instant re-entry tick) with localized toast +
+  caption; gold "glory" channels now grant Spirit. Valley brook gained
+  instanced reeds and wet-bank stones from existing materials.
+- A11y/i18n: pause dialog shows current objective + remapped-controls
+  recap; objective prompts are announced to screen readers on change;
+  next-goal and best-summary localized (Yorùbá draft); remapping rejects
+  reserved movement/camera keys (also enforced when normalizing imported
+  settings) and remap labels are localized.
+- Security: bundle final scan is now extension-allowlist based and rejects
+  stray html/json/txt in asset/audio dirs; challenge/group imports are
+  capped/sanitized (score/wave/kills/seconds, mode/variant/seed validated)
+  so a crafted code cannot poison the local board.
+- Perf ceilings raised minimally with recorded reason in
+  `scripts/check_perf_budget.js` (+~8.2KB raw shell for the above; no new
+  assets). Public online stays hidden/disabled; nothing merged, deployed,
+  signed or submitted.

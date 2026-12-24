@@ -169,8 +169,12 @@ const shellGzip = shell.reduce((n, f) => n + gzipBytes(f), 0);
 // minimal raise only, gzip ceiling unchanged and still passing.
 // +Settings/angel/group aria-label i18n + aria-atomic live regions
 // (2026-12-24): +~0.5KB raw/+~0.1KB gzip; minimal raise only.
-budget('initial shell+code raw', shellRaw, 1813500);
-budget('initial shell+code gzip', shellGzip, 498600);
+// +Beta robustness/a11y (2026-12-24): paste-save import, session/next-goal
+// localisation, WebGL context-loss + storage-failure recovery, pause
+// objective recap, hazard-zone correctness, Valley brook reeds/stones:
+// +~8.2KB raw/+~2.7KB gzip; minimal raise only, no new assets.
+budget('initial shell+code raw', shellRaw, 1822000);
+budget('initial shell+code gzip', shellGzip, 501500);
 budget('initial static modules', graph.size, 20, 'files');
 if ([...graph].some(f => f.includes('postprocessing'))) { console.error('  ✗ post-processing leaked into static import graph (Low must not download it)'); errors++; }
 else console.log('  ✓ post-processing is dynamic-import only (Low initial graph excludes it)');
@@ -202,7 +206,7 @@ function swList(name) {
   return block ? [...block[1].matchAll(/'\.\/([^']+)'/g)].map(m => m[1]).filter(f => fs.existsSync(path.join(ROOT, f))) : [];
 }
 const precache = swList('PRECACHE');
-budget('service-worker critical precache raw', precache.reduce((n, f) => n + fileBytes(f), 0), 1881500); // +vendor addons already downloaded at boot; precache only stores them; +3KB for leaderboard i18n/focus trap above; +0.5KB aria i18n above
+budget('service-worker critical precache raw', precache.reduce((n, f) => n + fileBytes(f), 0), 1894000); // +vendor addons already downloaded at boot; precache only stores them; +3KB for leaderboard i18n/focus trap above; +0.5KB aria i18n above
 budget('service-worker critical precache files', precache.length, 24, 'files'); // +3 statically-imported vendor addons (offline boot)
 const precacheOptional = swList('PRECACHE_OPTIONAL');
 budget('service-worker optional precache raw (hero/icons/post, post-load)', precacheOptional.reduce((n, f) => n + fileBytes(f), 0), 1850000); // raw ceiling unchanged: +27KB post chain fits inside it

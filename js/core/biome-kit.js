@@ -55,7 +55,7 @@ export function buildBiomeKit(THREE, ch, opts = {}) {
     for (const side of [-1, 1]) {
       const w = flat(new THREE.PlaneGeometry(terrain === 'gold' ? 4.2 : 6.4, 46).rotateX(-Math.PI / 2), chanMat, side * 15.5, -7, 0.07);
       if (terrain !== 'gold') animated.water.push(w);
-      animated.hazardZones.push({ x: side * 15.5, z: -7, r: 5.2, type: terrain === 'furnace' ? 'heat' : terrain === 'gold' ? 'glory' : 'water' });
+      animated.hazardZones.push({ x: side * 15.5, z: -7, hw: (terrain === 'gold' ? 4.2 : 6.4) / 2, hl: 23, type: terrain === 'furnace' ? 'heat' : terrain === 'gold' ? 'glory' : 'water' });
     }
     if (terrain === 'sea') inst(new THREE.ConeGeometry(1.0, 2.4, 6), mat(0xdff2fa, { alpha: 0.7 }), sides(cnt(20), 13, 12, 2.6).map(p => ({ ...p, y: 0.7 })));
   }
@@ -78,7 +78,7 @@ export function buildBiomeKit(THREE, ch, opts = {}) {
     inst(new THREE.BoxGeometry(19, 0.14, 1.55), M.wood, Array.from({ length: cnt(22) }, (_, i) => ({ x: 0, z: 12 - i * 1.72, y: 0.08 })));
     for (const side of [-1, 1]) {
       inst(new THREE.BoxGeometry(0.24, 1.05, 1.8), M.wood, Array.from({ length: cnt(16) }, (_, i) => ({ x: side * 10.4, z: 11 - i * 2.5, y: 0.55 })), dressingOnly ? 0 : 0.55);
-      animated.hazardZones.push({ x: side * 14.5, z: -7, r: 4.6, type: 'water' });
+      animated.hazardZones.push({ x: side * 14.5, z: -7, hw: 4.6, hl: 23, type: 'water' });
     }
     const sea = flat(new THREE.PlaneGeometry(64, 58).rotateX(-Math.PI / 2), M.water, 0, -7, 0.015); animated.water.push(sea);
   }

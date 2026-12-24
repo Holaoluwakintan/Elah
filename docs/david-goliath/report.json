@@ -1,5 +1,5 @@
 {
-  "when": "2026-12-23T21:52:37.372Z",
+  "when": "2026-12-24T00:03:02.044Z",
   "renderer": "Chromium SwiftShader (software); not device evidence",
   "consoleErrors": [],
   "exceptions": [],
@@ -21,15 +21,15 @@
     "david": {
       "posY": -0.512,
       "feet": {
-        "foot_l": 0.093,
+        "foot_l": 0.095,
         "foot_r": 0.096
       }
     },
     "goliath": {
       "posY": -0.425,
       "feet": {
-        "foot_l": 0.229,
-        "foot_r": 0.237
+        "foot_l": 0.227,
+        "foot_r": 0.235
       }
     }
   },

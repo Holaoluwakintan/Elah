@@ -5,6 +5,7 @@ export const SET_KEY = 'elah-settings';
 export const SAVE_KEY = 'elah-save-v2';  // bump on incompatible schema changes
 export const SAVE_KEY_V1 = 'elah-save-v1';  // kept for one-time migration only
 export const UP0 = () => ({ staff: 0, sling: 0, bronze: 0, jaw: 0, spirit: 0, sword: 0, bow: 0, men: 0 });
+export const RESERVED_KEYS = Object.freeze(new Set(['KeyW','KeyA','KeyS','KeyD','KeyQ','KeyE','KeyC','KeyL','Enter','Escape']));
 export const DEFAULT_REMAP = Object.freeze({ attack:'KeyJ', sling:'KeyK', dodge:'Space', parry:'KeyF', execute:'KeyX', interact:'KeyE', push:'KeyR', pause:'KeyP' });
 export const DIFFICULTY = Object.freeze({ story:{taken:.62,dealt:1.18,label:'Story'}, warrior:{taken:1,dealt:1,label:'Warrior'}, mighty:{taken:1.38,dealt:.92,label:'Mighty'} });
 
@@ -15,7 +16,7 @@ export function normalizeSettings(raw, defaults = {}) {
   const bool = (v, d) => typeof v === 'boolean' ? v : d;
   const remapSrc=(s.remap&&typeof s.remap==='object'&&!Array.isArray(s.remap))?s.remap:{};
   const remap={}; const used=new Set();
-  for(const [action,fallback] of Object.entries(DEFAULT_REMAP)){let code=typeof remapSrc[action]==='string'&&/^(Key[A-Z]|Digit[0-9]|Space|ShiftLeft|ShiftRight|ArrowUp|ArrowDown|ArrowLeft|ArrowRight)$/.test(remapSrc[action])?remapSrc[action]:fallback; if(used.has(code))code=fallback; if(used.has(code))code=Object.values(DEFAULT_REMAP).find(c=>!used.has(c))||fallback; remap[action]=code;used.add(code);}
+  for(const [action,fallback] of Object.entries(DEFAULT_REMAP)){let code=typeof remapSrc[action]==='string'&&/^(Key[A-Z]|Digit[0-9]|Space|ShiftLeft|ShiftRight|ArrowUp|ArrowDown|ArrowLeft|ArrowRight)$/.test(remapSrc[action])&&!(RESERVED_KEYS.has(remapSrc[action])&&remapSrc[action]!==fallback)?remapSrc[action]:fallback; if(used.has(code))code=fallback; if(used.has(code))code=Object.values(DEFAULT_REMAP).find(c=>!used.has(c))||fallback; remap[action]=code;used.add(code);}
   return {
     q: ['auto', 'low', 'med', 'high'].includes(s.q) ? s.q : 'auto',
     music: vol(s.music, 0.7), sfx: vol(s.sfx, 0.9),

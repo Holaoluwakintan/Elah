@@ -51,6 +51,8 @@ test('final scan catches server/secret/hidden files however they got in', () => 
     assert.equal(forbiddenInBundle(rel), true, rel);
   }
   assert.equal(forbiddenInBundle('build-manifest.json'), false, 'own manifest');
+  for (const rel of ['assets/stray.html','assets/data.json','audio/notes.txt','js/tool.mjs','assets/model.fbx']) assert.equal(forbiddenInBundle(rel), true, rel);
+  assert.equal(forbiddenInBundle('assets/hero.glb'), false);
   // Windows-style separators cannot smuggle an excluded path past the scan.
   assert.equal(forbiddenInBundle('assets\\cc0-prototypes\\x.glb'), true);
   assert.equal(excluded('js\\realism.js'), true);

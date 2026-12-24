@@ -23,6 +23,7 @@ const REALISM_EXCLUDE_PREFIXES = [
 // the narrator recording script is production notes, not game content.
 const EXCLUDE_FILES = new Set(['audio/narration/narrator_script.txt']);
 
+const ALLOWED_EXTENSIONS = new Set(['.html','.css','.js','.json','.webmanifest','.svg','.jpg','.jpeg','.png','.webp','.mp3','.ogg','.wav','.glb','.hdr','.ico','.txt']);
 const norm = rel => String(rel).split('\\').join('/').replace(/^\.\//, '');
 
 // True when a source path must be kept out of the bundle being built.
@@ -39,6 +40,9 @@ function excluded(rel, { includeRealismDev = false } = {}) {
 function forbiddenInBundle(rel, { includeRealismDev = false } = {}) {
   const r = norm(rel);
   if (r === 'build-manifest.json') return false; // the bundle's own manifest
+  const ext = (r.match(/\.[a-z0-9]+$/i) || [''])[0].toLowerCase();
+  if (!ALLOWED_EXTENSIONS.has(ext)) return true;
+  if (/^(audio|assets)\/.*\.(html|json|txt)$/i.test(r) && r !== 'audio/narration/manifest.json') return true; // stray docs/data in runtime asset dirs (narration manifest is runtime data)
   if (/^(server|scripts|android|docs|tests|\.github)\//.test(r)) return true;
   if (r === 'server.js' || r === 'package.json' || r === 'package-lock.json') return true;
   if (/(^|\/)\./.test(r)) return true; // dotfiles/dot-dirs (.env, .git, ...)
@@ -47,4 +51,4 @@ function forbiddenInBundle(rel, { includeRealismDev = false } = {}) {
   return excluded(r, { includeRealismDev });
 }
 
-module.exports = { REALISM_EXCLUDE_PREFIXES, EXCLUDE_FILES, excluded, forbiddenInBundle };
+module.exports = { REALISM_EXCLUDE_PREFIXES, EXCLUDE_FILES, ALLOWED_EXTENSIONS, excluded, forbiddenInBundle };

@@ -467,10 +467,20 @@ def animations(is_goliath):
         "victory": {"upperarm_l": [(0, (0, 0, 6)), (0.5, (0, 0, 165)), (1.4, (0, 0, 165)), (1.9, (0, 0, 6))],
                     "upperarm_r": [(0, (0, 0, -6)), (0.5, (0, 0, -165)), (1.4, (0, 0, -165)), (1.9, (0, 0, -6))],
                     "head": [(0, (0, 0, 0)), (0.5, (-16, 0, 0)), (1.4, (-16, 0, 0)), (1.9, (0, 0, 0))]},
-        "prayer": {"upperarm_l": [(0, (0, 0, 6)), (0.8, (-38, 0, -18)), (2.4, (-38, 0, -18)), (3.0, (0, 0, 6))],
-                   "upperarm_r": [(0, (0, 0, -6)), (0.8, (-38, 0, 18)), (2.4, (-38, 0, 18)), (3.0, (0, 0, -6))],
-                   "lowerarm_l": [(0, (0, 0, 0)), (0.8, (-72, 0, 0)), (2.4, (-72, 0, 0)), (3.0, (0, 0, 0))],
-                   "lowerarm_r": [(0, (0, 0, 0)), (0.8, (-72, 0, 0)), (2.4, (-72, 0, 0)), (3.0, (0, 0, 0))],
+        "prayer": {"upperarm_l": [(0, (0, 0, 6)), (0.8, (-30, 0, -34)), (2.4, (-30, 0, -34)), (3.0, (0, 0, 6))],
+                   "upperarm_r": [(0, (0, 0, -6)), (0.8, (-30, 0, 34)), (2.4, (-30, 0, 34)), (3.0, (0, 0, -6))],
+                   "lowerarm_l": [(0, (0, 0, 0)), (0.8, (-96, 0, 0)), (2.4, (-96, 0, 0)), (3.0, (0, 0, 0))],
+                   "lowerarm_r": [(0, (0, 0, 0)), (0.8, (-96, 0, 0)), (2.4, (-96, 0, 0)), (3.0, (0, 0, 0))],
+                   "hand_l": [(0, (0, 0, 0)), (0.8, (0, 78, 0)), (2.4, (0, 78, 0)), (3.0, (0, 0, 0))],
+                   "hand_r": [(0, (0, 0, 0)), (0.8, (0, -78, 0)), (2.4, (0, -78, 0)), (3.0, (0, 0, 0))],
+                   "index_01_l": [(0, (0, 0, 0)), (0.8, (26, 0, 0)), (2.4, (26, 0, 0)), (3.0, (0, 0, 0))],
+                   "index_01_r": [(0, (0, 0, 0)), (0.8, (26, 0, 0)), (2.4, (26, 0, 0)), (3.0, (0, 0, 0))],
+                   "middle_01_l": [(0, (0, 0, 0)), (0.8, (26, 0, 0)), (2.4, (26, 0, 0)), (3.0, (0, 0, 0))],
+                   "middle_01_r": [(0, (0, 0, 0)), (0.8, (26, 0, 0)), (2.4, (26, 0, 0)), (3.0, (0, 0, 0))],
+                   "ring_01_l": [(0, (0, 0, 0)), (0.8, (26, 0, 0)), (2.4, (26, 0, 0)), (3.0, (0, 0, 0))],
+                   "ring_01_r": [(0, (0, 0, 0)), (0.8, (26, 0, 0)), (2.4, (26, 0, 0)), (3.0, (0, 0, 0))],
+                   "pinky_01_l": [(0, (0, 0, 0)), (0.8, (26, 0, 0)), (2.4, (26, 0, 0)), (3.0, (0, 0, 0))],
+                   "pinky_01_r": [(0, (0, 0, 0)), (0.8, (26, 0, 0)), (2.4, (26, 0, 0)), (3.0, (0, 0, 0))],
                    "head": [(0, (0, 0, 0)), (0.8, (24, 0, 0)), (2.4, (24, 0, 0)), (3.0, (0, 0, 0))],
                    "spine_02": [(0, (0, 0, 0)), (0.8, (10, 0, 0)), (2.4, (10, 0, 0)), (3.0, (0, 0, 0))]},
     }
@@ -906,7 +916,11 @@ def build_character(name, spec, mpfb):
                 t = i / max(1, len(pts) - 1)
                 tangent = (pts[min(i + 1, len(pts) - 1)] - pts[max(i - 1, 0)])
                 tangent = tangent / (np.linalg.norm(tangent) + 1e-9)
-                side = np.cross(tangent, [0, 0, 1])
+                radial = np.array([p[0], 0.0, p[2]], np.float64)
+                radial = radial / (np.linalg.norm(radial) + 1e-9) if np.linalg.norm(radial) > 0.01 else np.array([0, 0, 1.0])
+                side = np.cross(tangent, radial)
+                if np.linalg.norm(side) < 0.25:
+                    side = np.cross(tangent, [0, 0, 1])
                 if np.linalg.norm(side) < 0.25:
                     side = np.cross(tangent, [1, 0, 0])
                 side = side / (np.linalg.norm(side) + 1e-9)
@@ -967,11 +981,12 @@ def build_character(name, spec, mpfb):
             curves.append((pts, 0.0062 * H / 1.65, 0.0020 * H / 1.65, head_bone, 0.30))
         meshes.append(ribbon_mesh(name + "_hair_cards", "curls", curves))
     if spec["hair_style"] == "long_curls":
+        meshes.append(scalp_cap(np.array([1.03, 1.02, 1.03]), math.pi * 0.62, 0.32, material="hair_solid"))
         curves = []
         for _ in range(820):
             th = RNG.uniform(0, 2 * math.pi); phi = math.acos(RNG.uniform(-0.25, 1.0))
             d = np.array([math.sin(phi) * math.cos(th), math.cos(phi), math.sin(phi) * math.sin(th)])
-            if d[2] > 0.48 and d[1] < 0.14:
+            if d[2] > 0.35 and d[1] < 0.30:
                 continue
             root = skull_c + d * skull_r * 1.02
             # Length falls at sides/back; crown curls stay shorter.
@@ -991,14 +1006,14 @@ def build_character(name, spec, mpfb):
             curves.append((pts, 0.0064 * H / 1.68, 0.0020 * H / 1.68, head_bone, 0.30))
         meshes.append(ribbon_mesh(name + "_hair_cards", "curls", curves))
     if spec["hair_style"] == "sleek_bob":
-        meshes.append(scalp_cap(np.array([1.035, 1.025, 1.035]), math.pi * 0.60, 0.40, material="hair"))
+        meshes.append(scalp_cap(np.array([1.035, 1.025, 1.035]), math.pi * 0.62, 0.15, material="hair"))
         curves = []
         # Curved bob sheets: ribbons follow the skull from crown to jaw,
         # tips curling slightly inward — no flat curtain walls.
         for _ in range(230):
             th = RNG.uniform(0.46, 2 * math.pi - 0.46)
             rad = RNG.uniform(1.04, 1.10)
-            top_y = skull_c[1] + skull_r[1] * RNG.uniform(0.55, 0.92)
+            top_y = skull_c[1] + skull_r[1] * math.sqrt(max(0.05, 1.0 - (math.sin(th) ** 2) * 0.55)) * RNG.uniform(0.82, 0.96)
             length = RNG.uniform(0.105, 0.135) * H
             pts = []
             for i in range(9):
@@ -1008,15 +1023,7 @@ def build_character(name, spec, mpfb):
                                      top_y - length * t,
                                      skull_c[2] + math.cos(th) * skull_r[2] * bulge]))
             curves.append((pts, 0.0085 * H / 1.7, 0.0065 * H / 1.7, head_bone, 0.18))
-        # Fringe: short curved ribbons ending above the brows.
-        for fi in range(34):
-            t = fi / 33
-            x = (t - 0.5) * skull_r[0] * 1.66
-            z_top = skull_c[2] + skull_r[2] * (1.06 - 0.30 * (t - 0.5) ** 2 * 4)
-            top = np.array([x, eye_y + 0.052 * H, z_top])
-            pts = [top + np.array([0, -0.030 * H * k / 4, 0.004 * H * math.sin(k / 4 * math.pi)])
-                   for k in range(5)]
-            curves.append((pts, 0.006 * H / 1.7, 0.005 * H / 1.7, head_bone, 0.18))
+        # No detached fringe ribbons: the lowered scalp-cap edge forms the fringe line.
         meshes.append(ribbon_mesh(name + "_hair_cards", "hair", curves))
     if spec["beard"] > 0:
         curves = []

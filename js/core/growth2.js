@@ -103,13 +103,13 @@ export const t = (lang, key) => (STRINGS[lang] && STRINGS[lang][key]) || STRINGS
 // ---- retention helpers (pure)
 export function nextGoal({ done = {}, bestWave = 0, dailyDone = false, runs = 0 } = {}) {
   const finished = Object.keys(done).filter(k => done[k]).length;
-  if (!finished) return { id: 'first-fight', label: 'Win Level 1 · David', detail: 'Your first fight teaches move, strike, dodge and sling.' };
-  if (finished < 12) return { id: 'campaign', label: `Finish Book I · ${finished}/12 chapters`, detail: 'Strict locking: each victory opens the next battle.' };
-  if (runs < 1) return { id: 'laststand', label: 'Enter Mighty Men: Last Stand', detail: 'How long can you stand? Choose blessings each wave.' };
-  if (!dailyDone) return { id: 'daily', label: 'Play today’s Daily Trial', detail: 'Same seed for everyone today — challenge a friend.' };
-  if (bestWave < 5) return { id: 'wave5', label: 'Reach Wave 5 and face a Champion', detail: 'Extract with honour or risk the run for glory.' };
-  if (finished < 36) return { id: 'books', label: `Continue the Chronicles · ${finished}/36 chapters`, detail: 'Books II–III await: Exodus to New Jerusalem.' };
-  return { id: 'mastery', label: 'Chase 3-star mastery and a new Last Stand record', detail: 'Share your record card and challenge a friend.' };
+  if (!finished) return { finished, id: 'first-fight', label: 'Win Level 1 · David', detail: 'Your first fight teaches move, strike, dodge and sling.' };
+  if (finished < 12) return { finished, id: 'campaign', label: `Finish Book I · ${finished}/12 chapters`, detail: 'Strict locking: each victory opens the next battle.' };
+  if (runs < 1) return { finished, id: 'laststand', label: 'Enter Mighty Men: Last Stand', detail: 'How long can you stand? Choose blessings each wave.' };
+  if (!dailyDone) return { finished, id: 'daily', label: 'Play today’s Daily Trial', detail: 'Same seed for everyone today — challenge a friend.' };
+  if (bestWave < 5) return { finished, id: 'wave5', label: 'Reach Wave 5 and face a Champion', detail: 'Extract with honour or risk the run for glory.' };
+  if (finished < 36) return { finished, id: 'books', label: `Continue the Chronicles · ${finished}/36 chapters`, detail: 'Books II–III await: Exodus to New Jerusalem.' };
+  return { finished, id: 'mastery', label: 'Chase 3-star mastery and a new Last Stand record', detail: 'Share your record card and challenge a friend.' };
 }
 export function masteryTitle(starsTotal = 0) {
   if (starsTotal >= 90) return 'Champion of the Chronicles';

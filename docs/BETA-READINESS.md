@@ -290,7 +290,7 @@ Controller / touch polish:
 
 Save / diagnostics / feedback (beyond P0):
 
-- [ ] **P1-11 · Import UX on phones.** Import uses a file picker
+- [x] **P1-11 · Import UX on phones.** (Paste-text import shipped 2026-12-24, shared decode/confirm/backup path.) Import uses a file picker
   (`js/game.js:95-120`); on WhatsApp-received files / iOS Files this is
   where testers get lost, and there is no paste-text alternative even
   though the format is base64 text (`js/core/save.js:86-92`). Fix: add
