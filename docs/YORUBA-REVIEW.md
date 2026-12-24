@@ -24,7 +24,7 @@ speaker / pastor / hymn-Bible wording check. Watch diacritics (tone
 marks and underdots ẹ ọ ṣ change meaning), loanwords, and Bible/hymn
 phrasing delight wants echoed.
 
-## All 741 keys
+## All 742 keys
 
 | Key | English | Yorùbá (draft) | Delight decision |
 |---|---|---|---|
@@ -122,6 +122,7 @@ phrasing delight wants echoed.
 | `beta.check1` | ☐ Finish one chapter · ☐ Try Last Stand · ☐ Daily Trial | ☐ Parí orí kan · ☐ Gbìyànjú Last Stand · ☐ Ìdánwò ojoojúmọ́ |  |
 | `beta.check2` | ☐ Pause/resume · ☐ Export save · ☐ Rotate / lock phone | ☐ Dúró/tẹ̀síwájú · ☐ Kó ìfipamọ́ jáde · ☐ Yí/ti fóònù |  |
 | `beta.check3` | ☐ Touch or controller · ☐ Note FPS, heat, battery, load time | ☐ Fọwọ́kàn tàbí olùdarí · ☐ Kíyèsí FPS, ooru, bátìrì, àkókò ìgbéwọlé |  |
+| `beta.choose` | Choose… | Yan… |  |
 | `beta.freqEvery` | Every time | Ní gbogbo ìgbà |  |
 | `beta.freqOnce` | Once | Ẹ̀ẹ̀kan |  |
 | `beta.freqSometimes` | Sometimes | Nígbà mìíràn |  |
@@ -774,7 +775,7 @@ phrasing delight wants echoed.
 
 - **Status: DRAFT — shipped as labelled draft, pending delight /
   native-speaker review. Not approved, not final.**
-- Coverage: all 741 dictionary keys listed above.
+- Coverage: all 742 dictionary keys listed above.
 - Next step: delight corrects/approves each row (or marks rows for a
   second native reviewer); approved wording lands in `js/core/i18n.js`
   in a separate reviewed change, then this sheet is regenerated.

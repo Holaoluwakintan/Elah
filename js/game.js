@@ -166,13 +166,22 @@ function writeSave() { if (SAVE_READ_ONLY) { storageFailed('save-read-only', new
 addEventListener('storage',e=>{try{
   if(e.key===null||e.key==='elah-erase-epoch'){location.reload();return;} // clear()/erase-all in another tab: no stale resurrection
   if(e.key===SAVE_KEY){
+    const prev=SAVE;
     if(e.newValue){const c=classifySaveRaw(e.newValue);if(c.kind!=='v2'){location.reload();return;}SAVE=normalizeSave(c.data);}
     else SAVE=normalizeSave({});
     SAVE_READ_ONLY=false;
-    // Refresh the live economy snapshot too: a stale mid-run G must not
-    // resurrect erased/imported coins/armour/upgrades on its next win,
-    // nor clobber legitimate progress earned in the other tab.
-    if(typeof G!=='undefined'){G.coins=SAVE.coins+(G._joshuaBonus||0);G.armour=SAVE.armour;G.up={...SAVE.up};}
+    // Adopt the other tab's banked progress, but a routine write there
+    // must not erase this tab's unbanked mid-run earnings or purchases.
+    // Import/restore/erase reload other tabs via the epoch below, so
+    // preserving the live delta here cannot resurrect replaced progress.
+    if(typeof G!=='undefined'){
+      if(['play','adullam','upgrade','cine'].includes(G.phase)){
+        const bonus=G._joshuaBonus||0;
+        G.coins=SAVE.coins+bonus+((G.coins-bonus)-(prev.coins||0));
+        G.armour=SAVE.armour+(G.armour-(prev.armour||0));
+        const up={...SAVE.up};for(const k of Object.keys(G.up||{}))up[k]=Math.max(up[k]||0,G.up[k]||0);G.up=up;
+      }else{G.coins=SAVE.coins+(G._joshuaBonus||0);G.armour=SAVE.armour;G.up={...SAVE.up};}
+    }
     if(typeof LEVEL!=='undefined'&&typeof G!=='undefined'&&G.phase==='title')LEVEL=(ORD(SAVE.level)&&isOpen(SAVE.level)?SAVE.level:1);
     if(typeof G!=='undefined'&&G.phase==='title'&&typeof renderTitle==='function')renderTitle();
     if(typeof renderMenu==='function')renderMenu(); else if(typeof renderGrowthSummary==='function')renderGrowthSummary();
@@ -232,6 +241,7 @@ function replaceSaveTransaction(nextSave) {
     return false;
   }
   SAVE = normalizeSave(nextSave); SAVE_READ_ONLY = false;
+  try { localStorage.setItem('elah-erase-epoch', String(Date.now()) + '-' + Math.random()); } catch (_) {}
   if (typeof renderRecovery === 'function') renderRecovery();
   return true;
 }
@@ -3368,8 +3378,8 @@ function soundCaption(key,params={},ms=2200){if(!SETTINGS.soundCaptions)return;i
 // word-swap localization, which mangled Yorùbá word order; prompts
 // without a dictionary key stay English rather than half-translated.
 let promptWant = '', promptHeld = false;
-let _lastAnnouncedPrompt='',_lastPromptAnnounceAt=0;function prompt(text) { promptWant = text || ''; const norm=text?text.replace(/[0-9]+(?:\.[0-9]+)?%?/g,'#'):''; if(text&&norm!==_lastAnnouncedPrompt&&Date.now()-_lastPromptAnnounceAt>4000){_lastAnnouncedPrompt=norm;_lastPromptAnnounceAt=Date.now();announceSr('announce.objective',{objective:text});} if(!text)_lastAnnouncedPrompt=''; const p = $('prompt'); if (text && G.seqOn) { promptHeld = true; p.classList.remove('on'); return; } promptHeld = false; if (text) { p.textContent = text; p.classList.add('on'); } else p.classList.remove('on'); }
-function promptKey(key,params={},fallback=''){const text=tx(key,fallback,params);prompt(text);if(!I18N)ensureI18n().then(()=>{if(I18N&&promptWant===text)prompt(tx(key,fallback,params));});}
+let _lastAnnouncedPrompt='',_lastPromptAnnounceAt=0;function prompt(text,urgent=false) { promptWant = text || ''; const norm=text?text.replace(/[0-9]+(?:\.[0-9]+)?%?/g,'#'):''; if(text&&urgent){_lastAnnouncedPrompt=norm;_lastPromptAnnounceAt=Date.now();announceSrText(text,true);}else if(text&&norm!==_lastAnnouncedPrompt&&Date.now()-_lastPromptAnnounceAt>4000){_lastAnnouncedPrompt=norm;_lastPromptAnnounceAt=Date.now();announceSr('announce.objective',{objective:text});} if(!text)_lastAnnouncedPrompt=''; const p = $('prompt'); if (text && G.seqOn) { promptHeld = true; p.classList.remove('on'); return; } promptHeld = false; if (text) { p.textContent = text; p.classList.add('on'); } else p.classList.remove('on'); }
+function promptKey(key,params={},fallback='',urgent=false){const text=tx(key,fallback,params);prompt(text,urgent);if(!I18N)ensureI18n().then(()=>{if(I18N&&promptWant===text)prompt(tx(key,fallback,params),urgent);});}
 function seqBannerDone() { if (!G.seqOn) return; G.seqOn = false; clearTimeout(G.seqT); if (promptHeld && promptWant) prompt(promptWant); promptHeld = false; }
 // Dialog semantics + focus management: modal screens trap Tab, take
 // focus on open and restore it on close. Menu/title are navigation
@@ -3417,12 +3427,13 @@ function topUiScreen() {
   if (!screens.length) return null;
   return screens.sort((a, b) => ((parseInt(getComputedStyle(a).zIndex) || 0) - (parseInt(getComputedStyle(b).zIndex) || 0)) || (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1)).pop();
 }
+function focusVisible(el){if(!el||!el.focus)return;el.focus({preventScroll:true});if(el!==canvas&&el.scrollIntoView)el.scrollIntoView({block:'nearest',inline:'nearest'});}
 function focusFirstIn(root) {
   const items = visibleFocusables(root);
   // Settings/Upgrade open at the top, not on DONE/NEXT WAVE (first gold).
   const target = (root.id === 'settings' || root.id === 'upgrade') ? (items[0] || root)
     : items.find(el => el.classList.contains('gold')) || items[0] || root;
-  if (target && target.focus) target.focus({ preventScroll: true });
+  focusVisible(target);
   return target;
 }
 function show(id, on = true) {
@@ -3449,10 +3460,10 @@ function show(id, on = true) {
     if (top) {
       // Another dialog is still open: focus stays inside it (the
       // opener if it lives there, else its first control).
-      if (back && back.isConnected && top.contains(back) && back.offsetParent !== null) back.focus({ preventScroll: true });
+      if (back && back.isConnected && top.contains(back) && back.offsetParent !== null) focusVisible(back);
       else if (!top.contains(document.activeElement)) focusFirstIn(top);
     } else if (back && back.isConnected && back.offsetParent !== null && !el.contains(back)) {
-      back.focus({ preventScroll: true });
+      focusVisible(back);
     } else {
       const screen = topUiScreen();
       if (screen && screen !== el) focusFirstIn(screen);
@@ -3487,9 +3498,9 @@ function closeHiddenDialog(id, restore = true) {
   if (!was || !restore || !hadFocus) return;
   const top = topDialogEl();
   if (top) {
-    if (back && back.isConnected && top.contains(back) && back.offsetParent !== null) back.focus({ preventScroll: true });
+    if (back && back.isConnected && top.contains(back) && back.offsetParent !== null) focusVisible(back);
     else focusFirstIn(top);
-  } else if (back && back.isConnected && back.offsetParent !== null && !el.contains(back)) back.focus({ preventScroll: true });
+  } else if (back && back.isConnected && back.offsetParent !== null && !el.contains(back)) focusVisible(back);
   else { const screen = topUiScreen(); if (screen) focusFirstIn(screen); }
 }
 // In-game accessible confirm dialog (replaces the native confirm for
@@ -3504,7 +3515,7 @@ function confirmDialog({titleKey,titleFallback,titleParams,textKey,textFallback,
   if(_confirmResolve)return Promise.resolve(false);
   const render=()=>{const t=$('confirm-title'),x=$('confirm-text'),ok=$('confirm-ok'),ca=$('confirm-cancel');if(t)t.textContent=tx(titleKey,titleFallback,titleParams);if(x)x.textContent=tx(textKey,textFallback,textParams);if(ok)ok.textContent=tx(okKey,okFallback,okParams);if(ca)ca.textContent=tx(cancelKey,cancelFallback);};
   render();show('confirm-dialog',true);
-  const cancelBtn=$('confirm-cancel');if(cancelBtn)cancelBtn.focus({preventScroll:true});
+  const cancelBtn=$('confirm-cancel');if(cancelBtn)focusVisible(cancelBtn);
   if(!I18N)ensureI18n().then(()=>{if(_confirmResolve)render();});
   return new Promise(res=>{_confirmResolve=res;const finish=v=>{if(!_confirmResolve)return;_confirmResolve=null;const ok=$('confirm-ok'),ca=$('confirm-cancel');if(ok)ok.onclick=null;if(ca)ca.onclick=null;show('confirm-dialog',false);res(v);};$('confirm-ok').onclick=()=>finish(true);$('confirm-cancel').onclick=()=>finish(false);});
 }
@@ -3531,10 +3542,10 @@ document.addEventListener('keydown', (e) => {
   if (e.repeat && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); e.stopPropagation(); return; }
   if (e.key === 'Tab') {
     const items = visibleFocusables(top);
-    if (!items.length) { e.preventDefault(); top.focus({ preventScroll: true }); return; }
+    if (!items.length) { e.preventDefault(); focusVisible(top); return; }
     const i = items.indexOf(document.activeElement);
     const next = e.shiftKey ? items[(i <= 0 ? items.length : i) - 1] : items[(i + 1) % items.length];
-    e.preventDefault(); e.stopPropagation(); next.focus({ preventScroll: true });
+    e.preventDefault(); e.stopPropagation(); focusVisible(next);
   } else if (e.key === 'Escape') {
     // Escape belongs to the topmost dialog alone: close it if it has a
     // close action, otherwise swallow it — never stack pause over a
@@ -4526,7 +4537,7 @@ function updateBoss(b, dt) {
       if (!pd && d > (MEL ? 2.6 : 3.6)) { const sp = b.isLion ? 3.0 : MEL ? 2.3 : 1.9; b.pos.x += dx / d * sp * dt; b.pos.z += dz / d * (b.isLion ? sp : 1.9) * dt; b.play('Walk_Loop', { ts: 0.75 }); } else b.play('Sword_Idle');
       if (pd) break;
       if (d < (b.slamOff ? b.slamOff + 1.7 : MEL ? 3.8 : 5.2) && b.atkCd <= 0) { b.stalkT = 0; b.state = 'slamWind'; b.st = 0; const sts = b.isLion ? 1.05 : MEL ? 0.62 : 0.5; b.play('Sword_Attack', { loop: false, ts: sts, restart: true, fade: 0.2 }); b.slamDur = b.dur('Sword_Attack') / sts; b.slamT = b.slamDur * 0.5; SFX.roar(); LOG('boss_slam_wind'); }
-      else if ((d > 7.5 || (b.stalkT > 4 && d > 4.5)) && b.chargeCd <= 0) { b.stalkT = 0; b.state = 'chargeWind'; b.st = 0; b.play('Idle_Talking_Loop', { fade: 0.2 }); SFX.roar(); promptKey('prompt.heCharges',{},'HE CHARGES — DODGE!'); LOG('boss_charge_wind'); }
+      else if ((d > 7.5 || (b.stalkT > 4 && d > 4.5)) && b.chargeCd <= 0) { b.stalkT = 0; b.state = 'chargeWind'; b.st = 0; b.play('Idle_Talking_Loop', { fade: 0.2 }); SFX.roar(); promptKey('prompt.heCharges',{},'HE CHARGES — DODGE!',true); LOG('boss_charge_wind'); }
       break;
     }
     case 'slamWind': {
@@ -4547,7 +4558,7 @@ function updateBoss(b, dt) {
         FX.ring.visible = FX.ringFill.visible = false; SFX.slam(); shake(1.0); dustRing(c, 24, 7.5, 6.5); if (gradePass && gradePass.uniforms.uChroma) gradePass.uniforms.uChroma.value = 0.8; flashAt(c.clone().setY(c.y + 0.4), 5, 0.35, 0xffc890);
         for (let i = 0; i < 3; i++) blood(c.clone(), new THREE.Vector3(Math.random() - 0.5, 0, Math.random() - 0.5), 0, 0);
         const pdx = P.pos.x - c.x, pdz = P.pos.z - c.z; if (Math.hypot(pdx, pdz) < RR) damagePlayer(b.isLion ? 28 : L3 ? 30 : 34, c); if (b.isLion) { b.pos.x = c.x; b.pos.z = c.z; } if (L3) for (const a of ALLIES) if (!a.down && Math.hypot(a.pos.x - c.x, a.pos.z - c.z) < RR) hurtAlly(a, 30, c);
-        b.state = 'stunned'; b.st = 0; b.play('Idle_Loop', { ts: 0.35, fade: 0.4 }); if(b.isLion)promptKey('prompt.strikeNow',{},'NOW — STRIKE!');else if(MEL)promptKey('prompt.strikeHim',{},'NOW — STRIKE HIM!');else promptKey('prompt.slingForeheadNow',{},'NOW — SLING HIS FOREHEAD!'); LOG('boss_window', { why: 'slam' }); b.atkCd = 2.2;
+        b.state = 'stunned'; b.st = 0; b.play('Idle_Loop', { ts: 0.35, fade: 0.4 }); if(b.isLion)promptKey('prompt.strikeNow',{},'NOW — STRIKE!',true);else if(MEL)promptKey('prompt.strikeHim',{},'NOW — STRIKE HIM!',true);else promptKey('prompt.slingForeheadNow',{},'NOW — SLING HIS FOREHEAD!',true); LOG('boss_window', { why: 'slam' }); b.atkCd = 2.2;
       }
       break;
     }
@@ -4561,7 +4572,7 @@ function updateBoss(b, dt) {
       b.pos.addScaledVector(b.cdir, (MEL ? 10.5 : 12) * dt); shake(0.12);
       if (!b.hitP && Math.hypot(P.pos.x - b.pos.x, P.pos.z - b.pos.z) < 1.7) { b.hitP = true; damagePlayer(25, b.pos); P.vel.addScaledVector(b.cdir, 10); }
       const out = b.pos.x < ARENA.x0 + 1.5 || b.pos.x > ARENA.x1 - 1.5 || b.pos.z < ARENA.z0 + 1.5 || b.pos.z > ARENA.z1 - 1.5 || collide(b.pos, 0.9);
-      if (b.st > 1.5 || out) { b.state = 'dazed'; b.st = 0; b.chargeCd = 4.6 + Math.random() * 2; SFX.slam(); shake(0.5); flashAt(b.pos.clone().setY(b.pos.y + 1), 3, 0.3, 0xffd6a0); b.play('Hit_Head', { loop: false, ts: 0.5, restart: true, fade: 0.1 }); if(!b.isLion&&!MEL)promptKey('prompt.slingForehead',{},'HE STUMBLES — SLING HIS FOREHEAD!');else if(b.isLion)promptKey('prompt.dazedStrike',{},'IT IS DAZED — STRIKE!');else promptKey('prompt.stumblesStrikeHim',{},'HE STUMBLES — STRIKE HIM!'); LOG('boss_window', { why: 'charge' }); }
+      if (b.st > 1.5 || out) { b.state = 'dazed'; b.st = 0; b.chargeCd = 4.6 + Math.random() * 2; SFX.slam(); shake(0.5); flashAt(b.pos.clone().setY(b.pos.y + 1), 3, 0.3, 0xffd6a0); b.play('Hit_Head', { loop: false, ts: 0.5, restart: true, fade: 0.1 }); if(!b.isLion&&!MEL)promptKey('prompt.slingForehead',{},'HE STUMBLES — SLING HIS FOREHEAD!',true);else if(b.isLion)promptKey('prompt.dazedStrike',{},'IT IS DAZED — STRIKE!',true);else promptKey('prompt.stumblesStrikeHim',{},'HE STUMBLES — STRIKE HIM!',true); LOG('boss_window', { why: 'charge' }); }
       break;
     }
     case 'dazed': if (b.st > 1.1 && b.curName !== 'Idle_Loop') b.play('Idle_Loop', { ts: 0.35, fade: 0.4 }); if (b.st > 2.9 * (b.winK || 1)) { b.state = 'stalk'; prompt(''); } break;
@@ -4603,7 +4614,7 @@ function updateBoss(b, dt) {
         SFX.sling && SFX.sling(); SFX.roar && SFX.roar();
         flashAt(throwPos, 2.5, 0.3, 0xff6600);
         dmgText(throwPos.clone().setY(throwPos.y + 0.5), 'HURLED!', 'crit');
-        promptKey('prompt.dodgeNow',{},'INCOMING — DODGE!');soundCaption('caption.incomingAttack');
+        promptKey('prompt.dodgeNow',{},'INCOMING — DODGE!',true);soundCaption('caption.incomingAttack');
         b.stoneThrowCd = 4.5 + Math.random() * 2.0;
         LOG('boss_stone_throw');
       }
@@ -4634,7 +4645,7 @@ function updateAngel(dt) {
   if (!A.healed && A.t > 1.1) {
     A.healed = true; const st = STATS(); const gain = st.maxHp - P.hp; P.hp = st.maxHp; dmgText(P.pos.clone().setY(P.pos.y + 2.3), '+' + Math.round(gain), 'heal'); flashAt(P.pos.clone().setY(P.pos.y + 1.2), 6, 0.6, 0xfff0c0); SFX.win();
     for (const e of G.enemies) if (e.alive) { const dir = e.pos.clone().sub(P.pos).setY(0).normalize(); e.vel.addScaledVector(dir, 12); e.state = 'hit'; e.st = 0; e.stun = 2.2; e.play('Hit_Chest', { loop: false, restart: true }); releaseAttackToken(e); }
-    if (G.boss && G.boss.alive && G.boss.state !== 'intro') { const b = G.boss; b.vel.addScaledVector(b.pos.clone().sub(P.pos).setY(0).normalize(), 6); b.state = 'dazed'; b.st = 0; b.play('Hit_Head', { loop: false, ts: 0.5, restart: true }); if(LEVEL===3)promptKey('prompt.stumblesStrikeHim',{},'HE STUMBLES — STRIKE HIM!');else promptKey('prompt.slingForehead',{},'HE STUMBLES — SLING HIS FOREHEAD!'); }
+    if (G.boss && G.boss.alive && G.boss.state !== 'intro') { const b = G.boss; b.vel.addScaledVector(b.pos.clone().sub(P.pos).setY(0).normalize(), 6); b.state = 'dazed'; b.st = 0; b.play('Hit_Head', { loop: false, ts: 0.5, restart: true }); if(LEVEL===3)promptKey('prompt.stumblesStrikeHim',{},'HE STUMBLES — STRIKE HIM!',true);else promptKey('prompt.slingForehead',{},'HE STUMBLES — SLING HIS FOREHEAD!',true); }
     if (P.state === 'hit' || P.state === 'dead') P.state = 'idle';
     for (const a of ALLIES) if (a.down) a.st = 99;
     if (ESC && G.stage === 'escape') for (const h of ESC.hunters) if (h.pos.distanceTo(P.pos) < 16) { h.state = 'stun'; h.st = 0; h.stun = 3.2; h.vel.addScaledVector(h.pos.clone().sub(P.pos).setY(0).normalize(), 9); h.play('Hit_Head', { loop: false, restart: true }); }
@@ -4912,7 +4923,7 @@ function relicPanel() {
   const flow = G.flowId || 0;
   return new Promise(res => {
     const owned = G.relics || [];
-    const pool = RELIC_DEFS.filter(r => !owned.includes(r.id) && (!G.nonCombat || ['goliath_helm','armor_light','samuels_oil','ten_strings'].includes(r.id)));
+    const pool = RELIC_DEFS.filter(r => !owned.includes(r.id) && (!G.nonCombat || ['goliath_helm','armor_light','samuels_oil'].includes(r.id)));
     if (pool.length === 0) { res(); return; }  // all relics collected
     const picks = pool.sort(() => Math.random() - 0.5).slice(0, Math.min(2, pool.length));
 
@@ -5283,7 +5294,7 @@ function resetRun(full) {
   P.obj.visible = true; P.cineAnim = null; P.keepPose = false; P.poseT = 0; P.bound = false;
   if (LEVEL === 2 && P.cords) { P.hasJaw = true; P.weapon.visible = true; P.cords.forEach(c => c.visible = false); }
   P.hp = STATS().maxHp; P.state = 'idle'; P.pos.set(0, 0, LEVEL === 3 ? 11 : LEVEL === 2 ? 6 : 10); if (WORLD === 'temple') P.pos.set(0, 0, 5); ground(P); P.yaw = Math.PI; P.play('Idle_Loop', { restart: true }); CAM.yaw = 0;
-  if (LEVEL === 3) spawnAllies(LOWQ ? 3 : 4); else if (LEVEL === 5) spawnAllies(LOWQ ? 2 : 3); else if (LEVEL === 6) spawnAllies(3); else if (LEVEL === 7) spawnAllies(4); else if (LEVEL === 8) spawnAllies(3); else if (LEVEL>=13) spawnAllies(3); else clearAllies();
+  if (LEVEL === 3) spawnAllies(LOWQ ? 3 : 4); else if (LEVEL === 5) spawnAllies(LOWQ ? 2 : 3); else if (LEVEL === 6) spawnAllies(3); else if (LEVEL === 7) spawnAllies(4); else if (LEVEL === 8) spawnAllies(3); else if (LEVEL>=13&&!growthChapter(LEVEL)?.nonCombat) spawnAllies(3); else clearAllies();
 }
 function fade(on, color = '#000', ms = 650) { const f = $('fade'); f.style.background = color; f.style.transitionDuration = ms + 'ms'; f.style.opacity = on ? 1 : 0; return sleep(ms + 30); }
 // ====================================================================================================
@@ -7291,7 +7302,7 @@ async function startEndlessHorde(mode='laststand',seed=null,challenge=null,varia
 }
 async function runEndlessLoop(){
   while(G.isEndless&&G.phase!=='lost'){
-    const plan=endlessWavePlan(G.endlessSeed,G.hordeWave,G.weeklyBossKind,G.endlessMode==='weekly'?G.weeklyModifier:null);G.waveModifier=plan.modifier;G.wave=G.hordeWave;G.phase='play';cvOnWaveStart();
+    const plan=endlessWavePlan(G.endlessSeed,G.hordeWave,G.weeklyBossKind,G.endlessMode==='weekly'?G.weeklyModifier:null,G.endlessVariant);G.waveModifier=plan.modifier;G.wave=G.hordeWave;G.phase='play';cvOnWaveStart();
     const rank=getHordeRank(G.kills);
     const variant=endlessVariant(G.endlessVariant);$('wave').textContent=`${G.endlessMode==='daily'?tx('endless.dailyTag','DAILY')+' · '+variant.short:G.endlessMode==='weekly'?tx('endless.weeklyBossTag','WEEKLY BOSS'):variant.short} · ${tx('endless.wave','Wave '+G.hordeWave,{wave:G.hordeWave}).toUpperCase()}${plan.boss?' · '+tx('endless.championTag','CHAMPION'):plan.elite?' · '+tx('endless.eliteTag','ELITE'):''} · ${plan.modifier.toUpperCase()} · ${tx('endless.score','Score').toUpperCase()} ${endlessScore().toLocaleString()}`;announceSr('announce.wave',{wave:G.hordeWave});soundCaption('caption.horn');if(plan.boss)announceSrText(tx('endless.championWave','A champion comes — hold your ground!'),true); if(variant.id==='dagon'){shake(.35);toastText(tx('toast.pillarsTremble','The pillars tremble — keep moving!'),1800);} if(variant.id==='jericho')toastText('Dust falls from the broken wall.',1600);
     toast(`<b>${plan.name}</b><br>${plan.modifier} · Rank: <i>${rank.title}</i>`,2800);SFX.horn();

@@ -369,7 +369,7 @@ test('in-game confirm dialog + first-run flash warning', async () => {
   assert.match(game, /'paused', 'confirm-dialog'\]/);
   assert.match(game, /'confirm-dialog': 'confirm-cancel'/);
   // Safe choice takes initial focus; opener focus restored via show().
-  assert.match(game, /const cancelBtn=\$\('confirm-cancel'\);if\(cancelBtn\)cancelBtn\.focus/);
+  assert.match(game, /const cancelBtn=\$\('confirm-cancel'\);if\(cancelBtn\)focusVisible\(cancelBtn\)/);
   assert.match(game, /show\('confirm-dialog',false\);res\(v\);/);
   // Reset/import/erase all route through it with localized copy keys.
   for (const key of ['menu.resetConfirm', 'settings.importConfirm', 'settings.eraseConfirm', 'dialog.cancel']) {
@@ -478,7 +478,7 @@ test('lb/mp hidden dialogs are in focus-trap handling', async () => {
   assert.match(html, /id="mp-modal"[^>]*tabindex="-1"/);
   // Open takes focus + remembers opener; close restores it.
   assert.match(game, /function openHiddenDialog\(id\) \{[\s\S]*?_focusReturn\[id\] = document\.activeElement[\s\S]*?focusFirstIn\(el\);/);
-  assert.match(game, /function closeHiddenDialog\(id, restore = true\) \{[\s\S]*?back\.focus\(\{ preventScroll: true \}\)/);
+  assert.match(game, /function closeHiddenDialog\(id, restore = true\) \{[\s\S]*?focusVisible\(back\)/);
   // Keydown trap prefers an open hidden dialog; Escape clicks its close button.
   assert.match(game, /function topDialogEl\(\)\{[\s\S]*?_dialogStack[\s\S]*?HIDDEN_DIALOG_IDS/);
   assert.match(game, /'lb-modal': 'lb-close', 'mp-modal': 'mp-btn-close'/);
@@ -854,7 +854,7 @@ test('§41 instruction i18n + hold/auto-lock + setup + text scale + one-hand+lar
   const css = fs.readFileSync(new URL('../style.css', import.meta.url), 'utf8');
   const groups = ['prompt.', 'toast.', 'liveops.', 'feats.', 'feat.', 'upgrade.'];
   for (const g of groups) assert.ok(Object.keys(STRINGS.en).some(k => k.startsWith(g)), g);
-  assert.equal(Object.keys(STRINGS.en).length, 741); // 730 at §50 + 11 §51 HUD/settings keys
+  assert.equal(Object.keys(STRINGS.en).length, 742); // 730 at §50 + 11 §51 HUD/settings keys
   assert.deepEqual(Object.keys(STRINGS.yo).sort(), Object.keys(STRINGS.en).sort());
   for (const k of ['settings.play','settings.controls','settings.graphicsSound','settings.setupBanner','settings.textScale','settings.holdAttack','settings.autoLock','settings.touchOneRightLarge','settings.touchOneLeftLarge','liveops.title','feats.title','upgrade.title','toast.lockOff','prompt.slingForeheadNow']) {
     assert.ok(STRINGS.en[k] && STRINGS.yo[k] && STRINGS.yo[k] !== STRINGS.en[k], k);

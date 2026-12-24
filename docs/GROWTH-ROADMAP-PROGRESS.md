@@ -1431,3 +1431,35 @@ code, not a public-online launch.
   refs, P0-6, Android/signing/store, Yorùbá native review, human/
   device/SR/balance, history, online launch. Online hidden/disabled;
   nothing merged, deployed, signed, submitted, spent or contacted.
+
+
+### §52 — audit batch: beta triage, enclosed endless, a11y, server guards (2026-12-24)
+- Beta: category/severity/frequency start at a neutral Choose… option
+  (742 keys, Yorùbá DRAFT); structured choices set triage severity
+  floors (blank Crash/Save/Softlock + Blocks me = S0, Controls + Blocks
+  me = S1), join the dedupe fingerprint, and markdown/CSV output keeps
+  report ID, player category/severity/frequency, game wave and the full
+  multi-word boss name.
+- Gameplay/environment: Lions' Den and Dagon's House endless waves now
+  spawn on deterministic slots inside the den/temple instead of the
+  open-field jog-in coordinates outside the walls (Daily/Weekly spawn
+  positions change for those two variants; open variants unchanged).
+  Stephen's non-combat chapter spawns no combat allies, and the
+  Ten-Stringed Harp (stagger-only, no stagger source) leaves the
+  non-combat relic pool.
+- Save/accessibility: another tab's routine save write preserves this
+  tab's unbanked mid-run coins/armour/upgrades while adopting banked
+  progress; import/restore writes the erase epoch so other tabs reload
+  instead of resurrecting replaced progress. Keyboard dialog focus
+  scrolls the focused control into view, timed boss dodge/strike
+  prompts announce assertively without the objective throttle, and
+  portrait Settings segment controls wrap instead of clipping.
+- Security (online still hidden/disabled): pipelined frames after a
+  strike-close can no longer create permanent zombie rooms, existing
+  WebSocket clients are closed on the next message after instance-lock
+  loss, and an admin-blocked connected player is removed and closed on
+  their next room-scoped message.
+- Still delight/human: hosting/multi-instance, character commission/
+  refs, P0-6, Android/signing/store, Yorùbá native review, human/
+  device/SR/balance, history, online launch. Online hidden/disabled;
+  nothing merged, deployed, signed, submitted, spent or contacted.

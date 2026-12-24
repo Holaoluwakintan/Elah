@@ -17,7 +17,7 @@ export function dateKey(date=new Date()){return date.toISOString().slice(0,10)}
 export function dailySeed(date=new Date()){return `elah-daily-${dateKey(date)}`}
 export function blessingChoices(seed,wave,owned=[],nonCombat=false){const rng=seededRng(`${seed}:blessing:${wave}`);const pool=BLESSINGS.filter(b=>(!nonCombat||!['might','swift'].includes(b.id))&&(!(Array.isArray(owned)&&owned.includes(b.id))||['heal','spoils','endure'].includes(b.id)));const out=[];while(out.length<3&&pool.length){out.push(pool.splice(Math.floor(rng()*pool.length),1)[0])}return out}
 export const ENDLESS_MODIFIERS=['None','Swift host','Armoured host','Archers’ rain','Champion’s pride','Dust storm'];
-export function endlessWavePlan(seed,wave,bossKind=null,forcedModifier=null){
+export function endlessWavePlan(seed,wave,bossKind=null,forcedModifier=null,variantId=null){
   const rng=seededRng(`${seed}:wave:${wave}`);const boss=wave%5===0, elite=wave%3===0&&!boss;
   const count=boss?5:Math.min(18,4+Math.floor(wave*1.35)+(elite?2:0));const list=[];
   if(boss){list.push([bossKind||(wave<=5?'goliath':wave<=10?'ched':'egypt'),0,-32]);for(let i=0;i<4;i++)list.push([i%2?'archer':'captain',(i%2?1:-1)*(8+i*3),-27-i*2])}
@@ -29,6 +29,17 @@ export function endlessWavePlan(seed,wave,bossKind=null,forcedModifier=null){
     :wave<3?'None':ENDLESS_MODIFIERS[Math.floor(rng()*(ENDLESS_MODIFIERS.length-1))+1];
   if(modifier==='Archers’ rain'&&!boss){
     for(let i=0;i<list.length;i++)if(i%2===0&&list[i][0]!=='captain')list[i][0]='archer';
+  }
+  // Lions' Den and Dagon's House are enclosed rooms: the open-field
+  // jog-in coordinates would leave the whole wave outside the walls,
+  // untargetable and walking through stone. Remap only those variants
+  // to deterministic inside slots (den radius < 14; temple clear of the
+  // middle pillars at x ±1.15, z -2.5 and of the player at z 5).
+  if(variantId==='lions'||variantId==='dagon'){
+    for(let i=0;i<list.length;i++){
+      list[i][1]=variantId==='lions'?((i%5)-2)*4.5:[-6,-3,3,6][i%4];
+      list[i][2]=variantId==='lions'?-10+Math.floor(i/5)*4.5:-7.5+Math.floor(i/4)*3.3;
+    }
   }
   return {wave,boss,elite,modifier,list,name:`${boss?'CHAMPION':elite?'ELITE':'MIGHTY MEN'} WAVE ${wave}`};
 }

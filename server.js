@@ -1304,6 +1304,8 @@ function createElahServer(options = {}) {
   }
 
   function handleWsMessage(client, msg) {
+    if (client.closed) return;
+    if (!onlineReady()) return closeWS(client, 1013);
     if (!isPlainObject(msg) || typeof msg.type !== 'string') return wsError(client, 'Invalid message');
     const ip = client.ip;
     const limited = (key, limit, windowMs) => !limiter.hit(`ws:${key}:${ip}:${client.playerId}`, limit, windowMs).ok;
@@ -1421,6 +1423,11 @@ function createElahServer(options = {}) {
     if (!room || !room.players.has(client.playerId)) return wsError(client, 'Join a room first');
     const player = room.players.get(client.playerId);
     if (player.client !== client) return wsError(client, 'Stale connection');
+    if (moderation.isBlocked({ name: player.name, sessionId: player.sessionId }, now())) {
+      removePlayer(room, player, 'blocked');
+      client.roomCode = null;
+      return closeWS(client, 1008);
+    }
 
     // Sequenced gameplay intents: duplicates/replays are dropped without
     // applying twice. Sequence is checked after schema validation so a
@@ -1794,6 +1801,7 @@ function createElahServer(options = {}) {
     const decoder = new TextDecoder('utf-8', { fatal: true });
 
     socket.on('data', chunk => {
+      if (client.closed) return;
       client.lastSeen = now();
       buffer = Buffer.concat([buffer, chunk]);
       // A TCP chunk may coalesce many legal small frames; cap each frame
@@ -1862,7 +1870,7 @@ function createElahServer(options = {}) {
         catch { return closeWS(client, 1007); }
         let msg;
         try { msg = JSON.parse(text); }
-        catch { wsError(client, 'Invalid JSON'); continue; }
+        catch { wsError(client, 'Invalid JSON'); if (client.closed) return; continue; }
         try { handleWsMessage(client, msg); }
         catch (e) { log.error('WS handler error:', e && e.message); wsError(client, 'Internal error'); }
         if (client.closed) return;

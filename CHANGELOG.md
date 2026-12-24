@@ -6,6 +6,20 @@ every store upload and never decreases. The service-worker cache name
 embeds the version so PWA updates cannot be trapped on a stale build.
 
 ## 2.0.0 — unreleased (roadmap Phases 0–10 + growth build, 2026-12-23)
+- Audit batch §52 (2026-12-24): beta category/severity/frequency start
+  unchosen, structured choices set triage severity floors and dedupe
+  identity, and triage output keeps report ID, player fields, game wave
+  and full boss name; Lions' Den and Dagon endless waves spawn inside
+  their enclosed arenas instead of outside the walls; Stephen endures
+  without combat allies and Ten-Stringed Harp leaves the non-combat
+  relic pool; another tab's routine save no longer erases unbanked
+  mid-run economy, while import/restore reloads other tabs; keyboard
+  dialog focus scrolls into view, timed boss prompts announce urgently
+  to screen readers, and portrait Settings controls wrap instead of
+  clipping (742 keys, Yorùbá DRAFT). Dev-online server: pipelined
+  frames after strike-close cannot create zombie rooms, lock loss
+  closes existing sockets, and admin-blocked connected players are
+  ejected. Online remains hidden/disabled.
 - Audit batch §51 (2026-12-24): Reduce Flashes alone now caps flash
   sprites and suppresses sparks; growth/endless boss HUD shows, names,
   badges and hides correctly and the Samson finale bar reads as pillar

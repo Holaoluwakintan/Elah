@@ -48,7 +48,7 @@ export function parseReport(raw) {
     dateTime: grab(/date\/time:\s*([^\s·]+)/),
     wave: grab(/wave:\s*([^\s·]+)/),
     endlessVariant: grab(/endless variant:\s*([^\s·]+)/),
-    boss: grab(/boss:\s*([^\s·]+)/),
+    boss: grab(/boss:\s*([^·\n]+?)(?:\s*· boss phase:|\s*·|$)/m),
     fps: Number(grab(/fps:\s*(\d+)/)) || null,
     dpr: grab(/DPR:\s*([\d.]+)/),
     frameP95: grab(/frame median\/p95\/long\/worst:\s*[\d.]+\/([\d.]+)\//),
@@ -91,12 +91,44 @@ export function classify(report) {
   if (/seizure|epilep|migraine|made me (sick|dizzy|vomit)/i.test(hay)) {
     return { category: 'accessibility', severity: 'S0' };
   }
+  let result = null;
   for (const [category, severity, re] of RULES) {
-    if (re.test(hay)) return { category, severity };
+    if (re.test(hay)) { result = { category, severity }; break; }
   }
-  if (report.errors && report.errors !== 'none captured') return { category: 'error-log', severity: 'S1' };
-  if (report.fps !== null && report.fps > 0 && report.fps < 20) return { category: 'performance', severity: 'S1' };
-  return { category: 'unclassified', severity: 'S2' };
+  if (!result && report.errors && report.errors !== 'none captured') result = { category: 'error-log', severity: 'S1' };
+  if (!result && report.fps !== null && report.fps > 0 && report.fps < 20) result = { category: 'performance', severity: 'S1' };
+  if (!result) result = { category: 'unclassified', severity: 'S2' };
+  // The in-game structured choices set a floor: a blank "Crash/freeze /
+  // Blocks me" report is still an S0 even when the words are praise or
+  // absent. Free text and captured errors can always escalate above it.
+  const playerCategory = String(report.category ?? '').trim().toLowerCase();
+  const playerSeverity = String(report.playerSeverity ?? '').trim().toLowerCase();
+  const structured = {
+    'crash/freeze': ['crash/softlock', 'S0'],
+    'softlock/stuck': ['crash/softlock', 'S0'],
+    'save/progress': ['save/progress', 'S0'],
+    controls: ['controls', 'S1'],
+    performance: ['performance', 'S1'],
+    accessibility: ['accessibility', 'S1'],
+    visual: ['visual', 'S2'],
+    audio: ['audio', 'S2'],
+    'story/text': ['story/text', 'S2'],
+    'difficulty/balance': ['balance/difficulty', 'S2'],
+    other: ['other', 'S2'],
+  }[playerCategory];
+  if (structured && playerSeverity) {
+    const rank = { S0: 0, S1: 1, S2: 2, S3: 3 };
+    let floor = structured[1];
+    if (playerSeverity === 'annoying' && rank[floor] < 2) floor = 'S2';
+    if (playerSeverity === 'minor' || playerSeverity === 'suggestion') floor = 'S3';
+    if (playerSeverity === 'blocks me' || rank[floor] < rank[result.severity] ||
+        result.category === 'unclassified' || result.category === 'suggestion') {
+      if (rank[floor] <= rank[result.severity] || result.category === 'unclassified') {
+        return { category: structured[0], severity: floor };
+      }
+    }
+  }
+  return result;
 }
 
 export function fingerprint(report) {
@@ -106,7 +138,7 @@ export function fingerprint(report) {
   const words = String(report.feedback ?? '').toLowerCase()
     .replace(/[^\p{L}\p{N} ]/gu, '').split(/\s+/).filter(Boolean).slice(0, 12).join(' ');
   const basis = words.length >= 12 ? words : `${words}|${report.errors ?? ''}|${report.version ?? ''}`;
-  const norm = `${report.level}|${report.stage}|${basis}`;
+  const norm = `${report.level}|${report.stage}|${report.category ?? ''}|${report.playerSeverity ?? ''}|${report.frequency ?? ''}|${basis}`;
   return createHash('sha256').update(norm).digest('hex').slice(0, 10);
 }
 
@@ -123,7 +155,7 @@ export function triage(reports, { wave = 1, start = 1 } = {}) {
     const duplicateOf = seen.get(fp) || '';
     if (!duplicateOf) seen.set(fp, id);
     return {
-      id, reportId:r.reportId||'', playerCategory:r.category||'', playerSeverity:r.playerSeverity||'', frequency:r.frequency||'', wave, build: r.version || '?', level: r.level || '-', stage: r.stage || '-',
+      id, reportId:r.reportId||'', playerCategory:r.category||'', playerSeverity:r.playerSeverity||'', frequency:r.frequency||'', wave, gameWave:r.wave||'-', build: r.version || '?', level: r.level || '-', stage: r.stage || '-',
       fps: r.fps, quality: r.quality || '-', screen: r.screen || '-', touch: r.touch || '-', dpr: r.dpr || '-', frameP95: r.frameP95 || '-', settings: r.settings || '', standalone: r.standalone || '-', input: r.input || '-', endlessVariant: r.endlessVariant || '-', boss: r.boss || '-',
       category, severity, fingerprint: fp, duplicateOf,
       status: duplicateOf ? 'duplicate' : 'new',
@@ -134,7 +166,7 @@ export function triage(reports, { wave = 1, start = 1 } = {}) {
 
 export function formatRows(rows, format = 'md') {
   if (format === 'json') return JSON.stringify(rows, null, 2);
-  const cols = ['id', 'build', 'level', 'stage', 'fps', 'quality', 'screen', 'category', 'severity', 'status', 'duplicateOf', 'summary'];
+  const cols = ['id', 'reportId', 'wave', 'gameWave', 'build', 'level', 'stage', 'playerCategory', 'playerSeverity', 'frequency', 'boss', 'fps', 'quality', 'screen', 'category', 'severity', 'status', 'duplicateOf', 'summary'];
   if (format === 'csv') {
     const esc = (v) => { let t = String(v ?? ''); if (/^[=+\-@\t\r]/.test(t)) t = "'" + t; return `"${t.replace(/"/g, '""')}"`; }; // CSV formula-injection guard
     return [cols.join(','), ...rows.map((r) => cols.map((c) => esc(r[c])).join(','))].join('\n');

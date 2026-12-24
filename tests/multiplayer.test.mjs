@@ -796,3 +796,45 @@ test('§51 resume cannot bypass a name block by supplying a clean name', async t
   assert.equal(room.players.get(idB).connected, false, 'blocked slot stays disconnected');
   assert.equal(room.players.get(idB).name, 'Bob');
 });
+
+
+test('§52 pipelined frames after strike-close cannot create a zombie room', async t => {
+  const ctx = await startApp(t, CFG, { t: Date.now() });
+  const cookie = await guestCookie(ctx);
+  const a = await wsConnect(ctx, { cookie });
+  t.after(() => a.destroy());
+  const frames = [];
+  const frame = text => {
+    const data = Buffer.from(text);
+    const mask = Buffer.from([1, 2, 3, 4]);
+    const masked = Buffer.from(data.map((b, i) => b ^ mask[i % 4]));
+    return Buffer.concat([Buffer.from([0x81, 0x80 | data.length]), mask, masked]);
+  };
+  for (let i = 0; i < 5; i++) frames.push(frame('not json'));
+  frames.push(frame(JSON.stringify({ type: 'create_room', name: 'Ghost', mode: 'pvp', level: 1, hero: 'david', visibility: 'public' })));
+  a.socket.write(Buffer.concat(frames));
+  await sleep(250);
+  assert.equal(ctx.app.rooms.size, 0, 'no zombie room after strike-close');
+  assert.equal(ctx.app.wsClients.size, 0, 'closed client cleaned up');
+});
+
+test('§52 lock loss and admin block eject connected players', async t => {
+  const { ctx, a, b, code, idB } = await pair(t);
+  ctx.app.moderation.addAction({ action: 'block', targetName: 'Bob', at: ctx.nowRef.t });
+  b.send({ type: 'update_lobby', hero: 'jael' });
+  await sleep(200);
+  const room = ctx.app.rooms.get(code);
+  assert.ok(!room || !room.players.has(idB), 'blocked connected player removed');
+  assert.equal(b.closed, true, 'blocked connected player socket closed');
+
+  const cookie = await guestCookie(ctx);
+  const c = await wsConnect(ctx, { cookie });
+  t.after(() => c.destroy());
+  c.send({ type: 'create_room', name: 'Carol', mode: 'pvp', level: 1, hero: 'david', visibility: 'private' });
+  await c.waitFor(m => m.type === 'room_joined');
+  ctx.app.instanceLock.held = false;
+  c.send({ type: 'chat', text: 'still here?' });
+  await sleep(200);
+  assert.equal(c.closed, true, 'lock loss closes existing WS clients on next message');
+  assert.ok(!a.messages.some(m => m.type === 'chat' && m.text === 'still here?'));
+});

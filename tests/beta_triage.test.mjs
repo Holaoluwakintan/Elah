@@ -128,3 +128,36 @@ test('§51 diagnostics report id survives redaction; game phase not boss phase',
   assert.equal(parsed.level, '34');
   assert.ok(redact(raw).includes('20261224-2058-AB12'));
 });
+
+
+test('§52 structured beta choices set severity floor and dedupe identity', () => {
+  const mk = (category, severity, feedback) => [
+    'ELAH WARRIOR beta report',
+    'report id: 20261224-2200-AB12',
+    'version: 2.0.0-beta.1 · chapters: 36',
+    'date/time: 2026-12-24T21:00:00.000Z · wave: 9 · endless variant: lions · boss: Goliath of Gath · boss phase: 2',
+    `category: ${category} · severity: ${severity} · frequency: Every time`,
+    'level/world: 1/elah · phase: play · stage: duel · chapters done: 0/36',
+    'errors: none captured',
+    `feedback: ${feedback}`,
+  ].join('\n');
+  for (const category of ['Crash/freeze', 'Save/progress', 'Softlock/stuck']) {
+    assert.equal(classify(parseReport(mk(category, 'Blocks me', '(none written)'))).severity, 'S0', category);
+  }
+  assert.equal(classify(parseReport(mk('Crash/freeze', 'Blocks me', 'great game, love it'))).severity, 'S0');
+  assert.equal(classify(parseReport(mk('Controls', 'Blocks me', 'please look'))).severity, 'S1');
+  assert.equal(classify(parseReport(mk('Visual', 'Suggestion', 'great game, love it'))).severity, 'S3');
+  const rows = triage([
+    mk('Crash/freeze', 'Blocks me', '(none written)'),
+    mk('Save/progress', 'Blocks me', '(none written)'),
+    mk('Controls', 'Blocks me', '(none written)'),
+  ], { wave: 3, start: 1 });
+  assert.deepEqual(rows.map(r => r.status), ['new', 'new', 'new']);
+  assert.equal(rows[0].boss, 'Goliath of Gath');
+  assert.equal(rows[0].gameWave, '9');
+  const md = formatRows(rows, 'md');
+  for (const field of ['20261224-2200-AB12', 'Crash/freeze', 'Blocks me', 'Every time', 'Goliath of Gath']) {
+    assert.ok(md.includes(field), `markdown missing ${field}`);
+  }
+  assert.ok(formatRows(rows, 'csv').includes('"Goliath of Gath"'));
+});

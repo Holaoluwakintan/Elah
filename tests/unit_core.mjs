@@ -686,7 +686,7 @@ test('classifySaveRaw: corrupt/future v2 never falls back to stale v1',()=>{
   const game=fs.readFileSync(new URL('../js/game.js',import.meta.url),'utf8');
   assert.match(game,/SAVE_READ_ONLY = true/,'future save read-only');
   assert.match(game,/quarantine.*-quarantine.*i === 1/s,'quarantine slots beyond first');
-  assert.match(game,/G\.coins=SAVE\.coins;G\.armour=SAVE\.armour/,'cross-tab economy refresh');
+  assert.match(game,/prev\.coins/,'cross-tab preserves unbanked delta'); assert.match(game,/elah-erase-epoch.*Math\.random/,'import/restore reloads other tabs');
   assert.match(game,/elah-erase-epoch/,'erase broadcast to other tabs');
   assert.match(game,/newer version of ELAH/,'future import refused');
 });
@@ -907,7 +907,7 @@ test('§51 audit: flash, boss HUD, non-combat pools, execution, env, focus', () 
   assert.match(game, /if\(!B2UI\)\$\('bname'\)\.textContent/);
   assert.match(game, /\(G\.boss\|\|G\.growthBossRef\)/);
   // Non-combat relics cannot damage/kill or be wholly dead picks.
-  assert.match(game, /\['goliath_helm','armor_light','samuels_oil','ten_strings'\]/);
+  assert.match(game, /\['goliath_helm','armor_light','samuels_oil'\]/); assert.ok(!game.includes("['goliath_helm','armor_light','samuels_oil','ten_strings']"));
   assert.ok(!game.includes("['goliath_helm','armor_light','samuels_oil','ten_strings','elijah_chariot']"));
   // Execution/kill idempotence and environment restore.
   assert.match(game, /if\(!e\|\|!e\.alive\)return;/);
@@ -929,4 +929,33 @@ test('§51 audit: flash, boss HUD, non-combat pools, execution, env, focus', () 
   assert.match(game, /COPY BLOCKED — REPORT DOWNLOADED/);
   // Erase asks worker to repopulate instead of deleting pinned shell.
   assert.match(game, /type:'ELAH_REPRECACHE'/);
+});
+
+
+test('§52 enclosed endless spawns, Stephen alone, urgent prompts, visible focus', () => {
+  for (const wave of [1, 5, 9, 10, 20]) {
+    for (const [, x, z] of endlessWavePlan('seed', wave, null, null, 'lions').list) {
+      assert.ok(Math.hypot(x, z) < 14, `lions wave ${wave} spawn ${x},${z} inside den`);
+    }
+    for (const [, x, z] of endlessWavePlan('seed', wave, null, null, 'dagon').list) {
+      assert.ok(Math.abs(x) <= 7 && z >= -8 && z <= 8, `dagon wave ${wave} spawn ${x},${z} inside temple`);
+      assert.ok(Math.hypot(x - 1.15, z + 2.5) > 1 && Math.hypot(x + 1.15, z + 2.5) > 1, 'clear of middle pillars');
+    }
+  }
+  assert.deepEqual(endlessWavePlan('seed', 5), endlessWavePlan('seed', 5, null, null, 'laststand'));
+  const game = fs.readFileSync(new URL('../js/game.js', import.meta.url), 'utf8');
+  const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const css = fs.readFileSync(new URL('../style.css', import.meta.url), 'utf8');
+  assert.match(game, /LEVEL>=13&&!growthChapter\(LEVEL\)\?\.nonCombat\) spawnAllies\(3\)/);
+  assert.match(game, /endlessWavePlan\([^)]*G\.endlessVariant\)/);
+  assert.match(game, /function prompt\(text,urgent=false\)/);
+  assert.match(game, /announceSrText\(text,true\)/);
+  for (const key of ['prompt.heCharges', 'prompt.slingForehead', 'prompt.dodgeNow']) {
+    assert.ok(game.includes(`promptKey('${key}'`) && game.includes(`,true)`), `${key} urgent`);
+  }
+  assert.match(game, /function focusVisible\(el\)/);
+  assert.match(game, /scrollIntoView\(\{block:'nearest',inline:'nearest'\}\)/);
+  assert.match(game, /focusVisible\(next\)/);
+  assert.equal((html.match(/<option value="" data-beta-i18n="beta\.choose">Choose…<\/option>/g) || []).length, 3);
+  assert.match(css, /@media \(max-width:520px\)\{\.srow\{flex-wrap:wrap\}/);
 });
