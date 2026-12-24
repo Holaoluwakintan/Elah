@@ -45,7 +45,19 @@ function forbiddenInBundle(rel, { includeRealismDev = false } = {}) {
   if (r === 'build-manifest.json') return false; // the bundle's own manifest
   const ext = (r.match(/\.[a-z0-9]+$/i) || [''])[0].toLowerCase();
   if (!ALLOWED_EXTENSIONS.has(ext)) return true;
-  if (/^(audio|assets)\/.*\.(html|json|txt)$/i.test(r) && r !== 'audio/narration/manifest.json') return true; // stray docs/data in runtime asset dirs (narration manifest is runtime data)
+  // Directory+extension allowlist (§49): a stray HTML/JS/JSON in the
+  // wrong tree must not ship same-origin. HTML only known root pages,
+  // JS only js/vendor/sw, JSON only manifests, text/icon only credits/root.
+  const rootPages = new Set(['index.html','credits.html','realism.html','dev-arena.html','realism-replacement.html','moderation-dev.html','character-compare.html']);
+  if (ext === '.html' && !rootPages.has(r)) return true;
+  if (ext === '.js' && !(r === 'sw.js' || r.startsWith('js/') || r.startsWith('vendor/'))) return true;
+  if (ext === '.json' && !(r === 'audio/narration/manifest.json')) return true;
+  if (ext === '.txt' && r !== 'credits.txt') return true;
+  if (ext === '.ico' && r !== 'favicon.ico') return true;
+  if (ext === '.css' && !(r === 'style.css' || r === 'realism.css' || r === 'moderation-dev.css')) return true;
+  if (ext === '.svg' && !(r === 'icon.svg' || r.startsWith('assets/'))) return true;
+  if (ext === '.webmanifest' && r !== 'manifest.webmanifest') return true;
+  if (/^(audio|assets)\/.*\.(html|json|txt)$/i.test(r) && r !== 'audio/narration/manifest.json') return true;
   if (/^(server|scripts|android|docs|tests|\.github)\//.test(r)) return true;
   if (r === 'server.js' || r === 'package.json' || r === 'package-lock.json') return true;
   if (/(^|\/)\./.test(r)) return true; // dotfiles/dot-dirs (.env, .git, ...)

@@ -88,3 +88,10 @@ test('bundle builders refuse to follow symlinks out of the repo', () => {
     assert.match(read(rel), /planBundleSource/, rel);
   }
 });
+
+test('§49 directory+extension allowlist: stray html/js/json/svg cannot ship', () => {
+  for (const rel of ['js/evil.html','js/notes.txt','js/secret.json','vendor/config.json','assets/evil.js','audio/evil.js','assets/icon.ico','js/icon.svg','vendor/page.html'])
+    assert.equal(forbiddenInBundle(rel), true, rel);
+  for (const rel of ['index.html','credits.html','js/game.js','vendor/three.module.min.js','sw.js','audio/narration/manifest.json','icon.svg','assets/card.svg'])
+    assert.equal(forbiddenInBundle(rel), false, rel);
+});

@@ -200,3 +200,22 @@ test('PWA fetch: /healthz and /api/ are never handled or cached', async()=>{
     assert.equal(responded,null,`${url} must bypass the service worker`);
   }
 });
+
+test('§49 pinned precache hit fetches nothing; lazy JS never runtime-cached', async()=>{
+  const handlers={};const puts=[];let fetches=0;
+  const cache={addAll:async()=>{},add:async()=>{},keys:async()=>[],delete:async()=>true,
+    match:async req=>{const k=typeof req==='string'?req:req.url;return k.includes('hero2')||k.includes('game.js')?new Response('cached'):null;},
+    put:async(req)=>{puts.push(typeof req==='string'?req:req.url);}};
+  const self={addEventListener:(n,f)=>handlers[n]=f,skipWaiting:async()=>{},clients:{claim:async()=>{}},
+    location:{origin:'https://elah.test'},registration:{scope:'https://elah.test/'}};
+  vm.runInNewContext(fs.readFileSync(new URL('../sw.js',import.meta.url),'utf8'),
+    {self,caches:{open:async()=>cache,keys:async()=>[],delete:async()=>true},URL,Response,Headers,
+     Request:class{constructor(url,opts){this.url=url;this.cache=opts&&opts.cache}},
+     fetch:async()=>{fetches++;return new Response('net',{status:200});}});
+  const get=async url=>{let p;handlers.fetch({request:{method:'GET',mode:'cors',url,headers:new Headers()},respondWith:x=>p=x});return p;};
+  assert.equal(await (await get('https://elah.test/assets/hero2.glb')).text(),'cached');
+  assert.equal(fetches,0,'pinned hit must not fetch (metered data)');
+  await get('https://elah.test/js/net.js');
+  await new Promise(r=>setTimeout(r,10));
+  assert.deepEqual(puts,[],'lazy JS must not mix into versioned cache');
+});

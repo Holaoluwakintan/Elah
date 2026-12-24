@@ -837,3 +837,18 @@ test('client batch: modal/input/endless/MP/leaderboard/clip invariants', () => {
   // Spoils pool merge
   assert.match(game, /merge the value into a live spoil/, 'spoils pool exhaustion preserves economy');
 });
+
+test('§49 audit: Adullam movement/teardown, audio/WebGL, flash/SR, erase/invite', () => {
+  const game = fs.readFileSync(new URL('../js/game.js', import.meta.url), 'utf8');
+  const css = fs.readFileSync(new URL('../style.css', import.meta.url), 'utf8');
+  assert.match(game, /G\.phase === 'play' \|\| G\.phase === 'adullam'/, 'hub movement input allowed');
+  assert.match(game, /Full combat teardown: abandoned enemies/, 'enterAdullam tears down combat');
+  assert.match(game, /webgl-create-failed/, 'WebGL creation failure has UI/report path');
+  assert.match(game, /AU\.ctx\.state === 'suspended'\) AU\.ctx\.resume/, 'audioInit resumes suspended ctx');
+  assert.match(game, /KISHON\.lightning\.intensity = SETTINGS\.flashReduction/, 'Kishon honours flash reduction');
+  assert.match(game, /_lastPromptAnnounceAt/, 'volatile prompt SR announcements throttled');
+  assert.match(game, /fetch\('\/api\/session',\{method:'DELETE'/, 'erase-all deletes session cookie server-side');
+  assert.match(game, /caches\.delete\(k\)/, 'erase-all clears SW caches');
+  assert.match(css, /#prompt\{[^}]*max-width:92vw[^}]*white-space:normal/, 'prompt wraps within viewport');
+  assert.match(css, /#sound-caption\{[^}]*bottom:calc\(18% \+ 84px\)/, 'caption clears toast');
+});

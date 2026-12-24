@@ -391,7 +391,7 @@ let LEVEL = LQO ? LQO.run : (BOT ? 1 : (ORD(SAVE.level) && isOpen(SAVE.level) ? 
 const $ = (id) => document.getElementById(id);
 const isTouch = matchMedia('(pointer:coarse)').matches || 'ontouchstart' in window;
 const canvas = $('c');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false });
+let renderer; try { renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false }); } catch (e) { captureLocalError('webgl-create-failed', e); const lt=$('ltext'); if(lt){lt.innerHTML='';const msg=document.createElement('div');msg.textContent='Graphics could not start on this device (WebGL unavailable). Your progress save is kept in this browser. Try reloading, or copy an error report for support.';const retry=document.createElement('button');retry.className='gold';retry.textContent='RELOAD GAME';retry.onclick=()=>location.reload();const copy=document.createElement('button');copy.className='ghost';copy.textContent='COPY ERROR REPORT';copy.onclick=async()=>{try{await navigator.clipboard.writeText(betaDiagnostics());}catch(_){}};lt.append(msg,retry,copy);} throw e; }
 let DPR = Math.min(window.devicePixelRatio || 1, QP[QUALITY].dpr);
 renderer.setPixelRatio(DPR);
 renderer.setSize(innerWidth, innerHeight, false);
@@ -1414,13 +1414,13 @@ function updateWorld(dt) {
     KISHON.lightningT -= dt;
     if (KISHON.lightningT <= 0) {
       // Flash: 3-beat lightning bolt
-      KISHON.lightning.intensity = 180 + Math.random() * 80;
-      bloomPulse(2.0, 0.12);
+      KISHON.lightning.intensity = SETTINGS.flashReduction ? 12 : 180 + Math.random() * 80;
+      if (!SETTINGS.flashReduction) bloomPulse(2.0, 0.12);
       KISHON.lightningT = 2.5 + Math.random() * 5;
       setTimeout(() => { if (KISHON && KISHON.lightning) KISHON.lightning.intensity = 0; }, 80);
       setTimeout(() => {
         if (KISHON && KISHON.lightning) {
-          KISHON.lightning.intensity = 120;
+          KISHON.lightning.intensity = SETTINGS.flashReduction ? 8 : 120;
           setTimeout(() => { if (KISHON && KISHON.lightning) KISHON.lightning.intensity = 0; }, 55);
         }
       }, 200);
@@ -2600,7 +2600,8 @@ function updateDmg(dt) {
 // ------------------------------------------------------------------ audio (synthesised, no files)
 const AU = { ctx: null, on: (() => { try { return localStorage.getItem('elah-mute') !== '1'; } catch (e) { return true; } })(), master: null };
 function audioInit() {
-  if (AU.ctx || (BOT && !Q.has('sound'))) return; try { AU.ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return; }
+  if (AU.ctx) { if (AU.ctx.state === 'suspended') AU.ctx.resume().catch(() => {}); return; }
+  if (BOT && !Q.has('sound')) return; try { AU.ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return; }
   const c = AU.ctx; AU.master = c.createGain(); AU.master.gain.value = 0.6 * SETTINGS.sfx; AU.master.connect(c.destination);
   AU.musicOut = c.createGain(); AU.musicOut.gain.value = SETTINGS.music; AU.musicOut.connect(c.destination); ensureNarrationManifest(); if (window.requestIdleCallback) requestIdleCallback(loadSamples, { timeout: 2000 }); else setTimeout(loadSamples, 800);
   const len = c.sampleRate * 2, buf = c.createBuffer(1, len, c.sampleRate), d = buf.getChannelData(0); for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1; AU.noise = buf;
@@ -3352,7 +3353,7 @@ function soundCaption(key,params={},ms=2200){if(!SETTINGS.soundCaptions)return;i
 // word-swap localization, which mangled Yorùbá word order; prompts
 // without a dictionary key stay English rather than half-translated.
 let promptWant = '', promptHeld = false;
-let _lastAnnouncedPrompt='';function prompt(text) { promptWant = text || ''; if(text&&text!==_lastAnnouncedPrompt){_lastAnnouncedPrompt=text;announceSr('announce.objective',{objective:text});} if(!text)_lastAnnouncedPrompt=''; const p = $('prompt'); if (text && G.seqOn) { promptHeld = true; p.classList.remove('on'); return; } promptHeld = false; if (text) { p.textContent = text; p.classList.add('on'); } else p.classList.remove('on'); }
+let _lastAnnouncedPrompt='',_lastPromptAnnounceAt=0;function prompt(text) { promptWant = text || ''; const norm=text?text.replace(/[0-9]+(?:\.[0-9]+)?%?/g,'#'):''; if(text&&norm!==_lastAnnouncedPrompt&&Date.now()-_lastPromptAnnounceAt>4000){_lastAnnouncedPrompt=norm;_lastPromptAnnounceAt=Date.now();announceSr('announce.objective',{objective:text});} if(!text)_lastAnnouncedPrompt=''; const p = $('prompt'); if (text && G.seqOn) { promptHeld = true; p.classList.remove('on'); return; } promptHeld = false; if (text) { p.textContent = text; p.classList.add('on'); } else p.classList.remove('on'); }
 function promptKey(key,params={},fallback=''){const text=tx(key,fallback,params);prompt(text);if(!I18N)ensureI18n().then(()=>{if(I18N&&promptWant===text)prompt(tx(key,fallback,params));});}
 function seqBannerDone() { if (!G.seqOn) return; G.seqOn = false; clearTimeout(G.seqT); if (promptHeld && promptWant) prompt(promptWant); promptHeld = false; }
 // Dialog semantics + focus management: modal screens trap Tab, take
@@ -3659,13 +3660,13 @@ function updatePlayer(dt) {
   const p = P, st = STATS(); p.st += dt; p.slingCd = Math.max(0, (p.slingCd || 0) - dt); const ox = p.pos.x, oz = p.pos.z;
   if (p.state !== 'push' && !p.keepPose) p.poseT = 0;
   if (G.phase === 'play' && !p.bound) gainSpirit((LEVEL === 2 ? 1.5 : 0.8) * dt);
-  const iv = (G.phase === 'play' && p.state !== 'cine') ? inputVec() : { x: 0, z: 0, m: 0 };
+  const iv = ((G.phase === 'play' || G.phase === 'adullam') && p.state !== 'cine' && !G.cine) ? inputVec() : { x: 0, z: 0, m: 0 };
   p.vel.multiplyScalar(Math.pow(0.002, dt));
-  const canAct = G.phase === 'play' && !G.cine;
+  const canAct = (G.phase === 'play' || G.phase === 'adullam') && !G.cine; const canCombat = G.phase === 'play' && !G.cine;
   switch (p.state) {
     case 'idle': case 'move': {
       if (G.stage === 'escape' && ESC) { escapeControl(p, iv, dt, canAct); break; }
-      if (canAct && take('execute')) {
+      if (canCombat && take('execute')) {
         IN.q.execute = -9;
         if (typeof tryExecute === 'function' && tryExecute()) break;
       }
@@ -3673,11 +3674,11 @@ function updatePlayer(dt) {
       // Previously startPush was only reachable via a sling press while
       // already holding push, so the advertised control did nothing and
       // the finale could stall indefinitely (reproduced 2026-12-22).
-      if (canAct && LEVEL === 2 && G.fin && !G.fin.collapsing && pushHeld() && nearSpot()) { startPush(); break; }
+      if (canCombat && LEVEL === 2 && G.fin && !G.fin.collapsing && pushHeld() && nearSpot()) { startPush(); break; }
       if (canAct && take('parry', 0.35)) { startParry(); break; }
       if (canAct && take('dodge', 0.35)) { startDodge(iv); break; }
       if (canAct && takeAttack(0.35)) { startAttack(); break; }
-      if (canAct && take('sling', 0.35)) {
+      if (canCombat && take('sling', 0.35)) {
         if (G.spirit >= spiritCost() && trySpirit()) break;
         if (LEVEL === 2 && G.fin && !G.fin.collapsing && pushHeld() && nearSpot()) { startPush(); break; }
         if (LEVEL !== 2 && p.slingCd <= 0) { startSling(); break; }
@@ -7921,7 +7922,7 @@ $('btn-pause').onclick = () => togglePause();
 $('btn-resume').onclick = () => togglePause(false);
 $('btn-restart').onclick = () => { location.reload(); };
 $('btn-menu').onclick = () => { location.href = location.pathname + (BOT ? '?bot' : ''); };
-$('btn-mute').onclick = () => { AU.on = !AU.on; $('btn-mute').classList.toggle('off', !AU.on); if (AU.wind) AU.wind.g.gain.value = AU.on ? 0.05 : 0; musicMute(AU.on); try { localStorage.setItem('elah-mute', AU.on ? '0' : '1'); } catch (e) { } };
+$('btn-mute').onclick = () => { AU.on = !AU.on; if (AU.on) audioInit(); $('btn-mute').classList.toggle('off', !AU.on); if (AU.wind) AU.wind.g.gain.value = AU.on ? 0.05 : 0; musicMute(AU.on); try { localStorage.setItem('elah-mute', AU.on ? '0' : '1'); } catch (e) { } };
 $('btn-mute').classList.toggle('off', !AU.on);
 // Lifecycle (Phase 9): hiding the app pauses play and silences audio so
 // music never plays over another app; returning resumes the audio clock
@@ -7932,7 +7933,7 @@ function lifecycleHide() {
   if (AU.ctx && AU.ctx.state === 'running') AU.ctx.suspend().catch(() => {});
 }
 function lifecycleShow() {
-  if (AU.ctx && AU.ctx.state === 'suspended' && AU.on) AU.ctx.resume().catch(() => {});
+  if (AU.ctx && AU.ctx.state === 'suspended') AU.ctx.resume().catch(() => {}); // gains enforce mute; a suspended clock must never strand unmute
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden) lifecycleHide(); else lifecycleShow(); });
 addEventListener('pagehide', lifecycleHide);
@@ -8240,7 +8241,7 @@ const bImport = $('set-import-save'); if (bImport) bImport.onclick = importSave;
 const bImportPaste = $('set-import-paste'); if (bImportPaste) bImportPaste.onclick = () => importSaveText(($('save-paste') && $('save-paste').value) || '');
 $('set-narr').onclick = () => { if (!NARRATOR_RECORDINGS_AVAILABLE) return; SETTINGS.narr = !SETTINGS.narr; saveSettings(); if (!SETTINGS.narr) narrStop(); renderSettings(); };
 const eraseAllElahData=()=>{for(const store of [localStorage,sessionStorage]){try{for(let i=store.length-1;i>=0;i--){const k=store.key(i);if(k&&/^elah(?:[-_]|$)/.test(k))store.removeItem(k);}}catch(e){}}};
-if($('set-erase-all'))$('set-erase-all').onclick=async()=>{if(!(await confirmDialog({titleKey:'settings.eraseAll',titleFallback:'ERASE ALL DATA ON THIS DEVICE',textKey:'settings.eraseConfirm',textFallback:'Erase ALL ELAH data on this device, including progress, settings, names and block/mute lists? Export a save first if needed. This cannot be undone.',okKey:'settings.eraseAll',okFallback:'ERASE ALL DATA ON THIS DEVICE'})))return;eraseAllElahData();try{localStorage.setItem('elah-erase-epoch',String(Date.now()));}catch(e){}location.href=location.pathname;};
+if($('set-erase-all'))$('set-erase-all').onclick=async()=>{if(!(await confirmDialog({titleKey:'settings.eraseAll',titleFallback:'ERASE ALL DATA ON THIS DEVICE',textKey:'settings.eraseConfirm',textFallback:'Erase ALL ELAH data on this device, including progress, settings, names and block/mute lists? Export a save first if needed. This cannot be undone.',okKey:'settings.eraseAll',okFallback:'ERASE ALL DATA ON THIS DEVICE'})))return;eraseAllElahData();try{await fetch('/api/session',{method:'DELETE',headers:{'x-elah-client':'1'}});}catch(e){}try{if(window.caches){for(const k of await caches.keys())if(k.startsWith('elah-'))await caches.delete(k);}}catch(e){}try{localStorage.setItem('elah-erase-epoch',String(Date.now()));}catch(e){}location.href=location.pathname;};
 $('btn-reset').onclick = async e => { e.preventDefault(); if (!(await confirmDialog({titleKey:'menu.resetProgress',titleFallback:'Reset progress',textKey:'menu.resetConfirm',textFallback:'Reset all saved progress? Export a backup first if you may want it back. Choose Cancel to open Save Backup. This cannot be undone.',okKey:'menu.resetProgress',okFallback:'Reset progress'}))) { openSettings('menu'); const ex=$('set-export-save'); if(ex){ex.scrollIntoView({block:'center'});ex.focus();} return; } try { for (const k of [SAVE_KEY, SAVE_KEY_V1, SAVE_BACKUP_KEY, SAVE_PRESERVED_META_KEY]) localStorage.removeItem(k); for (let i=localStorage.length-1;i>=0;i--){const k=localStorage.key(i);if(k&&k.startsWith(SAVE_KEY+'-quarantine'))localStorage.removeItem(k);} localStorage.setItem('elah-erase-epoch',String(Date.now())); } catch (e) { } location.href = location.pathname; };
 
 // QA hook
@@ -9788,7 +9789,7 @@ let mpSelectedLevel = 1;
 let _mpUiInitDone = false, _mpUiInitBusy = false;
 async function initMultiplayerUI() {
   const btnMp = $('btn-mp');
-  if (!FEATURES.multiplayer) { if (btnMp) btnMp.classList.add('hidden'); return; }
+  if (!FEATURES.multiplayer) { if (btnMp) btnMp.classList.add('hidden'); try { if (location.hash.startsWith('#coop=')) history.replaceState(null, '', location.pathname + location.search); } catch (e) {} return; }
   if (_mpUiInitDone || _mpUiInitBusy) return;
   _mpUiInitBusy = true;
   try {
@@ -11704,6 +11705,17 @@ async function enterAdullam(fromWin = false) {
   show('upgrade', false);
   show('card', false);
 
+  // Full combat teardown: abandoned enemies/boss/projectiles must not
+  // keep simulating in the sanctuary (reproduced §49).
+  clearDead(); if (G.boss) { G.boss.remove(); if (G.boss.marker) scene.remove(G.boss.marker); G.boss = null; }
+  for (const b of (G.extraBosses || [])) { b.remove(); if (b.marker) scene.remove(b.marker); } G.extraBosses = [];
+  clearCaptives(); clearAllies(); escClear(); cineClear(); clearChariots();
+  for (const x of spoils) { x.live = false; x.count = 0; x.m.visible = false; }
+  for (const x of arrows) { x.life = 0; x.m.visible = false; }
+  for (const x of stones) { x.life = 0; x.hostile = false; x.m.visible = false; }
+  G.angel = null; if (typeof ANGEL !== 'undefined' && ANGEL) ANGEL.obj.visible = false; if (typeof FX !== 'undefined' && FX.pillar) FX.pillar.visible = false;
+  G.fin = null; G.stage = null; G.objective = null; G.growthBossRef = null; G.nonCombat = false; G.slow = 1; G.slowT = 0; G.hitstop = 0; prompt('');
+  document.body.classList.remove('cine','escape','vision','dark');
   LEVEL = 1;
   UPG = UPG1; if (!fromWin && G.coins === 0 && G.armour === 0 && !Object.values(G.up).some(v => v > 0)) { G.coins = SAVE.coins; G.armour = SAVE.armour; G.up = Object.assign(UP0(), SAVE.up); }
   buildWorld('adullam');

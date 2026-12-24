@@ -377,7 +377,7 @@ function createElahServer(options = {}) {
       `${SESSION_COOKIE}=${token}`, 'Path=/', 'HttpOnly', 'SameSite=Lax',
       `Max-Age=${Math.floor(SESSION_TTL_MS / 1000)}`,
     ];
-    if (isHttps(req)) attrs.push('Secure');
+    if (isHttps(req) || (config.publicOrigin && config.publicOrigin.startsWith('https:')) || config.allowedOrigins.some(o => o.startsWith('https:'))) attrs.push('Secure');
     res.setHeader('Set-Cookie', attrs.join('; '));
     return payload;
   }
@@ -533,7 +533,7 @@ function createElahServer(options = {}) {
         return sendJson(req, res, 200, { guest: true, expiresAt: new Date(session.exp).toISOString() });
       }
       if (route === 'DELETE /api/session') {
-        res.setHeader('Set-Cookie', `${SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`);
+        res.setHeader('Set-Cookie', `${SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${(isHttps(req) || (config.publicOrigin && config.publicOrigin.startsWith('https:'))) ? '; Secure' : ''}`);
         return sendJson(req, res, 200, { ok: true });
       }
       if (route === 'GET /api/leaderboard') {
@@ -581,7 +581,7 @@ function createElahServer(options = {}) {
         const entry = {
           id: crypto.randomBytes(12).toString('base64url'),
           name: input.name, hero: input.hero, level: input.level,
-          kills: input.kills, time: input.time, verified: true,
+          kills: input.kills, time: input.time, verified: false, plausible: true,
           date: new Date(now()).toISOString().slice(0, 10),
         };
         const rank = store.submitScore(entry, nonceHash, run.exp, now());

@@ -211,7 +211,7 @@ class LeaderboardStore {
       .slice(0, clampLimit(limit, 50, 500))
       .map(s => ({
         name: s.name, hero: s.hero, level: s.level, kills: s.kills,
-        time: s.time, verified: true, date: s.date,
+        time: s.time, verified: false, plausible: true, date: s.date,
       }));
   }
   adminListScores(limit = 200) {

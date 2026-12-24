@@ -163,17 +163,22 @@ self.addEventListener('fetch', e => {
       }
       // Range miss: serve the network range now, and cache the full file
       // in the background so offline replay works. Never cache a 206.
-      if (!pinned && typeof e.waitUntil === 'function') {
+      if (!pinned && /\/(audio|assets)\//.test(url.pathname) && typeof e.waitUntil === 'function') {
         e.waitUntil(fetch(key).then(async res => {
           if (res && res.status === 200) { await cache.put(key, res.clone()); await trimRuntimeCache(cache); }
         }).catch(() => {}));
       }
       return fetch(e.request);
     }
+    // Pinned precache hit: serve cache only. Fetching anyway wasted
+    // metered data on every load (hero GLB/game.js/three) and the
+    // response was deliberately discarded (§49).
+    if (pinned && cached) return cached;
+    const runtimeCacheable = !pinned && /\/(audio|assets)\//.test(url.pathname) && !/\.(?:js|html|json)$/i.test(url.pathname);
     const net = fetch(e.request).then(async res => {
-      // Precached shell paths are never re-put (old worker must not
-      // overwrite its versioned precache with next-deploy assets).
-      if (!pinned && res.status === 200) {
+      // Runtime-cache media/assets only: lazy JS (net.js) must never
+      // mix a next-deploy module into this worker's versioned cache.
+      if (runtimeCacheable && res.status === 200) {
         try { await cache.put(key, res.clone()); await trimRuntimeCache(cache); } catch (err) { /* quota */ }
       }
       return res;

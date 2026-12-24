@@ -107,3 +107,8 @@ test('triage/formatRows survive hostile and malformed input', () => {
   const big = parseReport('feedback: ' + 'x'.repeat(500_000));
   assert.ok(big.feedback.length <= 200_000);
 });
+
+test('§49 redact invite fragments, challenge/group codes, cookies, phones', () => {
+  const out = redact('https://elah.test/#coop=ABCD2345 ELAH1.abcDEF123 ELAHG1.xyz789 elah_session=abc.def X-ELAH-Admin: hunter2 call (0803) 123-4567');
+  for (const leak of ['ABCD2345','abcDEF123','xyz789','abc.def','hunter2','0803']) assert.ok(!out.includes(leak), leak + ' leaked: ' + out);
+});

@@ -6,6 +6,15 @@ every store upload and never decreases. The service-worker cache name
 embeds the version so PWA updates cannot be trapped on a stale build.
 
 ## 2.0.0 — unreleased (roadmap Phases 0–10 + growth build, 2026-12-23)
+- Audit batch §49 (2026-12-24): Cave of Adullam hub movement/action
+  restored and entering it fully tears down abandoned combat; SW pinned
+  precache hits fetch nothing (metered-data saving) and lazy JS is never
+  runtime-cached into the versioned cache; audio resume and WebGL
+  creation-failure recovery; prompt wrapping, caption/toast separation,
+  Kishon flash-reduction and volatile-prompt SR throttling; leaderboard
+  scores honestly `verified:false, plausible:true`, HTTPS-origin session
+  cookie Secure, bundle directory+extension allowlist, erase-all session/
+  cache cleanup, beta-triage redaction and invite-hash stripping.
 - i18n batch (2026-12-24): boss-pattern names/tells/champion toasts,
   Samson counsel/finale/toasts/action aria/Spirit status, escape
   instruction/tips/buttons/toasts and growth-card

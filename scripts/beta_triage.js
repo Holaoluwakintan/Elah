@@ -22,10 +22,13 @@ export function redact(text) {
     .replace(/\b[A-Fa-f0-9]{32,}\b/g, '[hex redacted]')
     // URLs carrying a query string may embed tokens/codes; keep the host path.
     .replace(/(https?:\/\/[^\s?#]{1,500})\?[^\s]{0,2000}/gi, '$1?[redacted]')
+    .replace(/(https?:\/\/[^\s#]{1,500})#[^\s]{0,2000}/gi, '$1#[redacted]')
+    .replace(/\bELAHG?1\.[A-Za-z0-9._~+/-]{4,2000}/g, '[code redacted]')
+    .replace(/\b(elah_session|x-elah-admin|cookie|set-cookie)\s*[:=]\s*\S{1,500}/gi, '$1: [redacted]')
     .replace(/[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]{1,255}\.[A-Za-z]{2,24}/g, '[email redacted]')
     // Phone-like runs only: >=10 digits, and never an ISO date (diagnostics
     // date/time must survive triage; the old pattern ate 2026-12-23).
-    .replace(/\+?\d[\d\s-]{8,}\d/g, (m) =>
+    .replace(/\+?\(?\d[\d\s().-]{8,}\d/g, (m) =>
       (/^\d{4}-\d{2}-\d{2}/.test(m) || m.replace(/\D/g, '').length < 10) ? m : '[number redacted]');
 }
 

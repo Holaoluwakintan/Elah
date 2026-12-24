@@ -1353,3 +1353,21 @@ code, not a public-online launch.
   evidence, character commission route, P0-6 freeze/version/link.
   Public online remains hidden/disabled; nothing merged, deployed,
   signed, submitted, spent or contacted; no character tweaking.
+
+### §49 — audit batch: Adullam, SW data, recovery, a11y, security honesty (2026-12-24)
+- Adullam hub movement/action restored (was immobile, zones unreachable);
+  entering hub tears down enemies/boss/extraBosses/captives/allies/ESC/
+  cine/chariots/projectiles/spoils/angel/objective.
+- SW pinned precache hit returns cache with zero fetch; runtime cache
+  media/assets only, lazy JS never mixes next-deploy into version cache.
+- AudioContext resume on init/unmute/show; WebGL creation failure shows
+  reload/copy-report instead of infinite loading.
+- Prompt wraps within 92vw, sound caption clears toast, Kishon lightning
+  honours flash reduction, volatile countdown prompts SR-throttled.
+- Leaderboard `verified:false, plausible:true`; Secure cookie when
+  configured origin is HTTPS; bundle directory+extension allowlist;
+  erase-all deletes session + elah caches; triage redacts invite
+  fragments/codes/cookies/phones; coop hash stripped when MP disabled.
+- Still delight/human: multi-instance/hosting, Yorùbá native review,
+  human/device/SR/balance, character commission/refs, P0-6, Android,
+  history, online launch. Online hidden; nothing merged/deployed.
