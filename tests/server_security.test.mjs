@@ -416,3 +416,27 @@ test('missing or unstripped public bundle fails closed, never falls back to sour
   assert.ok(app.staticRoot.endsWith(path.join('elah-warrior', 'dist-web')) || app.staticRoot.endsWith('dist-web'), app.staticRoot);
   await app.shutdown();
 });
+
+test('leaderboard covers all 36 chapters (Books II-III run token + score)', async t => {
+  const nowRef = { t: Date.now() };
+  const ctx = await startApp(t, {}, nowRef);
+  const cookie = await guestCookie(ctx);
+  assert.equal((await api(ctx, 'POST', '/api/runs', { body: { level: 37 }, cookie })).res.status, 400);
+  const run = await api(ctx, 'POST', '/api/runs', { body: { level: 36 }, cookie });
+  assert.equal(run.res.status, 201);
+  nowRef.t += 65_000;
+  // Client submits first token of chapter name ("New Jerusalem" -> "new").
+  const ok = await api(ctx, 'POST', '/api/score', {
+    body: { name: 'Delight', hero: 'new', level: 36, kills: 14, time: 60, token: run.json.token }, cookie });
+  assert.equal(ok.res.status, 201);
+  const board = await api(ctx, 'GET', '/api/leaderboard?level=36');
+  assert.equal(board.res.status, 200); assert.equal(board.json.scores.length, 1);
+  assert.equal((await api(ctx, 'GET', '/api/leaderboard?level=37')).res.status, 400);
+  // Stephen (34) is non-combat: kill-heavy claims are implausible.
+  const run34 = await api(ctx, 'POST', '/api/runs', { body: { level: 34 }, cookie });
+  nowRef.t += 65_000;
+  assert.equal((await api(ctx, 'POST', '/api/score', {
+    body: { name: 'Delight', hero: 'stephen', level: 34, kills: 40, time: 60, token: run34.json.token }, cookie })).res.status, 403);
+  assert.equal((await api(ctx, 'POST', '/api/score', {
+    body: { name: 'Delight', hero: 'stephen', level: 34, kills: 0, time: 60, token: run34.json.token }, cookie })).res.status, 201);
+});

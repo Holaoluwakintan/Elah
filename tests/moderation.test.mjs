@@ -102,3 +102,27 @@ test('admin API is 404 unless local opt-in + token; reports persist and actions 
   assert.ok(after.scoreFlags['score-1']);
   await sleep(10);
 });
+
+test('admin API rate-limits auth guessing and audits successful mutations', async t => {
+  const ctx = await startApp(t, { moderationAdmin: true, adminToken: ADMIN, adminAuthRateLimit: 3, adminRateLimit: 50 });
+  for (let i = 0; i < 3; i++)
+    assert.equal((await fetch(ctx.base + '/api/admin/moderation', { headers: { 'X-ELAH-Admin': 'wrong-token-wrong-token-wrong-token-1' } })).status, 404);
+  const limited = await fetch(ctx.base + '/api/admin/moderation', { headers: { 'X-ELAH-Admin': 'wrong-token-wrong-token-wrong-token-1' } });
+  assert.equal(limited.status, 429); assert.ok(limited.headers.get('retry-after'));
+  // Correct token still works (separate bucket) and mutations are audited.
+  const headers = { 'X-ELAH-Admin': ADMIN, Origin: ctx.origin, 'X-ELAH-Client': '1', 'Content-Type': 'application/json' };
+  const mute = await fetch(ctx.base + '/api/admin/moderation/action', {
+    method: 'POST', headers, body: JSON.stringify({ action: 'mute', targetName: 'Bob', minutes: 5, note: 'test' }) });
+  assert.equal(mute.status, 201);
+  const snap = await (await fetch(ctx.base + '/api/admin/moderation', { headers })).json();
+  assert.equal(snap.audit.length, 1);
+  assert.equal(snap.audit[0].action, 'mute'); assert.match(snap.audit[0].detail, /Bob/);
+  assert.ok(!JSON.stringify(snap.audit).includes(ADMIN));
+  // Audit survives reopen; pre-audit stores (no audit key) still load.
+  const reopened = new ModerationStore(ctx.dataDir);
+  assert.equal(reopened.snapshot().audit.length, 1);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'elah-mod-old-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(dir, 'moderation.json'), JSON.stringify({ version: 1, reports: [], actions: [], scoreFlags: {} }));
+  assert.deepEqual(new ModerationStore(dir).snapshot().audit, []);
+});

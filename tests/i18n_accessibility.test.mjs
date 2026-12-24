@@ -297,3 +297,51 @@ test('settings/angel/group aria-labels localized; live regions atomic; credits p
   assert.ok(!/<iframe/i.test(credits), 'frame-src none assumes no embeds');
   assert.match(credits, /a:focus-visible\{outline:3px/);
 });
+
+test('accessibility batch: text floor, contrast spots, menu focus, FPS badge, Yoruba draft label', async () => {
+  const fs = await import('node:fs');
+  const game = fs.readFileSync(new URL('../js/game.js', import.meta.url), 'utf8');
+  const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const css = fs.readFileSync(new URL('../style.css', import.meta.url), 'utf8');
+  const growth2 = fs.readFileSync(new URL('../js/core/growth2.js', import.meta.url), 'utf8');
+  // P1-2: 12px floor for read-to-act text; touch labels capped by button size.
+  for (const rule of ['.srow label{font-size:12px', '#goal,.splabel{font-size:12px}',
+    '.cinema-location,.cinema-ref,.cinema-skip{font-size:12px}',
+    '#menu .mtag{font-size:clamp(12px', '.lvc em{font-size:12px}',
+    '.fcard-ds,.fcard-ref{font-size:12px}', '.next-goal,.growth-summary{font-size:12px}',
+    '.act span{font-size:10px', '#b-parry span,#b-lock span{font-size:10px}']) {
+    assert.ok(css.includes(rule), `css floor missing ${rule}`);
+  }
+  // P1-3: skip hint readable, HUD pills over bright scenes, dimmed cards legible.
+  assert.match(css, /\.cinema-skip\{color:#f3e2c0\}/);
+  assert.match(css, /@keyframes cinema-blink\{0%,100%\{opacity:\.75\}50%\{opacity:1\}\}/);
+  assert.match(css, /#wave\{[^}]*background:rgba\(15,8,2,\.78\)/);
+  assert.match(css, /#goal\{top:42px;background:rgba\(15,8,2,\.78\)\}/);
+  assert.match(css, /\.lvc\.locked span,\.lvc\.locked i\{opacity:\.8\}/);
+  assert.ok(!game.includes("color:#6a5a40"), 'leaderboard muted text raised');
+  // P1-6: last-input tracking; PLAY focused on menu show only for keyboard/gamepad.
+  assert.match(game, /let _lastInputKind = '';/);
+  assert.match(game, /addEventListener\('keydown', \(\) => \{ _lastInputKind = 'keyboard'; \}, true\);/);
+  assert.match(game, /addEventListener\('pointerdown', \(e\) => \{ _lastInputKind = e\.pointerType/);
+  assert.match(game, /_lastInputKind = 'gamepad';/);
+  assert.match(game, /id === 'menu' && on && !was && \(_lastInputKind === 'keyboard' \|\| _lastInputKind === 'gamepad'\)/);
+  assert.match(game, /const play = \$\('btn-play'\); if \(play\) play\.focus\(\{ preventScroll: true \}\);/);
+  // P1-10: short-height menu — footer in flow, wider column, compact logo/buttons.
+  assert.match(css, /@media \(max-height:760px\)\{#menu \.tfoot\{position:static\}\}/);
+  assert.match(css, /@media \(max-height:520px\)\{[\s\S]*#menu \.mbox\{width:min\(620px,86vw\)/);
+  assert.match(css, /@media \(max-height:520px\)\{[\s\S]*#menu #btn-play\{padding:10px 38px/);
+  // FPS badge: numeric text + aria label, updated before the F9-HUD early return.
+  assert.match(html, /id="fps-badge" role="img" aria-label="Performance: measuring frames per second"[^>]*>– FPS<\/div>/);
+  assert.match(css, /#fps-badge\{top:60px;[^}]*font:800 12px/);
+  const badgeAt = game.indexOf("badge.setAttribute('aria-label', fps > 0 ? 'Performance: ' + fps + ' frames per second'");
+  const hudReturnAt = game.indexOf("if (!hud || hud.style.display === 'none') return;");
+  assert.ok(badgeAt > 0 && hudReturnAt > badgeAt, 'badge updates even when F9 HUD hidden');
+  assert.match(game, /const label = fps > 0 \? fps \+ ' FPS' : '– FPS';/);
+  // Yoruba draft clarity on the toggle itself, the note, and both dictionaries.
+  assert.ok(html.includes('<button data-lang="yo">YORÙBÁ (DRAFT)</button>'), 'toggle labelled draft');
+  assert.match(html, /id="set-lang-note">Yorùbá \(draft\) covers key menus/);
+  assert.match(STRINGS.en['settings.languageDraftNote'], /Yorùbá \(draft\)/);
+  assert.match(STRINGS.yo['settings.languageDraftNote'], /Yorùbá \(DRAFT\)/);
+  assert.ok(game.includes("i18n(lang,'settings.languageDraftNote')"), 'note wired to i18n draft string');
+  assert.match(growth2, /reviewNote:'Yorùbá \(DRAFT\):/);
+});

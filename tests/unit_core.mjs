@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { normalizeSave, migrateSaveV1toV2, normalizeSettings, UP0, DEFAULT_REMAP, DIFFICULTY, encodeSaveText, decodeSaveText } from '../js/core/save.js';
 import { createLevelNav, WORLD_OF } from '../js/core/level-nav.js';
 import { LEVEL_ORDER } from '../js/data/levels.js';
-import { hash, vnoise, fbm, angDiff, turnTo, clampArenaPoint } from '../js/core/math.js';
+import { hash, vnoise, fbm, angDiff, turnTo, clamp, clampArenaPoint } from '../js/core/math.js';
 import { stripTags, fnv, narrId } from '../js/core/text.js';
 import { isTypingTarget, createPressQueue } from '../js/core/input.js';
 import { createFlowTimers } from '../js/core/timers.js';
@@ -238,4 +238,62 @@ test('procedural actor presets, animation library, blending and GLB manifest', (
     assert.equal(gltf.animations.length, 12);
     assert.match(gltf.extras.provenance, /Original procedural/);
   }
+});
+
+test('imported save: junk done/mastery/analytics/names cannot poison progress', () => {
+  const s = normalizeSave({ done: { 1: true, 36: true, 37: true, evil: true, adullam_forge: true },
+    growth: { playerName: 'A\nB\u202eC', groupName: '<x>\u0007y',
+      mastery: { 1: 99, 36: 2, 99: 3, laststand: 3, evil: 3 },
+      dailyBest: { '2026-12-23': 500, yesterday: 999 },
+      variantBest: { lions: 700, evil: 999 },
+      groupScores: [{ name: ' Eve\u202e ', score: 10, wave: 2 }, { name: '\n', score: 999, wave: 9 }],
+      analytics: [{ type: 'ok', at: 1, data: { good: 'x'.repeat(500), 'bad key': 1, nan: NaN, inf: Infinity, n: 3 } }] } });
+  assert.deepEqual(Object.keys(s.done).sort(), ['1', '36', 'adullam_forge']);
+  assert.deepEqual(s.growth.mastery, { 1: 3, 36: 2, laststand: 3 });
+  assert.deepEqual(s.growth.dailyBest, { '2026-12-23': 500 });
+  assert.deepEqual(s.growth.variantBest, { lions: 700 });
+  assert.equal(s.growth.playerName, 'A BC'); assert.equal(s.growth.groupName, 'x y');
+  assert.deepEqual(s.growth.groupScores, [{ name: 'Eve', score: 10, wave: 2 }]);
+  assert.equal(s.growth.analytics[0].data.good.length, 64);
+  assert.deepEqual(Object.keys(s.growth.analytics[0].data).sort(), ['good', 'n']);
+});
+
+test('growth helpers survive non-finite/hostile inputs', () => {
+  assert.equal(runScore({ kills: NaN, wave: Infinity, seconds: -5, parries: 'x' }), 0);
+  assert.ok(runScore({ kills: 1e9, wave: 1e9, seconds: 1e9 }) <= 100000000);
+  assert.equal(masteryStars({ done: true, seconds: NaN, kills: NaN, deaths: NaN }), 1);
+  assert.equal(decodeGroup('ELAHG1.' + 'A'.repeat(20000)), null);
+  assert.equal(decodeGroup(encodeGroup({ groupName: 'A\nB', groupScores: [{ name: 'Eve', score: Infinity, wave: NaN }] })).groupName, 'A B');
+  assert.deepEqual(mergeGroupScores([{ name: 'Eve', score: 5, wave: 2 }, null, { name: 7 }],
+    [{ name: 'Eve', score: 9, wave: 1 }]), [{ name: 'Eve', score: 9, wave: 2 }]);
+  assert.deepEqual(analyticsEvent('x', null).data, {});
+  assert.deepEqual(analyticsEvent('x', { a: NaN, b: 'y'.repeat(99) }).data, { b: 'y'.repeat(64) });
+  const hold = objectiveTick({ type: 'hold', progress: NaN }, { inZone: true }, Infinity);
+  assert.ok(Number.isFinite(hold.progress) && hold.progress <= 1 && !hold.complete);
+  assert.equal(objectiveTick({ type: 'hold', progress: 31.9 }, { inZone: true }, 999).complete, true); // dt clamped to 1s
+  assert.ok(seasonObjectives({ chapters: NaN, runs: -3 }).every(o => o.progress >= 0 && Number.isFinite(o.progress)));
+  assert.equal(blessingChoices('seed', 1, 'not-an-array').length, 3);
+  const ch = decodeChallenge(encodeChallenge({ seed: 's', score: Infinity, name: 'A\nB' }));
+  assert.equal(ch.score, 0); assert.equal(ch.name, 'A B');
+});
+
+test('math/timers/input: non-finite values cannot hang or lose the actor', async () => {
+  assert.equal(angDiff(0, Math.PI), Math.PI); assert.equal(angDiff(0, -Math.PI), -Math.PI);
+  assert.ok(Math.abs(angDiff(0, 3 * Math.PI) - Math.PI) < 1e-12);
+  assert.equal(angDiff(0, Infinity), 0); assert.equal(angDiff(NaN, 1), 0);
+  assert.ok(Number.isFinite(angDiff(0, 1e308)));
+  assert.equal(turnTo(NaN, 1, 0.5), 0); assert.equal(clamp(NaN, 2, 5), 2);
+  const p = clampArenaPoint({ x: NaN, z: Infinity }, null, 'elah');
+  assert.deepEqual(p, { x: 0, z: 0 });
+  let flow = 1, clock = 0;
+  let live = true;
+  const timers = createFlowTimers({ getFlow: () => flow, isHeld: () => false,
+    nowMs: () => clock, schedule: (fn, ms) => { clock += ms; queueMicrotask(fn); },
+    interval: (fn) => { const tick = () => { if (live) { fn(); queueMicrotask(tick); } }; queueMicrotask(tick); return 1; },
+    clearIntervalFn: () => { live = false; } });
+  await timers.sleep(NaN); await timers.sleep(Infinity); // resolve, never hang
+  await timers.until(() => { throw new Error('boom'); }); // gives up, resolves
+  let t = 10; const pq = createPressQueue(() => t);
+  pq.press('__proto__'); pq.press('nope'); assert.equal(pq.take('nope'), false);
+  pq.press('attack'); t = 9; assert.equal(pq.take('attack'), false); // clock went backwards
 });

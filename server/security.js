@@ -2,10 +2,20 @@
 const crypto = require('crypto');
 const { containsBlockedTerm, isReservedName } = require('./moderation');
 
-const HEROES = new Set(['david', 'samson', 'abram', 'benaiah', 'barak', 'jael', 'mighty', 'adino', 'gideon', 'daniel', 'elijah', 'hezekiah', 'jonah', 'joshua', 'deborah', 'goliath']);
+// Campaign is 36 chapters. The client submits the first token of the
+// chapter/hero display name, so Books II-III chapter tokens (moses, the,
+// sinai, seven, ...) and hero-look ids are both accepted; display only.
+const HEROES = new Set(['david', 'samson', 'abram', 'benaiah', 'barak', 'jael', 'mighty', 'adino', 'gideon', 'daniel', 'elijah', 'hezekiah', 'jonah', 'joshua', 'deborah', 'goliath',
+  'moses', 'the', 'sinai', 'jordan', 'ai', 'gibeon', 'caleb', 'jonathan', 'adullam', 'keilah', 'ziklag', 'jehoshaphat', 'davidking',
+  'elisha', 'esther', 'nehemiah', 'ezekiel', 'peter', 'paul', 'stephen', 'seven', 'new', 'john']);
+const CAMPAIGN_LEVELS = 36;
 const MODES = new Set(['coop', 'pvp', 'coop-endless']); // coop-endless: invite/dev only, private rooms enforced in server.js
 const MAX_KILLS_BY_LEVEL = { 1: 50, 2: 150, 3: 80, 4: 70, 5: 100, 6: 120, 7: 120, 8: 120, 9: 80, 10: 90, 11: 100, 12: 90 };
+// Books II-III: three stages (~11-15 foes) + boss adds; generous ceiling,
+// Stephen (34) is non-combat endurance so near-zero kills are expected.
+for (let l = 13; l <= CAMPAIGN_LEVELS; l++) MAX_KILLS_BY_LEVEL[l] = l === 34 ? 5 : 90;
 const MIN_TIME_BY_LEVEL = { 1: 18, 2: 25, 3: 20, 4: 20, 5: 25, 6: 25, 7: 25, 8: 25, 9: 20, 10: 25, 11: 25, 12: 25 };
+for (let l = 13; l <= CAMPAIGN_LEVELS; l++) MIN_TIME_BY_LEVEL[l] = l === 34 ? 40 : 25; // Stephen endurance is 50s
 
 function isPlainObject(v) {
   return v !== null && typeof v === 'object' && !Array.isArray(v) && Object.getPrototypeOf(v) === Object.prototype;
@@ -121,7 +131,7 @@ function validateScoreInput(body) {
   if (!isPlainObject(body) || !hasOnlyKeys(body, ['name', 'hero', 'level', 'kills', 'time', 'token'])) return null;
   const name = cleanDisplayName(body.name, null);
   const hero = typeof body.hero === 'string' ? body.hero.toLowerCase() : '';
-  const level = intIn(body.level, 1, 12);
+  const level = intIn(body.level, 1, CAMPAIGN_LEVELS);
   const kills = intIn(body.kills, 0, 1000);
   const time = intIn(body.time, 0, 7200);
   if (!name || !HEROES.has(hero) || level === null || kills === null || time === null) return null;
@@ -142,7 +152,7 @@ function scorePlausibility({ level, kills, time }, runPayload, nowMs) {
 }
 
 module.exports = {
-  HEROES, MODES, MAX_KILLS_BY_LEVEL, MIN_TIME_BY_LEVEL,
+  HEROES, MODES, CAMPAIGN_LEVELS, MAX_KILLS_BY_LEVEL, MIN_TIME_BY_LEVEL,
   isPlainObject, hasOnlyKeys, cleanDisplayName, cleanChatText,
   intIn, numIn, vec3, direction, RateLimiter,
   issueSigned, verifySigned, parseCookies, validateScoreInput, scorePlausibility,

@@ -38,6 +38,12 @@ Even then, requests must come from loopback and carry
   `resolve_report`, `dismiss_report`, `mute`, `unmute`, `block`,
   `unblock`, `hide_score`, `restore_score`, `flag_score`, `unflag_score`.
 
+Failed admin auth is rate-limited (10/min/IP; the endpoint still 404s for
+the first attempts) and authorized use is capped at 120/min/IP. Every
+successful mutation (API or CLI) appends a bounded audit entry
+(action/actor/time/detail, cap 1000) returned as `audit` in the snapshot;
+tokens are never stored.
+
 Never put the admin token in the repo, chat, client code, or a URL.
 
 ## Local dev UI

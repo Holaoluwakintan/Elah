@@ -26,7 +26,7 @@ const path = require('path');
 const crypto = require('crypto');
 const zlib = require('zlib');
 const {
-  HEROES, MODES, isPlainObject, hasOnlyKeys, cleanDisplayName, cleanChatText,
+  HEROES, MODES, CAMPAIGN_LEVELS, isPlainObject, hasOnlyKeys, cleanDisplayName, cleanChatText,
   intIn, numIn, vec3, direction, RateLimiter, issueSigned, verifySigned,
   parseCookies, validateScoreInput, scorePlausibility,
 } = require('./server/security');
@@ -286,7 +286,15 @@ function createElahServer(options = {}) {
   async function handleAdmin(req, res, url) {
     // Deliberately 404 unless explicitly enabled locally with a long token.
     // This is not a public moderation console and does not enable online.
-    if (!adminAuthorized(req)) return sendError(req, res, 404, 'Not found');
+    // Failed auth is rate-limited separately (token guessing) without
+    // revealing the endpoint for the first attempts; authorized use has
+    // its own generous bucket so a leaked token cannot spam mutations.
+    const ip = clientIp(req);
+    if (!adminAuthorized(req)) {
+      if (rateLimited(req, res, `admin-auth:${ip}`, config.adminAuthRateLimit ?? 10, 60_000)) return;
+      return sendError(req, res, 404, 'Not found');
+    }
+    if (rateLimited(req, res, `admin:${ip}`, config.adminRateLimit ?? 120, 60_000)) return;
     if (!moderation.healthy || !store.healthy) return sendError(req, res, 503, 'Moderation storage unavailable');
     const route = `${req.method} ${url.pathname}`;
     if (route === 'GET /api/admin/moderation') {
@@ -309,6 +317,7 @@ function createElahServer(options = {}) {
           if (typeof body.reportId !== 'string') return sendError(req, res, 400, 'Invalid report');
           const report = moderation.setReportStatus(body.reportId, body.action === 'resolve_report' ? 'resolved' : 'dismissed', note, at);
           if (!report) return sendError(req, res, 404, 'Report not found');
+          moderation.recordAudit({ action: body.action, at, detail: `report ${report.id}` });
           return sendJson(req, res, 200, { report });
         }
         if (['mute', 'unmute', 'block', 'unblock'].includes(body.action)) {
@@ -320,6 +329,7 @@ function createElahServer(options = {}) {
           const minutes = body.minutes === undefined ? 0 : intIn(body.minutes, 0, 525600);
           if (minutes === null) return sendError(req, res, 400, 'Invalid duration');
           const action = moderation.addAction({ action: body.action, targetName: targetName || '', targetSessionHash: hash || '', minutes, note, at });
+          moderation.recordAudit({ action: body.action, at, detail: targetName ? `name ${targetName}` : `session ${hash.slice(0, 12)}…` });
           return sendJson(req, res, 201, { action });
         }
         if (['hide_score', 'restore_score', 'flag_score', 'unflag_score'].includes(body.action)) {
@@ -327,9 +337,12 @@ function createElahServer(options = {}) {
           if (body.action === 'hide_score' || body.action === 'restore_score') {
             const score = store.setScoreHidden(body.scoreId, body.action === 'hide_score');
             if (!score) return sendError(req, res, 404, 'Score not found');
+            moderation.recordAudit({ action: body.action, at, detail: `score ${body.scoreId}` });
             return sendJson(req, res, 200, { score });
           }
-          return sendJson(req, res, 200, moderation.setScoreFlag(body.scoreId, body.action === 'flag_score', note, at));
+          const flag = moderation.setScoreFlag(body.scoreId, body.action === 'flag_score', note, at);
+          moderation.recordAudit({ action: body.action, at, detail: `score ${body.scoreId}` });
+          return sendJson(req, res, 200, flag);
         }
       } catch (e) {
         log.error('Moderation admin error:', e && e.message);
@@ -386,7 +399,7 @@ function createElahServer(options = {}) {
         const limitRaw = url.searchParams.get('limit');
         const levelRaw = url.searchParams.get('level');
         const limit = limitRaw === null ? 50 : intIn(Number(limitRaw), 1, 100);
-        const level = levelRaw === null ? null : intIn(Number(levelRaw), 1, 12);
+        const level = levelRaw === null ? null : intIn(Number(levelRaw), 1, CAMPAIGN_LEVELS);
         if (limit === null || (levelRaw !== null && level === null)) return sendError(req, res, 400, 'Invalid query');
         return sendJson(req, res, 200, { scores: store.listScores({ limit, level }) });
       }
@@ -396,7 +409,7 @@ function createElahServer(options = {}) {
         if (!session) return sendError(req, res, 401, 'Guest session required');
         const body = await readJsonBody(req);
         if (!isPlainObject(body) || !hasOnlyKeys(body, ['level'])) return sendError(req, res, 400, 'Invalid run request');
-        const level = intIn(body.level, 1, 12);
+        const level = intIn(body.level, 1, CAMPAIGN_LEVELS);
         if (level === null) return sendError(req, res, 400, 'Invalid level');
         const t = now();
         const token = issueSigned(config.secret, {

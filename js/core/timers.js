@@ -15,7 +15,7 @@ export function createFlowTimers({
 }) {
   const sleep = (ms) => new Promise(r => {
     const flow = getFlow();
-    let left = Math.max(0, ms), last = nowMs();
+    let left = Number.isFinite(ms) ? Math.max(0, ms) : 0, last = nowMs(); // NaN/Infinity must not busy-loop or hang a flow
     const tick = () => {
       if (getFlow() !== flow) return; // cancelled: never resolves, flow stops here
       const t = nowMs();
@@ -27,9 +27,14 @@ export function createFlowTimers({
   });
   const until = (fn) => new Promise(r => {
     const flow = getFlow();
+    let errors = 0;
     const t = interval(() => {
       if (getFlow() !== flow) { clearIntervalFn(t); return; }
-      if (!isHeld() && fn()) { clearIntervalFn(t); r(); }
+      if (isHeld()) return;
+      let ok = false;
+      try { ok = !!fn(); errors = 0; } catch { errors += 1; }
+      // Throwing predicate: give up after ~5s instead of softlocking.
+      if (ok || errors >= 50) { clearIntervalFn(t); r(); }
     }, 100);
   });
   const after = (ms, fn) => { const flow = getFlow(); sleep(ms).then(() => { if (getFlow() === flow) fn(); }); };

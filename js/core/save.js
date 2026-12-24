@@ -54,16 +54,19 @@ export function normalizeSave(raw) {
   const unlocked = int(src.unlocked, 1, 1, 37);
   const open = boolMap(src.open);
 
+  const cleanStr=(v,max)=>typeof v==='string'?v.replace(/[\u0000-\u001f\u007f]/g,' ').replace(/[<>\u202a-\u202e\u2066-\u2069]/g,'').replace(/\s+/g,' ').trim().slice(0,max):'';
   const growthSrc=(src.growth&&typeof src.growth==='object'&&!Array.isArray(src.growth))?src.growth:{};
-  const scoreMap=(v)=>{const out={};if(v&&typeof v==='object'&&!Array.isArray(v))for(const [k,val] of Object.entries(v).slice(0,90))if(/^[a-z0-9_-]{1,32}$/i.test(k))out[k]=int(val,0,0,100000000);return out};
+  const scoreMap=(v,keyOk=()=>true,max=100000000)=>{const out={};if(v&&typeof v==='object'&&!Array.isArray(v))for(const [k,val] of Object.entries(v)){if(Object.keys(out).length>=90)break;if(/^[a-z0-9_-]{1,32}$/i.test(k)&&keyOk(k))out[k]=int(val,0,0,max)}return out};
   const growth={
     bestScore:int(growthSrc.bestScore,0,0,100000000),bestSeconds:int(growthSrc.bestSeconds,0,0,1000000),bestParries:int(growthSrc.bestParries,0,0,1000000),runs:int(growthSrc.runs,0,0,1000000),extractions:int(growthSrc.extractions,0,0,1000000),
-    dailyBest:scoreMap(growthSrc.dailyBest),variantBest:scoreMap(growthSrc.variantBest),mastery:scoreMap(growthSrc.mastery),
-    playerName:typeof growthSrc.playerName==='string'?growthSrc.playerName.replace(/[<>]/g,'').slice(0,24):'',
-    groupName:typeof growthSrc.groupName==='string'?growthSrc.groupName.replace(/[<>]/g,'').slice(0,32):'',
+    dailyBest:scoreMap(growthSrc.dailyBest,k=>/^\d{4}-\d{2}-\d{2}$/.test(k)),
+    variantBest:scoreMap(growthSrc.variantBest,k=>['laststand','adullam','valley','lions','jericho','dagon'].includes(k)),
+    mastery:scoreMap(growthSrc.mastery,k=>k==='laststand'||(/^(?:[1-9]|[12]\d|3[0-6])$/.test(k)),3), // stars are 0-3 per chapter
+    playerName:cleanStr(growthSrc.playerName,24),
+    groupName:cleanStr(growthSrc.groupName,32),
     groupCode:typeof growthSrc.groupCode==='string'?growthSrc.groupCode.replace(/[^A-Z0-9-]/gi,'').slice(0,16).toUpperCase():'',
-    groupScores:Array.isArray(growthSrc.groupScores)?growthSrc.groupScores.filter(r=>r&&typeof r.name==='string').slice(0,50).map(r=>({name:r.name.replace(/[<>]/g,'').slice(0,24),score:int(r.score,0,0,100000000),wave:int(r.wave,1,1,100000)})):[],
-    analytics:Array.isArray(growthSrc.analytics)?growthSrc.analytics.filter(e=>e&&typeof e.type==='string').slice(-100).map(e=>({type:e.type.replace(/[^a-z0-9_-]/gi,'').slice(0,40),at:int(e.at,0,0,9999999999),data:(e.data&&typeof e.data==='object'&&!Array.isArray(e.data))?Object.fromEntries(Object.entries(e.data).filter(([,v])=>['string','number','boolean'].includes(typeof v)).slice(0,12)): {}})):[],
+    groupScores:Array.isArray(growthSrc.groupScores)?growthSrc.groupScores.filter(r=>r&&cleanStr(r.name,24)).slice(0,50).map(r=>({name:cleanStr(r.name,24),score:int(r.score,0,0,100000000),wave:int(r.wave,1,1,100000)})):[],
+    analytics:Array.isArray(growthSrc.analytics)?growthSrc.analytics.filter(e=>e&&typeof e.type==='string').slice(-100).map(e=>({type:e.type.replace(/[^a-z0-9_-]/gi,'').slice(0,40),at:int(e.at,0,0,9999999999),data:(e.data&&typeof e.data==='object'&&!Array.isArray(e.data))?Object.fromEntries(Object.entries(e.data).filter(([k,v])=>/^[a-z0-9_-]{1,24}$/i.test(k)&&(typeof v==='boolean'||(typeof v==='number'&&Number.isFinite(v))||typeof v==='string')).slice(0,12).map(([k,v])=>[k,typeof v==='string'?cleanStr(v,64):v])): {}})):[],
   };
   // Strict locking: no legacy shortcut opens later levels early. A level
   // opens only when the previous level in LEVEL_ORDER is finished (done).
@@ -74,7 +77,7 @@ export function normalizeSave(raw) {
     coins: int(src.coins, 0, 0, 1000000),
     armour: int(src.armour, 0, 0, 1000000),
     up,
-    done: boolMap(src.done),
+    done: Object.fromEntries(Object.entries(boolMap(src.done)).filter(([k])=>k==='adullam_forge'||/^(?:[1-9]|[12]\d|3[0-6])$/.test(k))),
     level: int(src.level, 1, 1, 36),
     highKills: int(src.highKills, 0, 0, 1000000),
     highWave: int(src.highWave, 0, 0, 100000),

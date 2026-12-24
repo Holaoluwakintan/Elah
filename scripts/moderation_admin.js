@@ -33,6 +33,7 @@ try {
   } else if (cmd === 'resolve' || cmd === 'dismiss') {
     const report = moderation.setReportStatus(arg, cmd === 'resolve' ? 'resolved' : 'dismissed', note, Date.now());
     if (!report) throw new Error('report not found');
+    moderation.recordAudit({ action: cmd === 'resolve' ? 'resolve_report' : 'dismiss_report', actor: 'local-cli', detail: `report ${report.id}` });
     out({ report });
   } else if (['mute', 'unmute', 'block', 'unblock'].includes(cmd)) {
     // Usage: mute <name> [minutes] [note...]. Name is one shell argument.
@@ -44,13 +45,18 @@ try {
       minutes = Math.min(525600, Number(rest[0]));
       actionNote = cleanNote(rest.slice(1).join(' '));
     }
-    out({ action: moderation.addAction({ action: cmd, targetName: name, minutes, note: actionNote, at: Date.now(), actor: 'local-cli' }) });
+    const action = moderation.addAction({ action: cmd, targetName: name, minutes, note: actionNote, at: Date.now(), actor: 'local-cli' });
+    moderation.recordAudit({ action: cmd, actor: 'local-cli', detail: `name ${name}` });
+    out({ action });
   } else if (cmd === 'hide-score' || cmd === 'restore-score') {
     const score = store.setScoreHidden(arg, cmd === 'hide-score');
     if (!score) throw new Error('score not found');
+    moderation.recordAudit({ action: cmd === 'hide-score' ? 'hide_score' : 'restore_score', actor: 'local-cli', detail: `score ${arg}` });
     out({ score });
   } else if (cmd === 'flag-score' || cmd === 'unflag-score') {
-    out(moderation.setScoreFlag(arg, cmd === 'flag-score', note, Date.now()));
+    const flag = moderation.setScoreFlag(arg, cmd === 'flag-score', note, Date.now());
+    moderation.recordAudit({ action: cmd === 'flag-score' ? 'flag_score' : 'unflag_score', actor: 'local-cli', detail: `score ${arg}` });
+    out(flag);
   } else {
     console.error('Usage: list | resolve <reportId> [note] | dismiss <reportId> [note] | mute|unmute|block|unblock <name> [minutes] [note] | hide-score|restore-score|flag-score|unflag-score <scoreId> [note]');
     process.exit(2);

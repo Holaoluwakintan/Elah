@@ -84,3 +84,15 @@ unreachable in the audit environment — CVE status unverified.
   directory-level + denylist), moderation admin rate-limit/audit log,
   reset leaving settings/MP lists, three.js/Actions pinning — all
   unchanged; public online still hidden/fail-closed, realism dev-only.
+
+## Addendum 2026-12-24 (admin rate-limit/audit, 36-chapter leaderboard)
+
+- Moderation admin: failed-auth rate limit (10/min/IP) + authorized-use
+  bucket (120/min/IP); persistent bounded audit trail for every
+  successful admin mutation via HTTP API and local CLI (snapshot
+  `audit`, cap 1000, no tokens stored). Closes the "no admin
+  rate-limit/audit log" remaining item above. Report-cap eviction and
+  name-based mute/block guest-identity limits remain as noted.
+- Leaderboard/run-token level range extended 12 → 36 to match the
+  campaign, with per-chapter plausibility ceilings; room (co-op/PvP)
+  levels unchanged. Public online remains hidden/fail-closed.

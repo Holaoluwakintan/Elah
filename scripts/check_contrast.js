@@ -18,6 +18,20 @@ const pairs = [
   ['beta action button', '#ffe2a0', '#2a1a07', 4.5],
   ['feat card body', '#d2c4aa', '#241708', 4.5],
   ['focus outline vs dark', '#ffd36a', '#140d07', 3.0],
+  // P1-3 weak spots fixed in the accessibility batch. Pill backings are
+  // rgba(15,8,2,.78) composited over a white (brightest) scene = #443e3a.
+  ['cinema skip on black', '#f3e2c0', '#000000', 4.5],
+  ['cinema location on black', '#e8cfa0', '#000000', 4.5],
+  ['pwa dismiss on banner', '#f1e1bf', '#1a0e04', 4.5],
+  ['pwa note on banner', '#d8c6aa', '#1a0e04', 4.5],
+  ['wave gold on pill over bright scene', '#e8c27a', '#443e3a', 4.5],
+  ['goal cream on pill over bright scene', '#f3e2c0', '#443e3a', 4.5],
+  ['fps badge ok', '#44ff88', '#0f0802', 4.5],
+  ['fps badge warn', '#ffcc44', '#0f0802', 4.5],
+  ['fps badge crit', '#ff7777', '#0f0802', 4.5],
+  ['season small text', '#a8b8c8', '#131c28', 4.5],
+  ['season claimed small', '#7ee2a8', '#1e2838', 4.5],
+  ['leaderboard muted', '#c9b896', '#1a0e04', 4.5],
 ];
 function lum(hex){const c=hex.replace('#','');const f=i=>{const v=parseInt(c.substr(i,2),16)/255;return v<=0.03928?v/12.92:Math.pow((v+0.055)/1.055,2.4);};return 0.2126*f(0)+0.7152*f(2)+0.0722*f(4);}
 function ratio(a,b){const [x,y]=[lum(a),lum(b)].sort((p,q)=>q-p);return (x+0.05)/(y+0.05);}

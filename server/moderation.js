@@ -71,7 +71,7 @@ class ModerationStore {
     this.loadError = null;
     try { this.data = this._load(); } catch (e) { this.loadError = e; }
   }
-  _empty() { return { version: 1, reports: [], actions: [], scoreFlags: {} }; }
+  _empty() { return { version: 1, reports: [], actions: [], scoreFlags: {}, audit: [] }; }
   _parse(raw) {
     const data = JSON.parse(raw);
     if (!data || data.version !== 1 || !Array.isArray(data.reports) || !Array.isArray(data.actions) ||
@@ -80,6 +80,9 @@ class ModerationStore {
     }
     data.reports = data.reports.filter(r => r && typeof r.id === 'string' && typeof r.status === 'string');
     data.actions = data.actions.filter(a => a && typeof a.id === 'string' && typeof a.action === 'string');
+    // Audit trail added after v1 shipped: older stores have no audit key.
+    data.audit = (Array.isArray(data.audit) ? data.audit : [])
+      .filter(a => a && typeof a.action === 'string' && Number.isFinite(a.at)).slice(-1000);
     return data;
   }
   _load() {
@@ -180,12 +183,30 @@ class ModerationStore {
       return { scoreId, flagged: !!flagged };
     });
   }
+  // Append-only record of successful admin mutations (who/what/when).
+  // Bounded strings only; never stores tokens, notes beyond the action
+  // record itself, or raw session ids. Capped so it cannot grow the store.
+  recordAudit({ action, actor = 'local-admin', at = Date.now(), detail = '' }) {
+    return this._mutate(() => {
+      const entry = {
+        id: crypto.randomBytes(12).toString('base64url'),
+        action: String(action || '').slice(0, 40),
+        actor: String(actor || 'local-admin').slice(0, 40),
+        detail: String(detail || '').replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, 160),
+        at: Number.isFinite(at) ? at : Date.now(),
+      };
+      this.data.audit.push(entry);
+      this.data.audit = this.data.audit.slice(-1000);
+      return entry;
+    });
+  }
   snapshot(limit = 200) {
     if (this.loadError) throw this.loadError;
     return {
       reports: this.data.reports.slice(-limit).reverse(),
       actions: this.data.actions.slice(-limit).reverse(),
       scoreFlags: { ...this.data.scoreFlags },
+      audit: this.data.audit.slice(-limit).reverse(),
     };
   }
 }

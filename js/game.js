@@ -2686,6 +2686,11 @@ let STATS = () => LEVEL === 11
 
 // ------------------------------------------------------------------ input
 const IN = { x: 0, y: 0, kx: 0, ky: 0, q: null, keys: {}, push: false };
+// Last input kind drives menu focus (P1-6): keyboard/gamepad players get
+// PLAY focused when the menu shows; touch/mouse players get no focus ring.
+let _lastInputKind = '';
+addEventListener('keydown', () => { _lastInputKind = 'keyboard'; }, true);
+addEventListener('pointerdown', (e) => { _lastInputKind = e.pointerType || 'pointer'; }, true);
 const pushHeld = () => IN.push || !!IN.keys[SETTINGS.remap.push] || (BOT && BOTI.push);
 const now = () => performance.now() / 1000;
 const _pressQ = createPressQueue(now); IN.q = _pressQ.q;
@@ -2777,7 +2782,7 @@ const GP = {
 };
 
 window.addEventListener('gamepadconnected', (e) => {
-  GP.connected = true;
+  GP.connected = true; _lastInputKind = 'gamepad';
   const name = (e.gamepad.id || 'CONTROLLER').replace(/\(.*\)/, '').trim().toUpperCase();
   toastText(`🎮 ${name.slice(0, 24)} READY`, 3500); announceSr('announce.controllerConnected');
   SFX.shofar && SFX.shofar();
@@ -2794,6 +2799,7 @@ function pollGamepad(dt = 1 / 60) {
   let gp = null;
   for (const g of gps) { if (g && g.connected) { gp = g; break; } }
   if (!gp) return;
+  if (gp.buttons.some(b => b && (typeof b === 'object' ? b.pressed : b > 0.5)) || gp.axes.some(a => Math.abs(a || 0) > 0.55)) _lastInputKind = 'gamepad';
 
   const deadzone = 0.18;
 
@@ -3020,6 +3026,9 @@ function show(id, on = true) {
   const el = $(id); if (!el) return;
   const was = el.classList.contains('show');
   el.classList.toggle('show', on);
+  if (id === 'menu' && on && !was && (_lastInputKind === 'keyboard' || _lastInputKind === 'gamepad')) {
+    const play = $('btn-play'); if (play) play.focus({ preventScroll: true });
+  }
   if (!DIALOG_IDS.includes(id)) return;
   if (on && !was) {
     _focusReturn[id] = document.activeElement && document.activeElement !== document.body ? document.activeElement : null;
@@ -6515,21 +6524,24 @@ const AQE = {
     AQE.renderHud();
   },
   renderHud() {
+    const fps = G.fps || 0;
+    // Always-visible numeric FPS badge (not colour-only); updates whether
+    // or not the F9 detail HUD is open, so touch players can read it too.
+    const badge = document.getElementById('fps-badge');
+    if (badge) {
+      badge.classList.toggle('warn', fps === 0 || (fps < 55 && fps >= 40));
+      badge.classList.toggle('crit', fps > 0 && fps < 40);
+      const label = fps > 0 ? fps + ' FPS' : '– FPS';
+      if (badge.textContent !== label) badge.textContent = label;
+      badge.setAttribute('aria-label', fps > 0 ? 'Performance: ' + fps + ' frames per second' : 'Performance: measuring frames per second');
+      badge.title = (fps > 0 ? fps + ' frames per second' : 'Frames per second') + ' — press F9 for performance details';
+    }
     const hud = document.getElementById('fps-hud');
     if (!hud || hud.style.display === 'none') return;
-    const fps = G.fps || 0;
-    const col = fps >= 55 ? '#44ff88' : fps >= 40 ? '#ffcc44' : '#ff4444';
+    const col = fps >= 55 ? '#44ff88' : fps >= 40 ? '#ffcc44' : '#ff7777';
     const calls = renderer.info.render.calls;
     const tris  = renderer.info.render.triangles;
     const qual  = bloomPass && bloomPass.enabled ? 'HIGH' : DPR > 1.01 ? 'MED+' : sun.castShadow ? 'MED' : POST ? 'LOW+' : 'LOW';
-    // Update the always-visible FPS dot
-    const badge = document.getElementById('fps-badge');
-    if (badge) {
-      badge.classList.toggle('warn', fps < 55 && fps >= 40);
-      badge.classList.toggle('crit', fps < 40);
-      badge.classList.remove(fps >= 55 ? 'warn' : '', fps >= 55 ? 'crit' : '');
-      if (fps >= 55) { badge.classList.remove('warn'); badge.classList.remove('crit'); }
-    }
     hud.innerHTML =
       '<span style="color:' + col + ';font-size:16px;font-weight:900">' + fps + ' FPS</span>' +
       ' &nbsp;' + qual +
@@ -6881,7 +6893,7 @@ function applyLanguage(){
   for(const[id,k]of[['b-attack','action.staff'],['b-sling','action.sling'],['b-push','action.pushPillars'],['hub-prompt','action.interact'],['b-dodge','action.dodge'],['b-parry','action.parry'],['b-exec','action.execute'],['b-lock','action.lockOn'],['btn-pause','action.pause'],['btn-mute','action.sound'],['c','hud.gameView'],['angel-ico','hud.angelReady'],['endless-variants','menu.endlessVariants'],['set-music','settings.musicVolume'],['set-sfx','settings.soundVolume'],['set-vib','settings.vibration'],['set-narr','settings.narrator'],['set-motion','a11y.reducedMotion'],['set-shake','settings.cameraShake'],['set-gyro','settings.gyroAim'],['set-subs','a11y.subtitles'],['set-camera','settings.cameraSensitivity'],['set-contrast','a11y.highContrast'],['set-flash','a11y.flashReduction'],['set-captions','a11y.captions']])aria(id,k);
   {const bs=$('beta-summary');if(bs)bs.textContent=lang==='yo'?tr(lang,'feedback')+' & '+tr(lang,'diagnostics'):'BETA FEEDBACK & DIAGNOSTICS';const bc=$('beta-checklist');if(bc&&bc.querySelector('b'))bc.querySelector('b').textContent=lang==='yo'?tr(lang,'betaChecklist'):'Beta checklist';}
   document.querySelectorAll('#set-lang button').forEach(b=>{b.classList.toggle('on',b.dataset.lang===lang);b.setAttribute('aria-pressed',String(b.dataset.lang===lang))});
-  const note=$('set-lang-note');if(note)note.textContent=lang==='yo'?tr(lang,'reviewNote'):'Yoruba covers key menus/objectives; full translation awaits review.';
+  const note=$('set-lang-note');if(note)note.textContent=i18n(lang,'settings.languageDraftNote');
 }
 document.querySelectorAll('#set-lang button').forEach(b=>b.onclick=()=>{SETTINGS.lang=b.dataset.lang;saveSettings();applyLanguage();renderGrowthSummary();});
 function renderNextGoal(){
@@ -10051,7 +10063,7 @@ function openLeaderboard() {
 function lbMessage(listEl, key) {
   listEl.textContent = '';
   const div = document.createElement('div');
-  div.style.cssText = 'text-align:center;color:#6a5a40;padding:40px;';
+  div.style.cssText = 'text-align:center;color:#c9b896;padding:40px;';
   div.textContent = i18n(SETTINGS.lang || 'en', key);
   listEl.appendChild(div);
 }
@@ -10095,7 +10107,7 @@ function renderLeaderboard(scores) {
       (rank === 1 ? 'background:rgba(255,211,106,0.07);border-radius:7px;' : '');
     const rankEl = document.createElement('span');
     rankEl.style.cssText = 'width:28px;text-align:center;font-weight:bold;' +
-      (rank === 1 ? 'color:#ffd36a;font-size:16px;' : rank === 2 ? 'color:#c0c0c0;' : rank === 3 ? 'color:#cd7f32;' : 'color:#6a5a40;');
+      (rank === 1 ? 'color:#ffd36a;font-size:16px;' : rank === 2 ? 'color:#c0c0c0;' : rank === 3 ? 'color:#e0a458;' : 'color:#c9b896;');
     rankEl.textContent = rank <= 3 ? ['🥇', '🥈', '🥉'][rank - 1] : String(rank);
     const emEl = document.createElement('span');
     emEl.style.fontSize = '18px';
@@ -10104,7 +10116,7 @@ function renderLeaderboard(scores) {
     nameEl.style.cssText = 'flex:1;font-size:13px;color:#f3e2c0;font-weight:bold;';
     nameEl.textContent = String(s.name || 'Warrior');
     const lvlEl = document.createElement('span');
-    lvlEl.style.cssText = 'font-size:11px;color:#8a7050;';
+    lvlEl.style.cssText = 'font-size:12px;color:#d8c6aa;';
     lvlEl.textContent = LEVEL_NAMES[s.level] || 'Level ' + s.level;
     const statEl = document.createElement('span');
     statEl.style.cssText = 'font-size:12px;color:#ffd36a;font-weight:bold;';

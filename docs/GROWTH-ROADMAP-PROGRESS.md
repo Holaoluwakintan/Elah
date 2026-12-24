@@ -579,3 +579,46 @@ separate launch blocker if that preview ships publicly.
   `scripts/check_perf_budget.js` (+~8.2KB raw shell for the above; no new
   assets). Public online stays hidden/disabled; nothing merged, deployed,
   signed or submitted.
+
+## 27. Beta/security robustness batch (no delight/device/spend needed)
+
+- Leaderboard parity for the 36-chapter campaign: run tokens, score
+  submission and board queries previously capped at level 12, so Books
+  II–III wins could never submit if online is ever enabled. Server now
+  accepts levels 1–36 with per-chapter kill/time plausibility (Stephen
+  34 is non-combat: near-zero kills, 40s minimum) and the chapter-name
+  hero tokens the client actually sends. Co-op/PvP room levels stay
+  1–12 (David-only co-op unchanged); public online stays hidden.
+- Moderation admin hardening (audit remaining item): failed admin auth
+  is rate-limited (10/min/IP, still 404 for the first attempts),
+  authorized admin use has its own 120/min bucket, and every successful
+  admin mutation — HTTP API and local CLI — appends a bounded,
+  persistent audit entry (action/actor/time/detail, cap 1000, no
+  tokens) returned in the admin snapshot. Pre-audit stores still load.
+- Imported-save/group/challenge integrity: `done` keeps only real run
+  keys (+ `adullam_forge`) so junk keys cannot inflate finished counts;
+  mastery stars clamp to 0–3 per chapter; daily/variant bests keep only
+  real date/variant keys; analytics data is bounded like the write path
+  (key shape, 64-char strings, finite numbers); player/group/row names
+  strip control/bidi/newline spoofing; group-code paste is length-capped
+  like challenge codes; score/objective/season math survives
+  NaN/Infinity/hostile state (objective dt clamped to 1s).
+- Anti-freeze core: `angDiff` reduces modulo (Infinity/huge angles hung
+  the old subtract-loop), NaN actors recover to arena centre, flow
+  `sleep(NaN/Infinity)` resolves instead of busy-looping/hanging,
+  `until()` gives up after ~5s of a throwing predicate instead of
+  softlocking, press queue ignores unknown actions and clock rewinds.
+- Shell size: these core changes add ~2.3KB raw; combined with the
+  parallel a11y/menu work the perf-budget ceilings need one minimal
+  documented raise at integration (precedent §26) — not raised here to
+  avoid colliding with that work.
+
+- Accessibility batch: 12px read-to-act text floor (touch labels 10px
+  fixed-button exception), contrast pills for wave/goal/boss/FPS,
+  cinema-skip/locked-card/season/leaderboard contrast raised (27/27
+  contrast pairs), short-height menu footer/widening, numeric FPS pill
+  with aria-label (badge previously never updated when F9 HUD hidden),
+  keyboard/gamepad menu focus on PLAY, Yoruba labelled DRAFT. Short-height
+  browser pass (`tests/short_height_browser.js`) verifies PLAY fully
+  visible/hittable without scroll at 640x360/740x360/844x390/915x412;
+  real-device pass still needed.
