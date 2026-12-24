@@ -635,7 +635,7 @@ test('level-card state words localized EN/Yoruba-draft; strict locking intact', 
   assert.match(game, /em\.textContent = '🔒 ' \+ \(I18N \? t\('level\.finishLevel', \{ level: NUM\(prev\.run\) \}\) : `Finish Level \$\{NUM\(prev\.run\)\}`\)/);
   assert.match(game, /if \(!I18N\) ensureI18n\(\);\s*\n\s*const lang = SETTINGS\.lang \|\| 'en', t = \(k, p\) => i18n\(lang, k, p\);/);
   // Language switch re-renders card states (aria-labels + lock lines).
-  assert.match(game, /function applyLanguage\(\)\{[\s\S]*?document\.querySelectorAll\('\.lvc:not\(\.soon\)'\)\.forEach\(levelCardState\);\s*\n\}/);
+  assert.match(game, /function applyLanguage\(\)\{[\s\S]*?document\.querySelectorAll\('\.lvc:not\(\.soon\)'\)\.forEach\(levelCardState\);[\s\S]*?renderTitle\(\);/); // §40: hint re-renders too
   // Locked dialog waits for the dictionary, then localizes title/text/back;
   // strict locking unchanged (locked card only explains, never switches).
   assert.match(game, /if \(!isOpen\(l\)\) \{\s*\n\s*\/\/ Strict locking: a locked card only explains the requirement\.\s*\n\s*await ensureI18n\(\);/);
@@ -752,4 +752,31 @@ test('controls batch: movement/camera names, touch opacity, hold/toggle, gyro co
   assert.match(game, /GYRO\.permission = 'na'/);
   assert.match(game, /function calibrateGyro\(\)/);
   assert.match(game, /SETTINGS\.gyroSens \?\? 1/);
+});
+
+test('audit §40: summary focusable, generated hints, stable beta id, review sheet complete', async () => {
+  const fs = await import('node:fs');
+  const game = fs.readFileSync(new URL('../js/game.js', import.meta.url), 'utf8');
+  const css = fs.readFileSync(new URL('../style.css', import.meta.url), 'utf8');
+  // Settings <details> summaries reachable by Tab/gamepad; Settings and
+  // Upgrade open at the top, not on DONE/NEXT WAVE.
+  assert.match(game, /querySelectorAll\('button, a\[href\], input, select, textarea, summary,/);
+  assert.match(game, /root\.id === 'settings' \|\| root\.id === 'upgrade'/);
+  // Level hints generated from state; no hard-coded Level-1 fallthrough.
+  assert.match(game, /title\.hintTouch/); assert.match(game, /title\.hintKeysNonCombat/);
+  assert.ok(!game.includes('In the escape: <b>SPRINT</b>'), 'old hard-coded hint gone');
+  for (const k of ['title.hintTouch','title.hintKeys','title.hintTouchNonCombat','title.hintKeysNonCombat','settings.shareReport']) {
+    assert.ok(STRINGS.en[k] && STRINGS.yo[k], k);
+    assert.deepEqual(placeholders(STRINGS.yo[k]), placeholders(STRINGS.en[k]), k);
+  }
+  // Beta report ID stable + draft persisted + share path.
+  assert.match(game, /function betaReportId\(\)/);
+  assert.match(game, /elah-beta-draft/);
+  assert.match(game, /navigator\.share/);
+  // One-hand short-height scaling present.
+  assert.match(css, /@media \(max-height:430px\)/);
+  // Review sheet covers every dictionary key (generated, §40).
+  const sheet = fs.readFileSync(new URL('../docs/YORUBA-REVIEW.md', import.meta.url), 'utf8');
+  for (const k of Object.keys(STRINGS.en)) assert.ok(sheet.includes('`' + k + '`'), `review sheet missing ${k}`);
+  assert.match(sheet, /shipped as labelled draft/);
 });

@@ -814,6 +814,22 @@ body.post:not(.vision):not(.dark) #vignette{background:none}
 #touch.touch-one.touch-left #b-lock{left:calc(max(14px,env(safe-area-inset-left)) + 268px);right:auto}
 #touch.touch-one.touch-left #b-exec{left:calc(max(14px,env(safe-area-inset-left)) + 8px);right:auto}
 #touch.touch-one.touch-left #b-push{left:calc(max(14px,env(safe-area-inset-left)) + 164px);right:auto}
+/* Short landscape (640x360 class): shrink the one-hand arc so every
+   centre stays on its own side of midline and EXECUTE clears topbtns. */
+@media (max-height:430px){
+#touch.touch-one #b-attack{width:72px;height:72px;bottom:128px}
+#touch.touch-one #b-sling{width:56px;height:56px;right:calc(max(14px,env(safe-area-inset-right)) + 74px);bottom:138px}
+#touch.touch-one #b-dodge{width:52px;height:52px;right:calc(max(14px,env(safe-area-inset-right)) + 132px);bottom:128px}
+#touch.touch-one #b-parry{width:52px;height:52px;right:calc(max(14px,env(safe-area-inset-right)) + 138px);bottom:72px}
+#touch.touch-one #b-lock{width:44px;height:44px;right:calc(max(14px,env(safe-area-inset-right)) + 190px);bottom:84px}
+#touch.touch-one #b-exec{width:56px;height:56px;bottom:204px}
+#touch.touch-one #b-push{width:72px;height:72px;right:calc(max(14px,env(safe-area-inset-right)) + 116px);bottom:10px}
+#touch.touch-one.touch-left #b-sling{left:calc(max(14px,env(safe-area-inset-left)) + 74px);right:auto}
+#touch.touch-one.touch-left #b-dodge{left:calc(max(14px,env(safe-area-inset-left)) + 132px);right:auto}
+#touch.touch-one.touch-left #b-parry{left:calc(max(14px,env(safe-area-inset-left)) + 138px);right:auto}
+#touch.touch-one.touch-left #b-lock{left:calc(max(14px,env(safe-area-inset-left)) + 190px);right:auto}
+#touch.touch-one.touch-left #b-push{left:calc(max(14px,env(safe-area-inset-left)) + 116px);right:auto}
+}
 
 /* ── Save Backup Export/Import row in Settings ─────────────── */
 .save-backup-row { margin-top: 4px; }

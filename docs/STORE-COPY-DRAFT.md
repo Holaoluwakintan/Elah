@@ -1,3 +1,7 @@
+> **SUPERSEDED — do not copy from this file.** It is 12-level copy kept
+> for history. Current copy: `docs/PLAY-LISTING-FINAL-DRAFT.md`
+> (36 chapters). Delight approves final wording.
+
 # ELAH store / web listing copy — DRAFT (delight approves)
 
 Truth rules applied: 12 levels, strict unlocking, single-player v1,

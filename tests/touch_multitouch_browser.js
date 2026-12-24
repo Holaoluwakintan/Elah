@@ -158,9 +158,10 @@ const SCENARIO = `(async () => {
   out.diagnosticsHasSession = window.__elah.diagnostics().includes('session: session ');
   // One-hand layouts: stick + every combat button on one side of midline.
   const centres = () => { const c = (id) => { const r = document.getElementById(id).getBoundingClientRect(); return Math.round(r.x + r.width / 2); };
-    return ['stick','b-attack','b-sling','b-dodge','b-parry','b-lock','b-push'].map(c); };
+    return ['stick','b-attack','b-sling','b-dodge','b-parry','b-lock','b-push','b-exec'].map(c); };
   document.getElementById('touch').classList.remove('hidden');
   document.getElementById('b-push').classList.add('on');
+  document.getElementById('b-exec').classList.remove('hidden');
   document.querySelector('#set-touch-layout button[data-tl="one-right"]').click();
   out.oneRight = centres(); out.oneRightSetting = window.__elah.settings().touchLayout;
   document.querySelector('#set-touch-layout button[data-tl="one-left"]').click();
@@ -168,6 +169,7 @@ const SCENARIO = `(async () => {
   out.mid = Math.round(innerWidth / 2);
   document.querySelector('#set-touch-layout button[data-tl="standard"]').click();
   document.getElementById('b-push').classList.remove('on');
+  document.getElementById('b-exec').classList.add('hidden');
   return out;
 })()`;
 
@@ -193,6 +195,26 @@ async function main() {
       await sleep(400);
     }
     const r = await evaluate(SCENARIO);
+    // §40: one-hand arc at short landscape 640x360 — centres stay on
+    // their side of midline and EXECUTE clears the top buttons.
+    await S('Emulation.setDeviceMetricsOverride', { width: 640, height: 360, deviceScaleFactor: 1, mobile: true });
+    await sleep(300);
+    r.shortOne = await evaluate(`(() => {
+      document.getElementById('touch').classList.remove('hidden');
+      document.getElementById('b-push').classList.add('on');
+      document.getElementById('b-exec').classList.remove('hidden');
+      const geo = () => { const c = id => { const b = document.getElementById(id).getBoundingClientRect(); return { cx: Math.round(b.x + b.width / 2), top: Math.round(b.y) }; };
+        return Object.fromEntries(['stick','b-attack','b-sling','b-dodge','b-parry','b-lock','b-push','b-exec'].map(id => [id, c(id)])); };
+      document.querySelector('#set-touch-layout button[data-tl="one-right"]').click();
+      const right = geo();
+      document.querySelector('#set-touch-layout button[data-tl="one-left"]').click();
+      const left = geo();
+      document.querySelector('#set-touch-layout button[data-tl="standard"]').click();
+      document.getElementById('b-push').classList.remove('on');
+      document.getElementById('b-exec').classList.add('hidden');
+      return { right, left, mid: Math.round(innerWidth / 2), h: innerHeight };
+    })()`);
+    await S('Emulation.clearDeviceMetricsOverride', {});
     const near = (a, b) => Math.abs(a - b) < 0.02;
     const checks = {
       stickMoved: r.stickX > 0.5,
@@ -220,6 +242,8 @@ async function main() {
       gyroHonestNA: r.gyroBtn === 'N/A' && r.gyroState && r.gyroState.listening === false,
       oneHandRightCluster: r.oneRightSetting === 'one-right' && r.oneRight.every(x => x > r.mid),
       oneHandLeftCluster: r.oneLeftSetting === 'one-left' && r.oneLeft.every(x => x < r.mid),
+      oneHandShortRight: Object.values(r.shortOne.right).every(g => g.cx > r.shortOne.mid) && r.shortOne.right['b-exec'].top > 60,
+      oneHandShortLeft: Object.values(r.shortOne.left).every(g => g.cx < r.shortOne.mid) && r.shortOne.left['b-exec'].top > 60,
       noExceptions: errors.length === 0,
     };
     const failed = Object.entries(checks).filter(([, v]) => !v).map(([k]) => k);

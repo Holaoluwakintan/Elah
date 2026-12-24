@@ -1,6 +1,6 @@
 # ELAH: Rise of the Shepherd
 
-A 3D Bible combat game that runs in the browser, on phones and on desktop. You play heroes of the Old Testament through thirty-six story chapters (three books of twelve), each with its own cinematic intro, scripture cards (King James Version) and battles.
+A 3D Bible combat game that runs in the browser, on phones and on desktop. You play heroes of the Bible through thirty-six story chapters (three books of twelve, Old and New Testament), each with its own cinematic intro, scripture cards (King James Version) and battles.
 
 **Play it live:** https://elah-warrior.vercel.app
 
@@ -25,6 +25,12 @@ Levels are listed in the order they appear on the title screen and unlock:
 10. **Daniel** — the lions' den (Daniel 6)
 11. **Hezekiah** — Jerusalem and Rabshakeh (2 Kings 18–19)
 12. **Jonah** — the deep (Jonah 1–2)
+
+Book II (13–24) continues Moses, Joshua, Caleb, Jonathan, David and
+Jehoshaphat; Book III (25–36) runs Elisha, Esther, Nehemiah, the fiery
+furnace, Ezekiel, Jonah to Nineveh, Peter, Paul, Stephen (non-combat
+endurance), the seven churches and the New Jerusalem. Chapter names,
+verses and objectives live in `js/core/growth.js`.
 
 Levels unlock strictly in this order: finish a level to open the next. There is no preview entry for locked levels. Multiplayer and the public leaderboard are disabled by default: Phase 7 rebuilt the server security foundation locally, but Phase 8 fairness plus hosting/account/moderation decisions still gate going public (see `docs/PHASE7-SECURITY.md`); the realism page is an explicitly labelled optional standalone preview, not a main mode.
 

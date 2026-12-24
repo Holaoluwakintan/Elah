@@ -3107,7 +3107,7 @@ const HIDDEN_DIALOG_IDS = ['lb-modal', 'mp-modal'];
 const _focusReturn = {};
 function visibleFocusables(root) {
   if (!root) return [];
-  return [...root.querySelectorAll('button, a[href], input, select, textarea, [tabindex]:not([tabindex="-1"])')]
+  return [...root.querySelectorAll('button, a[href], input, select, textarea, summary, [tabindex]:not([tabindex="-1"])')]
     .filter(el => !el.disabled && el.offsetParent !== null && getComputedStyle(el).visibility !== 'hidden');
 }
 function topUiScreen() {
@@ -3117,7 +3117,9 @@ function topUiScreen() {
 }
 function focusFirstIn(root) {
   const items = visibleFocusables(root);
-  const target = items.find(el => el.classList.contains('gold')) || items[0] || root;
+  // Settings/Upgrade open at the top, not on DONE/NEXT WAVE (first gold).
+  const target = (root.id === 'settings' || root.id === 'upgrade') ? (items[0] || root)
+    : items.find(el => el.classList.contains('gold')) || items[0] || root;
   if (target && target.focus) target.focus({ preventScroll: true });
   return target;
 }
@@ -6954,13 +6956,15 @@ async function shareRecordCard(){
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=file.name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);toast('Record card downloaded — share it on WhatsApp Status.',3500);
 }
 async function copyChallenge(){const text=`ELAH challenge: beat my ${endlessScore(!!G.extracted).toLocaleString()} in ${endlessVariant(G.endlessVariant).name}. ${challengeLink()}`;trackGrowth('copy_challenge',{score:endlessScore(!!G.extracted)});try{await navigator.clipboard.writeText(text);toast('Challenge link copied.',3000);}catch{prompt('Copy your ELAH challenge:',text);}}
+let _betaReportId=null;
+function betaReportId(){if(!_betaReportId){const n=new Date();_betaReportId=`${n.getFullYear()}${String(n.getMonth()+1).padStart(2,'0')}${String(n.getDate()).padStart(2,'0')}-${String(n.getHours()).padStart(2,'0')}${String(n.getMinutes()).padStart(2,'0')}-${Math.random().toString(36).slice(2,6).toUpperCase()}`;}return _betaReportId;}
 function betaDiagnostics(){
   const nav = performance.getEntriesByType ? performance.getEntriesByType('navigation')[0] : null;
   const doneList = Object.keys(SAVE.done || {}).filter(k => SAVE.done[k] && /^(?:[1-9]|[12]\d|3[0-6])$/.test(k)).map(Number).sort((a,b)=>a-b);
   const fpsSamples=(G.fpsLog||[]).slice(-60).filter(Number.isFinite), fpsSorted=[...fpsSamples].sort((a,b)=>a-b);
   const fpsMedian=fpsSorted.length?fpsSorted[Math.floor(fpsSorted.length/2)]:0, fpsMin=fpsSorted.length?fpsSorted[0]:0;
   const ord=typeof ORD==='function'?ORD(LEVEL):null, now=new Date(), tz=Intl.DateTimeFormat().resolvedOptions().timeZone||'local';
-  const reportId=`${now.getFullYear()}${String(now.getMonth()+1).padStart(2,'0')}${String(now.getDate()).padStart(2,'0')}-${String(now.getHours()).padStart(2,'0')}${String(now.getMinutes()).padStart(2,'0')}-${Math.random().toString(36).slice(2,6).toUpperCase()}`;
+  const reportId=betaReportId(); // stable across preview/copy/download/share
   const aqeDown=(G.log||[]).filter(x=>x.type==='aqe_downgrade').length, aqeUp=(G.log||[]).filter(x=>x.type==='aqe_upgrade').length;
   const val=id=>{const el=$(id);return el?el.value:'-'};
   return [
@@ -6994,15 +6998,29 @@ function renderSessionSummary(){
     done, score: (SAVE.growth?.bestScore || 0).toLocaleString(), wave: SAVE.highWave || 0,
   }) + ' · ' + sessionLine();
 }
+function clearBetaDraft(){try{localStorage.removeItem('elah-beta-draft');}catch(e){} _betaReportId=null;}
 async function copyBetaReport(){
   const text = betaDiagnostics();
-  try { await navigator.clipboard.writeText(text); toast('✅ Beta report copied — paste it to the Blossom team.', 3200); }
+  try { await navigator.clipboard.writeText(text); clearBetaDraft(); toast('✅ Beta report copied — paste it to the Blossom team.', 3200); }
   catch (e) { renderDiagnostics(); const el=$('beta-diagnostics'); if(el){const r=document.createRange();r.selectNodeContents(el);const sel=getSelection();sel.removeAllRanges();sel.addRange(r);el.focus&&el.focus();toast('Copy blocked — diagnostics selected; copy manually or download.',3500);}else downloadBetaReport(); }
 }
 function downloadBetaReport(){
   const blob = new Blob([betaDiagnostics()], { type: 'text/plain' });
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'elah-beta-report.txt'; a.click();
-  after(2000, () => URL.revokeObjectURL(a.href)); toast('✅ Beta report downloaded.', 3200);
+  after(2000, () => URL.revokeObjectURL(a.href)); clearBetaDraft(); toast('✅ Beta report downloaded.', 3200);
+}
+async function shareBetaReport(){
+  const text = betaDiagnostics();
+  if (navigator.share) { try { await navigator.share({ title: 'ELAH beta report', text }); clearBetaDraft(); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
+  copyBetaReport();
+}
+// Beta draft survives reload/rotation: typed words are the valuable part.
+function initBetaDraft(){
+  const ids=['beta-category','beta-severity','beta-frequency','beta-feedback'];
+  try{const d=JSON.parse(localStorage.getItem('elah-beta-draft')||'null');
+    if(d)for(const id of ids){const el=$(id);if(el&&typeof d[id]==='string')el.value=d[id];}}catch(e){}
+  for(const id of ids){const el=$(id);if(!el)continue;const save=()=>{try{const d={};for(const i of ids)d[i]=$(i)?$(i).value:'';localStorage.setItem('elah-beta-draft',JSON.stringify(d));}catch(e){}};
+    el.addEventListener('input',save);el.addEventListener('change',save);}
 }
 function applyLanguage(){
   if(!I18N)ensureI18n();
@@ -7029,7 +7047,7 @@ function applyLanguage(){
   setI('a11y-title','a11y.title');setI('set-motion-label','a11y.reducedMotion');setI('set-motion-note','a11y.reducedMotionNote');
   setI('set-subs-label','a11y.subtitles');setI('set-subs-note','a11y.subtitlesNote');
   setI('set-contrast-label','a11y.highContrast');setI('set-flash-label','a11y.flashReduction');setI('set-flash-note','a11y.flashReductionNote');setI('set-captions-label','a11y.captions');setI('set-captions-note','a11y.captionsNote');
-  setI('beta-copy','settings.copyReport');setI('beta-download','settings.downloadReport');
+  setI('beta-copy','settings.copyReport');setI('beta-download','settings.downloadReport');setI('beta-share','settings.shareReport');
   // Pause / win / lose
   setI('paused-title','pause.title');setI('btn-resume','pause.resume');setI('btn-restart','pause.restart');setI('btn-menu','menu.mainMenu');
   setI('win-bygrace','win.byGrace');setI('lose-encouragement','lose.encouragement');
@@ -7069,6 +7087,7 @@ function applyLanguage(){
   document.querySelectorAll('#set-lang button').forEach(b=>{b.classList.toggle('on',b.dataset.lang===lang);b.setAttribute('aria-pressed',String(b.dataset.lang===lang))});
   const note=$('set-lang-note');if(note&&I18N)note.textContent=i18n(lang,'settings.languageDraftNote');
   document.querySelectorAll('.lvc:not(.soon)').forEach(levelCardState);
+  if($('title')&&$('title').classList.contains('show'))renderTitle();
 }
 document.querySelectorAll('#set-lang button').forEach(b=>b.onclick=()=>{SETTINGS.lang=b.dataset.lang;saveSettings();applyLanguage();renderGrowthSummary();});
 function renderNextGoal(){
@@ -7590,30 +7609,33 @@ function levelCardState(b) {
 function renderTitle() {
   $('tsub').innerHTML = (ORD(LEVEL) && ORD(LEVEL).arc ? `<span class="arc-title">${ORD(LEVEL).arc}</span> · ` : '') + ((ORD(LEVEL) && ORD(LEVEL).sub) || '');
   document.querySelectorAll('.lvc:not(.soon)').forEach(levelCardState);
-  $('tcontrols').innerHTML = LEVEL === 11
-    ? (isTouch ? 'Left thumb: move · Right: <b>SWORD</b>, <b>BOW</b>, <b>ANGELIC WRATH</b> · Defend Jerusalem with your royal guard' : 'WASD move · Click / J sword · Right-click / K bow · Space dodge · K Angel of the LORD (Spirit) · Defend the walls until the angel smites the host')
-    : LEVEL === 12
-    ? (isTouch ? 'Left thumb: move · Right: <b>BONE BLADE</b>, <b>DODGE</b>, <b>CRY FROM THE DEEP</b> · Escape the carnivorous fishes' : 'WASD move · Click / J bone blade · Space dodge · K Cry from the Deep (Spirit) · Fight through the fishes to the lower intestine')
-    : LEVEL === 10
-    ? (isTouch ? 'Left thumb: move · Right: <b>STAFF</b>, <b>DODGE</b>, <b>FIRE OF HEAVEN</b> · Rebuild the altar and outrun Ahab’s chariot' : 'WASD move · Click / J staff · Space dodge · K Fire from Heaven (Spirit) · Rebuild the altar and outrun the storm')
-    : LEVEL === 9
-    ? (isTouch ? 'Left thumb: move · Right: <b>DODGE</b>, <b>SPIRIT</b> · Survive until the angel comes' : 'WASD move · Space dodge · K Spirit (when full) · Survive until the angel comes')
-    : LEVEL === 8
-    ? (isTouch ? 'Left thumb: move · Right: <b>SWORD</b>, <b>TORCH/BOW</b>, <b>DODGE</b> · The Three Hundred fight beside you' : 'WASD move · Click / J sword · Right-click / K bow (Spirit when full) · Space dodge · The Three Hundred fight beside you')
-    : LEVEL === 7
-    ? (isTouch ? 'Left thumb: move · Right: <b>SWORD</b>, <b>BOW</b>, <b>DODGE</b> · Israel marches with you' : 'WASD move · Click / J sword · Right-click / K bow (Spirit when full) · Space dodge · Israel marches with you')
-    : LEVEL === 6
-    ? (isTouch ? 'Left thumb: move · Right: <b>SWORD</b>, <b>BOW</b>, <b>DODGE</b> · Your three mighty men fight beside you' : 'WASD move · Click / J sword · Right-click / K bow · Space dodge · Your three mighty men fight beside you')
-    : LEVEL === 5
-    ? (isTouch ? 'Left thumb: move · Right: <b>SWORD</b>, <b>BOW</b>, <b>DODGE</b> · Step out of a chariot’s red lane' : 'WASD move · Click / J sword · Right-click / K bow · Space dodge · Step out of a chariot’s red lane')
-    : LEVEL === 4
-    ? (isTouch ? 'Left thumb: move · Right: <b>STAFF</b>, <b>SLING</b>, <b>DODGE</b> · Dodge the pounce, then strike' : 'WASD move · Click / J staff · Right-click / K sling · Space dodge · Q/E camera')
-    : LEVEL === 3
-    ? (isTouch ? 'Left thumb: move · Right: <b>SWORD</b>, <b>BOW</b>, <b>DODGE</b> · Stand by a captive to free him' : 'WASD move · Click / J sword · Right-click / K bow · Space dodge · Stand by a captive to free him')
-    : LEVEL === 2
-    ? (isTouch ? 'Left thumb: move · Right: <b>JAWBONE</b>, <b>SPIRIT</b>, <b>DODGE</b> · <b>PUSH</b> at the pillars' : 'WASD move · Click / J jawbone · Right-click / K Spirit · Space dodge · Hold R to push the pillars')
-    : (isTouch ? 'Left thumb: move · Right: <b>STAFF</b>, <b>SLING</b>, <b>DODGE</b> · In the escape: <b>SPRINT</b>, <b>HIDE</b>, <b>ROLL</b>' : 'WASD move · Click / J staff · Right-click / K sling · Space dodge · Escape: Shift sprint, C hide · Q/E camera');
-  $('tcontrols').innerHTML += (isTouch ? ' · <b>PARRY</b> as the blow lands · <b>LOCK</b> a target · <b>EXECUTE</b> when vulnerable · Drag empty screen to turn camera · Hold attack to sprint' : ' · F parry as the blow lands · X execute when vulnerable · Tab lock-on · Esc pause') + ' · Controller: D-pad/stick menus · A confirm · B back · Start pause';
+  // Control hint generated from actual state: chapter loadout (incl.
+  // Books II-III + non-combat Stephen), remapped keys, touch layout,
+  // sprint mode, language (Yorùbá DRAFT via title.hint* keys).
+  const chHint = growthChapter(LEVEL);
+  const nonCombatHint = !!(chHint && chHint.nonCombat);
+  const armsHint = LEVEL === 3 || LEVEL >= 5;
+  const weaponKey = armsHint ? 'hud.btnSword' : LEVEL === 2 ? 'hud.btnJawbone' : 'hud.btnStaff';
+  const rangedKey = armsHint ? 'hud.btnBow' : LEVEL === 2 ? 'hud.spirit' : 'hud.btnSling';
+  const keyName = c => String(c || '').replace('Key', '').replace('Space', 'SPACE').replace('Arrow', '');
+  const rm = SETTINGS.remap || {};
+  const layout = SETTINGS.touchLayout || 'standard';
+  const side = layout.startsWith('one-') ? tx('title.thumbOne', 'One') : layout.startsWith('left') ? tx('title.thumbLeft', 'Left') : tx('title.thumbRight', 'Right');
+  const hintParams = {
+    side, weapon: tx(weaponKey, armsHint ? 'SWORD' : LEVEL === 2 ? 'JAWBONE' : 'STAFF'),
+    ranged: tx(rangedKey, armsHint ? 'BOW' : LEVEL === 2 ? 'SPIRIT' : 'SLING'),
+    dodge: isTouch ? tx('hud.btnDodge', 'DODGE') : keyName(rm.dodge),
+    parry: isTouch ? tx('hud.btnParry', 'PARRY') : keyName(rm.parry),
+    lock: tx('hud.btnLock', 'LOCK'), execute: isTouch ? tx('hud.btnExecute', 'EXECUTE') : keyName(rm.execute),
+    attack: keyName(rm.attack), sling: keyName(rm.sling),
+    move: [rm.forward, rm.left, rm.back, rm.right].map(keyName).join(''),
+    sprint: SETTINGS.sprintMode === 'toggle' ? tx('title.sprintToggle', 'Tap attack while moving to sprint (escape only)') : tx('title.sprintHold', 'Hold attack to sprint (escape only)'),
+  };
+  $('tcontrols').textContent = nonCombatHint
+    ? (isTouch ? tx('title.hintTouchNonCombat', `${side} thumb: move · Buttons: DODGE, PARRY, LOCK · No weapons: dodge, parry and endure · Drag empty screen to turn camera`, hintParams)
+               : tx('title.hintKeysNonCombat', `${hintParams.move} move · ${hintParams.dodge} dodge · ${hintParams.parry} parry · Tab lock-on · Esc pause · No weapons: dodge, parry and endure`, hintParams))
+    : (isTouch ? tx('title.hintTouch', `${side} thumb: move · Buttons: ${hintParams.weapon}, ${hintParams.ranged}, DODGE, PARRY, LOCK, EXECUTE · Drag empty screen to turn camera · ${hintParams.sprint}`, hintParams)
+               : tx('title.hintKeys', `${hintParams.move} move · Click / ${hintParams.attack} ${hintParams.weapon} · Right-click / ${hintParams.sling} ${hintParams.ranged} · ${hintParams.dodge} dodge · ${hintParams.parry} parry · ${hintParams.execute} execute · Tab lock-on · Esc pause`, hintParams));
 }
 function makeHero() {
   if (P) P.remove();
@@ -7767,7 +7789,7 @@ document.querySelectorAll('#set-touch-layout button').forEach(b => b.onclick = (
   applyTouchLayout();
   renderSettings();
 });
-if($('beta-copy'))$('beta-copy').onclick=copyBetaReport; if($('beta-download'))$('beta-download').onclick=downloadBetaReport; if($('beta-refresh'))$('beta-refresh').onclick=renderDiagnostics; renderDiagnostics();
+initBetaDraft(); if($('beta-copy'))$('beta-copy').onclick=copyBetaReport; if($('beta-share'))$('beta-share').onclick=shareBetaReport; if($('beta-download'))$('beta-download').onclick=downloadBetaReport; if($('beta-refresh'))$('beta-refresh').onclick=renderDiagnostics; renderDiagnostics();
 const bExport = $('set-export-save'); if (bExport) bExport.onclick = exportSave;
 const bImport = $('set-import-save'); if (bImport) bImport.onclick = importSave;
 const bImportPaste = $('set-import-paste'); if (bImportPaste) bImportPaste.onclick = () => importSaveText(($('save-paste') && $('save-paste').value) || '');

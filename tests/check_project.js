@@ -338,7 +338,7 @@ check('accessibility basics: zoom allowed, canvas labelled, live regions, focus,
 check('page metadata describes the real 36-level campaign',
   /36-level 3D Bible combat saga/.test(indexHtml) && !/combat demo/.test(indexHtml));
 check('controls onboarding names parry/execute/lock-on',
-  /F parry as the blow lands · X execute when vulnerable · Tab lock-on/.test(gameJs));
+  /title\.hintKeys/.test(gameJs) && /keyName\(rm\.parry\)/.test(gameJs)); // §40 generated from remap
 
 check('settings honesty: Tab free outside play, gyro/vibration respect OFF',
   /Tab' && G\.phase === 'play'/.test(gameJs) && /!SETTINGS\.gyro \|\| !isTouch/.test(gameJs)
@@ -374,7 +374,7 @@ check('visible HUD/combat labels localize via i18n keys',
 check('gamepad menu navigation works in dialogs and while paused',
   /Menu\/dialog navigation/.test(gameJs) && /moveFocus\(dx, dy\)/.test(gameJs)
   && /if \(G\.paused\) \{ pollGamepad\(rdt\); return; \}/.test(gameJs)
-  && /Controller: D-pad\/stick menus/.test(gameJs));
+  && /textarea, summary,/.test(gameJs)); // §40 summaries in focus list
 check('live-ops and unavailable settings are honest (no fake global counter or claimed rewards)',
   !/globalCurrent|CLAIMED & EQUIPPED|COMMUNITY CRUSADE/.test(gameJs + indexHtml)
   && /EARNED ON THIS DEVICE/.test(gameJs) && /RANK REACHED/.test(gameJs)

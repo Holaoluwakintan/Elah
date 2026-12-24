@@ -1,7 +1,7 @@
 # ELAH — Accessibility & Localization Audit + Expansion
 
 > **Update (2026-12-24, i18n/a11y completion batch):** every one of
-> the 288 `js/core/i18n.js` keys is now wired to a real surface
+> the `js/core/i18n.js` keys (354 at §40; count grows with features) is wired to a real surface
 > (256 literal references plus the `goal.*` and `endless.variant.*`
 > template families; ratchet test fails if a key becomes
 > unreferenced). English copy is byte-identical where it already

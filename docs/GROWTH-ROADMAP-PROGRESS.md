@@ -940,3 +940,45 @@ from source first. No character work, no P0-6 decision.
 - Known remaining audit items, not in this batch: client block/mute
   lists key on ephemeral player IDs (online-only; needs a stable
   server-exposed identifier decision before public online).
+
+## 40. A11y/i18n/controls/beta audit batch (2026-12-24)
+
+Second read-only audit (accessibility/i18n/controls/beta UX/docs truth)
+landed after §39; its top findings fixed here. No character work.
+
+- **Settings summaries reachable:** `summary` added to the focusable
+  selector, so keyboard Tab trap and gamepad spatial nav can open the
+  remap / pad-remap / paste-save / beta `<details>` sections (previously
+  unreachable — remapping was behind an unfocusable summary). Settings
+  and Upgrade now open focused at the top, not on DONE / NEXT WAVE.
+- **Generated control hints:** the title-screen hint is built from
+  actual state — chapter loadout incl. Books II–III and non-combat
+  Stephen (no more Level-1 STAFF/SLING/escape text for chapters
+  13–36), remapped keys, touch layout side, sprint hold/toggle mode —
+  via `title.hint*` i18n keys (Yorùbá DRAFT); language switch
+  re-renders it.
+- **Beta report integrity:** report ID minted once and stable across
+  preview/copy/download/share; feedback draft (category/severity/
+  frequency/text) persists in localStorage across reload/rotation and
+  clears after copy/download/share; SHARE REPORT button
+  (`navigator.share`, copy fallback) for WhatsApp-first testers.
+- **One-hand short landscape:** ≤430px-height media query shrinks the
+  one-hand arc; browser test now asserts all centres incl. EXECUTE at
+  960×540 and 640×360 both hands, EXECUTE clearing the top buttons.
+- **Yorùbá review sheet generated:** `scripts/generate_yoruba_review.mjs`
+  regenerates `docs/YORUBA-REVIEW.md` from the dictionary — all 354
+  keys (was 70 of 344) — with honest "shipped as labelled draft"
+  status; `--check` detects drift; test asserts full coverage.
+- **Docs truth:** README Books II–III + New Testament chapters;
+  STORE-COPY-DRAFT superseded banner; BETA-PLAYTEST a11y checklist +
+  staged 36-chapter exit criteria; CHANGELOG beta-label/P0-6 note;
+  stale 288-key counts corrected.
+- Perf ceilings minimally raised with recorded justification (§40
+  shell/i18n net +2.2KB after removing hard-coded hint strings).
+- Verification: 117 Node tests + project checks green; public-bundle,
+  short-height and synthetic-touch (incl. new 640×360 one-hand)
+  browser gates pass, zero errors. Headless/synthetic only.
+- Still open from that audit: instruction-string i18n subset
+  (prompts/toasts/Live-Ops/Feats/Upgrade panels), hold-to-attack /
+  auto-lock, settings reorder/first-run setup, text scaling beyond
+  subtitles, one-hand+large combination. Yorùbá remains DRAFT.

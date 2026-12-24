@@ -81,6 +81,11 @@ boss attempts, angel rescue used?, spoils earned/spent, confusion.
 - [ ] Colour-independent cues: enemy/boss/vulnerable states readable
 - [ ] Vibration/gyro/narrator toggles honest on this device (N/A shown
       where unsupported)
+- [ ] First-run flashing-lights warning + Reduce Flashes; sound captions
+- [ ] Screen-reader announcements (pause/wave/boss/victory) on device
+- [ ] One-hand L/R, southpaw, HUD size, remap (keyboard + gamepad),
+      hold/toggle push+sprint, settings summaries reachable by Tab
+- [ ] Yorùbá (DRAFT) toggle: menus/objectives switch, draft label clear
 
 ### Performance / stability (per device)
 - [ ] FPS feel in combat (smooth / playable / slideshow) + quality tier
@@ -111,7 +116,8 @@ boss attempts, angel rescue used?, spoils earned/spent, confusion.
 
 ## Exit criteria (launch gate)
 
-- ≥5 humans finish the full campaign on target devices; no P0/P1 open
+- ≥5 humans finish the full 36-chapter campaign on target devices
+  (stage it: Book I first, then Books II–III); no P0/P1 open
 - Median attempts per level within delight's A5 targets
 - Low-end Android: menu interactive on mobile data in agreed budget,
   combat ≥30 FPS feel (measured where possible), no thermal shutdown

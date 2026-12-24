@@ -396,7 +396,7 @@ test('touch multi-pointer + facilitator session summary wiring (P1-8/P1-12)', ()
   assert.match(game, /chapters attempted \$\{list\(SESSION\.tried\)\}/);
   assert.match(game, /`session: \$\{sessionLine\(true\)\}`/); // in betaDiagnostics export/copy
   assert.match(game, /sessionSummary', \{[^}]*\}\) \+ ' · ' \+ sessionLine\(\)/s); // visible in Settings
-  assert.match(game, /Drag empty screen to turn camera · Hold attack to sprint/);
+  assert.match(game, /title\.hintTouch/); // §40 generated hint incl. sprint mode
 });
 
 test('imported save: junk keys/rows cannot evict real progress at the caps', () => {
