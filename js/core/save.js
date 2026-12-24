@@ -7,6 +7,10 @@ export const SAVE_KEY_V1 = 'elah-save-v1';  // kept for one-time migration only
 export const UP0 = () => ({ staff: 0, sling: 0, bronze: 0, jaw: 0, spirit: 0, sword: 0, bow: 0, men: 0 });
 export const RESERVED_KEYS = Object.freeze(new Set(['KeyW','KeyA','KeyS','KeyD','KeyQ','KeyE','KeyC','KeyL','Enter','Escape']));
 export const DEFAULT_REMAP = Object.freeze({ attack:'KeyJ', sling:'KeyK', dodge:'Space', parry:'KeyF', execute:'KeyX', interact:'KeyE', push:'KeyR', pause:'KeyP' });
+// Standard-mapping gamepad button indices. D-pad (12-15) stays movement /
+// menu navigation and is never assignable, so a remap cannot strand menus.
+export const DEFAULT_PAD_REMAP = Object.freeze({ attack:0, dodge:1, sling:2, execute:3, parry:4, lock:5, push:6, pause:9 });
+export const PAD_BUTTON_LABELS = Object.freeze(['A / ✕','B / ○','X / □','Y / △','LB / L1','RB / R1','LT / L2','RT / R2','Select / Share','Start / Options','L3','R3']);
 export const DIFFICULTY = Object.freeze({ story:{taken:.62,dealt:1.18,label:'Story'}, warrior:{taken:1,dealt:1,label:'Warrior'}, mighty:{taken:1.38,dealt:.92,label:'Mighty'} });
 
 // defaults: { shake, reducedMotion } booleans derived from the device by the caller.
@@ -17,6 +21,9 @@ export function normalizeSettings(raw, defaults = {}) {
   const remapSrc=(s.remap&&typeof s.remap==='object'&&!Array.isArray(s.remap))?s.remap:{};
   const remap={}; const used=new Set();
   for(const [action,fallback] of Object.entries(DEFAULT_REMAP)){let code=typeof remapSrc[action]==='string'&&/^(Key[A-Z]|Digit[0-9]|Space|ShiftLeft|ShiftRight|ArrowUp|ArrowDown|ArrowLeft|ArrowRight)$/.test(remapSrc[action])&&!(RESERVED_KEYS.has(remapSrc[action])&&remapSrc[action]!==fallback)?remapSrc[action]:fallback; if(used.has(code))code=fallback; if(used.has(code))code=Object.values(DEFAULT_REMAP).find(c=>!used.has(c))||fallback; remap[action]=code;used.add(code);}
+  const padSrc=(s.padRemap&&typeof s.padRemap==='object'&&!Array.isArray(s.padRemap))?s.padRemap:{};
+  const padRemap={}; const padUsed=new Set();
+  for(const [action,fallback] of Object.entries(DEFAULT_PAD_REMAP)){let btn=(Number.isInteger(padSrc[action])&&padSrc[action]>=0&&padSrc[action]<=11)?padSrc[action]:fallback; if(padUsed.has(btn))btn=fallback; if(padUsed.has(btn))btn=Object.values(DEFAULT_PAD_REMAP).find(c=>!padUsed.has(c))??fallback; padRemap[action]=btn;padUsed.add(btn);}
   return {
     q: ['auto', 'low', 'med', 'high'].includes(s.q) ? s.q : 'auto',
     music: vol(s.music, 0.7), sfx: vol(s.sfx, 0.9),
@@ -29,7 +36,9 @@ export function normalizeSettings(raw, defaults = {}) {
     difficulty: ['story','warrior','mighty'].includes(s.difficulty)?s.difficulty:'warrior',
     cameraSens: (typeof s.cameraSens==='number'&&Number.isFinite(s.cameraSens))?Math.min(2,Math.max(.4,s.cameraSens)):1,
     subtitleSize: ['normal','large','xlarge'].includes(s.subtitleSize)?s.subtitleSize:'normal',
-    highContrast: bool(s.highContrast,false), flashReduction: bool(s.flashReduction,!!defaults.reducedMotion), soundCaptions: bool(s.soundCaptions,false), remap,
+    highContrast: bool(s.highContrast,false), flashReduction: bool(s.flashReduction,!!defaults.reducedMotion), soundCaptions: bool(s.soundCaptions,false), remap, padRemap,
+    hudScale: (typeof s.hudScale==='number'&&Number.isFinite(s.hudScale))?Math.min(1.5,Math.max(.8,s.hudScale)):1,
+    invertY: bool(s.invertY,false), leftStickCamera: bool(s.leftStickCamera,false),
   };
 }
 
@@ -56,10 +65,10 @@ export function normalizeSave(raw) {
 
   const cleanStr=(v,max)=>typeof v==='string'?v.replace(/[\u0000-\u001f\u007f]/g,' ').replace(/[<>\u202a-\u202e\u2066-\u2069]/g,'').replace(/\s+/g,' ').trim().slice(0,max):'';
   const growthSrc=(src.growth&&typeof src.growth==='object'&&!Array.isArray(src.growth))?src.growth:{};
-  const scoreMap=(v,keyOk=()=>true,max=100000000)=>{const out={};if(v&&typeof v==='object'&&!Array.isArray(v))for(const [k,val] of Object.entries(v)){if(Object.keys(out).length>=90)break;if(/^[a-z0-9_-]{1,32}$/i.test(k)&&keyOk(k))out[k]=int(val,0,0,max)}return out};
+  const scoreMap=(v,keyOk=()=>true,max=100000000,sortDesc=false)=>{const out={};if(v&&typeof v==='object'&&!Array.isArray(v))for(const [k,val] of (sortDesc?Object.entries(v).sort((a,b)=>b[0]<a[0]?-1:1):Object.entries(v))){if(Object.keys(out).length>=90)break;if(/^[a-z0-9_-]{1,32}$/i.test(k)&&keyOk(k))out[k]=int(val,0,0,max)}return out};
   const growth={
     bestScore:int(growthSrc.bestScore,0,0,100000000),bestSeconds:int(growthSrc.bestSeconds,0,0,1000000),bestParries:int(growthSrc.bestParries,0,0,1000000),runs:int(growthSrc.runs,0,0,1000000),extractions:int(growthSrc.extractions,0,0,1000000),
-    dailyBest:scoreMap(growthSrc.dailyBest,k=>/^\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])$/.test(k)),
+    dailyBest:scoreMap(growthSrc.dailyBest,k=>/^\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])$/.test(k),100000000,true), // newest 90 days kept
     variantBest:scoreMap(growthSrc.variantBest,k=>['laststand','adullam','valley','lions','jericho','dagon'].includes(k)),
     mastery:scoreMap(growthSrc.mastery,k=>k==='laststand'||(/^(?:[1-9]|[12]\d|3[0-6])$/.test(k)),3), // stars are 0-3 per chapter
     playerName:cleanStr(growthSrc.playerName,24),

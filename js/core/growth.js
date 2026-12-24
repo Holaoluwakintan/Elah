@@ -30,7 +30,9 @@ export function masteryStars({done=false,seconds=0,kills=0,deaths=0}={}){if(!don
 const b64url=s=>{const b=typeof btoa==='function'?btoa(unescape(encodeURIComponent(s))):Buffer.from(s,'utf8').toString('base64');return b.replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')};
 const unb64url=s=>{s=String(s).replace(/-/g,'+').replace(/_/g,'/');while(s.length%4)s+='=';return typeof atob==='function'?decodeURIComponent(escape(atob(s))):Buffer.from(s,'base64').toString('utf8')};
 export function encodeChallenge(c={}){return 'ELAH1.'+b64url(JSON.stringify({v:1,mode:['laststand','daily','weekly'].includes(c.mode)?c.mode:'laststand',variant:/^[a-z0-9_-]{1,24}$/i.test(c.variant||'')?c.variant:'laststand',seed:String(c.seed||'').slice(0,64),score:capInt(c.score,0,100000000),wave:capInt(c.wave,1,100000),kills:capInt(c.kills,0,1000000),seconds:capInt(c.seconds,0,1000000),name:cleanName(c.name)||'A Mighty Man'}))}
-export const cleanName=(v,max=24)=>String(v??'').replace(/[\u0000-\u001f\u007f]/g,' ').replace(/[<>\u202a-\u202e\u2066-\u2069]/g,'').replace(/\s+/g,' ').trim().slice(0,max);
+// Shared challenge/group names: strip full zero-width/bidi spoof set
+// (cf. server/moderation.js stripSpoof), not just bidi overrides.
+export const cleanName=(v,max=24)=>String(v??'').replace(/[\u0000-\u001f\u007f]/g,' ').replace(/[<>\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g,'').replace(/\s+/g,' ').trim().slice(0,max);
 const capInt=(v,min,max)=>typeof v==='number'&&Number.isFinite(v)?Math.min(max,Math.max(min,Math.floor(v))):min;
 export function decodeChallenge(code){try{if(!String(code).startsWith('ELAH1.')||String(code).length>2048)return null;const c=JSON.parse(unb64url(String(code).slice(6)));if(!c||typeof c!=='object'||Array.isArray(c)||c.v!==1||typeof c.seed!=='string'||!c.seed||c.seed.length>64)return null;const mode=['laststand','daily','weekly'].includes(c.mode)?c.mode:'laststand';const variant=/^[a-z0-9_-]{1,24}$/i.test(c.variant||'')?c.variant:'laststand';return {v:1,mode,variant,seed:c.seed.slice(0,64),score:capInt(c.score,0,100000000),wave:capInt(c.wave,1,100000),kills:capInt(c.kills,0,1000000),seconds:capInt(c.seconds,0,1000000),name:cleanName(c.name)||'A Mighty Man'}}catch{return null}}
 export function weeklyBoss(date=new Date()){const bosses=[['goliath','Goliath of Gath'],['ched','Chedorlaomer'],['egypt','The Egyptian Champion'],['captain','Captain of the Host']];const week=Math.floor(Date.UTC(date.getUTCFullYear(),date.getUTCMonth(),date.getUTCDate())/604800000);const [kind,name]=bosses[Math.abs(week)%bosses.length];const variants=['adullam','valley','lions','jericho','dagon'];const modifiers=['Swift host','Armoured host','Archers’ rain','Champion’s pride','Dust storm'];return {week,kind,name,seed:`elah-week-${week}`,variant:variants[Math.abs(week)%variants.length],modifier:modifiers[Math.abs(week)%modifiers.length]}}
@@ -110,17 +112,17 @@ const BOSS_PATTERNS=[
  {id:'zealot',name:'Zealot',tell:'Fury makes him faster and heavier.',phase2:'zealot',phase3:'zealot'},
 ];
 export function bossPatternFor(chapter={}){
- const run=Math.max(13,Math.floor(chapter.run||13));
- const preferred={protect:0,hold:1,ambush:2,assault:3,endurance:4}[chapter.objectiveType];
+ const run=Math.max(13,Math.floor(fin(chapter&&chapter.run,13))||13);
+ const preferred={protect:0,hold:1,ambush:2,assault:3,endurance:4}[chapter&&chapter.objectiveType];
  return BOSS_PATTERNS[(preferred==null?run:preferred+Math.floor((run-13)/6))%BOSS_PATTERNS.length];
 }
 export function effortProfile(kind='swing',intensity=.6,seed=0){
- const i=Math.max(0,Math.min(1,intensity)),vary=((Math.floor(seed)%7)-3)*4;
+ const i=Math.max(0,Math.min(1,fin(intensity,.6))),vary=((Math.floor(fin(seed))%7)-3)*4; // NaN must not poison WebAudio params
  const base={swing:[132,92,.18],hurt:[96,64,.28],dodge:[118,84,.16],parry:[150,112,.2],execute:[82,52,.42],boss:[74,48,.55],rally:[126,168,.34]}[kind]||[120,88,.2];
  return {kind,f0:Math.round(base[0]*(0.92+i*.28)+vary),f1:Math.round(base[1]*(0.94+i*.18)+vary),duration:+(base[2]*(0.85+i*.35)).toFixed(3),gain:+(0.035+i*.075).toFixed(3),formant:Math.round(520+i*620+Math.abs(vary)*8),breath:+(0.025+i*.06).toFixed(3)};
 }
 export function perfSummary(samples=[]){
- const clean=samples.map(Number).filter(x=>Number.isFinite(x)&&x>0).sort((a,b)=>a-b);
+ const clean=(Array.isArray(samples)?samples:[]).map(Number).filter(x=>Number.isFinite(x)&&x>0).sort((a,b)=>a-b);
  if(!clean.length)return {count:0,medianMs:0,p95Ms:0,longFrames:0,worstMs:0};
  const at=q=>clean[Math.min(clean.length-1,Math.floor(q*clean.length))];
  return {count:clean.length,medianMs:+at(.5).toFixed(2),p95Ms:+at(.95).toFixed(2),longFrames:clean.filter(x=>x>33.4).length,worstMs:+clean[clean.length-1].toFixed(2)};
@@ -160,7 +162,7 @@ export function seasonObjectives(stats={}){const st=(stats&&typeof stats==='obje
  {id:'share',name:'Share or copy 3 challenges',progress:Math.min(shares,3),target:3,title:'Herald of the Host'},
 ].map(o=>({...o,done:o.progress>=o.target}))}
 export function cosmeticTitle(stats={}){const done=seasonObjectives(stats).filter(o=>o.done);return done.length?done[done.length-1].title:'Recruit of the Spring of Harod'}
-export function encodeGroup(g={}){return 'ELAHG1.'+b64url(JSON.stringify({v:1,groupName:cleanName(g.groupName,32),groupCode:String(g.groupCode||'').slice(0,16),scores:sortGroupScores(g.groupScores||[])}))}
+export function encodeGroup(g={}){return 'ELAHG1.'+b64url(JSON.stringify({v:1,groupName:cleanName(g.groupName,32),groupCode:String(g.groupCode||'').replace(/[^A-Z0-9-]/gi,'').slice(0,16).toUpperCase(),scores:sortGroupScores(g.groupScores||[])}))}
 export function decodeGroup(code){try{if(!String(code).startsWith('ELAHG1.')||String(code).length>16384)return null;const g=JSON.parse(unb64url(String(code).slice(7)));if(!g||typeof g!=='object'||Array.isArray(g)||g.v!==1)return null;return {groupName:cleanName(g.groupName,32),groupCode:String(g.groupCode||'').replace(/[^A-Z0-9-]/gi,'').slice(0,16).toUpperCase(),groupScores:sortGroupScores(g.scores||[])}}catch{return null}}
 export function mergeGroupScores(existing=[],imported=[]){const by=new Map();for(const r of [...sortGroupScores(existing),...sortGroupScores(imported)]){const old=by.get(r.name);by.set(r.name,{name:r.name,score:Math.max(r.score,old?.score||0),wave:Math.max(r.wave,old?.wave||1)})}return sortGroupScores([...by.values()])}
 export function analyticsFunnel(events=[]){const count=t=>events.filter(e=>e&&e.type===t).length;const starts=count('endless_start'),finishes=count('endless_death')+count('endless_extract'),shares=count('share_record')+count('copy_challenge');return {chapterClears:count('chapter_clear'),endlessStarts:starts,endlessFinishes:finishes,extractions:count('endless_extract'),shares,challengeImports:count('challenge_import'),groupSaves:count('group_save'),finishRate:starts?Math.round(finishes/starts*100):0,shareRate:finishes?Math.round(shares/finishes*100):0}}

@@ -471,3 +471,77 @@ test('level-card state words localized EN/Yoruba-draft; strict locking intact', 
   assert.match(game, /btn: i18n\(lang, 'level\.back'\)/);
   assert.match(game, /show\('title'\); return;\s*\n\s*\}\s*\n\s*switchLevel\(l\);/);
 });
+
+test('beta partly-shipped close-out: HUD size, gamepad remap/invert/left-stick, touch-action, narrator gate', async () => {
+  const fs = await import('node:fs');
+  const game = fs.readFileSync(new URL('../js/game.js', import.meta.url), 'utf8');
+  const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const css = fs.readFileSync(new URL('../style.css', import.meta.url), 'utf8');
+  const manifest = JSON.parse(fs.readFileSync(new URL('../audio/narration/manifest.json', import.meta.url), 'utf8'));
+
+  // New settings copy exists in English + Yoruba draft, placeholders match.
+  for (const key of ['settings.hudScale', 'settings.invertY', 'settings.leftStickCamera',
+    'settings.gamepadControls', 'settings.padRemapNote', 'settings.padRemapPress', 'settings.resetPad']) {
+    assert.ok(STRINGS.en[key] && STRINGS.yo[key], `${key} en+yo-draft`);
+    assert.notEqual(STRINGS.yo[key], STRINGS.en[key], `${key} yo is a real draft`);
+  }
+  assert.match(STRINGS.en['settings.padRemapPress'], /\{action\}/);
+  assert.match(STRINGS.yo['settings.padRemapPress'], /\{action\}/);
+
+  // HUD size: slider 80-150%, persisted via SETTINGS, drives --hud-scale,
+  // and wave/goal/badges/FPS (plus purse/combo/relics) follow the variable.
+  assert.match(html, /id="set-hudscale" aria-label="HUD size" min="80" max="150" step="5"/);
+  assert.ok(game.includes("setI('set-hudscale-label','settings.hudScale')"), 'hud label localized');
+  assert.ok(game.includes("['set-hudscale','settings.hudScale']"), 'hud aria-label localized');
+  assert.match(game, /SETTINGS\.hudScale=e\.target\.value\/100;saveSettings\(\);applyAccessibilitySettings\(\)/);
+  assert.match(game, /setProperty\('--hud-scale',String\(SETTINGS\.hudScale\|\|1\)\)/);
+  for (const sel of ['#wave{font-size:calc(12px*var(--hud-scale))',
+    '#goal{top:calc(10px + 32px*var(--hud-scale));font-size:calc(12px*var(--hud-scale))',
+    '.hp-badge,.boss-badge{font-size:calc(12px*var(--hud-scale))}',
+    '#fps-badge{font-size:calc(12px*var(--hud-scale))',
+    '#fps-hud{font-size:calc(12px*var(--hud-scale))!important}',
+    '#purse{font-size:calc(14px*var(--hud-scale))',
+    '#combo b{font-size:calc(clamp(26px,4.4vw,44px)*var(--hud-scale))}']) {
+    assert.ok(css.includes(sel), `hud-scale css missing ${sel}`);
+  }
+
+  // Gamepad: remap grid + capture (0-11, swap), aliases only when unassigned,
+  // invert-Y on camera pitch offset, left-stick camera swaps move/look.
+  assert.match(html, /id="pad-remap-grid"/);
+  assert.match(html, /id="set-inverty"/);
+  assert.match(html, /id="set-leftstick"/);
+  assert.ok(game.includes("setI('set-inverty-label','settings.invertY')"), 'invertY label localized');
+  assert.ok(game.includes("setI('set-leftstick-label','settings.leftStickCamera')"), 'leftStick label localized');
+  assert.match(game, /let padRemapListening = null;/);
+  assert.match(game, /if \(padRemapListening\) \{[\s\S]*?for \(let idx = 0; idx <= 11; idx\+\+\)/);
+  assert.match(game, /SETTINGS\.padRemap\[other\] = SETTINGS\.padRemap\[action\];/);
+  assert.match(game, /const padAct = \(action, alias\) => pressed\[padMap\[action\]\] \|\| \(alias !== undefined && !assigned\.has\(alias\) && pressed\[alias\]\)/);
+  assert.match(game, /padAct\('sling', 7\)/);
+  assert.match(game, /padAct\('dodge', 10\)/);
+  assert.match(game, /padAct\('lock', 11\)/);
+  assert.match(game, /padAct\('pause', 8\)/);
+  assert.match(game, /const swapSticks = !!SETTINGS\.leftStickCamera;/);
+  assert.match(game, /CAM\.pitchOff = Math\.max\(-0\.35, Math\.min\(0\.45, \(CAM\.pitchOff \|\| 0\) \+ \(SETTINGS\.invertY \? -ry : ry\)/);
+  assert.match(game, /const wantPitch = Math\.max\(0\.02, Math\.min\(0\.95, basePitch \+ \(CAM\.pitchOff \|\| 0\)\)\);/);
+  // Menu confirm/back/Start stay fixed whatever the remap says.
+  assert.match(game, /if \(isPress\(0\)\) \{\s*\n\s*audioInit\(\);/);
+  assert.match(game, /if \(isPress\(8\) \|\| isPress\(9\)\) \{ if \(G\.paused/);
+
+  // Touch-action: fields exempt, scrollable settings/screens pan, canvas
+  // and touch controls stay gesture-free.
+  assert.ok(css.includes('input,textarea,select,[contenteditable]{touch-action:auto;user-select:text;-webkit-user-select:text}'), 'fields exempt');
+  assert.ok(css.includes('.screen *:not(input):not(textarea):not(select):not([contenteditable]){touch-action:pan-y}'), 'settings descendants pan-y');
+  assert.ok(css.includes('.screen,.setbox,.cardbox,.lo-box,.fgrid{touch-action:auto;overscroll-behavior:contain}'), 'scroll containers auto');
+  assert.ok(css.includes('canvas#c,#touch,#touch button,#stick-zone{touch-action:none}'), 'canvas/touch pinned none');
+
+  // Narrator: no recordings ship (manifest empty), toggle disabled N/A with
+  // honest localized note, one-flag re-enable, stored preference preserved.
+  assert.deepEqual(manifest.files, [], 'no narration recordings ship yet');
+  assert.match(game, /const NARRATOR_RECORDINGS_AVAILABLE = false;/);
+  assert.match(game, /narrBtn\.disabled = !NARRATOR_RECORDINGS_AVAILABLE;/);
+  assert.match(game, /if \(!NARRATOR_RECORDINGS_AVAILABLE \|\| !SETTINGS\.narr \|\| BOT\) return;/);
+  assert.match(html, /id="set-narr"[^>]*disabled>N\/A<\/button>/);
+  assert.match(STRINGS.en['settings.narratorNote'], /unavailable for now: no recordings ship yet/);
+  assert.match(STRINGS.en['settings.narratorNote'], /return when real recordings are added/);
+  assert.ok(game.includes("setI('set-nnote','settings.narratorNote')"), 'narrator note localized');
+});

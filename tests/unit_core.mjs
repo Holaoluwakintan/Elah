@@ -2,7 +2,7 @@
 // Run: node --test tests/unit_core.mjs  (also wired into npm test)
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { normalizeSave, migrateSaveV1toV2, normalizeSettings, UP0, DEFAULT_REMAP, DIFFICULTY, encodeSaveText, decodeSaveText } from '../js/core/save.js';
+import { normalizeSave, migrateSaveV1toV2, normalizeSettings, UP0, DEFAULT_REMAP, DEFAULT_PAD_REMAP, DIFFICULTY, encodeSaveText, decodeSaveText } from '../js/core/save.js';
 import { createLevelNav, WORLD_OF } from '../js/core/level-nav.js';
 import { LEVEL_ORDER } from '../js/data/levels.js';
 import { hash, vnoise, fbm, angDiff, turnTo, clamp, clampArenaPoint } from '../js/core/math.js';
@@ -57,6 +57,22 @@ test('normalizeSettings validates and clamps', () => {
   assert.equal(custom.difficulty,'mighty');assert.equal(custom.cameraSens,2);assert.equal(custom.subtitleSize,'xlarge');assert.equal(custom.highContrast,true);
   assert.equal(normalizeSettings({remap:{attack:'KeyW',sling:'KeyC'}},{}).remap.attack,DEFAULT_REMAP.attack);assert.equal(normalizeSettings({remap:{interact:'KeyE'}},{}).remap.interact,'KeyE');assert.equal(custom.remap.attack,'KeyU');assert.notEqual(custom.remap.sling,'KeyU');assert.equal(custom.remap.parry,DEFAULT_REMAP.parry);
   assert.ok(DIFFICULTY.story.taken<1&&DIFFICULTY.mighty.taken>1);
+  // HUD size clamps to the slider range; junk falls back to 100%.
+  assert.equal(normalizeSettings({hudScale:9},{}).hudScale,1.5);
+  assert.equal(normalizeSettings({hudScale:0.1},{}).hudScale,0.8);
+  assert.equal(normalizeSettings({hudScale:'big'},{}).hudScale,1);
+  assert.equal(normalizeSettings({hudScale:1.25},{}).hudScale,1.25);
+  // Gamepad remap: valid buttons kept, duplicates/D-pad/junk repaired to a
+  // unique map so no two actions share a button and menus keep the D-pad.
+  const pad=normalizeSettings({padRemap:{attack:7,dodge:7,sling:14,parry:'x',pause:8}},{}).padRemap;
+  assert.equal(pad.attack,7); assert.notEqual(pad.dodge,7);
+  assert.equal(pad.sling,DEFAULT_PAD_REMAP.sling); assert.equal(pad.parry,DEFAULT_PAD_REMAP.parry);
+  assert.equal(pad.pause,8);
+  assert.equal(new Set(Object.values(pad)).size,Object.keys(DEFAULT_PAD_REMAP).length);
+  assert.deepEqual(normalizeSettings({},{}).padRemap,{...DEFAULT_PAD_REMAP});
+  assert.equal(normalizeSettings({},{}).invertY,false);
+  assert.equal(normalizeSettings({invertY:true,leftStickCamera:'yes'},{}).invertY,true);
+  assert.equal(normalizeSettings({invertY:true,leftStickCamera:'yes'},{}).leftStickCamera,false);
 });
 
 test('strict locking: previous level done only, SAVE.open grants nothing', () => {
@@ -256,6 +272,9 @@ test('imported save: junk done/mastery/analytics/names cannot poison progress', 
   assert.deepEqual(s.growth.groupScores, [{ name: 'Eve', score: 10, wave: 2 }]);
   assert.equal(s.growth.analytics[0].data.good.length, 64);
   assert.deepEqual(Object.keys(s.growth.analytics[0].data).sort(), ['good', 'n']);
+  const many={}; for(let i=0;i<100;i++){const d=new Date(Date.UTC(2026,0,1+i)); many[d.toISOString().slice(0,10)]=i;}
+  const capped=normalizeSave({growth:{dailyBest:many}}).growth.dailyBest;
+  assert.equal(Object.keys(capped).length,90); assert.ok(capped['2026-04-10']!==undefined,'newest daily best kept'); assert.equal(capped['2026-01-01'],undefined,'oldest evicted');
 });
 
 test('growth helpers survive non-finite/hostile inputs', () => {
@@ -309,8 +328,9 @@ test('touch multi-pointer + facilitator session summary wiring (P1-8/P1-12)', ()
   assert.match(game, /canvas\.addEventListener\('pointercancel', endDrag\(false\)\)/);
   assert.match(game, /if \(did !== null \|\| \(e\.pointerType === 'mouse' && e\.button === 1\)\) return;/);
   assert.ok(!game.includes("addEventListener('pointerleave'"), 'pointerleave must not cancel held touch buttons');
-  // Gamepad LT writes its own source, never overwriting touch push.
-  assert.match(game, /IN\.pushPad = !!\(gp\.buttons\[6\]/);
+  // Gamepad push (LT by default, remappable) writes its own source, never
+  // overwriting touch push.
+  assert.match(game, /const pushBtn = gp\.buttons\[padMap\.push\];\s*\n\s*IN\.pushPad = !!\(pushBtn/);
   assert.ok(!/IN\.push = gp\.buttons/.test(game));
   // Blur/backgrounding clears stuck inputs.
   assert.match(game, /addEventListener\('blur', resetTouch\)/);
@@ -350,4 +370,126 @@ test('colour-vision cues: tell shape/motion, not hue alone', () => {
   assert.match(game, /e\.tell\.rotation\.y=calm\?\.78:/);
   assert.ok(game.includes('Watch the dashed ring close'), 'boss intro names the shape, not the colour');
   assert.ok(!game.includes('Watch the red tell ring'));
+});
+
+import { buildBiomeKit, updateBiomeKit, disposeBiomeKit } from '../js/core/biome-kit.js';
+import { cleanName } from '../js/core/growth.js';
+
+// Minimal THREE stub: just enough surface for buildBiomeKit/updateBiomeKit
+// so environment behaviour is unit-testable without WebGL.
+function fakeTHREE() {
+  class Obj {
+    constructor(geo, mat) {
+      this.geometry = geo; this.material = mat; this.children = []; this.userData = {};
+      this.position = { x: 0, y: 0, z: 0, set(x, y, z) { this.x = x; this.y = y; this.z = z; } };
+      this.rotation = { x: 0, y: 0, z: 0, set(x, y, z) { this.x = x; this.y = y; this.z = z; } };
+      this.scale = { x: 1, y: 1, z: 1, set(x, y, z) { this.x = x; this.y = y; this.z = z; } };
+    }
+    add(c) { this.children.push(c); return this; }
+    traverse(fn) { fn(this); for (const c of this.children) c.traverse(fn); }
+  }
+  class Geo { constructor() { this.attributes = { position: { count: 3, getY: () => 1, setY() {} } }; this.disposed = 0; } rotateX() { return this; } setAttribute(name, attr) { this.attributes[name] = attr; } dispose() { this.disposed++; } }
+  class Mat { constructor(o = {}) { Object.assign(this, o); this.disposed = 0; } dispose() { this.disposed++; } }
+  class Inst extends Obj { constructor(geo, mat, n) { super(geo, mat); this.isInstancedMesh = true; this.count = n; this.instanceMatrix = {}; } setMatrixAt() {} setColorAt() {} }
+  class Pts extends Obj { constructor(geo, mat) { super(geo, mat); this.isPoints = true; } }
+  const geo = class extends Geo {};
+  return {
+    Group: class extends Obj {}, Mesh: class extends Obj { constructor(g, m) { super(g, m); this.isMesh = true; } },
+    InstancedMesh: Inst, Points: Pts, PointLight: class extends Obj { constructor(c, i) { super(null, null); this.intensity = i || 0; } },
+    MeshStandardMaterial: Mat, MeshBasicMaterial: Mat, PointsMaterial: Mat,
+    CircleGeometry: geo, RingGeometry: geo, BoxGeometry: geo, PlaneGeometry: geo, ConeGeometry: geo,
+    CylinderGeometry: geo, SphereGeometry: geo, TorusGeometry: geo, CapsuleGeometry: geo,
+    DodecahedronGeometry: geo, IcosahedronGeometry: geo, OctahedronGeometry: geo, BufferGeometry: Geo,
+    BufferAttribute: class { constructor(a, itemSize = 3) { this.array = a; this.count = a.length / itemSize; } getY(i) { return this.array[i * 3 + 1]; } setY(i, y) { this.array[i * 3 + 1] = y; } },
+    Matrix4: class { compose() {} }, Quaternion: class { setFromEuler() {} },
+    Euler: class { set() {} }, Vector3: class { constructor(x, y, z) { this.x = x; this.y = y; this.z = z; } set(x, y, z) { this.x = x; this.y = y; this.z = z; } },
+    Color: class { set() { return this; } multiplyScalar() { return this; } },
+    DoubleSide: 2, FrontSide: 0,
+  };
+}
+
+test('environment: dressing-only kits add no gameplay hazards; growth kits keep them', () => {
+  const THREE = fakeTHREE();
+  // Run 5 (Kishon, river terrain) as Book I dressing vs run 28 (furnace).
+  const dressing = buildBiomeKit(THREE, { run: 5 }, { dressingOnly: true, colliders: null });
+  assert.deepEqual(dressing.userData.hazardZones, []);
+  const growth = buildBiomeKit(THREE, { run: 28 }, { colliders: [] });
+  assert.ok(growth.userData.hazardZones.length >= 2);
+  assert.ok(growth.userData.hazardZones.every(z => z.type === 'heat'));
+  const ship = buildBiomeKit(THREE, { run: 32 }, { colliders: [] });
+  assert.ok(ship.userData.hazardZones.some(z => z.type === 'water'));
+});
+
+test('environment: every biome prop has a builder (no silent missing dressing)', () => {
+  const src = fs.readFileSync(new URL('../js/core/biome-kit.js', import.meta.url), 'utf8');
+  const builders = new Set([...src.matchAll(/^\s{4}(?:'([^']+)'|([A-Za-z][\w-]*)):\s*\(\)\s*=>/gm)].map(m => m[1] || m[2]));
+  for (const [run, b] of Object.entries(BIOMES))
+    for (const prop of b.props) assert.ok(builders.has(prop), `run ${run} prop ${prop} has no builder`);
+});
+
+test('environment: biome animation is frame-rate independent and flash-safe', () => {
+  const THREE = fakeTHREE();
+  const kit = buildBiomeKit(THREE, { run: 14 }, { colliders: [] }); // red sea: water walls
+  const water = kit.userData.water[0];
+  const baseY = water.position.y;
+  // Same wall-clock time reached at 30Hz vs 120Hz must give the same Y.
+  for (let i = 0; i <= 30; i++) updateBiomeKit(kit, i / 30, 1 / 30, false, false);
+  const y30 = water.position.y;
+  water.position.y = baseY; delete water.userData._baseY;
+  for (let i = 0; i <= 120; i++) updateBiomeKit(kit, i / 120, 1 / 120, false, false);
+  assert.ok(Math.abs(water.position.y - y30) < 1e-9, `30Hz ${y30} vs 120Hz ${water.position.y}`);
+  assert.ok(Math.abs(water.position.y - baseY) <= 0.045 + 1e-9);
+  // Sinai lightning: suppressed by Reduce Flashes alone, and by Reduced Motion.
+  const sinai = buildBiomeKit(THREE, { run: 15 }, { colliders: [] });
+  const tFlash = Math.asin(0.99) / 0.7; // sin(t*0.7) > 0.985
+  updateBiomeKit(sinai, tFlash, 0.016, false, true);
+  assert.equal(sinai.userData.lightning.intensity, 0);
+  updateBiomeKit(sinai, tFlash, 0.016, true, false);
+  assert.equal(sinai.userData.lightning.intensity, 0);
+  updateBiomeKit(sinai, tFlash, 0.016, false, false);
+  assert.equal(sinai.userData.lightning.intensity, 160);
+  // Non-finite clock/dt cannot poison positions.
+  updateBiomeKit(kit, NaN, Infinity, false, false);
+  assert.ok(Number.isFinite(water.position.y));
+});
+
+test('environment: disposeBiomeKit frees shared resources once', () => {
+  const THREE = fakeTHREE();
+  const kit = buildBiomeKit(THREE, { run: 28 }, { colliders: [] });
+  const geos = new Set(), mats = new Set();
+  kit.traverse(o => { if (o.geometry) geos.add(o.geometry); if (o.material) mats.add(o.material); });
+  disposeBiomeKit(kit);
+  assert.ok([...geos].every(g => g.disposed === 1));
+  assert.ok([...mats].every(m => m.disposed === 1));
+  assert.deepEqual(kit.userData.hazardZones.length >= 0, true);
+  disposeBiomeKit(null); // no throw
+});
+
+test('retention/i18n/world: chapter counting, prototype-safe t, world parity', () => {
+  // Adullam forge flag is not a chapter.
+  assert.equal(nextGoal({ done: { adullam_forge: true } }).id, 'first-fight');
+  assert.equal(nextGoal({ done: { adullam_forge: true } }).finished, 0);
+  const all = Object.fromEntries(Array.from({ length: 36 }, (_, i) => [i + 1, true]));
+  assert.equal(nextGoal({ done: { ...all, adullam_forge: true }, runs: 3, dailyDone: true, bestWave: 9 }).finished, 36);
+  assert.equal(nextGoal({ done: null, bestWave: NaN, runs: NaN }).id, 'first-fight');
+  // Legacy dictionary lookup: no prototype leakage, empty stays empty.
+  assert.equal(t('en', 'constructor'), 'constructor');
+  assert.equal(t('en', 'toString'), 'toString');
+  assert.equal(t('en', 'reviewNote'), '');
+  assert.ok(t('yo', 'reviewNote').includes('DRAFT'));
+  assert.equal(t('__proto__', 'levels'), STRINGS.en.levels);
+  // Title/preview world matches the gameplay chapter world for 13-36.
+  for (const ch of GROWTH_CHAPTERS) assert.equal(WORLD_OF(ch.run), ch.world, `run ${ch.run}`);
+  assert.equal(WORLD_OF(13), 'kishon');
+});
+
+test('shared names: zero-width/bidi spoof characters are stripped', () => {
+  assert.equal(cleanName('Ev\u200be\u2060 \ufeffX'), 'Eve X');
+  assert.equal(cleanName('A\u200fB\u202eC'), 'ABC');
+  const grp = decodeGroup(encodeGroup({ groupName: 'Blossom', groupCode: 'b-1!<x>', groupScores: [] }));
+  assert.equal(grp.groupCode, 'B-1X');
+  // Non-finite audio/perf/boss helpers stay finite.
+  assert.ok(Number.isFinite(effortProfile('swing', NaN, NaN).f0));
+  assert.deepEqual(perfSummary(null), { count: 0, medianMs: 0, p95Ms: 0, longFrames: 0, worstMs: 0 });
+  assert.ok(bossPatternFor(null).id && bossPatternFor({ run: NaN }).id);
 });

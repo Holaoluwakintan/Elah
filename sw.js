@@ -13,7 +13,9 @@
 // not source), so installed PWAs must not keep the unstripped shell.
 // v7 adds the post-processing chain to the optional precache (below) and
 // the aria-atomic/credits-parity shell tweaks.
-const CACHE = 'elah-v7-2.0.0';
+// v8: HUD Size, gamepad remap/invert-Y/left-stick camera, touch-action
+// exemptions, narrator gate (shell + i18n strings changed).
+const CACHE = 'elah-v8-2.0.0';
 const MAX_RUNTIME_ENTRIES = 140;
 // Critical shell: install fails (and the old worker keeps serving) if any
 // of these cannot be fetched, rather than activating a half-broken build.

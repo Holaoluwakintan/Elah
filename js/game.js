@@ -11,7 +11,7 @@ let NET={isMultiplayer:false,isCoop:false,isCoopEndless:false,isPvP:false,isHost
 let netLoadPromise=null;
 async function loadNet(){if(!netLoadPromise)netLoadPromise=import('./net.js').then(m=>{NET=m.NET;return NET;});return netLoadPromise;}
 import { FEATURES } from './features.js';
-import { SET_KEY, SAVE_KEY, SAVE_KEY_V1, UP0, normalizeSettings, normalizeSave, DEFAULT_REMAP, RESERVED_KEYS, DIFFICULTY, migrateSaveV1toV2, encodeSaveText, decodeSaveText } from './core/save.js';
+import { SET_KEY, SAVE_KEY, SAVE_KEY_V1, UP0, normalizeSettings, normalizeSave, DEFAULT_REMAP, DEFAULT_PAD_REMAP, PAD_BUTTON_LABELS, RESERVED_KEYS, DIFFICULTY, migrateSaveV1toV2, encodeSaveText, decodeSaveText } from './core/save.js';
 import { createLevelNav, WORLD_OF } from './core/level-nav.js';
 import { hash, vnoise, fbm, angDiff, turnTo, clampArenaPoint } from './core/math.js';
 import { stripTags, narrId } from './core/text.js';
@@ -51,7 +51,7 @@ function detectQuality() {
 const _prefersReduced = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 const SETTINGS = normalizeSettings((() => { try { return JSON.parse(localStorage.getItem(SET_KEY) || '{}'); } catch (e) { return {}; } })(),
   { shake: !_prefersReduced, reducedMotion: _prefersReduced });
-function applyAccessibilitySettings(){if(!document.body)return;document.body.classList.toggle('subs-off',!SETTINGS.subs);document.body.classList.toggle('subs-large',SETTINGS.subtitleSize==='large');document.body.classList.toggle('subs-xlarge',SETTINGS.subtitleSize==='xlarge');document.body.classList.toggle('high-contrast',!!SETTINGS.highContrast);document.body.classList.toggle('reduced-motion',SETTINGS.reducedMotion);document.body.classList.toggle('flash-reduction',!!SETTINGS.flashReduction);document.querySelectorAll('[data-build-version]').forEach(el=>el.textContent='ELAH WARRIOR v'+BUILD_VERSION);}
+function applyAccessibilitySettings(){if(!document.body)return;document.body.classList.toggle('subs-off',!SETTINGS.subs);document.body.classList.toggle('subs-large',SETTINGS.subtitleSize==='large');document.body.classList.toggle('subs-xlarge',SETTINGS.subtitleSize==='xlarge');document.body.classList.toggle('high-contrast',!!SETTINGS.highContrast);document.body.classList.toggle('reduced-motion',SETTINGS.reducedMotion);document.body.classList.toggle('flash-reduction',!!SETTINGS.flashReduction);document.documentElement.style.setProperty('--hud-scale',String(SETTINGS.hudScale||1));document.querySelectorAll('[data-build-version]').forEach(el=>el.textContent='ELAH WARRIOR v'+BUILD_VERSION);}
 if (typeof document !== 'undefined' && document.body) applyAccessibilitySettings();
 const difficultyProfile=()=>DIFFICULTY[SETTINGS.difficulty]||DIFFICULTY.warrior;
 const reducedMotion = () => !!SETTINGS.reducedMotion;
@@ -100,7 +100,7 @@ function exportSave() {
     const b64  = encodeSaveText(SAVE);
     const blob = new Blob([b64], { type: 'text/plain' });
     const url  = URL.createObjectURL(blob);
-    const done = Object.keys(SAVE.done || {}).filter(k => SAVE.done[k]).length;
+    const done = Object.keys(SAVE.done || {}).filter(k => SAVE.done[k] && /^(?:[1-9]|[12]\d|3[0-6])$/.test(k)).length;
     const filename = `elah-save-${new Date().toISOString().slice(0, 10)}-${done}of36.txt`;
     const a    = Object.assign(document.createElement('a'), { href: url, download: filename });
     document.body.appendChild(a); a.click(); document.body.removeChild(a);
@@ -2659,7 +2659,7 @@ const SFX = {
 const G = { flowId: 0, captives: [], divided: false, phase: 'loading', covenant: null, relics: [], wave: 0, coins: 0, armour: 0, kills: 0, t0: 0, angelUsed: false, up: UP0(), spirit: 0, fin: null, stage: null, jawItem: null, slow: 1, slowT: 0, hitstop: 0, shake: 0, paused: false, cine: null, boss: null, extraBosses: [], enemies: [], log: [], fpsLog: [] };
 const LOG = (type, data = {}) => { G.log.push({ t: +(performance.now() / 1000).toFixed(2), type, ...data }); if (G.log.length > 400) G.log.shift(); };
 let P, MOSES, ANGEL, MELCH;
-const CAM = { yaw: 0, pitch: 0.33, dist: 6.9, tgt: new THREE.Vector3(), lastDrag: -10, pos: new THREE.Vector3(0, 6, 14) };
+const CAM = { yaw: 0, pitch: 0.33, pitchOff: 0, dist: 6.9, tgt: new THREE.Vector3(), lastDrag: -10, pos: new THREE.Vector3(0, 6, 14) };
 let STATS = () => LEVEL === 11
   ? ({ maxHp: 150 + 30 * G.up.bronze, staff: 32 * (1 + 0.3 * (G.up.sword || 0)), sling: 28 * (1 + 0.4 * (G.up.bow || 0)), slingCd: Math.max(0.4, 0.75 - 0.1 * (G.up.bow || 0)), spiritGain: 1.15, wave: 55, ally: 16 * (1 + 0.3 * (G.up.men || 0)), allyHp: 160 * (1 + 0.3 * (G.up.men || 0)) })
   : LEVEL === 12
@@ -2800,6 +2800,9 @@ const GP = {
   }
 };
 
+// Set while Settings › Gamepad Controls waits for a button press; the next
+// fresh press (buttons 0-11 only, never D-pad) is captured in pollGamepad.
+let padRemapListening = null;
 window.addEventListener('gamepadconnected', (e) => {
   GP.connected = true; _lastInputKind = 'gamepad';
   const name = (e.gamepad.id || 'CONTROLLER').replace(/\(.*\)/, '').trim().toUpperCase();
@@ -2807,7 +2810,7 @@ window.addEventListener('gamepadconnected', (e) => {
   SFX.shofar && SFX.shofar();
 });
 window.addEventListener('gamepaddisconnected', () => {
-  GP.connected = false; GP.lastButtons={}; IN.kx=0; IN.ky=0; IN.pushPad=false;
+  GP.connected = false; GP.lastButtons={}; IN.kx=0; IN.ky=0; IN.pushPad=false; padRemapListening=null; renderPadRemap();
   const wasPlaying=typeof G!=='undefined'&&(G.phase==='play'||G.phase==='adullam')&&!G.paused;
   if(wasPlaying)togglePause(true);
   toast(wasPlaying?'🎮 CONTROLLER DISCONNECTED — PAUSED':'🎮 CONTROLLER DISCONNECTED', 3500); announceSr('announce.controllerDisconnected',{},true);
@@ -2821,19 +2824,43 @@ function pollGamepad(dt = 1 / 60) {
   if (gp.buttons.some(b => b && (typeof b === 'object' ? b.pressed : b > 0.5)) || gp.axes.some(a => Math.abs(a || 0) > 0.55)) _lastInputKind = 'gamepad';
 
   const deadzone = 0.18;
-
-  // Left Stick: Move
   const ax0 = gp.axes[0] || 0, ax1 = gp.axes[1] || 0;
-  if (Math.hypot(ax0, ax1) > deadzone) {
-    IN.kx = ax0;
-    IN.ky = ax1;
+
+  // Remap capture (Settings › Gamepad Controls): consume the next fresh
+  // button press as the new binding, swapping with any action that held
+  // it (same rule as keyboard remap). Menus/gameplay see nothing of it.
+  if (padRemapListening) {
+    for (let idx = 0; idx <= 11; idx++) {
+      const b = gp.buttons[idx];
+      const down = !!(b && (typeof b === 'object' ? b.pressed : b > 0.5));
+      const was = GP.lastButtons[idx];
+      GP.lastButtons[idx] = down;
+      if (down && !was) {
+        const action = padRemapListening;
+        const other = Object.keys(SETTINGS.padRemap).find(a => a !== action && SETTINGS.padRemap[a] === idx);
+        if (other) SETTINGS.padRemap[other] = SETTINGS.padRemap[action];
+        SETTINGS.padRemap[action] = idx;
+        padRemapListening = null;
+        saveSettings(); renderPadRemap();
+        toastText(action.toUpperCase() + ' is now ' + PAD_BUTTON_LABELS[idx], 1800);
+        break;
+      }
+    }
+    IN.kx = 0; IN.ky = 0; IN.pushPad = false;
+    return;
   }
 
-  // Right Stick: Camera Look
-  const rx = gp.axes[2] || 0;
-  if (Math.abs(rx) > deadzone) {
-    CAM.yaw -= rx * 2.7 * SETTINGS.cameraSens * dt; // delta-time: same turn speed at any refresh rate
+  // Sticks: left moves / right looks by default; Left-Stick Camera swaps
+  // them (southpaw). Menu navigation below always uses the left stick.
+  const swapSticks = !!SETTINGS.leftStickCamera;
+  const moveX = swapSticks ? (gp.axes[2] || 0) : ax0;
+  const moveY = swapSticks ? (gp.axes[3] || 0) : ax1;
+  if (Math.hypot(moveX, moveY) > deadzone) {
+    IN.kx = moveX;
+    IN.ky = moveY;
   }
+  const rx = swapSticks ? ax0 : (gp.axes[2] || 0);
+  const ry = swapSticks ? ax1 : (gp.axes[3] || 0);
 
   // D-Pad navigation
   if (gp.buttons[14] && gp.buttons[14].pressed) IN.kx = -1;
@@ -2900,44 +2927,43 @@ function pollGamepad(dt = 1 / 60) {
     return;
   }
 
-  // Button 0 (A / Cross): Attack / Confirm (hub: interact)
-  if (isPress(0)) { audioInit(); press(G.phase === 'adullam' ? 'interact' : 'attack'); }
+  // Camera look (gameplay only; menus above never rotate the camera).
+  // Y offsets the auto pitch: push down to look down, up to look up,
+  // flipped by Settings › Invert Camera Y.
+  if (Math.abs(rx) > deadzone) {
+    CAM.yaw -= rx * 2.7 * SETTINGS.cameraSens * dt; // delta-time: same turn speed at any refresh rate
+  }
+  if (Math.abs(ry) > deadzone) {
+    CAM.pitchOff = Math.max(-0.35, Math.min(0.45, (CAM.pitchOff || 0) + (SETTINGS.invertY ? -ry : ry) * 1.6 * SETTINGS.cameraSens * dt));
+  }
 
-  // Button 1 (B / Circle): Dodge Roll
-  if (isPress(1)) { press('dodge'); }
+  // Remappable actions (Settings › Gamepad Controls). RT/L3/R3/Select keep
+  // their long-standing extra actions as aliases, but only while no action
+  // is assigned to that button, so a remap always wins over an alias.
+  const padMap = SETTINGS.padRemap;
+  const assigned = new Set(Object.values(padMap));
+  const pressed = {};
+  for (let idx = 0; idx <= 11; idx++) pressed[idx] = isPress(idx);
+  const padAct = (action, alias) => pressed[padMap[action]] || (alias !== undefined && !assigned.has(alias) && pressed[alias]);
 
-  // Button 2 (X / Square): Sling / Bow ranged strike
-  if (isPress(2)) { press('sling'); }
-
-  // Button 3 (Y / Triangle): Execute if vulnerable, else Spirit special
-  if (isPress(3)) {
+  if (padAct('attack')) { audioInit(); press(G.phase === 'adullam' ? 'interact' : 'attack'); }
+  if (padAct('dodge', 10)) { press('dodge'); }
+  if (padAct('sling', 7)) { press('sling'); }
+  // Execute if vulnerable, else Spirit special (unchanged pairing).
+  if (padAct('execute')) {
     if (typeof tryExecute === 'function' && tryExecute()) {
       // executed!
     } else if (typeof trySpirit === 'function') {
       trySpirit();
     }
   }
-
-  // Button 4 (LB / L1): Parry deflection
-  if (isPress(4)) { press('parry'); }
-
-  // Button 5 (RB / R1): Lock-on Target
-  if (isPress(5)) { toggleLockOn && toggleLockOn(); }
-
-  // Button 6 (LT / L2 trigger): Push pillars / Secondary
-  IN.pushPad = !!(gp.buttons[6] && (typeof gp.buttons[6] === 'object' ? gp.buttons[6].value > 0.4 : gp.buttons[6] > 0.4));
-
-  // Button 7 (RT / R2 trigger): Heavy attack / Sling release
-  if (isPress(7)) { press('sling'); }
-
-  // Button 8 (Select/Share) / 9 (Start/Options): Pause / Menu
-  if (isPress(8) || isPress(9)) togglePause();
-
-  // Button 10 (L3 Left Stick Click): Sprint / Roll
-  if (isPress(10)) { press('dodge'); }
-
-  // Button 11 (R3 Right Stick Click): Lock-on
-  if (isPress(11)) { toggleLockOn && toggleLockOn(); }
+  if (padAct('parry')) { press('parry'); }
+  if (padAct('lock', 11)) { toggleLockOn && toggleLockOn(); }
+  // Push is held, not pressed: analogue triggers count past 0.4 travel,
+  // digital buttons count while down.
+  const pushBtn = gp.buttons[padMap.push];
+  IN.pushPad = !!(pushBtn && (typeof pushBtn === 'object' ? (pushBtn.pressed || pushBtn.value > 0.4) : pushBtn > 0.4));
+  if (padAct('pause', 8)) togglePause();
 }
 
 function readKeys(dt = 1 / 60) {
@@ -4173,8 +4199,10 @@ function updateAngel(dt) {
 
 // ------------------------------------------------------------------ phase 2: the narrator. A story card plays audio/narration/<id>.mp3 when that file is listed in
 // audio/narration/manifest.json and Settings › Narrator is on. No voices ship yet: Michael records his own from narrator_script.txt.
+// RE-ENABLE when recordings land: flip this flag; toggle/manifest/playback return, stored preference preserved.
+const NARRATOR_RECORDINGS_AVAILABLE = false;
 const NARR = { files: new Set(), el: null, cur: '', last: '', manifestLoaded: false };
-function ensureNarrationManifest() { if (NARR.manifestLoaded || !SETTINGS.narr) return; NARR.manifestLoaded = true; fetch('audio/narration/manifest.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : { files: [] }).then(j => { (j.files || []).forEach(f => NARR.files.add(String(f).replace(/\.mp3$/, ''))); }).catch(() => { }); }
+function ensureNarrationManifest() { if (!NARRATOR_RECORDINGS_AVAILABLE || NARR.manifestLoaded || !SETTINGS.narr) return; NARR.manifestLoaded = true; fetch('audio/narration/manifest.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : { files: [] }).then(j => { (j.files || []).forEach(f => NARR.files.add(String(f).replace(/\.mp3$/, ''))); }).catch(() => { }); }
 // stripTags/narrId: js/core/text.js
 
 // Recorded narration ducks whichever music path is live (recorded score
@@ -4214,7 +4242,7 @@ function narrStop() {
 function narrPlay(who, text, verse) {
   const id = narrId(who, text, verse);
   NARR.last = id;
-  if (!SETTINGS.narr || BOT) return;
+  if (!NARRATOR_RECORDINGS_AVAILABLE || !SETTINGS.narr || BOT) return;
   ensureNarrationManifest();
   if (NARR.files.has(id)) {
     narrStop();
@@ -6234,7 +6262,9 @@ function updateCamera(dt) {
 
   const pushing = P.state === 'push' || (P.state === 'spirit' && P.heave);
   const basePitch = pushing ? 0.1 : (WORLD === 'pit' ? 0.58 : (lock === b && LEVEL === 1 ? 0.27 : 0.30));
-  CAM.pitch += (basePitch - CAM.pitch) * Math.min(1, dt * 2.5);
+  // Camera-stick Y offset (clamped in pollGamepad + here).
+  const wantPitch = Math.max(0.02, Math.min(0.95, basePitch + (CAM.pitchOff || 0)));
+  CAM.pitch += (wantPitch - CAM.pitch) * Math.min(1, dt * 2.5);
   if (pushing) { dist = 8.4; if (now() - CAM.lastDrag > 1.5) CAM.yaw = turnTo(CAM.yaw, 0, dt * 2); }
 
   // Target midpoint with height compensation for Goliath
@@ -6832,7 +6862,7 @@ async function shareRecordCard(){
 async function copyChallenge(){const text=`ELAH challenge: beat my ${endlessScore(!!G.extracted).toLocaleString()} in ${endlessVariant(G.endlessVariant).name}. ${challengeLink()}`;trackGrowth('copy_challenge',{score:endlessScore(!!G.extracted)});try{await navigator.clipboard.writeText(text);toast('Challenge link copied.',3000);}catch{prompt('Copy your ELAH challenge:',text);}}
 function betaDiagnostics(){
   const nav = performance.getEntriesByType ? performance.getEntriesByType('navigation')[0] : null;
-  const done = Object.keys(SAVE.done || {}).filter(k => SAVE.done[k]).length;
+  const done = Object.keys(SAVE.done || {}).filter(k => SAVE.done[k] && /^(?:[1-9]|[12]\d|3[0-6])$/.test(k)).length;
   return [
     'ELAH WARRIOR beta report',
     `version: ${BUILD_VERSION} · chapters: 36 · online: hidden/disabled by default · realism: dev-only, not in public build`,
@@ -6842,7 +6872,7 @@ function betaDiagnostics(){
     `fps: ${G.fps || 0} · quality: ${QUALITY} · DPR: ${DPR.toFixed(2)} · draw calls: ${renderer.info.render.calls} · tris: ${renderer.info.render.triangles}`,
     `cpu update/render ms: ${(G.cpuU || 0).toFixed(1)}/${(G.cpuR || 0).toFixed(1)} · frame median/p95/long/worst: ${perfSummary(G.frameMs||[]).medianMs}/${perfSummary(G.frameMs||[]).p95Ms}/${perfSummary(G.frameMs||[]).longFrames}/${perfSummary(G.frameMs||[]).worstMs}ms · load ms: ${nav ? Math.round(nav.duration) : 'n/a'}`,
     `device: touch=${isTouch} cores=${navigator.hardwareConcurrency || '?'} memoryGB=${navigator.deviceMemory || '?'} screen=${innerWidth}x${innerHeight} standalone=${!!(window.matchMedia && matchMedia('(display-mode: standalone)').matches)} input=${isTouch ? 'touch' : 'keyboard/mouse'} ua=${navigator.userAgent}`,
-    `settings: difficulty=${SETTINGS.difficulty} cameraSens=${SETTINGS.cameraSens} subtitleSize=${SETTINGS.subtitleSize} highContrast=${!!SETTINGS.highContrast} flashReduction=${!!SETTINGS.flashReduction} soundCaptions=${!!SETTINGS.soundCaptions} lang=${SETTINGS.lang || 'en'} reducedMotion=${!!SETTINGS.reducedMotion} shake=${!!SETTINGS.shake} touch=${SETTINGS.touchLayout || 'standard'} remap=${JSON.stringify(SETTINGS.remap)}`,
+    `settings: difficulty=${SETTINGS.difficulty} cameraSens=${SETTINGS.cameraSens} subtitleSize=${SETTINGS.subtitleSize} hudScale=${SETTINGS.hudScale} highContrast=${!!SETTINGS.highContrast} flashReduction=${!!SETTINGS.flashReduction} soundCaptions=${!!SETTINGS.soundCaptions} lang=${SETTINGS.lang || 'en'} reducedMotion=${!!SETTINGS.reducedMotion} shake=${!!SETTINGS.shake} touch=${SETTINGS.touchLayout || 'standard'} invertY=${!!SETTINGS.invertY} leftStickCamera=${!!SETTINGS.leftStickCamera} remap=${JSON.stringify(SETTINGS.remap)} padRemap=${JSON.stringify(SETTINGS.padRemap)}`,
     `errors: ${ERROR_RING.length?ERROR_RING.slice(-5).map(e=>e.at+' '+e.kind+': '+e.msg).join(' || '):'none captured'}`,
     `recent log: ${(G.log || []).slice(-8).map(x => x.type).join(', ') || '-'}`,
     'feedback: ' + (($('beta-feedback') && $('beta-feedback').value.trim()) || '(none written)'),
@@ -6856,7 +6886,7 @@ function sessionLine(best) {
 function renderSessionSummary(){
   const el = $('beta-session-summary'); if (!el) return;
   if (!I18N) ensureI18n();
-  const done = Object.keys(SAVE.done || {}).filter(k => SAVE.done[k]).length;
+  const done = Object.keys(SAVE.done || {}).filter(k => SAVE.done[k] && /^(?:[1-9]|[12]\d|3[0-6])$/.test(k)).length;
   el.textContent = i18n(SETTINGS.lang || 'en', 'settings.sessionSummary', {
     done, score: (SAVE.growth?.bestScore || 0).toLocaleString(), wave: SAVE.highWave || 0,
   }) + ' · ' + sessionLine();
@@ -6890,13 +6920,14 @@ function applyLanguage(){
   setI('btn-pause-adullam','menu.returnAdullam');setI('btn-psettings','pause.settings');setI('rotate-text','menu.rotate');
   setI('beta-refresh','settings.refreshDiagnostics');setI('beta-privacy-note','settings.betaPrivacyNote');
   setI('set-gyro-label','settings.gyroAim');setI('set-camera-label','settings.cameraSensitivity');
+  setI('set-hudscale-label','settings.hudScale');setI('set-inverty-label','settings.invertY');setI('set-leftstick-label','settings.leftStickCamera');setI('set-nnote','settings.narratorNote');
   setI('set-difficulty-label','settings.difficulty');setI('set-difficulty-note','settings.difficultyNote');
   setI('set-subsize-label','a11y.subtitleSize');setI('set-save-note','settings.saveNote');setI('set-apply','settings.restartToApply');
   setI('save-paste-summary','settings.pasteSave');setI('save-paste-label','settings.pasteSaveLabel');setI('set-import-paste','settings.importPastedSave');
   {const sp=$('save-paste');if(sp)sp.placeholder=i18n(lang,'settings.pasteSavePlaceholder');}
   renderSessionSummary();
   setI('btn-again','menu.playAgain');setI('btn-win-adullam','menu.returnAdullam');setI('btn-retry','lose.riseAgain');
-  for(const [id,k] of [['btn-adullam','menu.adullam'],['btn-liveops','menu.season'],['ho-btn-again','endless.fightAgain'],['ho-btn-copy','endless.copyChallenge'],['ho-btn-adullam','menu.returnAdullam'],['ho-btn-menu','menu.mainMenu'],['blessing-title','endless.chooseBlessing'],['blessing-sub','endless.blessingSub'],['btn-extract','endless.extract'],['btn-stand','endless.stand'],['wh2','win.title'],['lose-title','lose.title'],['beta-feedback-label','settings.whatHappened'],['remap-summary','settings.keyboardControls'],['remap-note','settings.remapNote'],['remap-reset','settings.resetKeys'],['pwa-install-note','menu.installNote'],['pwa-install-btn','menu.install'],['update-title','menu.updateReady'],['update-note','menu.updateNote'],['update-reload-btn','menu.update'],['btn-pause-report','settings.reportBug'],['btn-reset','menu.resetProgress']])setI(id,k);
+  for(const [id,k] of [['btn-adullam','menu.adullam'],['btn-liveops','menu.season'],['ho-btn-again','endless.fightAgain'],['ho-btn-copy','endless.copyChallenge'],['ho-btn-adullam','menu.returnAdullam'],['ho-btn-menu','menu.mainMenu'],['blessing-title','endless.chooseBlessing'],['blessing-sub','endless.blessingSub'],['btn-extract','endless.extract'],['btn-stand','endless.stand'],['wh2','win.title'],['lose-title','lose.title'],['beta-feedback-label','settings.whatHappened'],['remap-summary','settings.keyboardControls'],['remap-note','settings.remapNote'],['remap-reset','settings.resetKeys'],['pad-remap-summary','settings.gamepadControls'],['pad-remap-note','settings.padRemapNote'],['pad-remap-reset','settings.resetPad'],['pwa-install-note','menu.installNote'],['pwa-install-btn','menu.install'],['update-title','menu.updateReady'],['update-note','menu.updateNote'],['update-reload-btn','menu.update'],['btn-pause-report','settings.reportBug'],['btn-reset','menu.resetProgress']])setI(id,k);
   document.querySelectorAll('#endless-variants button').forEach(b=>b.textContent=i18n(lang,'endless.variant.'+b.dataset.variant+'.name'));
   aria('pwa-dismiss-btn','menu.dismiss');aria('update-dismiss-btn','menu.dismiss');
   setI('btn-leaderboard','leaderboard.button','🏆 ');setI('lb-title','leaderboard.title','🏆 ');aria('lb-close','a11y.closeLeaderboard');
@@ -6906,8 +6937,9 @@ function applyLanguage(){
   seg('#set-difficulty button',{story:'settings.difficultyStory',warrior:'settings.difficultyWarrior',mighty:'settings.difficultyMighty'});
   seg('#set-q button',{auto:'settings.graphicsAuto',low:'settings.graphicsLow',med:'settings.graphicsMedium',high:'settings.graphicsHigh'});
   seg('#set-subsize button',{normal:'a11y.subtitleNormal',large:'a11y.subtitleLarge',xlarge:'a11y.subtitleXLarge'});
+  renderRemap();renderPadRemap();
   const skip=$('story-skip');if(skip)skip.textContent=i18n(lang,'prompt.tapToSkip');
-  for(const[id,k]of[['b-attack','action.staff'],['b-sling','action.sling'],['b-push','action.pushPillars'],['hub-prompt','action.interact'],['b-dodge','action.dodge'],['b-parry','action.parry'],['b-exec','action.execute'],['b-lock','action.lockOn'],['btn-pause','action.pause'],['btn-mute','action.sound'],['c','hud.gameView'],['angel-ico','hud.angelReady'],['endless-variants','menu.endlessVariants'],['set-music','settings.musicVolume'],['set-sfx','settings.soundVolume'],['set-camera','settings.cameraSensitivity']])aria(id,k);
+  for(const[id,k]of[['b-attack','action.staff'],['b-sling','action.sling'],['b-push','action.pushPillars'],['hub-prompt','action.interact'],['b-dodge','action.dodge'],['b-parry','action.parry'],['b-exec','action.execute'],['b-lock','action.lockOn'],['btn-pause','action.pause'],['btn-mute','action.sound'],['c','hud.gameView'],['angel-ico','hud.angelReady'],['endless-variants','menu.endlessVariants'],['set-music','settings.musicVolume'],['set-sfx','settings.soundVolume'],['set-camera','settings.cameraSensitivity'],['set-hudscale','settings.hudScale']])aria(id,k);
   {const bs=$('beta-summary');if(bs)bs.textContent=lang==='yo'?tr(lang,'feedback')+' & '+tr(lang,'diagnostics'):'BETA FEEDBACK & DIAGNOSTICS';const bc=$('beta-checklist');if(bc&&bc.querySelector('b'))bc.querySelector('b').textContent=lang==='yo'?tr(lang,'betaChecklist'):'Beta checklist';}
   document.querySelectorAll('#set-lang button').forEach(b=>{b.classList.toggle('on',b.dataset.lang===lang);b.setAttribute('aria-pressed',String(b.dataset.lang===lang))});
   const note=$('set-lang-note');if(note)note.textContent=i18n(lang,'settings.languageDraftNote');
@@ -7191,7 +7223,7 @@ async function cinemaIntro() {
 let BOOK2_OVERLAY=null;
 async function growthOverlay(ch){
   if(BOOK2_OVERLAY&&BOOK2_OVERLAY.parent)BOOK2_OVERLAY.parent.remove(BOOK2_OVERLAY);
-  const {buildBiomeKit,updateBiomeKit}=await import('./core/biome-kit.js');const kit=buildBiomeKit(THREE,ch,{lowq:LOWQ,hgt,colliders:COL});if(kit)kit.userData.update=updateBiomeKit;
+  const {buildBiomeKit,updateBiomeKit,disposeBiomeKit}=await import('./core/biome-kit.js');if(BOOK2_OVERLAY)disposeBiomeKit(BOOK2_OVERLAY);const kit=buildBiomeKit(THREE,ch,{lowq:LOWQ,hgt,colliders:COL});if(kit)kit.userData.update=updateBiomeKit;
   if(!kit)return;
   const b=biomeFor(ch.run);
   // bespoke sky/fog/lighting per chapter family (original procedural palette)
@@ -7208,9 +7240,9 @@ async function growthOverlay(ch){
 async function book1Dressing(){
   if(LEVEL>12)return; const lvl=LEVEL, world=WORLD, flow=G.flowId||0;
   try{
-    const {buildBiomeKit,updateBiomeKit}=await import('./core/biome-kit.js');
+    const {buildBiomeKit,updateBiomeKit,disposeBiomeKit}=await import('./core/biome-kit.js');
     if(LEVEL!==lvl||WORLD!==world||(G.flowId||0)!==flow)return;
-    if(BOOK2_OVERLAY&&BOOK2_OVERLAY.parent)BOOK2_OVERLAY.parent.remove(BOOK2_OVERLAY);
+    if(BOOK2_OVERLAY){if(BOOK2_OVERLAY.parent)BOOK2_OVERLAY.parent.remove(BOOK2_OVERLAY);disposeBiomeKit(BOOK2_OVERLAY);}
     const kit=buildBiomeKit(THREE,{run:lvl},{lowq:LOWQ,hgt,colliders:null,dressingOnly:true});
     if(!kit)return; kit.userData.update=updateBiomeKit; W.add(kit); BOOK2_OVERLAY=kit;
     LOG('book1_dressing',{run:lvl,terrain:kit.userData.terrain,meshes:kit.userData.stats.meshes,tris:kit.userData.stats.tris});
@@ -7508,8 +7540,14 @@ function renderSettings() {
   $('set-music').value = Math.round(SETTINGS.music * 100); $('set-sfx').value = Math.round(SETTINGS.sfx * 100);
   const vibOk = !!(navigator.vibrate || GP.connected);
   $('set-vib').textContent = vibOk ? (SETTINGS.vib ? 'ON' : 'OFF') : 'N/A'; $('set-vib').classList.toggle('on', SETTINGS.vib && vibOk); $('set-vib').setAttribute('aria-pressed', String(SETTINGS.vib && vibOk)); $('set-vib').disabled = !vibOk; $('set-vib').title = vibOk ? '' : 'No vibration motor or controller detected on this device';
-  $('set-narr').textContent = SETTINGS.narr ? 'ON' : 'OFF'; $('set-narr').classList.toggle('on', SETTINGS.narr); $('set-narr').setAttribute('aria-pressed', String(SETTINGS.narr));
-  $('set-nnote').textContent = 'Recorded narration for story cards when recordings are available. No synthetic voices; no recordings ship yet.';
+  // Narrator disabled N/A until recordings ship (see flag); preference preserved.
+  const narrBtn = $('set-narr');
+  narrBtn.textContent = NARRATOR_RECORDINGS_AVAILABLE ? (SETTINGS.narr ? 'ON' : 'OFF') : 'N/A';
+  narrBtn.classList.toggle('on', NARRATOR_RECORDINGS_AVAILABLE && SETTINGS.narr);
+  narrBtn.setAttribute('aria-pressed', String(NARRATOR_RECORDINGS_AVAILABLE && SETTINGS.narr));
+  narrBtn.disabled = !NARRATOR_RECORDINGS_AVAILABLE;
+  narrBtn.title = NARRATOR_RECORDINGS_AVAILABLE ? '' : 'No narration recordings ship yet';
+  $('set-nnote').textContent = I18N ? i18n(SETTINGS.lang || 'en', 'settings.narratorNote') : 'Narrator is unavailable for now: no recordings ship yet, and no synthetic voices are used. It will return when real recordings are added.';
   const sMotion = $('set-motion'); if (sMotion) { sMotion.textContent = SETTINGS.reducedMotion ? 'ON' : 'OFF'; sMotion.classList.toggle('on', SETTINGS.reducedMotion); sMotion.setAttribute('aria-pressed', String(SETTINGS.reducedMotion)); }
   const sShake = $('set-shake'); if (sShake) { sShake.textContent = SETTINGS.shake ? 'ON' : 'OFF'; sShake.classList.toggle('on', SETTINGS.shake); sShake.setAttribute('aria-pressed', String(SETTINGS.shake)); }
   const sGyro = $('set-gyro'); if (sGyro) { const gyroOk = isTouch && !!window.DeviceOrientationEvent; sGyro.textContent = gyroOk ? (SETTINGS.gyro ? 'ON' : 'OFF') : 'N/A'; sGyro.classList.toggle('on', SETTINGS.gyro && gyroOk); sGyro.setAttribute('aria-pressed', String(SETTINGS.gyro && gyroOk)); sGyro.disabled = !gyroOk; sGyro.title = gyroOk ? '' : 'Gyro aim needs a touch device with motion sensors'; }
@@ -7517,11 +7555,14 @@ function renderSettings() {
   document.querySelectorAll('#set-touch-layout button').forEach(b => { b.classList.toggle('on', b.dataset.tl === (SETTINGS.touchLayout || 'standard')); b.setAttribute('aria-pressed', String(b.dataset.tl === (SETTINGS.touchLayout || 'standard'))); });
   document.querySelectorAll('#set-difficulty button').forEach(b=>{b.classList.toggle('on',b.dataset.difficulty===SETTINGS.difficulty);b.setAttribute('aria-pressed',String(b.dataset.difficulty===SETTINGS.difficulty));});
   const cam=$('set-camera'); if(cam){cam.value=Math.round(SETTINGS.cameraSens*100);$('set-camera-value').textContent=Math.round(SETTINGS.cameraSens*100)+'%';}
+  const hud=$('set-hudscale'); if(hud){hud.value=Math.round(SETTINGS.hudScale*100);$('set-hudscale-value').textContent=Math.round(SETTINGS.hudScale*100)+'%';}
+  const invY=$('set-inverty'); if(invY){invY.textContent=SETTINGS.invertY?'ON':'OFF';invY.classList.toggle('on',!!SETTINGS.invertY);invY.setAttribute('aria-pressed',String(!!SETTINGS.invertY));}
+  const leftStick=$('set-leftstick'); if(leftStick){leftStick.textContent=SETTINGS.leftStickCamera?'ON':'OFF';leftStick.classList.toggle('on',!!SETTINGS.leftStickCamera);leftStick.setAttribute('aria-pressed',String(!!SETTINGS.leftStickCamera));}
   document.querySelectorAll('#set-subsize button').forEach(b=>{b.classList.toggle('on',b.dataset.subsize===SETTINGS.subtitleSize);b.setAttribute('aria-pressed',String(b.dataset.subsize===SETTINGS.subtitleSize));});
   const con=$('set-contrast'); if(con){con.textContent=SETTINGS.highContrast?'ON':'OFF';con.classList.toggle('on',SETTINGS.highContrast);con.setAttribute('aria-pressed',String(SETTINGS.highContrast));}
   const fl=$('set-flash'); if(fl){fl.textContent=SETTINGS.flashReduction?'ON':'OFF';fl.classList.toggle('on',!!SETTINGS.flashReduction);fl.setAttribute('aria-pressed',String(!!SETTINGS.flashReduction));}
   const cap=$('set-captions'); if(cap){cap.textContent=SETTINGS.soundCaptions?'ON':'OFF';cap.classList.toggle('on',!!SETTINGS.soundCaptions);cap.setAttribute('aria-pressed',String(!!SETTINGS.soundCaptions));}
-  renderRemap(); applyAccessibilitySettings(); renderSessionSummary();
+  renderRemap(); renderPadRemap(); applyAccessibilitySettings(); renderSessionSummary();
   // Show/hide export+import buttons (always visible in settings)
   const expBtn = $('set-export-save'); if (expBtn) expBtn.style.display = '';
   const impBtn = $('set-import-save'); if (impBtn) impBtn.style.display = '';
@@ -7530,7 +7571,7 @@ function openSettings(from) { setFrom = from; show(from, false); renderSettings(
 $('btn-settings').onclick = () => { audioInit(); openSettings('menu'); };
 $('btn-psettings').onclick = () => openSettings('paused');
 if($('btn-pause-report'))$('btn-pause-report').onclick=()=>{openSettings('paused');const bb=$('beta-box');if(bb){bb.open=true;renderDiagnostics();const fb=$('beta-feedback');if(fb)fb.focus();}};
-$('set-done').onclick = () => { show('settings', false); show(setFrom); };
+$('set-done').onclick = () => { padRemapListening = null; remapListening = null; show('settings', false); show(setFrom); };
 document.querySelectorAll('#set-q button').forEach(b => b.onclick = () => { SETTINGS.q = b.dataset.q; saveSettings(); renderSettings(); });
 $('set-apply').onclick = () => { location.reload(); };
 $('set-music').oninput = (e) => { SETTINGS.music = e.target.value / 100; saveSettings(); if (AU.musicOut) AU.musicOut.gain.value = SETTINGS.music; };
@@ -7543,14 +7584,19 @@ const bGyro = $('set-gyro'); if (bGyro) bGyro.onclick = () => { SETTINGS.gyro = 
 const bSubs = $('set-subs'); if (bSubs) bSubs.onclick = () => { SETTINGS.subs = !SETTINGS.subs; saveSettings(); renderSettings(); };
 document.querySelectorAll('#set-difficulty button').forEach(b=>b.onclick=()=>{SETTINGS.difficulty=b.dataset.difficulty;saveSettings();renderSettings();toastText('Difficulty: '+difficultyProfile().label,1800);});
 if($('set-camera'))$('set-camera').oninput=e=>{SETTINGS.cameraSens=e.target.value/100;saveSettings();$('set-camera-value').textContent=e.target.value+'%';};
+if($('set-hudscale'))$('set-hudscale').oninput=e=>{SETTINGS.hudScale=e.target.value/100;saveSettings();applyAccessibilitySettings();$('set-hudscale-value').textContent=e.target.value+'%';};
+if($('set-inverty'))$('set-inverty').onclick=()=>{SETTINGS.invertY=!SETTINGS.invertY;saveSettings();renderSettings();};
+if($('set-leftstick'))$('set-leftstick').onclick=()=>{SETTINGS.leftStickCamera=!SETTINGS.leftStickCamera;saveSettings();renderSettings();};
 document.querySelectorAll('#set-subsize button').forEach(b=>b.onclick=()=>{SETTINGS.subtitleSize=b.dataset.subsize;saveSettings();renderSettings();});
 if($('set-contrast'))$('set-contrast').onclick=()=>{SETTINGS.highContrast=!SETTINGS.highContrast;saveSettings();renderSettings();};
 if($('set-flash'))$('set-flash').onclick=()=>{SETTINGS.flashReduction=!SETTINGS.flashReduction;saveSettings();applyAccessibilitySettings();renderSettings();};
 if($('set-captions'))$('set-captions').onclick=()=>{SETTINGS.soundCaptions=!SETTINGS.soundCaptions;saveSettings();renderSettings();if(SETTINGS.soundCaptions)soundCaption('caption.incomingAttack',{},1800);};
 let remapListening=null;
 function renderRemap(){const grid=$('remap-grid');if(!grid)return;grid.innerHTML='';for(const action of Object.keys(DEFAULT_REMAP)){const b=document.createElement('button');b.type='button';b.dataset.remap=action;b.className=remapListening===action?'listening':'';const labelKey={attack:'action.staff',sling:'action.sling',dodge:'action.dodge',parry:'action.parry',execute:'action.execute',interact:'action.interact',push:'action.pushPillars',pause:'action.pause'}[action];const label=I18N?i18n(SETTINGS.lang||'en',labelKey):action.toUpperCase();b.textContent=(remapListening===action?'PRESS KEY · ':'')+label+' · '+SETTINGS.remap[action].replace('Key','').replace('Space','SPACE');b.onclick=()=>{remapListening=action;renderRemap();};grid.appendChild(b);}}
-addEventListener('keydown',e=>{if(!remapListening)return;e.preventDefault();e.stopImmediatePropagation();if(e.code==='Escape'){remapListening=null;renderRemap();return;}if(!/^(Key[A-Z]|Digit[0-9]|Space|ShiftLeft|ShiftRight|ArrowUp|ArrowDown|ArrowLeft|ArrowRight)$/.test(e.code)){toastText('That key cannot be used for remapping.',2200);return;}if(RESERVED_KEYS.has(e.code)&&e.code!==DEFAULT_REMAP[remapListening]){toastText(I18N?i18n(SETTINGS.lang||'en','remap.reserved'):'That key is reserved for movement or camera. Choose another key.',2600);return;}const action=remapListening;const other=Object.keys(SETTINGS.remap).find(a=>a!==action&&SETTINGS.remap[a]===e.code);if(other)SETTINGS.remap[other]=SETTINGS.remap[action];SETTINGS.remap[action]=e.code;remapListening=null;saveSettings();renderRemap();toastText(action.toUpperCase()+' is now '+e.code.replace('Key',''),1800);},true);
+addEventListener('keydown',e=>{if(padRemapListening&&e.code==='Escape'){padRemapListening=null;renderPadRemap();e.preventDefault();e.stopImmediatePropagation();return;}if(!remapListening)return;e.preventDefault();e.stopImmediatePropagation();if(e.code==='Escape'){remapListening=null;renderRemap();return;}if(!/^(Key[A-Z]|Digit[0-9]|Space|ShiftLeft|ShiftRight|ArrowUp|ArrowDown|ArrowLeft|ArrowRight)$/.test(e.code)){toastText('That key cannot be used for remapping.',2200);return;}if(RESERVED_KEYS.has(e.code)&&e.code!==DEFAULT_REMAP[remapListening]){toastText(I18N?i18n(SETTINGS.lang||'en','remap.reserved'):'That key is reserved for movement or camera. Choose another key.',2600);return;}const action=remapListening;const other=Object.keys(SETTINGS.remap).find(a=>a!==action&&SETTINGS.remap[a]===e.code);if(other)SETTINGS.remap[other]=SETTINGS.remap[action];SETTINGS.remap[action]=e.code;remapListening=null;saveSettings();renderRemap();toastText(action.toUpperCase()+' is now '+e.code.replace('Key',''),1800);},true);
 if($('remap-reset'))$('remap-reset').onclick=()=>{SETTINGS.remap={...DEFAULT_REMAP};remapListening=null;saveSettings();renderRemap();};
+function renderPadRemap(){const grid=$('pad-remap-grid');if(!grid)return;grid.innerHTML='';for(const action of Object.keys(DEFAULT_PAD_REMAP)){const b=document.createElement('button');b.type='button';b.dataset.padRemap=action;b.className=padRemapListening===action?'listening':'';const labelKey={attack:'action.staff',sling:'action.sling',dodge:'action.dodge',parry:'action.parry',execute:'action.execute',lock:'action.lockOn',push:'action.pushPillars',pause:'action.pause'}[action];const label=I18N?i18n(SETTINGS.lang||'en',labelKey):action.toUpperCase();b.textContent=padRemapListening===action?(I18N?i18n(SETTINGS.lang||'en','settings.padRemapPress',{action:label}):'PRESS BUTTON · '+label):label+' · '+PAD_BUTTON_LABELS[SETTINGS.padRemap[action]];b.onclick=()=>{padRemapListening=padRemapListening===action?null:action;renderPadRemap();};grid.appendChild(b);}}
+if($('pad-remap-reset'))$('pad-remap-reset').onclick=()=>{SETTINGS.padRemap={...DEFAULT_PAD_REMAP};padRemapListening=null;saveSettings();renderPadRemap();};
 document.querySelectorAll('#set-touch-layout button').forEach(b => b.onclick = () => {
   SETTINGS.touchLayout = b.dataset.tl;
   saveSettings();
@@ -7561,11 +7607,11 @@ if($('beta-copy'))$('beta-copy').onclick=copyBetaReport; if($('beta-download'))$
 const bExport = $('set-export-save'); if (bExport) bExport.onclick = exportSave;
 const bImport = $('set-import-save'); if (bImport) bImport.onclick = importSave;
 const bImportPaste = $('set-import-paste'); if (bImportPaste) bImportPaste.onclick = () => importSaveText(($('save-paste') && $('save-paste').value) || '');
-$('set-narr').onclick = () => { SETTINGS.narr = !SETTINGS.narr; saveSettings(); if (!SETTINGS.narr) narrStop(); renderSettings(); };
+$('set-narr').onclick = () => { if (!NARRATOR_RECORDINGS_AVAILABLE) return; SETTINGS.narr = !SETTINGS.narr; saveSettings(); if (!SETTINGS.narr) narrStop(); renderSettings(); };
 $('btn-reset').onclick = async e => { e.preventDefault(); await ensureI18n(); if (!confirm(I18N ? i18n(SETTINGS.lang || 'en', 'menu.resetConfirm') : 'Reset all saved progress? This cannot be undone.')) return; try { for (const k of [SAVE_KEY, SAVE_KEY_V1, SAVE_KEY + '-backup-before-import', SAVE_KEY + '-quarantine']) localStorage.removeItem(k); } catch (e) { } location.href = location.pathname; };
 
 // QA hook
-window.__elah = { G, camera, scene, version:BUILD_VERSION, settings:()=>SETTINGS, errors:()=>ERROR_RING.slice(), diagnostics: () => betaDiagnostics(), session: () => sessionLine(true), input: () => ({ x: IN.x, y: IN.y, push: !!pushHeld(), sprint: !!IN.sprintBtn, yaw: CAM.yaw }), overlay: () => BOOK2_OVERLAY ? { terrain: BOOK2_OVERLAY.userData.terrain, stats: BOOK2_OVERLAY.userData.stats, hazardZones: BOOK2_OVERLAY.userData.hazardZones } : null, growth: () => ({ mode:G.endlessMode, variant:G.endlessVariant, nonCombat:!!G.nonCombat, seed:G.endlessSeed, wave:G.hordeWave, score:typeof endlessScore==='function'?endlessScore(!!G.extracted):0, challenge:typeof currentChallenge==='function'?currentChallenge():null, card:typeof makeRecordCard==='function'?(()=>{const c=makeRecordCard();return {w:c.width,h:c.height,data:c.toDataURL('image/png').length}})():null, save:SAVE.growth, objective:G.objective||null, perf:perfSummary(G.frameMs||[]) }), get calls() { G.wantCalls = true; return G.calls || null; }, get quality() { return QUALITY; }, bindStats() { let a = null; BASE.traverse(o => { if (o.isSkinnedMesh && o.name === 'SuperHero_Male') a = o.geometry.attributes.aBind; }); const rows = {}; for (let i = 0; i < a.count; i++) { const y = a.getY(i), z = a.getZ(i), x = a.getX(i); if (y < 1.45 || Math.abs(x) > 0.12) continue; const k = y.toFixed(2); const r = rows[k] || (rows[k] = { zmax: -9, zmin: 9, xmax: 0, n: 0 }); r.zmax = Math.max(r.zmax, z); r.zmin = Math.min(r.zmin, z); r.xmax = Math.max(r.xmax, Math.abs(x)); r.n++; } return rows; }, faceshot(kind, look, sc) {
+window.__elah = { G, camera, scene, version:BUILD_VERSION, settings:()=>SETTINGS, errors:()=>ERROR_RING.slice(), diagnostics: () => betaDiagnostics(), session: () => sessionLine(true), input: () => ({ x: IN.x, y: IN.y, kx: IN.kx, ky: IN.ky, push: !!pushHeld(), sprint: !!IN.sprintBtn, yaw: CAM.yaw, pitchOff: CAM.pitchOff || 0 }), overlay: () => BOOK2_OVERLAY ? { terrain: BOOK2_OVERLAY.userData.terrain, stats: BOOK2_OVERLAY.userData.stats, hazardZones: BOOK2_OVERLAY.userData.hazardZones } : null, growth: () => ({ mode:G.endlessMode, variant:G.endlessVariant, nonCombat:!!G.nonCombat, seed:G.endlessSeed, wave:G.hordeWave, score:typeof endlessScore==='function'?endlessScore(!!G.extracted):0, challenge:typeof currentChallenge==='function'?currentChallenge():null, card:typeof makeRecordCard==='function'?(()=>{const c=makeRecordCard();return {w:c.width,h:c.height,data:c.toDataURL('image/png').length}})():null, save:SAVE.growth, objective:G.objective||null, perf:perfSummary(G.frameMs||[]) }), get calls() { G.wantCalls = true; return G.calls || null; }, get quality() { return QUALITY; }, bindStats() { let a = null; BASE.traverse(o => { if (o.isSkinnedMesh && o.name === 'SuperHero_Male') a = o.geometry.attributes.aBind; }); const rows = {}; for (let i = 0; i < a.count; i++) { const y = a.getY(i), z = a.getZ(i), x = a.getX(i); if (y < 1.45 || Math.abs(x) > 0.12) continue; const k = y.toFixed(2); const r = rows[k] || (rows[k] = { zmax: -9, zmin: 9, xmax: 0, n: 0 }); r.zmax = Math.max(r.zmax, z); r.zmin = Math.min(r.zmin, z); r.xmax = Math.max(r.xmax, Math.abs(x)); r.n++; } return rows; }, faceshot(kind, look, sc) {
     // QA: one character, close on the face, in this world's light
     if (window._fs) window._fs.remove(); if (window._vs) { window._vs.forEach(x => x.remove()); window._vs = null; } const a = new Actor(kind, sc || 1, look); window._fs = a; a.pos.set(P.pos.x + 30, 0, P.pos.z); a.pos.y = groundMin(a.pos.x, a.pos.z, 0.4 * (sc || 1)); a.yaw = 0; a.play('Idle_Loop'); a.update(0.6);
     const h = a.headPos(new THREE.Vector3()); G.phase = 'cine'; const d = (window._fsd || 0.5) * (sc || 1); G.cine = { pos: new THREE.Vector3(h.x + d * 0.3, h.y + (window._fsy || 0) * (sc || 1), h.z + d), look: h.clone().add(new THREE.Vector3(0, -0.07 * (sc || 1) + (window._fsy || 0) * 0.5 * (sc || 1), 0)), snap: true }; return h.toArray(); },
@@ -9477,7 +9523,7 @@ async function initMultiplayerUI() {
   }
   NET.on('server_wave_spawn', msg => {
     if (!NET.isCoop) return;
-    toast(msg.name, 3000);
+    toastText(String(msg.name||''), 3000);
     $('wave').textContent = msg.name;
     for (const e of G.enemies) if (!e.gone) { e.remove(); if (e.bar) scene.remove(e.bar); }
     G.enemies = [];

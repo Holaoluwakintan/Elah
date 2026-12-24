@@ -55,7 +55,8 @@ export function buildBiomeKit(THREE, ch, opts = {}) {
     for (const side of [-1, 1]) {
       const w = flat(new THREE.PlaneGeometry(terrain === 'gold' ? 4.2 : 6.4, 46).rotateX(-Math.PI / 2), chanMat, side * 15.5, -7, 0.07);
       if (terrain !== 'gold') animated.water.push(w);
-      animated.hazardZones.push({ x: side * 15.5, z: -7, hw: (terrain === 'gold' ? 4.2 : 6.4) / 2, hl: 23, type: terrain === 'furnace' ? 'heat' : terrain === 'gold' ? 'glory' : 'water' });
+      // Dressing-only (Book I) kits are visual only: no gameplay hazards.
+      if (!dressingOnly) animated.hazardZones.push({ x: side * 15.5, z: -7, hw: (terrain === 'gold' ? 4.2 : 6.4) / 2, hl: 23, type: terrain === 'furnace' ? 'heat' : terrain === 'gold' ? 'glory' : 'water' });
     }
     if (terrain === 'sea') inst(new THREE.ConeGeometry(1.0, 2.4, 6), mat(0xdff2fa, { alpha: 0.7 }), sides(cnt(20), 13, 12, 2.6).map(p => ({ ...p, y: 0.7 })));
   }
@@ -78,7 +79,7 @@ export function buildBiomeKit(THREE, ch, opts = {}) {
     inst(new THREE.BoxGeometry(19, 0.14, 1.55), M.wood, Array.from({ length: cnt(22) }, (_, i) => ({ x: 0, z: 12 - i * 1.72, y: 0.08 })));
     for (const side of [-1, 1]) {
       inst(new THREE.BoxGeometry(0.24, 1.05, 1.8), M.wood, Array.from({ length: cnt(16) }, (_, i) => ({ x: side * 10.4, z: 11 - i * 2.5, y: 0.55 })), dressingOnly ? 0 : 0.55);
-      animated.hazardZones.push({ x: side * 14.5, z: -7, hw: 4.6, hl: 23, type: 'water' });
+      if (!dressingOnly) animated.hazardZones.push({ x: side * 14.5, z: -7, hw: 4.6, hl: 23, type: 'water' });
     }
     const sea = flat(new THREE.PlaneGeometry(64, 58).rotateX(-Math.PI / 2), M.water, 0, -7, 0.015); animated.water.push(sea);
   }
@@ -223,15 +224,37 @@ export function buildBiomeKit(THREE, ch, opts = {}) {
   return g;
 }
 
-export function updateBiomeKit(g, t, dt, reduced = false) {
+// Free a kit's GPU resources (shared ones once). Retrying a chapter
+// rebuilds the kit in the same world, so buildWorld dispose never runs
+// and buffers would leak per retry. Caller removes the group.
+export function disposeBiomeKit(g) {
+  if (!g || typeof g.traverse !== 'function') return;
+  const geos = new Set(), mats = new Set();
+  g.traverse(o => {
+    if (o.geometry && !geos.has(o.geometry)) { geos.add(o.geometry); o.geometry.dispose?.(); }
+    const list = Array.isArray(o.material) ? o.material : o.material ? [o.material] : [];
+    for (const m of list) if (!mats.has(m)) { mats.add(m); m.dispose?.(); }
+  });
+  if (g.userData) { g.userData.water = []; g.userData.flames = []; g.userData.spin = []; g.userData.bob = []; g.userData.pts = null; g.userData.ring = null; g.userData.lightning = null; g.userData.crowd = null; }
+}
+
+// flashReduced != reduced (motion): Sinai lightning is a bright flash,
+// so Reduce Flashes suppresses it alone. Default reads the body class
+// applyAccessibilitySettings() maintains (caller passes only `reduced`).
+export function updateBiomeKit(g, t, dt, reduced = false, flashReduced = undefined) {
   if (!g || !g.userData) return;
+  if (!Number.isFinite(t)) t = 0;
+  dt = Number.isFinite(dt) ? Math.min(0.1, Math.max(0, dt)) : 0; // tab-switch spike must not teleport particles/spin
+  const flash = flashReduced !== undefined ? !!flashReduced
+    : typeof document !== 'undefined' && !!document.body?.classList?.contains('flash-reduction');
   const u = g.userData, k = reduced ? 0.25 : 1;
-  for (const w of u.water || []) { w.position.y += Math.sin(t * 1.6 + w.position.x) * 0.0016 * k; if (w.material) w.material.opacity = 0.66 + Math.sin(t * 2.1) * 0.08; }
+  // Absolute offset from base Y: += sin() per frame was frame-rate dependent.
+  for (const w of u.water || []) { if (w.userData._baseY === undefined) w.userData._baseY = w.position.y; w.position.y = w.userData._baseY + Math.sin(t * 1.6 + w.position.x) * 0.045 * k; if (w.material) w.material.opacity = 0.66 + Math.sin(t * 2.1) * 0.08 * k; }
   for (const f of u.flames || []) { const s = 1 + Math.sin(t * 9 + f.position.x * 2) * 0.1 * k; f.scale.set(s, 1 + Math.sin(t * 11 + f.position.z) * 0.16 * k, s); }
   for (const s of u.spin || []) s.rotation.y += dt * 0.14 * k;
-  for (const b of u.bob || []) b.position.y += Math.sin(t * 1.3 + b.position.x) * 0.0022 * k;
-  if (u.ring) u.ring.material.opacity = 0.3 + Math.sin(t * 2.4) * 0.13;
-  if (u.lightning) u.lightning.intensity = (!reduced && Math.sin(t * 0.7) > 0.985) ? 160 : Math.max(0, u.lightning.intensity - dt * 900);
+  for (const b of u.bob || []) { if (b.userData._baseY === undefined) b.userData._baseY = b.position.y; b.position.y = b.userData._baseY + Math.sin(t * 1.3 + b.position.x) * 0.09 * k; }
+  if (u.ring) u.ring.material.opacity = 0.3 + Math.sin(t * 2.4) * 0.13 * k;
+  if (u.lightning) u.lightning.intensity = (!reduced && !flash && Math.sin(t * 0.7) > 0.985) ? 160 : Math.max(0, u.lightning.intensity - dt * 900);
   if (u.crowd && u.crowdBase) {
     const T3 = u.THREE; if (!T3) return;
     // Preallocated temps: crowd bob must not allocate per member per frame.

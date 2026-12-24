@@ -36,7 +36,7 @@ export const BIOMES = {
   25: B('dothan',    0x2a3a6a, 0x3a4a7a, 0x4a5a44, 0xffb84a, 0x141c30, 'fire-chariots', 'Horses and chariots of fire ring the hill.', ['hill','fire-chariots','town','lightrays','banner'], [185, 74, [0,3,7,10,12]], '🐎'),
   26: B('palace',    0xf0d8e8, 0xe8c8d8, 0xb08a6a, 0xc84a7a, 0x4a2438, 'court-dust', 'Palace guards close the court gates.', ['columns','throne','curtains','lamps','garden'], [233, 68, [0,2,4,6,9]], '👑'),
   27: B('wall',      0xd8c8a8, 0xe0d4b4, 0x9a8a68, 0xb08a4a, 0x4a3c24, 'build-dust', 'Raiders strike the unfinished breaches.', ['wall','scaffold','bricks','tower','banner'], [175, 86, [0,2,5,7,10]], '🧱'),
-  28: B('furnace',   0x5a2a1a, 0x7a3c22, 0x4a2e1e, 0xff7a22, 0x1c0c06, 'furnace-heat', 'Seven times hotter: the furnace mouth glows.', ['furnace','ziggurat','canals','palms','embers'], [138, 64, [0,1,5,6,10]], '🔥'),
+  28: B('furnace',   0x5a2a1a, 0x7a3c22, 0x4a2e1e, 0xff7a22, 0x1c0c06, 'furnace-heat', 'Seven times hotter: the furnace mouth glows.', ['furnace','ziggurat','canals','palm','embers'], [138, 64, [0,1,5,6,10]], '🔥'),
   29: B('bones',     0xd8d4c4, 0xe2dece, 0xb8ac90, 0xf0e8d0, 0x5a5240, 'bone-dust', 'Bone to bone: the valley rattles.', ['bones','ribs','skulls','dust','lightrays'], [164, 60, [0,3,5,8,10]], '🦴'),
   30: B('nineveh',   0x6a8aa8, 0x8aa4bc, 0x8a7a5c, 0x2a7a8a, 0x2e3a44, 'storm-rain', 'Storm gusts bar the great city gate.', ['citygate','walls','ship','rain','banner'], [155, 94, [0,2,3,7,8]], '🌧'),
   31: B('prison',    0x3c4454, 0x4c5464, 0x5c564c, 0xffc86a, 0x181c24, 'torch-smoke', 'Chains fall; the iron gate opens.', ['cells','chains','gate','torches','stairs'], [147, 72, [0,3,5,7,10]], '⛓'),
@@ -98,11 +98,23 @@ export const STRINGS = {
   en: { play:'PLAY CAMPAIGN',lastStand:'MIGHTY MEN · LAST STAND',daily:'DAILY TRIAL',levels:'LEVELS',feats:'FEATS',settings:'SETTINGS',nextGoal:'NEXT GOAL',objective:'Objective',wave:'Wave',score:'Score',chooseBlessing:'CHOOSE A BLESSING',extract:'EXTRACT WITH HONOUR',stand:'STAND AND FIGHT ON',victory:'VICTORY',defeat:'THE SWORD RESTED NOT',language:'Language',firstFight:'Your first fight: move, strike, dodge. David stands with you.',mastery:'Mastery',recordClip:'RECORD CLIP',shareCard:'SHARE RECORD CARD',reviewNote:'',graphics:'Graphics',music:'Music',sound:'Sound',vibration:'Vibration',narrator:'Narrator',reducedMotion:'Reduced Motion',cameraShake:'Camera Shake',subtitles:'Subtitles',touchControls:'Touch Controls',saveBackup:'Save Backup',exportSave:'EXPORT',importSave:'IMPORT',done:'DONE',back:'BACK',continue:'CONTINUE',pause:'Paused',resume:'RESUME',restart:'RESTART',mainMenu:'MAIN MENU',winTitle:'VICTORY',loseTitle:'RISE AGAIN',stage:'Stage',boss:'Boss',challenge:'Challenge',feedback:'Feedback',diagnostics:'Diagnostics',betaChecklist:'Beta Checklist',reportBug:'REPORT A BUG',copyReport:'COPY REPORT',downloadReport:'DOWNLOAD REPORT',objectiveDefeat:'Defeat the enemy',objectiveSurvive:'Survive',objectiveProtect:'Protect them',seconds:'seconds',kills:'Kills',parries:'Parries',personalBest:'Personal best',newRecord:'NEW RECORD' },
   yo: { play:'ṢERÉ ÌTÀN NÁÀ',lastStand:'ÀWỌN AKÍKANJÚ · ÌDÚRÓ ÌKẸYÌN',daily:'ÌDÁNWO OJOJÚMỌ́',levels:'ÀWỌN ÌPELE',feats:'ÀWỌN ÀṢEYỌRÍ',settings:'ÈTÒ',nextGoal:'ÈRÒ TÓ KÀN',objective:'Èrò',wave:'Ìgbì',score:'Àmì',chooseBlessing:'YAN ÌBÙKÚN KAN',extract:'JÁDE PẸ̀LÚ ỌLÁ',stand:'DÚRÓ KÍ O JÀ LỌ',victory:'ÌṢẸ́GUN',defeat:'IDÀ KÒ SINMI',language:'Èdè',firstFight:'Ìjà àkọ́kọ́ rẹ: rìn, lù, yẹ̀. Dáfídì wà pẹ̀lú rẹ.',mastery:'Ìmọ̀ ìjìnlẹ̀',recordClip:'GBÀ FÍDÍÒ SÍLẸ̀',shareCard:'PÍN KÁÀDÌ ÀMÌ',reviewNote:'Yorùbá (DRAFT): àtúnṣe yìí nílò àyẹ̀wò delight.',graphics:'Àwòrán',music:'Orin',sound:'Ohùn',vibration:'Ìgbọ̀n',narrator:'Olùròyìn',reducedMotion:'Dín ìṣípò kù',cameraShake:'Ìmì kámẹ́rà',subtitles:'Àkọlé ìsàlẹ̀',touchControls:'Ìdarí ìfọwọ́kàn',saveBackup:'Àfipamọ́ ìtẹ̀síwájú',exportSave:'KÓ JÁDE',importSave:'KÓ WỌLÉ',done:'Ó DÁRA',back:'PADÀ',continue:'TẸ̀SÍWÁJÚ',pause:'Dúró díẹ̀',resume:'TẸ̀SÍWÁJÚ',restart:'BẸ̀RẸ̀ LẸ́Ẹ̀KAN SÍ',mainMenu:'OJÚ-ÌWÉ ÀKỌ́KỌ́',winTitle:'O ṢẸ́GUN!',loseTitle:'DÌDE LẸ́Ẹ̀KAN SÍ',stage:'Ìpele',boss:'Olórí ọ̀tá',challenge:'Ìpèníjà',feedback:'Èsì',diagnostics:'Àyẹ̀wò ẹ̀rọ',betaChecklist:'Àkójọ ìdánwò Beta',reportBug:'RÒYÌN ÀṢÌṢE',copyReport:'DAKỌ ÌRÒYÌN',downloadReport:'GBÀ ÌRÒYÌN SÍLẸ̀',objectiveDefeat:'Ṣẹ́gun àwọn ọ̀tá',objectiveSurvive:'Dúró ṣinṣin',objectiveProtect:'Dáàbò bo wọ́n',seconds:'ìṣẹ́jú-àáyá',kills:'Àwọn ọ̀tá tí a ṣẹ́gun',parries:'Ìdènà pípé',personalBest:'Àmì tó dára jùlọ rẹ',newRecord:'ÀMÌ TUNTUN!' },
 };
-export const t = (lang, key) => (STRINGS[lang] && STRINGS[lang][key]) || STRINGS.en[key] || key;
+// Own-property/string checks (cf. i18n.js translate): prototype keys
+// must not leak functions; deliberately empty en reviewNote stays ''.
+export const t = (lang, key) => {
+  const has = (o, k) => !!o && Object.prototype.hasOwnProperty.call(o, k) && typeof o[k] === 'string';
+  if (has(STRINGS[lang], key) && STRINGS[lang][key] !== '') return STRINGS[lang][key];
+  if (has(STRINGS.en, key)) return STRINGS.en[key]; // may be deliberately ''
+  return has(STRINGS[lang], key) ? STRINGS[lang][key] : key;
+};
 
 // ---- retention helpers (pure)
 export function nextGoal({ done = {}, bestWave = 0, dailyDone = false, runs = 0 } = {}) {
-  const finished = Object.keys(done).filter(k => done[k]).length;
+  // Chapters only (1-36): SAVE.done also carries adullam_forge, which
+  // inflated finished/36 and skipped the first-fight goal.
+  const src = (done && typeof done === 'object') ? done : {};
+  const finished = Object.keys(src).filter(k => src[k] && /^(?:[1-9]|[12]\d|3[0-6])$/.test(k)).length;
+  bestWave = Number.isFinite(bestWave) ? bestWave : 0;
+  runs = Number.isFinite(runs) ? runs : 0;
   if (!finished) return { finished, id: 'first-fight', label: 'Win Level 1 · David', detail: 'Your first fight teaches move, strike, dodge and sling.' };
   if (finished < 12) return { finished, id: 'campaign', label: `Finish Book I · ${finished}/12 chapters`, detail: 'Strict locking: each victory opens the next battle.' };
   if (runs < 1) return { finished, id: 'laststand', label: 'Enter Mighty Men: Last Stand', detail: 'How long can you stand? Choose blessings each wave.' };

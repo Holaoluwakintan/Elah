@@ -362,7 +362,8 @@ check('gamepad menu navigation works in dialogs and while paused',
 check('live-ops and unavailable settings are honest (no fake global counter or claimed rewards)',
   !/globalCurrent|CLAIMED & EQUIPPED|COMMUNITY CRUSADE/.test(gameJs + indexHtml)
   && /EARNED ON THIS DEVICE/.test(gameJs) && /RANK REACHED/.test(gameJs)
-  && /No synthetic voices/.test(gameJs) && !/speechSynthesis/.test(gameJs)
+  && /no recordings ship yet, and no synthetic voices/.test(gameJs) && !/speechSynthesis/.test(gameJs)
+  && /const NARRATOR_RECORDINGS_AVAILABLE = false;/.test(gameJs) && /narrBtn\.disabled = !NARRATOR_RECORDINGS_AVAILABLE;/.test(gameJs)
   && /function duckMusic\(on\)/.test(gameJs) && /try \{ if \(story\) narrStop\(\); \} finally \{ res\(v\); \}/.test(gameJs)
   && /Gyro aim needs a touch device/.test(gameJs)
   && /No vibration motor or controller detected/.test(gameJs));
@@ -451,7 +452,7 @@ check('save upgrade tracks clamped to panel caps; stale execute press cannot fir
   check('SW update contract: no install skipWaiting, prompt message, versioned cache, offline fallback',
     !/addEventListener\('install'[\s\S]*?skipWaiting\(\)[\s\S]*?\}\);/.test(sw.split("addEventListener('message'")[0])
     && /SKIP_WAITING/.test(sw) && /SKIP_WAITING/.test(pwa)
-    && sw.includes(`elah-v7-${pkg.version}`)
+    && sw.includes(`elah-v8-${pkg.version}`)
     && /mode === 'navigate'/.test(sw) && /caches\.match\('\.\/index\.html'\)/.test(sw)
     && /update-banner/.test(indexHtml) && /controllerchange/.test(pwa));
   check('install prompt reaches handler; dismissed/standalone/native honoured',

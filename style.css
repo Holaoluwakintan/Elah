@@ -1072,3 +1072,45 @@ button.gold:focus-visible,a.ghost:focus-visible{outline-color:#fff;box-shadow:0 
 @media (forced-colors:active){
   .mp-mode-card[aria-checked="true"],.lb-tab[aria-selected="true"]{background:Highlight;color:HighlightText}
 }
+
+/* HUD Size (80-150%): --hud-scale from SETTINGS.hudScale. Wave/goal/badges/FPS etc follow; story/toast/prompt stay Subtitle Size; pause/mute keep 44px. */
+:root{--hud-scale:1}
+#wave{font-size:calc(12px*var(--hud-scale));padding:calc(4px*var(--hud-scale)) calc(12px*var(--hud-scale))}
+#goal{top:calc(10px + 32px*var(--hud-scale));font-size:calc(12px*var(--hud-scale));padding:calc(4px*var(--hud-scale)) calc(12px*var(--hud-scale));gap:calc(8px*var(--hud-scale))}
+#goal i{font-size:calc(15px*var(--hud-scale))}
+#goal b{min-width:calc(44px*var(--hud-scale))}
+#boss-wrap{top:calc(10px + 32px*var(--hud-scale));width:min(calc(46vw*var(--hud-scale)),calc(420px*var(--hud-scale)),92vw)}
+.bname{font-size:calc(12px*var(--hud-scale));padding:calc(3px*var(--hud-scale)) calc(12px*var(--hud-scale))}
+.hp-badge,.boss-badge{font-size:calc(12px*var(--hud-scale))}
+.hp-badge{padding:calc(1px*var(--hud-scale)) calc(6px*var(--hud-scale));margin-left:calc(8px*var(--hud-scale))}
+.boss-badge{margin-top:calc(4px*var(--hud-scale))}
+#fps-badge{font-size:calc(12px*var(--hud-scale));padding:calc(2px*var(--hud-scale)) calc(9px*var(--hud-scale))}
+#fps-hud{font-size:calc(12px*var(--hud-scale))!important}
+#gyro-badge{font-size:calc(12px*var(--hud-scale))}
+#hp-wrap{width:min(calc(34vw*var(--hud-scale)),calc(280px*var(--hud-scale)))}
+.who{font-size:calc(13px*var(--hud-scale))}
+.hpbar{height:calc(12px*var(--hud-scale))}
+.hpbar.boss{height:calc(14px*var(--hud-scale))}
+.spbar{height:calc(7px*var(--hud-scale))}
+.splabel{font-size:calc(12px*var(--hud-scale))}
+#purse{font-size:calc(14px*var(--hud-scale));margin-top:calc(6px*var(--hud-scale));gap:calc(5px*var(--hud-scale))}
+.coin,.armour{width:calc(14px*var(--hud-scale));height:calc(14px*var(--hud-scale))}
+#relic-hud{gap:calc(6px*var(--hud-scale));margin-top:calc(6px*var(--hud-scale))}
+.rh-cov,.rh-relic{font-size:calc(17px*var(--hud-scale));padding:calc(2px*var(--hud-scale)) calc(6px*var(--hud-scale))}
+#combo b{font-size:calc(clamp(26px,4.4vw,44px)*var(--hud-scale))}
+#combo span{font-size:calc(12px*var(--hud-scale))}
+#topbtns button{font-size:calc(14px*var(--hud-scale))}
+.mp-hud-p-name{font-size:calc(12px*var(--hud-scale))}
+#hub-prompt{padding:calc(8px*var(--hud-scale)) calc(20px*var(--hud-scale));gap:calc(10px*var(--hud-scale))}
+.hp-text{font-size:calc(13px*var(--hud-scale))}
+.hp-key{width:calc(28px*var(--hud-scale));height:calc(28px*var(--hud-scale));font-size:calc(14px*var(--hud-scale))}
+#pad-remap-reset{min-height:44px;border-radius:10px;border:1px solid rgba(232,194,122,.55);background:rgba(0,0,0,.35);color:#fff6df;font:800 12px system-ui,sans-serif;padding:10px 14px}
+
+/* Touch-action safety: fields exempt from global none; scrollable screens/settings pan-y (carousel pan-x); canvas/touch re-pinned none. */
+input,textarea,select,[contenteditable]{touch-action:auto;user-select:text;-webkit-user-select:text}
+.screen *:not(input):not(textarea):not(select):not([contenteditable]){touch-action:pan-y}
+/* Scroll containers stay auto so they cannot cap a field back to pan-y. */
+.screen,.setbox,.cardbox,.lo-box,.fgrid{touch-action:auto;overscroll-behavior:contain}
+#beta-diagnostics{touch-action:pan-y;user-select:text;-webkit-user-select:text}
+#title .tsel,#title .tsel *{touch-action:pan-x}
+canvas#c,#touch,#touch button,#stick-zone{touch-action:none}

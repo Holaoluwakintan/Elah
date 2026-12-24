@@ -307,20 +307,27 @@ Save / diagnostics / feedback (beyond P0):
 
 ### P2 — polish, after beta evidence
 
-- [ ] Subtitle size/background options; HUD text scaling. *(Partly shipped 2026-12-24: Subtitle Size NORMAL/LARGE/XL in Settings scales story/cinema/toast/prompt/sound-caption text, story+cinema text has a dark backing panel, High Contrast HUD gives toast/prompt/captions solid black backing. Still open: scaling the HUD itself — wave/goal/badges do not follow subtitle size.)*
+- [x] Subtitle size/background options; HUD text scaling. *(Closed in code 2026-12-24: Subtitle Size NORMAL/LARGE/XL scales story/cinema/toast/prompt/sound-caption text with dark backing panels; separate HUD Size slider (80-150%, persisted, EN/Yorùbá-draft) scales wave/goal/HP+boss badges/FPS pill+F9 HUD/purse/combo/relics/hub prompt via `--hud-scale`. Pause/mute keep 44px targets. Real-device readability at 150% on small landscape phones still needs a human pass.)*
 - [x] Colour-vision check of enemy telegraphs / vulnerable / parry cues
   beyond text badges; consider shape/icon redundancy. *(Code closed 2026-12-24: shape+motion redundancy on the existing tell ring — dashed ring shrinking = melee windup / parry timing, 3/4 arc slowly turning = archer aim, square ring breathing = vulnerable/execute window, alongside the existing VULNERABLE text, EXECUTE button and boss badge; boss slam already pairs a fixed outer ring with an expanding fill; boss intro now says "dashed ring", not "red". Reduced Motion / Reduce Flashes stop the pulse and rotation, leaving static distinct shapes. Still required: a human colour-vision check on a real device in bright scenes — code shape alone is not that evidence.)*
-- [ ] Keyboard/gamepad remapping; left-stick camera option; invert-Y. *(Partly shipped 2026-12-24: keyboard remapping in Settings. Still open: gamepad remapping, left-stick camera, invert-Y.)*
-- [ ] `user-select:none` + `touch-action:none` globally (`style.css:2`)
+- [x] Keyboard/gamepad remapping; left-stick camera option; invert-Y. *(Closed in code 2026-12-24: keyboard remapping plus Gamepad Controls remap grid — press-to-bind buttons 0-11 with swap-on-conflict, D-pad and menu A/B/Start fixed, RT/L3/R3/Select aliases yield to any assignment; Left-Stick Camera swaps move/look sticks; Invert Camera Y flips gamepad camera-stick pitch (new pitch offset, clamped). Persisted, EN/Yorùbá-draft. Needs a real-controller pass — headless fake-pad only so far.)*
+- [x] `user-select:none` + `touch-action:none` globally (`style.css:2`)
   blocks text selection in report/feedback fields — exempt inputs/
-  textareas when P0-1 lands. *(Partly shipped 2026-12-24: inputs/textareas
-  get `user-select:text`; global `touch-action:none` still applies to them,
-  so touch text-selection in report fields needs a device check.)*
-- [ ] Narrator toggle present but no recordings ship
-  (`js/game.js:7060`) — consider hiding until recordings exist, to avoid
-  a dead-feeling control in beta feedback. *(Note shipped 2026-12-24:
-  Settings now states no synthetic voices and no recordings ship yet.
-  Toggle still shown — hiding it remains delight's call, so left open.)*
+  textareas when P0-1 lands. *(Closed in code 2026-12-24: inputs/textareas/
+  selects/contenteditable get `touch-action:auto` + `user-select:text`;
+  scrollable screens/settings pan vertically (level carousel horizontally)
+  with scroll containers left `auto` so they cannot cap a field back to
+  pan-y; game canvas + touch controls explicitly re-pinned to
+  `touch-action:none`. Touch text-selection/scroll feel still needs a
+  real-device check.)*
+- [x] Narrator toggle present but no recordings ship — consider hiding
+  until recordings exist, to avoid a dead-feeling control in beta
+  feedback. *(Closed 2026-12-24: toggle disabled as N/A with an honest
+  EN/Yorùbá-draft note — no recordings ship yet, no synthetic voices, it
+  returns when real recordings are added. One flag
+  `NARRATOR_RECORDINGS_AVAILABLE` in `js/game.js` re-enables toggle,
+  manifest load and playback; stored preference is preserved. Manifest
+  `audio/narration/manifest.json` is still empty.)*
 - [x] Yorùbá toggle is draft (`js/core/save.js:22`) — label as draft in
   Settings note (`#set-lang-note`, `index.html:120`) so beta feedback
   judges it as draft. *(Closed 2026-12-24: button reads YORÙBÁ (DRAFT) and
@@ -517,3 +524,12 @@ P1-5 closed in code (see item). Store/moderation/save-import integrity hardened 
 ## Implementation update — 2026-12-24 colour-vision cues + doc truth
 
 Enemy tell/vulnerable/parry cues gained shape+motion redundancy (see P2 colour-vision item); P1-8/P1-12, Yorùbá draft label and numeric FPS closed in code with device caveats on each item; subtitle size/backing, keyboard remap, input text-selection and narrator note annotated as partly shipped with the genuinely open remainder left unchecked. Human/device/colour-vision evidence still required before launch claims.
+
+## Implementation update — 2026-12-24 partly-shipped close-out
+
+HUD Size slider, gamepad remapping + invert-Y + left-stick camera,
+touch-action exemptions for fields/scrollable settings (canvas pinned
+`none`), and the disabled-until-recordings narrator toggle landed in code
+with unit/i18n wiring tests. Yorùbá strings are DRAFT. Real-controller,
+real-device touch-selection/scroll, and small-screen 150% HUD evidence
+still required before launch claims.

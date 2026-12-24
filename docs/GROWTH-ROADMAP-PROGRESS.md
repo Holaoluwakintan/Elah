@@ -706,3 +706,26 @@ separate launch blocker if that preview ships publicly.
   partly-shipped items annotated, genuinely open items left open.
 - Perf ceilings minimally raised (+~1.8KB raw/+~0.8KB gzip shell,
   +3.1KB precache for lazy i18n strings) with reasons recorded.
+
+## 32. HUD/gamepad/touch/narrator beta close-out + environment integrity
+
+- HUD Size slider 80–150% scales wave/goal/badges/bars/FPS/combo/prompt
+  (subtitle size still owns story/toast/prompt text; pause/mute keep
+  44px). Gamepad press-to-bind remapping (buttons 0–11; D-pad/menu
+  confirm/back fixed), Invert Camera Y, Left-Stick Camera; all
+  persisted, EN/Yorùbá DRAFT, in beta diagnostics.
+- Touch-action: inputs/textareas/selects/contenteditable and scrollable
+  screens regain native touch/selection; canvas/touch controls stay
+  `touch-action:none`. Narrator toggle disabled N/A behind
+  `NARRATOR_RECORDINGS_AVAILABLE=false` (no recordings ship, no
+  synthetic voices; stored preference preserved, one-flag re-enable).
+- Environment: dressing-only Book I biome kits no longer create gameplay
+  hazards; water animation frame-rate independent; Sinai lightning
+  honours Reduce Flashes; overlay GPU resources disposed on rebuild;
+  Furnace palm prop and run-28 world parity fixed.
+- Integrity: chapter counts exclude `adullam_forge` (no 37/36),
+  dailyBest keeps newest 90 days, shared names strip zero-width/bidi
+  spoofing, server wave name rendered as text.
+- Device caveats: real-controller remap/invert/left-stick, touch
+  text-selection/settings scroll and 150% HUD on small landscape
+  phones still need human/device evidence.
