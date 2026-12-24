@@ -24,7 +24,7 @@ speaker / pastor / hymn-Bible wording check. Watch diacritics (tone
 marks and underdots ẹ ọ ṣ change meaning), loanwords, and Bible/hymn
 phrasing delight wants echoed.
 
-## All 730 keys
+## All 741 keys
 
 | Key | English | Yorùbá (draft) | Delight decision |
 |---|---|---|---|
@@ -328,6 +328,7 @@ phrasing delight wants echoed.
 | `hazard.glory` | Glory channel: Spirit rises while you stand in the light. | Ọ̀nà ògo: Ẹ̀mí ń pọ̀ sí i nígbà tí o bá dúró nínú ìmọ́lẹ̀. |  |
 | `hazard.heat` | Furnace heat! Move out of the glowing channel. | Ooru ìléru! Jáde kúrò nínú ọ̀nà tí ń tàn náà. |  |
 | `hud.angelReady` | Angel rescue ready | Ìgbàlà áńgẹ́lì ti ṣetán |  |
+| `hud.angelUsed` | Angel rescue used | A ti lo ìgbàlà áńgẹ́lì |  |
 | `hud.bossHealth` | {name} health | Ìlera {name} |  |
 | `hud.btnBow` | BOW | ỌRUN |  |
 | `hud.btnDodge` | DODGE | YẸ̀ |  |
@@ -349,6 +350,8 @@ phrasing delight wants echoed.
 | `hud.hp` | ♥ {hp} HP | ♥ ÌLERA {hp} |  |
 | `hud.hpCritical` | 🚨 {hp} HP (CRITICAL) | 🚨 ÌLERA {hp} (EWU ŃLÁ) |  |
 | `hud.hpWounded` | ⚠️ {hp} HP (WOUNDED) | ⚠️ ÌLERA {hp} (Ó FARAPA) |  |
+| `hud.pillarBadge` | 🏛 PILLARS {pct}% | 🏛 ÀWỌN Ọ̀PỌ̀ {pct}% |  |
+| `hud.pillarProgress` | Pillar progress | Ìtẹ̀síwájú ọ̀pọ̀ |  |
 | `hud.push` | PUSH | TÌ |  |
 | `hud.roll` | ROLL | YÍPO |  |
 | `hud.spirit` | SPIRIT | Ẹ̀MÍ |  |
@@ -566,15 +569,21 @@ phrasing delight wants echoed.
 | `settings.gamepadControls` | GAMEPAD CONTROLS · TAP TO REMAP | ÌDARÍ OLÙDARÍ · TẸ̀ LÁTI YÍ PADÀ |  |
 | `settings.graphics` | Graphics | Àwòrán |  |
 | `settings.graphicsAuto` | AUTO | FÚNRA RẸ̀ |  |
+| `settings.graphicsAutoPicked` | Auto picked <b>{quality}</b> for this device.  | Ó yan <b>{quality}</b> fún ẹ̀rọ yìí fúnra rẹ̀.  |  |
 | `settings.graphicsHigh` | HIGH | GÍGA |  |
+| `settings.graphicsHighNote` |  · bloom, soft shadows, sharpest |  · ìmọ́lẹ̀, òjìji rírọ̀, ó mọ́ jùlọ |  |
 | `settings.graphicsLow` | LOW | KÉKERÉ |  |
+| `settings.graphicsLowNote` |  · smoothest on phones |  · ó rọrùn jùlọ lórí fóònù |  |
+| `settings.graphicsMedNote` |  · colour grade and shadows |  · àwọ̀ àti òjìji |  |
 | `settings.graphicsMedium` | MEDIUM | ÀÀRÍN |  |
+| `settings.graphicsNowRunning` | Now running: <b>{quality}</b> | Ó ń ṣiṣẹ́ báyìí: <b>{quality}</b> |  |
 | `settings.graphicsSound` | Graphics & Sound | Àwòrán àti ohùn |  |
 | `settings.gyroAim` | Gyro Aim | Ìfojúsùn nípa ìyípo ẹ̀rọ |  |
 | `settings.gyroCalibrate` | CALIBRATE GYRO | ṢÀTÚNṢE ÌYÍPO Ẹ̀RỌ |  |
 | `settings.gyroCalibrated` | Gyro calibrated to how you are holding the device now. | A ti ṣàtúnṣe ìyípo ẹ̀rọ sí bí o ṣe dì í mú nísinsìnyí. |  |
 | `settings.gyroDenied` | Motion permission was not granted. Turn Gyro Aim off and on to try again. | A kò gba ìyọ̀nda ìṣípò. Pa ìfojúsùn ìyípo ẹ̀rọ, kí o sì tún tan án láti gbìyànjú lẹ́ẹ̀kan sí i. |  |
 | `settings.gyroSensitivity` | Gyro Sensitivity | Ìmọ̀lára ìyípo ẹ̀rọ |  |
+| `settings.gyroUnavailable` | Gyro aim needs a touch device with motion sensors | Ìfojúsùn gyro nílò ẹ̀rọ ìfọwọ́kàn tí ó ní sensọ ìṣípò |  |
 | `settings.hold` | HOLD | DÌ MÚ |  |
 | `settings.holdAttack` | Hold to Attack | Dúró mú ìkọlù |  |
 | `settings.holdAttackNote` | Keep Attack held to keep striking. Sprint, push and Stephen’s non-combat witness are unchanged. | Mú Ìkọlù dúró láti máa kọlù. Ìsáré, ìtì àti ẹ̀rí Stephen láìsí ìjà kò yí padà. |  |
@@ -593,6 +602,7 @@ phrasing delight wants echoed.
 | `settings.musicVolume` | Music volume | Ìró orin |  |
 | `settings.narrator` | Narrator | Olùròyìn |  |
 | `settings.narratorNote` | Narrator is unavailable for now: no recordings ship yet, and no synthetic voices are used. It will return when real recordings are added. | Olùròyìn kò sí níbẹ̀ fún ìsinsìnyí: kò sí ìgbàsílẹ̀ tí ó ń bọ̀ pẹ̀lú erè náà síbẹ̀, a kò sì lo ohùn ẹ̀rọ. Yóò padà wá nígbà tí a bá fi ìgbàsílẹ̀ gidi kún un. |  |
+| `settings.narratorUnavailable` | No narration recordings ship yet | Kò sí ìgbàsílẹ̀ ohùn olùsọ̀rọ̀ tí ó wà síbẹ̀ |  |
 | `settings.notAvailable` | N/A | KÒ SÍ |  |
 | `settings.off` | OFF | KÒ SÍ |  |
 | `settings.on` | ON | Ó WÀ |  |
@@ -656,6 +666,7 @@ phrasing delight wants echoed.
 | `settings.touchSouthpaw` | SOUTHPAW | ỌWỌ́ ÒSÌ |  |
 | `settings.touchSouthpawLarge` | SOUTHPAW + LARGE | ÒSÌ + ŃLÁ |  |
 | `settings.vibration` | Vibration | Ìgbọ̀n |  |
+| `settings.vibrationUnavailable` | No vibration motor or controller detected on this device | Kò sí ẹ̀rọ ìgbọ̀n tàbí olùdarí tí a rí lórí ẹ̀rọ yìí |  |
 | `settings.whatHappened` | What happened? Steps to repeat, chapter, device: | Kí ló ṣẹlẹ̀? Àwọn ìgbésẹ̀ láti tún un ṣe, orí, ẹ̀rọ: |  |
 | `share.challengeFriend` | Challenge a friend in ELAH | Pe ọ̀rẹ́ kan níjà ní ELAH |  |
 | `share.challengeText` | ELAH challenge: beat my {score} in {variant}. {link} | Ìpèníjà ELAH: ṣẹ́gun àmì mi {score} ní {variant}. {link} |  |
@@ -763,7 +774,7 @@ phrasing delight wants echoed.
 
 - **Status: DRAFT — shipped as labelled draft, pending delight /
   native-speaker review. Not approved, not final.**
-- Coverage: all 730 dictionary keys listed above.
+- Coverage: all 741 dictionary keys listed above.
 - Next step: delight corrects/approves each row (or marks rows for a
   second native reviewer); approved wording lands in `js/core/i18n.js`
   in a separate reviewed change, then this sheet is regenerated.

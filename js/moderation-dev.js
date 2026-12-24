@@ -14,7 +14,7 @@ async function refresh(){
   if(!tokenInput.value.trim()){statusEl.textContent='Enter the local admin token first';return;}
   sessionStorage.setItem('elah-mod-token',tokenInput.value.trim());
   statusEl.textContent='Loading…';
-  try{ snapshot=await api('/api/admin/moderation'); render(); statusEl.textContent=`Connected · ${snapshot.reports?.length||0} reports · ${snapshot.actions?.length||0} actions`; }
+  try{ const lvl=$('score-level')?.value; snapshot=await api('/api/admin/moderation?limit=1000'+(lvl?'&level='+encodeURIComponent(lvl):'')); render(); statusEl.textContent=`Connected · ${snapshot.reports?.length||0} reports · ${snapshot.actions?.length||0} actions`; }
   catch(e){ statusEl.textContent=`Not connected: ${e.message}. Start server with ELAH_MODERATION_ADMIN=1 and ELAH_ADMIN_TOKEN on loopback.`; }
 }
 const pendingKeys=new Map();
@@ -31,11 +31,11 @@ function item(html){return `<div class="item">${html}</div>`;}
 function render(){
   $('reports').innerHTML=(snapshot.reports||[]).map(r=>item(`<strong>${esc(r.status)}</strong> · ${esc(r.reason||'report')}<br>Reporter <code>${esc(r.reporterName||'')}</code> → <code>${esc(r.targetName||'')}</code><br><span class="muted">${esc(r.detail||'')} · ${new Date(r.at).toLocaleString()}</span><br><button data-report="resolve_report" data-id="${esc(r.id)}">Resolve</button><button data-report="dismiss_report" data-id="${esc(r.id)}">Dismiss</button>`)).join('')||'No reports.';
   $('actions').innerHTML=(snapshot.actions||[]).map(a=>item(`<strong>${esc(a.action)}</strong> <code>${esc(a.targetName||a.targetSessionHash||'')}</code><br><span class="muted">${esc(a.note||'')} · ${new Date(a.at).toLocaleString()}${a.expiresAt?' · expires '+new Date(a.expiresAt).toLocaleString():''}</span>`)).join('')||'No actions.';
-  $('scores').innerHTML=(snapshot.leaderboard||[]).map(s=>item(`<strong>${esc(s.name)}</strong> · ${esc(s.score)} · level ${esc(s.level)} ${s.hidden?'· hidden':''} ${s.flagged?'· flagged':''}<br><button data-score="${s.hidden?'restore_score':'hide_score'}" data-id="${esc(s.id)}">${s.hidden?'Unhide':'Hide'}</button><button data-score="${s.flagged?'unflag_score':'flag_score'}" data-id="${esc(s.id)}">${s.flagged?'Unflag':'Flag'}</button>`)).join('')||'No scores.';
+  $('scores').innerHTML=(snapshot.leaderboard||[]).map(s=>item(`<strong>${esc(s.name)}</strong> · ${esc(s.kills)} kills · ${esc(s.time)}s · level ${esc(s.level)} ${s.hidden?'· hidden':''} ${(s.flagged||snapshot.scoreFlags?.[s.id])?'· flagged':''}<br><button data-score="${s.hidden?'restore_score':'hide_score'}" data-id="${esc(s.id)}">${s.hidden?'Unhide':'Hide'}</button><button data-score="${(s.flagged||snapshot.scoreFlags?.[s.id])?'unflag_score':'flag_score'}" data-id="${esc(s.id)}">${(s.flagged||snapshot.scoreFlags?.[s.id])?'Unflag':'Flag'}</button>`)).join('')||'No scores.';
   document.querySelectorAll('[data-report]').forEach(b=>b.onclick=()=>act({action:b.dataset.report,reportId:b.dataset.id,note:$('note').value}));
   document.querySelectorAll('[data-score]').forEach(b=>b.onclick=()=>act({action:b.dataset.score,scoreId:b.dataset.id,note:$('note').value}));
 }
-$('connect').onclick=refresh; $('refresh').onclick=refresh;
+$('connect').onclick=refresh; $('refresh').onclick=refresh; if($('score-level-btn'))$('score-level-btn').onclick=refresh;
 document.querySelectorAll('[data-action]').forEach(b=>b.onclick=()=>act({action:b.dataset.action,targetName:$('target').value.trim(),minutes:+$('minutes').value||0,note:$('note').value}));
 window.__moderationDev={refresh,get snapshot(){return snapshot;}};
 if(tokenInput.value) refresh();

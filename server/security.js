@@ -31,7 +31,7 @@ function cleanDisplayName(value, fallback = 'Warrior') {
   // Display names are data, never markup. Reject controls and HTML metacharacters
   // at the boundary; clients also render with textContent (defence in depth).
   if (/[<>\u0000-\u001f\u007f]/.test(name)) return null;
-  if (!/^[\p{L}\p{N}][\p{L}\p{N} _.'-]*$/u.test(name)) return null;
+  if (!/^[\p{L}\p{N}][\p{L}\p{M}\p{N} _.'-]*$/u.test(name)) return null; // \p{M}: Yorùbá ẹ́/ọ́ are letter+combining tone mark
   // Impersonation/profanity guard, including separator/leet variants.
   if (isReservedName(name) || containsBlockedTerm(name)) return null;
   return name;

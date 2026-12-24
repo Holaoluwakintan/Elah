@@ -29,7 +29,7 @@ export function redact(text) {
     // Phone-like runs only: >=10 digits, and never an ISO date (diagnostics
     // date/time must survive triage; the old pattern ate 2026-12-23).
     .replace(/\+?\(?\d[\d\s().-]{8,}\d/g, (m) =>
-      (/^\d{4}-\d{2}-\d{2}/.test(m) || m.replace(/\D/g, '').length < 10) ? m : '[number redacted]');
+      (/^\d{4}-\d{2}-\d{2}/.test(m) || /^\d{8}-\d{4}\b/.test(m) || m.replace(/\D/g, '').length < 10) ? m : '[number redacted]');
 }
 
 export function parseReport(raw) {
@@ -42,7 +42,7 @@ export function parseReport(raw) {
     frequency: grab(/frequency:\s*([^·]+)/),
     version: grab(/version:\s*([^\s·]+)/),
     level: grab(/level\/world:\s*(\d+)/),
-    phase: grab(/phase:\s*([^\s·]+)/),
+    phase: grab(/level\/world:[^\n]*?· phase:\s*([^\s·]+)/) || grab(/(?<!boss )phase:\s*([^\s·]+)/),
     stage: grab(/stage:\s*([^\s·]+)/),
     chaptersDone: grab(/chapters done:\s*(\d+\/\d+)/),
     dateTime: grab(/date\/time:\s*([^\s·]+)/),

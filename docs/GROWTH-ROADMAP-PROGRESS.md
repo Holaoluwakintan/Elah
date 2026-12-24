@@ -1397,3 +1397,37 @@ code, not a public-online launch.
   refs, P0-6, Android/signing/store, Yorùbá native review, human/
   device/SR/balance, history, online launch. Online hidden/disabled;
   nothing merged, deployed, signed, submitted, spent or contacted.
+
+
+### §51 — audit batch: flash safety, boss HUD, non-combat, beta/security (2026-12-24)
+- Accessibility/gameplay: Reduce Flashes alone now caps flash-sprite
+  size/duration/opacity and suppresses sparks; growth/endless boss HUD
+  is shown/named/badged and hidden on death, Samson finale bar reads as
+  pillar progress, diagnostics name growth/endless bosses; Lions' Den
+  relic pool drops damaging/dead picks, Stephen covenant pool drops
+  Joshua (coins unspendable/unbankable there; Lions' Den keeps it),
+  execution/kill are idempotent, growth-environment overlays restore
+  base fog/lighting on clear, pointer mute/pause no longer leave focus
+  for Enter to retrigger, mute/angel ARIA state stays in sync.
+- Beta/i18n: triage keeps real report IDs and parses game phase (not
+  boss phase); boot/WebGL copy buttons report success or download the
+  report when clipboard is blocked; visible level label, session
+  summary fallback, graphics note and unavailable-control titles are
+  dictionary-driven (730 -> 741 keys, Yorùbá DRAFT, native review
+  still pending); Yorùbá names with combining tone marks (ẹ́/ọ́) are
+  accepted as display names.
+- Security/PWA (online still hidden/disabled): room resume checks the
+  stored slot name against blocks, so a clean supplied name cannot
+  bypass a block; common Cyrillic/Greek/Armenian homoglyphs cannot
+  impersonate reserved names or evade profanity; moderation admin rows
+  carry flagged state plus kills/time, with chapter filter and
+  limit/offset in API, CLI `list [level]` and dev UI chapter loader;
+  builder output override canonicalises the nearest existing ancestor,
+  so a symlinked parent cannot escape temp or enter the build root;
+  erase-all asks the active service worker to purge runtime entries
+  and repopulate the pinned precache instead of deleting the shell
+  and breaking offline play.
+- Still delight/human: hosting/multi-instance, character commission/
+  refs, P0-6, Android/signing/store, Yorùbá native review, human/
+  device/SR/balance, history, online launch. Online hidden/disabled;
+  nothing merged, deployed, signed, submitted, spent or contacted.

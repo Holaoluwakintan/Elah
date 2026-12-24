@@ -6,6 +6,20 @@ every store upload and never decreases. The service-worker cache name
 embeds the version so PWA updates cannot be trapped on a stale build.
 
 ## 2.0.0 — unreleased (roadmap Phases 0–10 + growth build, 2026-12-23)
+- Audit batch §51 (2026-12-24): Reduce Flashes alone now caps flash
+  sprites and suppresses sparks; growth/endless boss HUD shows, names,
+  badges and hides correctly and the Samson finale bar reads as pillar
+  progress; Lions' Den relics and Stephen covenants drop damaging/dead
+  picks; execution cannot double-count a kill; growth environments no
+  longer leak fog/lighting into later same-world chapters; HUD focus,
+  mute and angel ARIA state fixed; beta triage keeps report IDs and
+  game phase; boot/WebGL report copy gives feedback/download fallback;
+  level label, session summary, graphics note and unavailable titles
+  localized (741 keys, Yorùbá DRAFT); Yorùbá combining-tone names
+  accepted; room-resume block bypass and homoglyph impersonation
+  closed; moderation admin flagged/chapter/pagination access; builder
+  symlinked-parent output escape closed; erase-all repopulates the
+  pinned PWA precache instead of breaking offline play.
 - Audit batch §50 (2026-12-24): erase-all now clears the guest cookie
   with online disabled (narrow route, origin/header/rate checks kept),
   signals other tabs before deleting, bounds session/cache waits and

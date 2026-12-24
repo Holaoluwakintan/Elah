@@ -400,7 +400,7 @@ test('touch multi-pointer + facilitator session summary wiring (P1-8/P1-12)', ()
     assert.ok(game.includes(hook), `missing session hook ${hook}`);
   assert.match(game, /chapters attempted \$\{list\(SESSION\.tried\)\}/);
   assert.match(game, /`session: \$\{sessionLine\(true\)\}`/); // in betaDiagnostics export/copy
-  assert.match(game, /sessionSummary', \{[^}]*\}\) \+ ' · ' \+ sessionLine\(\)/s); // visible in Settings
+  assert.match(game, /sessionSummary', `Progress:[^`]*`, \{[^}]*\}\) \+ ' · ' \+ sessionLine\(\)/s); // visible in Settings, English fallback before dictionary load
   assert.match(game, /title\.hintTouch/); // §40 generated hint incl. sprint mode
 });
 
@@ -862,7 +862,7 @@ test('§50 audit: erase/WebGL/pause/resize/Joshua/non-combat', () => {
   // Early error capture is TDZ-safe and boot report needs no G.
   assert.match(game, /try\{phase=G\.phase\}catch/, 'phase read guarded');
   assert.match(game, /function earlyBootReport/, 'early boot report exists');
-  assert.match(game, /writeText\(bootReportText\(\)\)/, 'WebGL copy uses boot report');
+  assert.match(game, /copyBootReport\(copy,bootReportText\(\)\)/, 'WebGL copy uses boot report');
   // Portrait cover + window blur pause; resume blocked under prompt.
   assert.match(game, /portraitCoverMq\.addEventListener\('change'/, 'portrait pause listener');
   assert.match(game, /addEventListener\('blur', pauseForCover\)/, 'blur pause listener');
@@ -878,7 +878,7 @@ test('§50 audit: erase/WebGL/pause/resize/Joshua/non-combat', () => {
   assert.match(game, /SAVE\.coins = Math\.max\(0, G\.coins - \(G\._joshuaBonus/, 'bonus excluded from save');
   assert.match(game, /function expireJoshuaBonus/, 'bonus expires at run end');
   // Non-combat pools/copy/feedback.
-  assert.match(game, /\['elijah','joshua','shield'\]/, 'non-combat covenant pool');
+  assert.match(game, /LEVEL>12\?\[\]:\['joshua'\]/, 'Stephen excludes dead Joshua covenant');
   assert.match(game, /toast\.nonCombatDaniel/, 'Daniel named in Lions Den');
   assert.match(game, /if \(G\.nonCombat\) \{ trySpirit\(\); break; \}/, 'sling press gives prayer feedback');
   for (let wave = 1; wave <= 12; wave++) {
@@ -886,4 +886,47 @@ test('§50 audit: erase/WebGL/pause/resize/Joshua/non-combat', () => {
     assert.equal(picks.length, 3);
     assert.ok(picks.every(b => !['might', 'swift'].includes(b.id)), `wave ${wave} no dead blessings`);
   }
+});
+
+
+test('§51 audit: flash, boss HUD, non-combat pools, execution, env, focus', () => {
+  const game = fs.readFileSync(new URL('../js/game.js', import.meta.url), 'utf8');
+  const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  // Reduce Flashes alone caps size/duration/opacity and suppresses sparks.
+  assert.match(game, /const calm=SETTINGS\.flashReduction/);
+  assert.match(game, /f\.opacity = calm \? \.22 : 1/);
+  assert.match(game, /if \(!calm && size >= 0\.6\) sparks/);
+  assert.match(game, /f\.s\.material\.opacity = k \* \(f\.opacity \?\? 1\)/);
+  // Growth/endless boss HUD is shown, named, badged, hidden on death;
+  // Samson finale bar is pillar progress, diagnostics name growth boss.
+  assert.match(game, /\$\('boss-wrap'\)\.classList\.remove\('hidden','house'\)/);
+  assert.match(game, /else if \(bossBadge && _hb\)/);
+  assert.match(game, /hud\.pillarProgress/);
+  assert.match(game, /hud\.pillarBadge/);
+  assert.match(game, /G\.growthBossRef=null;\$\('boss-wrap'\)\.classList\.add\('hidden'\)/);
+  assert.match(game, /if\(!B2UI\)\$\('bname'\)\.textContent/);
+  assert.match(game, /\(G\.boss\|\|G\.growthBossRef\)/);
+  // Non-combat relics cannot damage/kill or be wholly dead picks.
+  assert.match(game, /\['goliath_helm','armor_light','samuels_oil','ten_strings'\]/);
+  assert.ok(!game.includes("['goliath_helm','armor_light','samuels_oil','ten_strings','elijah_chariot']"));
+  // Execution/kill idempotence and environment restore.
+  assert.match(game, /if\(!e\|\|!e\.alive\)return;/);
+  assert.match(game, /if\(!e\.alive\)\{G\.cine=null/);
+  assert.match(game, /kit\.userData\.envChanged=true/);
+  assert.match(game, /if\(u\.envChanged&&typeof WORLD!=='undefined'&&ENV\[WORLD\]\)setEnv\(WORLD\)/);
+  // Pointer mute/pause blur, Enter cannot retrigger focused HUD button,
+  // mute/angel ARIA state stays in sync.
+  assert.match(game, /btn-pause'\)\.onclick = e => \{ togglePause\(\); if\(e&&e\.detail>0\)e\.currentTarget\.blur\(\); \}/);
+  assert.match(game, /btn-mute'\)\.setAttribute\('aria-pressed',String\(!AU\.on\)\)/);
+  assert.match(html, /id="btn-mute"[^>]*aria-pressed="false"/);
+  assert.match(game, /e\.code==='Enter'&&\(G\.phase==='play'\|\|G\.phase==='adullam'\)&&!G\.paused\)e\.preventDefault\(\)/);
+  assert.match(game, /function syncAngelIcon\(\)/);
+  assert.match(game, /hud\.angelUsed/);
+  // Visible level label and session summary fallback; boot copy feedback.
+  assert.match(game, /strong\.textContent=`\$\{tx\('level\.level','LEVEL'\)\} \$\{NUM\(l\)\}`/);
+  assert.match(game, /tx\('settings\.sessionSummary', `Progress:/);
+  assert.match(game, /REPORT COPIED/);
+  assert.match(game, /COPY BLOCKED — REPORT DOWNLOADED/);
+  // Erase asks worker to repopulate instead of deleting pinned shell.
+  assert.match(game, /type:'ELAH_REPRECACHE'/);
 });

@@ -55,7 +55,10 @@ try {
         moderation, store, note, at: Date.now(), actor: 'local-cli', idempotencyKey, ...fields,
       }).body;
       if (cmd === 'list') {
-        out({ ...moderation.snapshot(200), leaderboard: store.adminListScores(200) });
+        const level = arg === undefined ? null : (/^\d+$/.test(arg) && +arg >= 1 && +arg <= 36 ? +arg : undefined);
+        if (level === undefined) throw new Error('list level must be 1-36');
+        const snap = moderation.snapshot(200);
+        out({ ...snap, leaderboardLevel: level, leaderboard: store.adminListScores(1000, level).map(row => ({ ...row, flagged: !!snap.scoreFlags[row.id] })) });
       } else if (cmd === 'resolve' || cmd === 'dismiss') {
         out(act({ action: cmd === 'resolve' ? 'resolve_report' : 'dismiss_report', reportId: arg }));
       } else if (['mute', 'unmute', 'block', 'unblock'].includes(cmd)) {
@@ -75,7 +78,7 @@ try {
       } else if (cmd === 'flag-score' || cmd === 'unflag-score') {
         out(act({ action: cmd === 'flag-score' ? 'flag_score' : 'unflag_score', scoreId: arg }));
       } else {
-        console.error('Usage: list | resolve <reportId> [note] | dismiss <reportId> [note] | mute|unmute|block|unblock <name> [minutes] [note] | hide-score|restore-score|flag-score|unflag-score <scoreId> [note]');
+        console.error('Usage: list [level] | resolve <reportId> [note] | dismiss <reportId> [note] | mute|unmute|block|unblock <name> [minutes] [note] | hide-score|restore-score|flag-score|unflag-score <scoreId> [note]');
         exitCode = 2;
       }
     }

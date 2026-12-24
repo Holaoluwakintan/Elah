@@ -219,3 +219,32 @@ test('§49 pinned precache hit fetches nothing; lazy JS never runtime-cached', a
   await new Promise(r=>setTimeout(r,10));
   assert.deepEqual(puts,[],'lazy JS must not mix into versioned cache');
 });
+
+
+test('§51 erase reprecache purges runtime entries but keeps pinned shell', async()=>{
+  const handlers={};const entries=new Map([
+    ['https://elah.test/index.html','shell'],
+    ['https://elah.test/js/game.js','game'],
+    ['https://elah.test/audio/runtime.ogg','runtime'],
+  ]);const added=[];
+  const cache={
+    keys:async()=>[...entries.keys()].map(url=>({url})),
+    delete:async req=>entries.delete(typeof req==='string'?req:req.url),
+    addAll:async reqs=>{for(const r of reqs){added.push(r.url);entries.set('https://elah.test/'+r.url.replace('./',''),'fresh');}},
+    add:async req=>{added.push(req.url);entries.set('https://elah.test/'+req.url.replace('./',''),'fresh');},
+    match:async req=>{const k=typeof req==='string'?req:req.url;const v=entries.get(k)||entries.get('https://elah.test/'+k.replace('./',''));return v?new Response(v):null;},
+    put:async()=>{},
+  };
+  const self={addEventListener:(n,f)=>handlers[n]=f,skipWaiting:async()=>{},clients:{claim:async()=>{}},
+    location:{origin:'https://elah.test'},registration:{scope:'https://elah.test/'}};
+  vm.runInNewContext(fs.readFileSync(new URL('../sw.js',import.meta.url),'utf8'),
+    {self,caches:{open:async()=>cache,keys:async()=>[],delete:async()=>true},URL,Response,Headers,
+     Request:class{constructor(url,opts){this.url=url;this.cache=opts&&opts.cache}},fetch:async()=>new Response('net')});
+  let reply;let waited;
+  handlers.message({data:{type:'ELAH_REPRECACHE'},ports:[{postMessage:m=>reply=m}],waitUntil:p=>waited=p});
+  await waited;
+  assert.equal(reply.ok,true);
+  assert.equal(entries.has('https://elah.test/audio/runtime.ogg'),false,'runtime entry purged');
+  assert.ok(entries.has('https://elah.test/index.html'),'pinned shell retained/refreshed');
+  assert.ok(added.includes('./index.html'),'critical precache re-added');
+});

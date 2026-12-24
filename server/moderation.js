@@ -25,8 +25,14 @@ const RESERVED_COMPACT = new Set([
   'elah', 'elahstaff', 'support', 'server', 'gamemaster', 'gm',
 ]);
 
+const CONFUSABLES = {
+  '\u0430':'a','\u0435':'e','\u043e':'o','\u0440':'p','\u0441':'c','\u0445':'x','\u0443':'y','\u0456':'i','\u0458':'j','\u0455':'s','\u04bb':'h','\u043a':'k','\u043c':'m','\u043d':'h','\u0442':'t','\u0432':'b',
+  '\u03b1':'a','\u03b5':'e','\u03bf':'o','\u03c1':'p','\u03c4':'t','\u03c7':'x','\u03ba':'k','\u03bd':'v','\u03bc':'u','\u03b9':'i',
+  '\u0561':'a','\u0565':'e','\u0585':'o','\u0578':'n','\u057d':'s','\u057f':'t','\u0570':'h','\u0571':'j',
+};
 function normalizeForFilter(value) {
   return String(value || '')
+    .split('').map(ch => CONFUSABLES[ch.toLowerCase()] || ch).join('')
     .normalize('NFKD')
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()

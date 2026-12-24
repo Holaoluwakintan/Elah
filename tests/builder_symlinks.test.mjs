@@ -232,3 +232,24 @@ test('build_web --check: manifest symlink, extra empty dir and ../ entry fail', 
     assert.notEqual(runBuilder('build_web.js', fx, ['--check']).status, 0);
   } finally { cleanup(fx); }
 });
+
+
+
+test('§51 builder output through symlinked parent cannot escape temp or enter root', () => {
+  for (const target of ['outside-temp', 'root']) {
+    const fx = makeFixture();
+    try {
+      const link = path.join(fx.base, 'out-link');
+      // outside-temp: symlink parent resolves to filesystem root, so the
+      // real output is outside OS temp and must be refused before writes.
+      fs.symlinkSync(target === 'root' ? fx.root : path.parse(os.tmpdir()).root, link, 'dir');
+      const r = spawnSync(process.execPath, [path.join(REPO, 'scripts/build_web.js')], {
+        encoding: 'utf8',
+        env: { ...process.env, ELAH_BUILD_ROOT: fx.root, ELAH_BUILD_OUT: path.join(link, 'elah-bundle-out-must-not-exist') },
+      });
+      assert.notEqual(r.status, 0, target + ': ' + r.stdout + r.stderr);
+      assert.match(r.stderr + r.stdout, /builder path override refused/);
+      assert.equal(fs.existsSync(path.join(fx.root, 'elah-bundle-out-must-not-exist')), false);
+    } finally { cleanup(fx); }
+  }
+});

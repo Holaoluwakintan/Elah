@@ -16,7 +16,17 @@ function resolveBuildPaths(defaultRoot, defaultOutName) {
   const tmp = fs.realpathSync(os.tmpdir());
   let root;
   try { root = fs.realpathSync(rootEnv); } catch { fail(`ELAH_BUILD_ROOT does not exist: ${rootEnv}`); }
-  const out = path.resolve(outEnv);
+  const outLexical = path.resolve(outEnv);
+  let ancestor = outLexical; const suffix = [];
+  while (true) {
+    try { ancestor = fs.realpathSync(ancestor); break; }
+    catch {
+      const parent = path.dirname(ancestor);
+      if (parent === ancestor) fail(`ELAH_BUILD_OUT has no existing ancestor: ${outEnv}`);
+      suffix.unshift(path.basename(ancestor)); ancestor = parent;
+    }
+  }
+  const out = path.join(ancestor, ...suffix);
   const underTmp = (p) => p.startsWith(tmp + path.sep);
   if (!underTmp(root)) fail('ELAH_BUILD_ROOT must be under the OS temp directory');
   if (!underTmp(out)) fail('ELAH_BUILD_OUT must be under the OS temp directory');

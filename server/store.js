@@ -214,9 +214,13 @@ class LeaderboardStore {
         time: s.time, verified: false, plausible: true, date: s.date,
       }));
   }
-  adminListScores(limit = 200) {
+  adminListScores(limit = 200, level = null, offset = 0) {
     if (this.loadError) throw this.loadError;
-    return this.data.scores.slice(0, clampLimit(limit, 200, 1000)).map(s => ({ ...s }));
+    const start = Math.max(0, Math.min(100000, Math.floor(Number(offset) || 0)));
+    return this.data.scores
+      .filter(s => level === null || s.level === level)
+      .slice(start, start + clampLimit(limit, 200, 1000))
+      .map(s => ({ ...s }));
   }
   getScore(id) {
     if (this.loadError) throw this.loadError;

@@ -112,3 +112,19 @@ test('§49 redact invite fragments, challenge/group codes, cookies, phones', () 
   const out = redact('https://elah.test/#coop=ABCD2345 ELAH1.abcDEF123 ELAHG1.xyz789 elah_session=abc.def X-ELAH-Admin: hunter2 call (0803) 123-4567');
   for (const leak of ['ABCD2345','abcDEF123','xyz789','abc.def','hunter2','0803']) assert.ok(!out.includes(leak), leak + ' leaked: ' + out);
 });
+
+
+test('§51 diagnostics report id survives redaction; game phase not boss phase', () => {
+  const raw = [
+    'ELAH WARRIOR beta report',
+    'report id: 20261224-2058-AB12',
+    'version: 2.0.0-beta.1 · level/world: 34 jerusalem · phase: play · stage: endurance',
+    'boss: THE STONING · boss phase: 2',
+    'feedback: boss bar missing',
+  ].join('\n');
+  const parsed = parseReport(raw);
+  assert.equal(parsed.reportId, '20261224-2058-AB12');
+  assert.equal(parsed.phase, 'play');
+  assert.equal(parsed.level, '34');
+  assert.ok(redact(raw).includes('20261224-2058-AB12'));
+});

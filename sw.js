@@ -74,8 +74,26 @@ self.addEventListener('install', e => {
   // No skipWaiting here: see the update contract above. First install
   // still activates immediately because there is no previous worker.
 });
+async function repopulatePrecache() {
+  const cache = await caches.open(CACHE);
+  const pinned = [...PRECACHE, ...PRECACHE_OPTIONAL];
+  // Erase-all purges runtime entries but must not strand the active
+  // worker with an empty shell: precache only happens on install, so
+  // deleting CACHE would break offline play until the SW script changed.
+  for (const req of await cache.keys()) {
+    if (!pinned.some(path => new URL(req.url).pathname.endsWith(path.replace('./', '/')))) await cache.delete(req);
+  }
+  await cache.addAll(PRECACHE.map(path => new Request(path, { cache: 'reload' })));
+  await Promise.all(PRECACHE_OPTIONAL.map(path => cache.add(new Request(path, { cache: 'reload' })).catch(() => {})));
+}
 self.addEventListener('message', e => {
   if (e.data && e.data.type === 'SKIP_WAITING') self.skipWaiting();
+  if (e.data && e.data.type === 'ELAH_REPRECACHE') {
+    const done = repopulatePrecache()
+      .then(() => e.ports && e.ports[0] && e.ports[0].postMessage({ ok: true }))
+      .catch(err => e.ports && e.ports[0] && e.ports[0].postMessage({ ok: false, error: String(err && err.message || err) }));
+    if (typeof e.waitUntil === 'function') e.waitUntil(done);
+  }
 });
 self.addEventListener('activate', e => {
   e.waitUntil((async () => {

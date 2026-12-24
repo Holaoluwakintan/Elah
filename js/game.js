@@ -71,6 +71,7 @@ function captureLocalError(kind,err){try{const msg=String((err&&err.message)||er
 // the WebGL-failure screen must still copy a useful report (§50).
 function earlyBootReport(){return ['ELAH WARRIOR early boot report',`version: ${BUILD_VERSION}`,`date/time: ${new Date().toISOString()}`,`page: ${location.pathname} · screen: ${innerWidth}x${innerHeight} · touch: ${matchMedia('(pointer:coarse)').matches}`,`ua: ${navigator.userAgent}`,`errors: ${ERROR_RING.length?ERROR_RING.slice(-20).map(e=>`${e.at} ${e.kind}: ${e.msg}${e.stack?' | '+e.stack:''}`).join(' || '):'none captured'}`].join('\n');}
 function bootReportText(){try{return betaDiagnostics()}catch(_){return earlyBootReport()}}
+async function copyBootReport(btn,text){try{if(!navigator.clipboard||!navigator.clipboard.writeText)throw new Error('clipboard unavailable');await navigator.clipboard.writeText(text);btn.textContent='REPORT COPIED ✓';}catch(_){btn.textContent='COPY BLOCKED — REPORT DOWNLOADED';try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'text/plain'}));a.download='elah-error-report.txt';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),2000);}catch(__){btn.textContent='COPY BLOCKED — SCREENSHOT THIS SCREEN';}}}
 addEventListener('error',e=>captureLocalError('error',e.error||e.message));
 addEventListener('unhandledrejection',e=>captureLocalError('unhandledrejection',e.reason));
 // ---- settings (localStorage 'elah-settings'): graphics quality, music + sound volume, vibration
@@ -395,14 +396,14 @@ let LEVEL = LQO ? LQO.run : (BOT ? 1 : (ORD(SAVE.level) && isOpen(SAVE.level) ? 
 const $ = (id) => document.getElementById(id);
 const isTouch = matchMedia('(pointer:coarse)').matches || 'ontouchstart' in window;
 const canvas = $('c');
-let renderer; try { renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false }); } catch (e) { captureLocalError('webgl-create-failed', e); const lt=$('ltext'); if(lt){lt.innerHTML='';const msg=document.createElement('div');msg.textContent='Graphics could not start on this device (WebGL unavailable). Your progress save is kept in this browser. Try reloading, or copy an error report for support.';const retry=document.createElement('button');retry.className='gold';retry.textContent='RELOAD GAME';retry.onclick=()=>location.reload();const copy=document.createElement('button');copy.className='ghost';copy.textContent='COPY ERROR REPORT';copy.onclick=async()=>{try{await navigator.clipboard.writeText(bootReportText());}catch(_){}};lt.append(msg,retry,copy);} throw e; }
+let renderer; try { renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false }); } catch (e) { captureLocalError('webgl-create-failed', e); const lt=$('ltext'); if(lt){lt.innerHTML='';const msg=document.createElement('div');msg.textContent='Graphics could not start on this device (WebGL unavailable). Your progress save is kept in this browser. Try reloading, or copy an error report for support.';const retry=document.createElement('button');retry.className='gold';retry.textContent='RELOAD GAME';retry.onclick=()=>location.reload();const copy=document.createElement('button');copy.className='ghost';copy.textContent='COPY ERROR REPORT';copy.onclick=()=>copyBootReport(copy,bootReportText());lt.append(msg,retry,copy);} throw e; }
 let DPR = Math.min(window.devicePixelRatio || 1, QP[QUALITY].dpr);
 renderer.setPixelRatio(DPR);
 renderer.setSize(innerWidth, innerHeight, false);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.05;
 renderer.info.autoReset = false;
-canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();captureLocalError('webgl-context-lost',new Error('WebGL context lost'));if(typeof G!=='undefined'&&G.phase==='play'&&!G.paused&&typeof togglePause==='function')togglePause(true);const lt=$('ltext');if(lt){lt.innerHTML='';const msg=document.createElement('div');msg.textContent='Graphics were interrupted on this device. Your progress save is kept in this browser; reload to continue.';const retry=document.createElement('button');retry.className='gold';retry.textContent='RELOAD GAME';retry.onclick=()=>location.reload();const copy=document.createElement('button');copy.className='ghost';copy.textContent='COPY ERROR REPORT';copy.onclick=async()=>{try{await navigator.clipboard.writeText(bootReportText());}catch(_){}};lt.append(msg,retry,copy);const loading=$('loading');if(loading)loading.classList.add('show');}});
+canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();captureLocalError('webgl-context-lost',new Error('WebGL context lost'));if(typeof G!=='undefined'&&G.phase==='play'&&!G.paused&&typeof togglePause==='function')togglePause(true);const lt=$('ltext');if(lt){lt.innerHTML='';const msg=document.createElement('div');msg.textContent='Graphics were interrupted on this device. Your progress save is kept in this browser; reload to continue.';const retry=document.createElement('button');retry.className='gold';retry.textContent='RELOAD GAME';retry.onclick=()=>location.reload();const copy=document.createElement('button');copy.className='ghost';copy.textContent='COPY ERROR REPORT';copy.onclick=()=>copyBootReport(copy,bootReportText());lt.append(msg,retry,copy);const loading=$('loading');if(loading)loading.classList.add('show');}});
 canvas.addEventListener('webglcontextrestored',()=>{captureLocalError('webgl-context-restored',new Error('WebGL context restored; reload recommended'));});
 renderer.shadowMap.enabled = QP[QUALITY].shadow > 0;
 renderer.shadowMap.type = QUALITY === 'high' ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
@@ -2470,10 +2471,10 @@ function blood(p, dir, n = 14, power = 1) {
   const x = p.x + dir.x * 0.8, z = p.z + dir.z * 0.8; s.m.position.set(x, hgt(x, z) + 0.03, z); s.m.scale.setScalar(0.35 + Math.random() * 0.35 * power); s.m.rotation.y = Math.random() * 6; s.m.visible = true; s.life = 10;
 }
 function flashAt(p, size = 1, max = 0.18, color = 0xffffff) {
-  if (reducedMotion()) { size *= 0.45; max *= 0.6; }
+  const calm=SETTINGS.flashReduction; if (reducedMotion()) { size *= 0.45; max *= 0.6; } if(calm){size=Math.min(size*.35,.9);max=Math.min(max*.55,.16);}
   const f = FX.flashes[FX.flashI = (FX.flashI + 1) % FX.flashes.length];
-  f.s.position.copy(p); f.s.visible = true; f.life = max; f.max = max; f.size = size; f.s.material.color.set(color);
-  if (size >= 0.6) sparks(p, Math.round(5 + size * 5), Math.min(1.6, 0.6 + size * 0.5));
+  f.s.position.copy(p); f.s.visible = true; f.life = max; f.max = max; f.size = size; f.opacity = calm ? .22 : 1; f.s.material.color.set(color);
+  if (!calm && size >= 0.6) sparks(p, Math.round(5 + size * 5), Math.min(1.6, 0.6 + size * 0.5));
   if (size >= 1.4) G.flashV = Math.max(G.flashV || 0, Math.min(reducedMotion() ? 0.03 : 0.12, size * 0.04));
 }
 const _m4 = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _e = new THREE.Euler();
@@ -2522,7 +2523,7 @@ function updateFX(dt) {
   if (any || FX._dirty) { FX.drop.instanceMatrix.needsUpdate = true; FX._dirty = any; }
   for (const s of FX.splats) { if (s.life > 0) { s.life -= dt; s.m.material.opacity = Math.min(0.7, s.life / 3); if (s.life <= 0) s.m.visible = false; } }
   if (FX.sring.visible) { FX.sringT += dt; const k = FX.sringT / 0.55; FX.sring.scale.setScalar(0.5 + k * 8.5); FX.sring.material.opacity = Math.max(0, 1 - k) * 0.9; if (k >= 1) FX.sring.visible = false; }
-  for (const f of FX.flashes) { if (f.life > 0) { f.life -= dt; const k = f.life / f.max; f.s.material.opacity = k; f.s.scale.setScalar(f.size * (1.4 - k * 0.6)); if (f.life <= 0) f.s.visible = false; } }
+  for (const f of FX.flashes) { if (f.life > 0) { f.life -= dt; const k = f.life / f.max; f.s.material.opacity = k * (f.opacity ?? 1); f.s.scale.setScalar(f.size * (1.4 - k * 0.6)); if (f.life <= 0) f.s.visible = false; } }
 }
 
 // ------------------------------------------------------------------ projectiles (sling stones)
@@ -2780,7 +2781,7 @@ function bossPhase(e,phase,name){
   LOG('boss_phase',{kind:e.kind,phase}); announceSr('announce.bossPhase',{name:name||e.kind||'Boss',phase},true); soundCaption('caption.bossPhase',{name:name||e.kind||'Boss',phase}); soundCaption('caption.horn');
 }
 function bossIntro(e,name){
-  if(!e)return;SFX.horn&&SFX.horn();shake(reducedMotion()?0.12:0.45);
+  if(!e)return; $('bname').textContent=String(name||e.bossName||e.kind||'BOSS').toUpperCase(); $('boss-wrap').classList.remove('hidden','house'); const bb=$('boss-badge'); if(bb){bb.textContent=tx('boss.phaseArmoured',`👑 PHASE 1 · ARMOURED [${Math.round(e.hp)}/${e.maxHp}]`,{hp:Math.round(e.hp),max:e.maxHp});bb.className='boss-badge';} lastHud='';SFX.horn&&SFX.horn();shake(reducedMotion()?0.12:0.45);
   announceSr('announce.bossIntro',{name},true); soundCaption('caption.horn'); soundCaption('caption.bossTell'); promptKey('objective.bossIncoming',{name},name+' approaches — watch the tell, dodge or parry!'); toast(`<b>⚔ ${name.toUpperCase()}</b><br><i>${tx('boss.introTell','Watch the dashed ring close — dodge or parry the committed strike.')}</i>`,3400);
   flashAt(e.pos.clone().setY(e.pos.y+2.2),3.2,0.5,0xffd98a);
   if(!reducedMotion()){const hp=e.headPos(new THREE.Vector3());G.cine={pos:new THREE.Vector3(e.pos.x+2.6,e.pos.y+2.1,e.pos.z+5.2),look:hp,snap:false};after(1500,()=>{if(G.phase==='play')G.cine=null;});}
@@ -3064,7 +3065,7 @@ function setupInput() {
     IN.keys[e.code] = true; audioInit();
     if (e.repeat) return;
     const remap=SETTINGS.remap;
-    if (e.code === remap.attack || e.code === 'Enter') { press('attack'); if (e.code === remap.attack && G.phase === 'play' && !G.paused) flipSprintLatch(); }
+    if (e.code === remap.attack || e.code === 'Enter') { if(e.code==='Enter'&&(G.phase==='play'||G.phase==='adullam')&&!G.paused)e.preventDefault(); press('attack'); if (e.code === remap.attack && G.phase === 'play' && !G.paused) flipSprintLatch(); }
     if (e.code === remap.push && G.phase === 'play' && !G.paused) flipPushLatch();
     if (e.code === remap.sling || e.code === 'KeyC') press('sling');
     if (e.code === remap.parry) press('parry');
@@ -4086,7 +4087,8 @@ function hurtEnemy(e, dmg, dir, src, crit = false, from = P) {
   e.state = 'hit'; e.st = 0; e.play(Math.random() < 0.5 ? 'Hit_Chest' : 'Hit_Head', { loop: false, ts: 1.3, restart: true, fade: 0.06 });
 }
 function killEnemy(e, opts = {}) {
-  const wasGrowthBoss=!!e.growthBoss; e.alive = false; if(wasGrowthBoss){G.growthBossRef=null;for(const o of G.enemies)if(o!==e&&o.alive){o.state='flee';o.fleeing=true;o.fleeX=o.pos.x*0.6;o.st=0;releaseAttackToken(o);}toastText(tx('toast.championFalls','The champion falls — his host routs!'),2600);LOG('growth_boss_rout',{level:LEVEL});} e.state = 'dead'; e.st = 0;
+  if(!e||!e.alive)return;
+  const wasGrowthBoss=!!e.growthBoss; e.alive = false; if(wasGrowthBoss){G.growthBossRef=null;$('boss-wrap').classList.add('hidden');for(const o of G.enemies)if(o!==e&&o.alive){o.state='flee';o.fleeing=true;o.fleeX=o.pos.x*0.6;o.st=0;releaseAttackToken(o);}toastText(tx('toast.championFalls','The champion falls — his host routs!'),2600);LOG('growth_boss_rout',{level:LEVEL});} e.state = 'dead'; e.st = 0;
   // Server deaths reconcile the corpse only: kills/spirit/covenant/
   // relic/spoils are server-owned in co-op, never local economy.
   if (!opts.server) { G.kills++; cvOnKill(e); gainSpirit(10); if (WORLD === 'lehi') onLehiKill(e); }
@@ -4614,8 +4616,9 @@ function updateBoss(b, dt) {
 }
 
 // ------------------------------------------------------------------ angel rescue
+function syncAngelIcon(){const el=$('angel-ico');if(!el)return;el.classList.toggle('used',!!G.angelUsed);el.setAttribute('aria-label',G.angelUsed?tx('hud.angelUsed','Angel rescue used'):tx('hud.angelReady','Angel rescue ready'));}
 function startAngel() {
-  G.angelUsed = true; $('angel-ico').classList.add('used'); LOG('angel');
+  G.angelUsed = true; syncAngelIcon(); LOG('angel');
   const a = ANGEL; a.obj.visible = true; G.angelOff = new THREE.Vector3(Math.cos(CAM.yaw) * 1.3 + Math.sin(CAM.yaw) * 1.2, 0, -Math.sin(CAM.yaw) * 1.3 + Math.cos(CAM.yaw) * 1.2); a.pos.set(P.pos.x + G.angelOff.x, P.pos.y + 5, P.pos.z + G.angelOff.z); a.yaw = P.yaw + Math.PI; a.play('Spell_Simple_Shoot', { loop: true, ts: 0.4 });
   G.angel = { t: 0, healed: false }; SFX.angel(); soundCaption('caption.angelRescue'); announceSr('announce.angelRescue',{},true); FX.pillar.visible = true; FX.pillar.position.set(P.pos.x, P.pos.y - 1, P.pos.z);
   toast(LEVEL === 3 ? '“…Fear not, Abram: I am thy shield, and thy exceeding great reward.”<i>GENESIS 15:1 (KJV) · ANGEL RESCUE</i>' : LEVEL === 2 ? '“But they that wait upon the LORD shall renew their strength; they shall mount up with wings as eagles…”<i>ISAIAH 40:31 (KJV) · ANGEL RESCUE</i>' : '“For he shall give his angels charge over thee, to keep thee in all thy ways.”<i>PSALM 91:11 (KJV) · ANGEL RESCUE</i>', 4200);
@@ -4871,7 +4874,7 @@ function covenantPanel(opts={}) { const grantRunCoins=opts.grantRunCoins!==false
   const flow = G.flowId || 0;
   return new Promise(res => {
     // Pick 3 unique covenants at random (or fewer if already has one — show upgrade/swap)
-    const useful = c => !G.nonCombat || ['elijah','joshua','shield'].includes(c.id); // sling/staff/kill covenants are dead picks when striking is forbidden
+    const useful = c => !G.nonCombat || ['elijah','shield',...(LEVEL>12?[]:['joshua'])].includes(c.id); // sling/staff/kill covenants are dead picks when striking is forbidden
     const pool = COVENANTS.filter(c => c.id !== G.covenant && useful(c));
     const picks = pool.sort(() => Math.random() - 0.5).slice(0, 3);
     if (G.covenant && useful(COVENANTS.find(c => c.id === G.covenant))) picks.unshift(COVENANTS.find(c => c.id === G.covenant)); // keep current as first option
@@ -4909,7 +4912,7 @@ function relicPanel() {
   const flow = G.flowId || 0;
   return new Promise(res => {
     const owned = G.relics || [];
-    const pool = RELIC_DEFS.filter(r => !owned.includes(r.id));
+    const pool = RELIC_DEFS.filter(r => !owned.includes(r.id) && (!G.nonCombat || ['goliath_helm','armor_light','samuels_oil','ten_strings'].includes(r.id)));
     if (pool.length === 0) { res(); return; }  // all relics collected
     const picks = pool.sort(() => Math.random() - 0.5).slice(0, Math.min(2, pool.length));
 
@@ -5262,7 +5265,7 @@ function resetRun(full) {
   prompt('');
   if (G.jawItem) { scene.remove(G.jawItem.m); scene.remove(G.jawItem.gl); G.jawItem = null; }
   if (full) { exitEndless(); G.parries = 0; G.deaths = 0; G.activeSeconds = 0; G.resumed = false; G.coins = SAVE.coins; G.armour = SAVE.armour; G.up = Object.assign(UP0(), SAVE.up); updateHeroArmorVisuals(); G.kills = 0; G.covenant = null; G.relics = []; G._joshuaCoins = false; G._joshuaBonus = 0; G._jawKills = 0; G._chariotT = 0; G._brookStoneReady = false; updateRelicHUD && updateRelicHUD(); }
-  G.nonCombat=false;G.objective=null;G.growthBossRef=null;if(typeof clearObjectiveRing==='function')clearObjectiveRing();G.angelUsed = false; $('angel-ico').classList.remove('used'); if (G.angel) { G.angel = null; if (ANGEL) ANGEL.obj.visible = false; FX.pillar.visible = false; } G.fin = null; G.stage = null; G.wave = 0; G.spirit = 0; if (typeof setLockedTarget === 'function') setLockedTarget(null);
+  G.nonCombat=false;G.objective=null;G.growthBossRef=null;if(typeof clearObjectiveRing==='function')clearObjectiveRing();G.angelUsed = false; syncAngelIcon(); if (G.angel) { G.angel = null; if (ANGEL) ANGEL.obj.visible = false; FX.pillar.visible = false; } G.fin = null; G.stage = null; G.wave = 0; G.spirit = 0; if (typeof setLockedTarget === 'function') setLockedTarget(null);
   if (LEVEL === 2 && WORLD !== 'lehi' && full) buildWorld('lehi');
   if (LEVEL === 3 && WORLD !== 'dan') buildWorld('dan');
   if (LEVEL === 4 && WORLD !== 'moab') buildWorld('moab'); if (LEVEL === 4) benaiahWeapon(false);
@@ -5410,7 +5413,7 @@ async function runEscape(retry) {
   for (const s of spoils) { s.live = false; s.m.visible = false; } prompt('');
   buildWorld('wild'); MOSES.obj.visible = false;
   P.obj.visible = true; P.state = 'idle'; P.cineAnim = null; P.hp = STATS().maxHp; if (P.weapon) P.weapon.visible = false; if (P.stoneInHand) P.stoneInHand.visible = false;
-  P.pos.set(WILD_PX(12), 0, 12); ground(P); P.yaw = Math.PI; P.play('Idle_Loop', { restart: true }); CAM.yaw = 0; G.cine = null; G.nonCombat=false;G.angelUsed = false; $('angel-ico').classList.remove('used');
+  P.pos.set(WILD_PX(12), 0, 12); ground(P); P.yaw = Math.PI; P.play('Idle_Loop', { restart: true }); CAM.yaw = 0; G.cine = null; G.nonCombat=false;G.angelUsed = false; syncAngelIcon();
   const C = STORY_L1.escape;
   ESC = { hunters: [], gi: 0, stamina: C.stamina, hiding: false, hidden: false, tired: false, sprinting: false, t: 0, won: false, caught: 0, near: 99, pr: '' };
   escGroups();
@@ -6926,7 +6929,7 @@ function updateHud() {
   hud.hp.style.width = hpP + '%'; hud.ghost.style.width = hpP + '%'; hud.coins.textContent = G.coins; hud.armour.textContent = G.armour; hud.boss.style.width = bp + '%'; hud.cd.style.height = cd + '%';
   const _pb=(id,v,label)=>{const e=$(id);if(e){e.setAttribute('aria-valuenow',String(Math.round(+v)));e.setAttribute('aria-label',label);}};
   _pb('hp-bar',hpP,I18N?i18n(SETTINGS.lang||'en','hud.health',{current:Math.max(0,Math.round(P.hp)),max:st.maxHp}):'Health');
-  _pb('boss-bar',bp,I18N?i18n(SETTINGS.lang||'en','hud.bossHealth',{name:($('bname')||{}).textContent||'Boss'}):'Boss health');
+  _pb('boss-bar',bp,G.fin?tx('hud.pillarProgress','Pillar progress'):I18N?i18n(SETTINGS.lang||'en','hud.bossHealth',{name:($('bname')||{}).textContent||'Boss'}):'Boss health');
   // Non-colour-only accessibility badges (§03)
   const hpBadge = $('hp-badge');
   if (hpBadge && P) {
@@ -6946,8 +6949,9 @@ function updateHud() {
     }
   }
   const bossBadge = $('boss-badge');
-  if (bossBadge && G.boss) {
-    const b = G.boss;
+  if (bossBadge && G.fin) { bossBadge.textContent=tx('hud.pillarBadge',`🏛 PILLARS ${Math.round(G.fin.prog*100)}%`,{pct:Math.round(G.fin.prog*100)}); bossBadge.className='boss-badge'; }
+  else if (bossBadge && _hb) {
+    const b = _hb;
     const bHp = Math.round(b.hp);
     if (b.stumbleT > 0 || b.state === 'stumble') {
       bossBadge.textContent = LEVEL === 1 ? tx('boss.vulnerableSling','✨ VULNERABLE · SLING TO FOREHEAD!') : tx('boss.vulnerable','✨ VULNERABLE · STRIKE NOW!');
@@ -7278,7 +7282,7 @@ async function startEndlessHorde(mode='laststand',seed=null,challenge=null,varia
   G.isEndless=true;G.endlessMode=mode;G.endlessSeed=seed||(mode==='daily'?dailySeed():mode==='weekly'?weeklyBoss().seed:`laststand-${Date.now()}`);
   { const wk=mode==='weekly'?weeklyBossForWeek(Number((String(G.endlessSeed).match(/elah-week-(-?\d+)/)||[])[1]??weeklyBoss().week)):null;
     G.weeklyBossKind=wk?wk.kind:null;G.weeklyModifier=wk?wk.modifier:null;G.weeklyBossName=wk?wk.name:null; }
-  G.hordeWave=1;G.kills=0;G.parries=0;G.deaths=0;G.relics=[];G.covenant=null;G.blessings=[];G.blessingMods={dmg:1,spirit:1,cd:1,parry:0,maxHp:0};G.extracted=false;G.endlessT0=now();G.endlessActive=0;G.t0=now();G.phase='cine';G.spirit=0;G.angelUsed=false;G.angel=null;G.boss=null;G.growthBossRef=null;clearDead();clearCaptives();for(const b of (G.extraBosses||[])){b.remove();if(b.marker)scene.remove(b.marker);}G.extraBosses=[];for(const x of spoils){x.live=false;x.count=0;x.m.visible=false;}for(const x of arrows){x.life=0;x.m.visible=false;}for(const x of stones){x.life=0;x.m.visible=false;}prompt('');
+  G.hordeWave=1;G.kills=0;G.parries=0;G.deaths=0;G.relics=[];G.covenant=null;G.blessings=[];G.blessingMods={dmg:1,spirit:1,cd:1,parry:0,maxHp:0};G.extracted=false;G.endlessT0=now();G.endlessActive=0;G.t0=now();G.phase='cine';G.spirit=0;G.angelUsed=false;syncAngelIcon();G.angel=null;G.boss=null;G.growthBossRef=null;clearDead();clearCaptives();for(const b of (G.extraBosses||[])){b.remove();if(b.marker)scene.remove(b.marker);}G.extraBosses=[];for(const x of spoils){x.live=false;x.count=0;x.m.visible=false;}for(const x of arrows){x.life=0;x.m.visible=false;}for(const x of stones){x.life=0;x.m.visible=false;}prompt('');
   if(!SAVE.growth)SAVE=normalizeSave(SAVE);SAVE.growth.runs++;SESSION.endless++;trackGrowth('endless_start',{mode,seed:G.endlessSeed});
   G.dailyKey=mode==='daily'?((String(G.endlessSeed).match(/\d{4}-\d{2}-\d{2}/)||[])[0]||dateKey()):null;clearBiomeOverlay();buildWorld(variant.world);makeHero();if(P.look!==variant.hero){P.remove();P=new Actor(variant.hero,1.02,variant.hero);P.pos.set(0,0,10);ground(P);P.yaw=Math.PI;P.play('Idle_Loop');}setLevelUI();$('who-name').textContent=mode==='daily'?`DAILY · ${variant.short}`:mode==='weekly'?'WEEKLY BOSS':variant.short;updateHeroArmorVisuals();P.hp=STATS().maxHp;P.state='idle';P.bound=false;P._rage=false;P._rageFx=false;P.parryWindow=0.24;spawnAllies(variant.allies);toast(`<b>${variantName(variant).toUpperCase()}</b><br>${tx('endless.variant.'+variant.id+'.objective',variant.objective)}<br><i>${tx('endless.variant.'+variant.id+'.hazard',variant.hazard)}</i>`,4200);announceSr('announce.objective',{objective:tx('endless.variant.'+variant.id+'.objective',variant.objective)});
   $('hud').classList.remove('hidden');if(isTouch||BOT)$('touch').classList.remove('hidden');
@@ -7368,7 +7372,7 @@ function betaDiagnostics(){
     'ELAH WARRIOR beta report',
     `report id: ${reportId}`,
     `version: ${BUILD_VERSION} · chapters: 36 · online: hidden/disabled by default · realism: dev-only, not in public build`,
-    `date/time: ${now.toISOString()} · local: ${now.toLocaleString()} ${tz} · wave: ${G.hordeWave||G.wave||'-'} · endless mode: ${G.endlessMode||'-'} · endless variant: ${G.endlessVariant||'-'} · endless seed: ${G.endlessSeed??'-'} · boss: ${G.boss?G.boss.kind||'boss':'-'} · boss phase: ${G.boss?(G.boss._phaseShown??(G.boss.phase2?2:1)):'-'}`,
+    `date/time: ${now.toISOString()} · local: ${now.toLocaleString()} ${tz} · wave: ${G.hordeWave||G.wave||'-'} · endless mode: ${G.endlessMode||'-'} · endless variant: ${G.endlessVariant||'-'} · endless seed: ${G.endlessSeed??'-'} · boss: ${(G.boss||G.growthBossRef)?(G.boss||G.growthBossRef).bossName||(G.boss||G.growthBossRef).kind||'boss':'-'} · boss phase: ${(G.boss||G.growthBossRef)?((G.boss||G.growthBossRef)._phaseShown??((G.boss||G.growthBossRef).phase2?2:1)):'-'}`,
     `category: ${val('beta-category')} · severity: ${val('beta-severity')} · frequency: ${val('beta-frequency')} · expected/screenshot/network/save attached/contact: write in feedback if relevant`,
     `level/world: ${LEVEL}/${WORLD} · chapter: ${typeof NUM==='function'?NUM(LEVEL):LEVEL} ${ord?ord.name+' · '+ord.place:''} · phase: ${G.phase} · paused: ${!!G.paused} · stage: ${G.stage || '-'} · seq: ${G.seq??'-'} · chapters done: ${doneList.length}/36`,
     `progress: save level=${SAVE.level||1} done=[${doneList.join(',')}] coins=${SAVE.coins||0} armour=${SAVE.armour||0} upgrades=${JSON.stringify(SAVE.up||{})} feats=${Object.keys(SAVE.feats||{}).length} highKills=${SAVE.highKills||0} highWave=${SAVE.highWave||0}`,
@@ -7392,7 +7396,7 @@ function renderSessionSummary(){
   const el = $('beta-session-summary'); if (!el) return;
   if (!I18N) ensureI18n();
   const done = Object.keys(SAVE.done || {}).filter(k => SAVE.done[k] && /^(?:[1-9]|[12]\d|3[0-6])$/.test(k)).length;
-  el.textContent = i18n(SETTINGS.lang || 'en', 'settings.sessionSummary', {
+  el.textContent = tx('settings.sessionSummary', `Progress: ${done}/36 chapters · Last Stand best ${(SAVE.growth?.bestScore || 0).toLocaleString()} · Wave ${SAVE.highWave || 0}`, {
     done, score: (SAVE.growth?.bestScore || 0).toLocaleString(), wave: SAVE.highWave || 0,
   }) + ' · ' + sessionLine();
 }
@@ -7486,7 +7490,7 @@ function applyLanguage(){
   preserveFocus(()=>{renderRemap();renderPadRemap();renderSettings();});
   const skip=$('story-skip');if(skip)skip.textContent=i18n(lang,'prompt.tapToSkip');
   const escUI=typeof G!=='undefined'&&G.stage==='escape';
-  for(const[id,k]of[['hub-prompt','action.interact'],['b-parry','action.parry'],['b-exec','action.execute'],['b-lock','action.lockOn'],['btn-pause','action.pause'],['btn-mute','action.sound'],['c','hud.gameView'],['angel-ico','hud.angelReady'],['endless-variants','menu.endlessVariants'],['set-music','settings.musicVolume'],['set-sfx','settings.soundVolume'],['set-camera','settings.cameraSensitivity'],['set-hudscale','settings.hudScale'],['set-textscale','settings.textScale'],['set-touch-opacity','settings.touchOpacity'],['set-gyrosens','settings.gyroSensitivity'],['sp-bar',escUI?'hud.staminaBar':'hud.spiritBar']])aria(id,k);
+  for(const[id,k]of[['hub-prompt','action.interact'],['b-parry','action.parry'],['b-exec','action.execute'],['b-lock','action.lockOn'],['btn-pause','action.pause'],['btn-mute','action.sound'],['c','hud.gameView'],['endless-variants','menu.endlessVariants'],['set-music','settings.musicVolume'],['set-sfx','settings.soundVolume'],['set-camera','settings.cameraSensitivity'],['set-hudscale','settings.hudScale'],['set-textscale','settings.textScale'],['set-touch-opacity','settings.touchOpacity'],['set-gyrosens','settings.gyroSensitivity'],['sp-bar',escUI?'hud.staminaBar':'hud.spiritBar']])aria(id,k);syncAngelIcon();
   if(escUI){setI('spirit-label','hud.stamina');}
   syncCombatLabels(); lastHud='';
   {const bs=$('beta-summary');if(bs)bs.textContent=lang==='yo'?i18n(lang,'settings.feedback')+' & '+i18n(lang,'settings.diagnostics'):'BETA FEEDBACK & DIAGNOSTICS';const bc=$('beta-checklist');if(bc&&bc.querySelector('b'))bc.querySelector('b').textContent=lang==='yo'?i18n(lang,'settings.betaChecklist'):'Beta checklist';}
@@ -7790,7 +7794,7 @@ async function cinemaIntro() {
 
 let BOOK2_OVERLAY=null;
 // Overlay teardown: hazards/colliders/visuals never leak across switches.
-function clearBiomeOverlay(){const g=typeof BOOK2_OVERLAY!=='undefined'?BOOK2_OVERLAY:null;if(!g)return;BOOK2_OVERLAY=null;if(g.parent)g.parent.remove(g);const u=g.userData||{};u.hazardZones=[];u.update=null;const host=u.colliderHost,own=u.ownColliders;if(Array.isArray(host)&&Array.isArray(own)&&own.length){const drop=new Set(own);for(let i=host.length-1;i>=0;i--)if(drop.has(host[i]))host.splice(i,1);own.length=0;}const seen=new Set();g.traverse(o=>{if(o.geometry&&!seen.has(o.geometry)){seen.add(o.geometry);o.geometry.dispose?.();}for(const m of(Array.isArray(o.material)?o.material:o.material?[o.material]:[]))if(!seen.has(m)){seen.add(m);m.dispose?.();}});}
+function clearBiomeOverlay(){const g=typeof BOOK2_OVERLAY!=='undefined'?BOOK2_OVERLAY:null;if(!g)return;BOOK2_OVERLAY=null;if(g.parent)g.parent.remove(g);const u=g.userData||{};u.hazardZones=[];u.update=null;const host=u.colliderHost,own=u.ownColliders;if(Array.isArray(host)&&Array.isArray(own)&&own.length){const drop=new Set(own);for(let i=host.length-1;i>=0;i--)if(drop.has(host[i]))host.splice(i,1);own.length=0;}const seen=new Set();if(u.envChanged&&typeof WORLD!=='undefined'&&ENV[WORLD])setEnv(WORLD);g.traverse(o=>{if(o.geometry&&!seen.has(o.geometry)){seen.add(o.geometry);o.geometry.dispose?.();}for(const m of(Array.isArray(o.material)?o.material:o.material?[o.material]:[]))if(!seen.has(m)){seen.add(m);m.dispose?.();}});}
 async function loadBiomeKit(){
   // One immediate retry for a transient fetch/SW-swap failure; the
   // caller degrades to the base world if both attempts fail, and the
@@ -7815,7 +7819,7 @@ async function growthOverlay(ch){
   u.uZen.value.set(c1.r,c1.g,c1.b);u.uHor.value.set(c2.r,c2.g,c2.b);u.uLow.value.set(c3.r,c3.g,c3.b);u.uSunC.value.set(c4.r,c4.g,c4.b);
   u.uStars.value=/lamp|dothan|sinai|prison/.test(b.family)?1.6:0;u.uCloud.value=/storm|rain|thunder|hail/.test(b.weather)?1.5:0.8;
   renderer.toneMappingExposure=1.1;if(dust)dust.material.color.set(b.accent);
-  W.add(kit);BOOK2_OVERLAY=kit;
+  kit.userData.envChanged=true;W.add(kit);BOOK2_OVERLAY=kit;
   LOG('biome',{run:ch.run,family:b.family,meshes:kit.userData.stats.meshes,tris:kit.userData.stats.tris});
 }
 async function book1Dressing(){
@@ -7937,12 +7941,12 @@ $('btn-start').onclick = async () => {
 $('btn-again').onclick = () => { buildWorld(WORLD_OF(LEVEL)); startLevel(); };
 $('btn-next').onclick = () => { const nx = NEXT_RUN(LEVEL); if (nx) { switchLevel(nx); startLevel(); } else goTitle(); };
 $('btn-retry').onclick = () => { bumpFlow(); G.resumed=true; G.matchToken=''; G.matchTokenPromise=null; SESSION.tried.add(LEVEL); SESSION.attempts++; const esc = LEVEL === 1 && G.stage === 'escape'; show('lose', false); resetRun(false); if (esc) { runEscape(true); return; } G.phase = 'play'; if (LEVEL <= 6 && (G.resumeWave ?? 0) < curWaves().length) runWaves(G.resumeWave ?? 0); else if (LEVEL === 4) { if (G.resumeWave >= 4) egyptFight(); else pitFight(); } else if (LEVEL === 5) { if (G.resumeWave >= 4) pursueSisera(); else if (G.resumeWave >= 3) riverSeq(); else chariotSeq(); } else if (LEVEL === 6) { if (G.resumeWave >= 4) wellSeq(); else if (G.resumeWave >= 3) lentilSeq(); else barleySeq(); } else if (LEVEL>=13) { flowGrowthChapter(true); return; } else if (LEVEL === 11) { flow11(); return; } else if (LEVEL === 12) { flow12(); return; } else if (LEVEL === 10) { flow10(); return; } else if (LEVEL === 9) { flow9(); return; } else if (LEVEL === 8) { flow8(); return; } else if (LEVEL === 7) { flow7(); return; } else if (LEVEL === 2) finale(true); else if (LEVEL === 3) { if (G.resumeWave >= 4) chaseToHobah(); else kingFight(); } else { G.bossRetrying = true; bossFight(true); } };
-$('btn-pause').onclick = () => togglePause();
+$('btn-pause').onclick = e => { togglePause(); if(e&&e.detail>0)e.currentTarget.blur(); };
 $('btn-resume').onclick = () => togglePause(false);
 $('btn-restart').onclick = () => { location.reload(); };
 $('btn-menu').onclick = () => { location.href = location.pathname + (BOT ? '?bot' : ''); };
-$('btn-mute').onclick = () => { AU.on = !AU.on; if (AU.on) audioInit(); $('btn-mute').classList.toggle('off', !AU.on); if (AU.wind) AU.wind.g.gain.value = AU.on ? 0.05 : 0; musicMute(AU.on); try { localStorage.setItem('elah-mute', AU.on ? '0' : '1'); } catch (e) { } };
-$('btn-mute').classList.toggle('off', !AU.on);
+$('btn-mute').onclick = e => { AU.on = !AU.on; $('btn-mute').setAttribute('aria-pressed',String(!AU.on)); if(e&&e.detail>0)e.currentTarget.blur(); if (AU.on) audioInit(); $('btn-mute').classList.toggle('off', !AU.on); if (AU.wind) AU.wind.g.gain.value = AU.on ? 0.05 : 0; musicMute(AU.on); try { localStorage.setItem('elah-mute', AU.on ? '0' : '1'); } catch (e) { } };
+$('btn-mute').classList.toggle('off', !AU.on); $('btn-mute').setAttribute('aria-pressed',String(!AU.on));
 // Lifecycle (Phase 9): hiding the app pauses play and silences audio so
 // music never plays over another app; returning resumes the audio clock
 // but leaves the game paused for the player to resume deliberately.
@@ -8038,7 +8042,7 @@ function setLevelUI() {
   UPG = upgradeTableForRun(LEVEL); stoneLook();
   $('who-name').textContent = LEVEL === 11 ? 'HEZEKIAH' : LEVEL === 12 ? 'JONAH' : LEVEL === 10 ? 'ELIJAH' : LEVEL === 9 ? 'DANIEL' : LEVEL === 8 ? 'GIDEON' : LEVEL === 7 ? 'JOSHUA' : LEVEL === 6 ? 'DAVID' : LEVEL === 5 ? 'BARAK' : LEVEL === 4 ? 'BENAIAH' : LEVEL === 3 ? 'ABRAM' : LEVEL === 2 ? 'SAMSON' : 'DAVID';
   const B2UI=growthChapter(LEVEL); if(B2UI){$('who-name').textContent=B2UI.name.toUpperCase();$('bname').textContent=B2UI.bossName.toUpperCase();} const ARMS = LEVEL === 3 || LEVEL >= 5; $('b-attack').innerHTML = ARMS ? ICONS.sword : LEVEL === 2 ? ICONS.jaw : ICONS.staff; $('b-sling').innerHTML = ARMS ? ICONS.bow : LEVEL === 2 ? ICONS.spirit : ICONS.sling; hud.cd = $('sling-cd');
-  $('sp-wrap').classList.remove('hidden'); $('bname').textContent = LEVEL === 11 ? 'RABSHAKEH & ASSYRIAN HOST' : LEVEL === 12 ? 'CARNIVOROUS FISH SWARM' : LEVEL === 10 ? 'PROPHETS OF BAAL' : LEVEL === 9 ? 'THE LIONS' : LEVEL === 8 ? 'ZEBAH & ZALMUNNA' : LEVEL === 7 ? 'KING OF JERICHO' : LEVEL === 6 ? 'THE HOST' : LEVEL === 5 ? 'SISERA' : LEVEL === 4 ? 'THE LION' : LEVEL === 3 ? 'CHEDORLAOMER' : 'GOLIATH OF GATH'; $('boss-wrap').classList.remove('house');
+  $('sp-wrap').classList.remove('hidden'); if(!B2UI)$('bname').textContent = LEVEL === 11 ? 'RABSHAKEH & ASSYRIAN HOST' : LEVEL === 12 ? 'CARNIVOROUS FISH SWARM' : LEVEL === 10 ? 'PROPHETS OF BAAL' : LEVEL === 9 ? 'THE LIONS' : LEVEL === 8 ? 'ZEBAH & ZALMUNNA' : LEVEL === 7 ? 'KING OF JERICHO' : LEVEL === 6 ? 'THE HOST' : LEVEL === 5 ? 'SISERA' : LEVEL === 4 ? 'THE LION' : LEVEL === 3 ? 'CHEDORLAOMER' : 'GOLIATH OF GATH'; $('boss-wrap').classList.remove('house');
   if (P && P.look === 'jael') {
     $('who-name').textContent = 'JAEL';
     $('b-attack').innerHTML = ICONS.tentpeg;
@@ -8067,7 +8071,7 @@ function levelCardState(b) {
       + (locked && prev ? `, locked — finish Level ${NUM(prev.run)} first` : locked ? ', locked' : '')
       + (sel ? ', selected' : ''));
   b.title = locked ? tx('menu.locked','Locked — finish the level before this one') : tx('menu.unlocked','Unlocked');
-  const em = b.querySelector('em');
+  const strong=b.querySelector('b'); if(strong)strong.textContent=`${tx('level.level','LEVEL')} ${NUM(l)}`; const arc=b.querySelector('.lvc-arc'); if(arc&&!o.arcShort)arc.textContent=tx('level.campaign','CAMPAIGN'); const em = b.querySelector('em');
   if (em && prev) em.textContent = '🔒 ' + (I18N ? t('level.finishLevel', { level: NUM(prev.run) }) : `Finish Level ${NUM(prev.run)}`);
   if (sel) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current');
 }
@@ -8175,24 +8179,24 @@ function renderSettings() {
   const onOff=v=>tx(v?'settings.on':'settings.off',v?'ON':'OFF'), na=tx('settings.notAvailable','N/A');
   document.querySelectorAll('#set-q button').forEach(b => { b.classList.toggle('on', b.dataset.q === SETTINGS.q); b.setAttribute('aria-pressed', String(b.dataset.q === SETTINGS.q)); }); document.body.classList.toggle('subs-off', !SETTINGS.subs);
   const eff = SETTINGS.q === 'auto' ? SETTINGS.auto : SETTINGS.q, changed = eff !== QUALITY && !['low', 'med', 'high'].includes(QQ);
-  $('set-qnote').innerHTML = (SETTINGS.q === 'auto' ? `Auto picked <b>${Q_NAME[SETTINGS.auto]}</b> for this device. ` : '') + `Now running: <b>${Q_NAME[QUALITY]}</b>` + (QUALITY === 'low' ? ' · smoothest on phones' : QUALITY === 'high' ? ' · bloom, soft shadows, sharpest' : ' · colour grade and shadows');
+  $('set-qnote').innerHTML = (SETTINGS.q === 'auto' ? tx('settings.graphicsAutoPicked',`Auto picked <b>${Q_NAME[SETTINGS.auto]}</b> for this device. `,{quality:Q_NAME[SETTINGS.auto]}) : '') + tx('settings.graphicsNowRunning',`Now running: <b>${Q_NAME[QUALITY]}</b>`,{quality:Q_NAME[QUALITY]}) + (QUALITY === 'low' ? tx('settings.graphicsLowNote',' · smoothest on phones') : QUALITY === 'high' ? tx('settings.graphicsHighNote',' · bloom, soft shadows, sharpest') : tx('settings.graphicsMedNote',' · colour grade and shadows'));
   $('set-apply').style.display = changed ? '' : 'none';
   $('set-music').value = Math.round(SETTINGS.music * 100); $('set-sfx').value = Math.round(SETTINGS.sfx * 100);
   const vibOk = !!(navigator.vibrate || GP.connected);
-  $('set-vib').textContent = vibOk ? onOff(SETTINGS.vib) : na; $('set-vib').classList.toggle('on', SETTINGS.vib && vibOk); $('set-vib').setAttribute('aria-pressed', String(SETTINGS.vib && vibOk)); $('set-vib').disabled = !vibOk; $('set-vib').title = vibOk ? '' : 'No vibration motor or controller detected on this device';
+  $('set-vib').textContent = vibOk ? onOff(SETTINGS.vib) : na; $('set-vib').classList.toggle('on', SETTINGS.vib && vibOk); $('set-vib').setAttribute('aria-pressed', String(SETTINGS.vib && vibOk)); $('set-vib').disabled = !vibOk; $('set-vib').title = vibOk ? '' : tx('settings.vibrationUnavailable','No vibration motor or controller detected on this device');
   // Narrator disabled N/A until recordings ship (see flag); preference preserved.
   const narrBtn = $('set-narr');
   narrBtn.textContent = NARRATOR_RECORDINGS_AVAILABLE ? onOff(SETTINGS.narr) : na;
   narrBtn.classList.toggle('on', NARRATOR_RECORDINGS_AVAILABLE && SETTINGS.narr);
   narrBtn.setAttribute('aria-pressed', String(NARRATOR_RECORDINGS_AVAILABLE && SETTINGS.narr));
   narrBtn.disabled = !NARRATOR_RECORDINGS_AVAILABLE;
-  narrBtn.title = NARRATOR_RECORDINGS_AVAILABLE ? '' : 'No narration recordings ship yet';
+  narrBtn.title = NARRATOR_RECORDINGS_AVAILABLE ? '' : tx('settings.narratorUnavailable','No narration recordings ship yet');
   $('set-nnote').textContent = I18N ? i18n(SETTINGS.lang || 'en', 'settings.narratorNote') : 'Narrator is unavailable for now: no recordings ship yet, and no synthetic voices are used. It will return when real recordings are added.';
   const sMotion = $('set-motion'); if (sMotion) { sMotion.textContent = onOff(SETTINGS.reducedMotion); sMotion.classList.toggle('on', SETTINGS.reducedMotion); sMotion.setAttribute('aria-pressed', String(SETTINGS.reducedMotion)); }
   const sShake = $('set-shake'); if (sShake) { sShake.textContent = onOff(SETTINGS.shake); sShake.classList.toggle('on', SETTINGS.shake); sShake.setAttribute('aria-pressed', String(SETTINGS.shake)); }
-  const sGyro = $('set-gyro'); const gyroOk = isTouch && !!window.DeviceOrientationEvent; if (sGyro) { sGyro.textContent = gyroOk ? onOff(SETTINGS.gyro) : na; sGyro.classList.toggle('on', SETTINGS.gyro && gyroOk); sGyro.setAttribute('aria-pressed', String(SETTINGS.gyro && gyroOk)); sGyro.disabled = !gyroOk; sGyro.title = gyroOk ? '' : 'Gyro aim needs a touch device with motion sensors'; }
+  const sGyro = $('set-gyro'); const gyroOk = isTouch && !!window.DeviceOrientationEvent; if (sGyro) { sGyro.textContent = gyroOk ? onOff(SETTINGS.gyro) : na; sGyro.classList.toggle('on', SETTINGS.gyro && gyroOk); sGyro.setAttribute('aria-pressed', String(SETTINGS.gyro && gyroOk)); sGyro.disabled = !gyroOk; sGyro.title = gyroOk ? '' : tx('settings.gyroUnavailable','Gyro aim needs a touch device with motion sensors'); }
   const gSens=$('set-gyrosens'); if(gSens){gSens.value=Math.round((SETTINGS.gyroSens??1)*100);$('set-gyrosens-value').textContent=Math.round((SETTINGS.gyroSens??1)*100)+'%';gSens.disabled=!gyroOk;}
-  const gCal=$('set-gyro-cal'); if(gCal){gCal.disabled=!gyroOk||!SETTINGS.gyro;gCal.title=gyroOk?'':'Gyro aim needs a touch device with motion sensors';}
+  const gCal=$('set-gyro-cal'); if(gCal){gCal.disabled=!gyroOk||!SETTINGS.gyro;gCal.title=gyroOk?'':tx('settings.gyroUnavailable','Gyro aim needs a touch device with motion sensors');}
   const tOp=$('set-touch-opacity'); if(tOp){tOp.value=Math.round((SETTINGS.touchOpacity??1)*100);$('set-touch-opacity-value').textContent=Math.round((SETTINGS.touchOpacity??1)*100)+'%';}
   document.querySelectorAll('#set-push-mode button').forEach(b=>{b.classList.toggle('on',b.dataset.pushMode===SETTINGS.pushMode);b.setAttribute('aria-pressed',String(b.dataset.pushMode===SETTINGS.pushMode));});
   document.querySelectorAll('#set-sprint-mode button').forEach(b=>{b.classList.toggle('on',b.dataset.sprintMode===SETTINGS.sprintMode);b.setAttribute('aria-pressed',String(b.dataset.sprintMode===SETTINGS.sprintMode));});
@@ -8265,7 +8269,7 @@ const bImport = $('set-import-save'); if (bImport) bImport.onclick = importSave;
 const bImportPaste = $('set-import-paste'); if (bImportPaste) bImportPaste.onclick = () => importSaveText(($('save-paste') && $('save-paste').value) || '');
 $('set-narr').onclick = () => { if (!NARRATOR_RECORDINGS_AVAILABLE) return; SETTINGS.narr = !SETTINGS.narr; saveSettings(); if (!SETTINGS.narr) narrStop(); renderSettings(); };
 const eraseAllElahData=()=>{for(const store of [localStorage,sessionStorage]){try{for(let i=store.length-1;i>=0;i--){const k=store.key(i);if(k&&/^elah(?:[-_]|$)/.test(k))store.removeItem(k);}}catch(e){}}};
-if($('set-erase-all'))$('set-erase-all').onclick=async()=>{if(!(await confirmDialog({titleKey:'settings.eraseAll',titleFallback:'ERASE ALL DATA ON THIS DEVICE',textKey:'settings.eraseConfirm',textFallback:'Erase ALL ELAH data on this device, including progress, settings, names and block/mute lists? Export a save first if needed. This cannot be undone.',okKey:'settings.eraseAll',okFallback:'ERASE ALL DATA ON THIS DEVICE'})))return;const epoch=()=>{try{localStorage.setItem('elah-erase-epoch',String(Date.now())+'-'+Math.random());}catch(e){}};epoch();eraseAllElahData();epoch();const bounded=p=>Promise.race([Promise.resolve(p).catch(()=>{}),new Promise(r=>setTimeout(r,2500))]);try{const ac=new AbortController();const timer=setTimeout(()=>ac.abort(),2500);await bounded(fetch('/api/session',{method:'DELETE',headers:{'x-elah-client':'1'},signal:ac.signal}));clearTimeout(timer);}catch(e){}try{if(window.caches)await bounded((async()=>{for(const k of await caches.keys())if(k.startsWith('elah-'))await caches.delete(k);})());}catch(e){}eraseAllElahData();epoch();location.href=location.pathname;};
+if($('set-erase-all'))$('set-erase-all').onclick=async()=>{if(!(await confirmDialog({titleKey:'settings.eraseAll',titleFallback:'ERASE ALL DATA ON THIS DEVICE',textKey:'settings.eraseConfirm',textFallback:'Erase ALL ELAH data on this device, including progress, settings, names and block/mute lists? Export a save first if needed. This cannot be undone.',okKey:'settings.eraseAll',okFallback:'ERASE ALL DATA ON THIS DEVICE'})))return;const epoch=()=>{try{localStorage.setItem('elah-erase-epoch',String(Date.now())+'-'+Math.random());}catch(e){}};epoch();eraseAllElahData();epoch();const bounded=p=>Promise.race([Promise.resolve(p).catch(()=>{}),new Promise(r=>setTimeout(r,2500))]);try{const ac=new AbortController();const timer=setTimeout(()=>ac.abort(),2500);await bounded(fetch('/api/session',{method:'DELETE',headers:{'x-elah-client':'1'},signal:ac.signal}));clearTimeout(timer);}catch(e){}try{let worker=navigator.serviceWorker&&navigator.serviceWorker.controller;if(!worker&&navigator.serviceWorker){const reg=await bounded(navigator.serviceWorker.getRegistration());worker=reg&&(reg.active||reg.waiting||reg.installing);}if(worker){await bounded(new Promise(resolve=>{const ch=new MessageChannel();ch.port1.onmessage=()=>resolve();worker.postMessage({type:'ELAH_REPRECACHE'},[ch.port2]);}));}else if(window.caches)await bounded((async()=>{for(const k of await caches.keys())if(k.startsWith('elah-'))await caches.delete(k);})());}catch(e){}eraseAllElahData();epoch();location.href=location.pathname;};
 $('btn-reset').onclick = async e => { e.preventDefault(); if (!(await confirmDialog({titleKey:'menu.resetProgress',titleFallback:'Reset progress',textKey:'menu.resetConfirm',textFallback:'Reset all saved progress? Export a backup first if you may want it back. Choose Cancel to open Save Backup. This cannot be undone.',okKey:'menu.resetProgress',okFallback:'Reset progress'}))) { openSettings('menu'); const ex=$('set-export-save'); if(ex){ex.scrollIntoView({block:'center'});ex.focus();} return; } try { for (const k of [SAVE_KEY, SAVE_KEY_V1, SAVE_BACKUP_KEY, SAVE_PRESERVED_META_KEY]) localStorage.removeItem(k); for (let i=localStorage.length-1;i>=0;i--){const k=localStorage.key(i);if(k&&k.startsWith(SAVE_KEY+'-quarantine'))localStorage.removeItem(k);} localStorage.setItem('elah-erase-epoch',String(Date.now())); } catch (e) { } location.href = location.pathname; };
 
 // QA hook
@@ -11269,6 +11273,7 @@ async function triggerExecution(e) { bloomPulse(1.6, 1.2); godRayPulse(0.22);
   SFX.swing();
 
   await sleep(360);
+  if(!e.alive){G.cine=null;G.slow=1;document.body.classList.remove('cine');if(G.phase==='cine')G.phase='play';P.state='idle';return;}
 
   // Lethal impact
   shake(0.95);
@@ -11370,7 +11375,7 @@ function updateCombatOverhaul(dt) {
 
 
 
-boot().catch((e) => { console.error(e); captureLocalError('boot',e); const lt=$('ltext'); lt.innerHTML=''; const msg=document.createElement('div'); msg.textContent='Could not load ELAH v'+BUILD_VERSION+': '+e.message; const retry=document.createElement('button'); retry.className='gold'; retry.textContent='RETRY'; retry.onclick=()=>location.reload(); const copy=document.createElement('button'); copy.className='ghost'; copy.textContent='COPY ERROR REPORT'; copy.onclick=async()=>{try{await navigator.clipboard.writeText('ELAH '+BUILD_VERSION+' boot error\n'+ERROR_RING.map(x=>x.at+' '+x.msg+' '+x.stack).join('\n'));}catch(_){}}; lt.append(msg,retry,copy); });
+boot().catch((e) => { console.error(e); captureLocalError('boot',e); const lt=$('ltext'); lt.innerHTML=''; const msg=document.createElement('div'); msg.textContent='Could not load ELAH v'+BUILD_VERSION+': '+e.message; const retry=document.createElement('button'); retry.className='gold'; retry.textContent='RETRY'; retry.onclick=()=>location.reload(); const copy=document.createElement('button'); copy.className='ghost'; copy.textContent='COPY ERROR REPORT'; copy.onclick=()=>copyBootReport(copy,'ELAH '+BUILD_VERSION+' boot error\n'+ERROR_RING.map(x=>x.at+' '+x.msg+' '+x.stack).join('\n')); lt.append(msg,retry,copy); });
 
 
 

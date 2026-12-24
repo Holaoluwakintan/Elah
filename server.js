@@ -455,7 +455,15 @@ function createElahServer(options = {}) {
     const route = `${req.method} ${url.pathname}`;
     if (route === 'GET /api/admin/moderation') {
       const snap = moderation.snapshot(200);
-      return sendJson(req, res, 200, { ...snap, leaderboard: store.adminListScores(200) });
+      const levelRaw = url.searchParams.get('level');
+      const level = levelRaw === null ? null : intIn(Number(levelRaw), 1, 36);
+      if (levelRaw !== null && level === null) return sendError(req, res, 400, 'Invalid level');
+      const limit = intIn(Number(url.searchParams.get('limit') || 200), 1, 1000);
+      const offset = intIn(Number(url.searchParams.get('offset') || 0), 0, 100000);
+      if (limit === null || offset === null) return sendError(req, res, 400, 'Invalid pagination');
+      const leaderboard = store.adminListScores(limit, level, offset)
+        .map(row => ({ ...row, flagged: !!snap.scoreFlags[row.id] }));
+      return sendJson(req, res, 200, { ...snap, leaderboard, leaderboardLevel: level, leaderboardLimit: limit, leaderboardOffset: offset });
     }
     if (route === 'POST /api/admin/moderation/action') {
       if (!originAllowed(req) || req.headers['x-elah-client'] !== '1') return sendError(req, res, 403, 'Origin not allowed');
@@ -1361,6 +1369,7 @@ function createElahServer(options = {}) {
       // Reconnect/resume: the same guest session rebinds to its slot,
       // even mid-match, and receives a full authoritative snapshot.
       const existing = [...room.players.values()].find(p => p.sessionId === client.sessionId);
+      if (existing && moderation.isBlocked({ name: existing.name, sessionId: client.sessionId }, now())) return wsError(client, 'This warrior cannot join online rooms');
       if (existing) {
         if (existing.connected && existing.client !== client) return wsError(client, 'Already connected to this room');
         if (existing.connected && existing.client === client && client.roomCode === code) {

@@ -32,6 +32,13 @@ test('moderation filters catch separator/leet/reserved variants without blocking
   for (const bad of ['admin', 'mod', 'official', 'admin team', 'mod_ola', 'support123']) assert.equal(isReservedName(bad), true, bad);
   assert.equal(cleanChatText('hello warrior'), 'hello warrior');
   assert.equal(cleanChatText('f.u.c.k'), null);
+  // §51 homoglyphs cannot impersonate reserved names or evade profanity.
+  assert.equal(cleanDisplayName('\u0430dmin'), null);
+  assert.equal(cleanDisplayName('EL\u0410H'), null);
+  assert.equal(cleanChatText('sh\u0456t'), null);
+  assert.equal(cleanDisplayName('Modupe'), 'Modupe');
+  assert.equal(cleanDisplayName('Olaoluwa'), 'Olaoluwa');
+  assert.equal(cleanDisplayName('M\u1ecd\u0301d\u00fap\u1eb9\u0301'), 'M\u1ecd\u0301d\u00fap\u1eb9\u0301');
 });
 
 test('moderation store persists reports/actions and expiry/unmute semantics', t => {
@@ -119,6 +126,13 @@ test('admin API is 404 unless local opt-in + token; reports persist and actions 
   });
   const after = await (await fetch(ctx.base + '/api/admin/moderation', { headers: adminHeaders })).json();
   assert.ok(after.scoreFlags['score-1']);
+  assert.equal(after.leaderboard[0].flagged, true, 'admin row carries flagged state');
+  assert.equal(after.leaderboard[0].kills, 10);
+  const byLevel = await (await fetch(ctx.base + '/api/admin/moderation?level=1&limit=10&offset=0', { headers: adminHeaders })).json();
+  assert.deepEqual(byLevel.leaderboard.map(r => r.id), ['score-1']);
+  assert.equal(byLevel.leaderboardLevel, 1);
+  assert.equal((await fetch(ctx.base + '/api/admin/moderation?level=37', { headers: adminHeaders })).status, 400);
+  assert.equal((await fetch(ctx.base + '/api/admin/moderation?limit=0', { headers: adminHeaders })).status, 400);
   await sleep(10);
 });
 
@@ -329,4 +343,18 @@ test('admin API works with online off; public API stays closed', async t => {
   });
   assert.equal((await replay.json()).idempotentReplay, true);
   assert.equal((await fetch(ctx.base + '/api/leaderboard')).status, 503, 'online API remains disabled');
+});
+
+
+test('§51 admin scores: chapter filter and offset reach retained rows beyond global 200', t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'elah-admin-scores-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const store = new LeaderboardStore(dir);
+  store.data.scores = [
+    ...Array.from({ length: 250 }, (_, i) => ({ id: 's' + i, name: 'Warrior' + i, level: 1, kills: 250 - i, time: 60, hidden: false })),
+    { id: 'deep', name: 'DeepChapter', level: 30, kills: 1, time: 90, hidden: false },
+  ];
+  assert.equal(store.adminListScores(200).some(r => r.id === 'deep'), false);
+  assert.deepEqual(store.adminListScores(1000, 30).map(r => r.id), ['deep']);
+  assert.equal(store.adminListScores(10, null, 245).some(r => r.id === 'deep'), true);
 });

@@ -780,3 +780,19 @@ test('coop-endless extraction: champion-wave only, unanimous, bonus in score', a
   assert.ok(victory.score >= 1500 + 5 * 250, `extract bonus in score ${victory.score}`);
   assert.equal(room.state, 'finished');
 });
+
+
+test('§51 resume cannot bypass a name block by supplying a clean name', async t => {
+  const { ctx, a, b, cookieB, code, idB } = await pair(t);
+  b.destroy();
+  await a.waitFor(m => m.type === 'player_disconnected' && m.playerId === idB);
+  ctx.app.moderation.addAction({ action: 'block', targetName: 'Bob', at: ctx.nowRef.t });
+  const b2 = await wsConnect(ctx, { cookie: cookieB });
+  t.after(() => b2.destroy());
+  b2.send({ type: 'resume_room', code, name: 'CleanName', hero: 'benaiah' });
+  const err = await b2.waitFor(m => m.type === 'error');
+  assert.match(err.message, /cannot join/);
+  const room = [...ctx.app.rooms.values()][0];
+  assert.equal(room.players.get(idB).connected, false, 'blocked slot stays disconnected');
+  assert.equal(room.players.get(idB).name, 'Bob');
+});
