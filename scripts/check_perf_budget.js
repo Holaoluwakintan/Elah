@@ -239,8 +239,13 @@ const shellGzip = shell.reduce((n, f) => n + gzipBytes(f), 0);
 // +§43 (2026-12-24): one-hand zone tap/hold, beta draft/preview, FPS/AQE
 // honesty, gyro/remap focus, modal repeat guard: +~1.2KB raw/+~0.3KB
 // gzip shell, +~1.3KB precache. No new files/assets/requests/draw calls.
-budget('initial shell+code raw', shellRaw, 1920600); // §43 as above
-budget('initial shell+code gzip', shellGzip, 531100); // §43 as above
+// +§44 (2026-12-24): Tier B i18n (75 keys), save quarantine/cross-tab,
+// focus restoration, net seq/revision: +~5.0KB raw/+~1.4KB gzip shell.
+// Hero GLB + post chain moved optional->critical precache (boot awaits
+// hero; Medium/High dynamic-import post): critical +~1.75MB/9 files,
+// optional ceiling tightened to icons/credits only. No new assets.
+budget('initial shell+code raw', shellRaw, 1925900); // §44 as above
+budget('initial shell+code gzip', shellGzip, 532600); // §44 as above
 budget('initial static modules', graph.size, 20, 'files');
 if ([...graph].some(f => f.includes('postprocessing'))) { console.error('  ✗ post-processing leaked into static import graph (Low must not download it)'); errors++; }
 else console.log('  ✓ post-processing is dynamic-import only (Low initial graph excludes it)');
@@ -272,11 +277,11 @@ function swList(name) {
   return block ? [...block[1].matchAll(/'\.\/([^']+)'/g)].map(m => m[1]).filter(f => fs.existsSync(path.join(ROOT, f))) : [];
 }
 const precache = swList('PRECACHE');
-budget('service-worker critical precache raw', precache.reduce((n, f) => n + fileBytes(f), 0), 2034000); // §43 shell above // §42 shell above // §41 shell+dictionary above // §40 shell+i18n hint keys above // +audit batch shell above // +one-hand/HUD-label + audit-fix shell above // +sprint/framing shell+i18n above // +i18n/a11y + controls shell/i18n above // +collider/storage shell above // +P0 beta/erase shell + lazy i18n strings above // +partly-shipped close-out shell + lazy i18n strings above // +level-card i18n strings in lazy i18n.js (precached) + tell shapes above; +P1-5 a11y leftovers shell growth above; +vendor addons already downloaded at boot; precache only stores them; +3KB for leaderboard i18n/focus trap above; +0.5KB aria i18n above
-budget('service-worker critical precache files', precache.length, 24, 'files'); // +3 statically-imported vendor addons (offline boot)
+budget('service-worker critical precache raw', precache.reduce((n, f) => n + fileBytes(f), 0), 3784700); // §44 hero+post critical (see above)
+budget('service-worker critical precache files', precache.length, 33, 'files'); // §44 +hero/post chain
 const precacheOptional = swList('PRECACHE_OPTIONAL');
-budget('service-worker optional precache raw (hero/icons/post, post-load)', precacheOptional.reduce((n, f) => n + fileBytes(f), 0), 1850000); // raw ceiling unchanged: +27KB post chain fits inside it
-budget('service-worker optional precache files', precacheOptional.length, 13, 'files'); // +8 post-processing chain files (install-then-offline Medium/High)
+budget('service-worker optional precache raw (icons/credits, post-load)', precacheOptional.reduce((n, f) => n + fileBytes(f), 0), 51000); // §44 tightened: hero/post now critical
+budget('service-worker optional precache files', precacheOptional.length, 4, 'files'); // §44 icons/credits only
 if (fs.existsSync(path.join(ROOT, 'manifest.json'))) { console.error('  ✗ duplicate manifest.json returned'); errors++; }
 else console.log('  ✓ single manifest (manifest.webmanifest)');
 if (/assets\/(tex|mh|models|real)\//.test(src)) { console.error('  ✗ main game references realism-only asset dirs'); errors++; }

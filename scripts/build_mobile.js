@@ -52,6 +52,8 @@ function copyDirRecursive(src, dest, relBase) {
     }
     if (entry.isDirectory()) {
       copyDirRecursive(srcPath, destPath, rel);
+    } else if (!entry.isFile()) {
+      console.error(`✗ special file in mobile bundle source: ${rel}`); process.exit(1);
     } else {
       fs.copyFileSync(srcPath, destPath);
       copiedFiles++; copiedBytes += fs.statSync(srcPath).size;

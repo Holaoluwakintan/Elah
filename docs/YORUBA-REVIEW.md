@@ -24,7 +24,7 @@ speaker / pastor / hymn-Bible wording check. Watch diacritics (tone
 marks and underdots ẹ ọ ṣ change meaning), loanwords, and Bible/hymn
 phrasing delight wants echoed.
 
-## All 499 keys
+## All 574 keys
 
 | Key | English | Yorùbá (draft) | Delight decision |
 |---|---|---|---|
@@ -61,6 +61,25 @@ phrasing delight wants echoed.
 | `action.sling` | Sling | Kànnàkànnà |  |
 | `action.sound` | Sound | Ohùn |  |
 | `action.staff` | Staff attack | Ìkọlù ọ̀pá |  |
+| `adullam.advisorDesc` | Seek wise counsel and spiritual courage. | Wá ìmọ̀ràn ọlọ́gbọ́n àti ìgboyà ẹ̀mí. |  |
+| `adullam.amen` | AMEN | ÀMÍN |  |
+| `adullam.counsel` | David, in this cave the broken and distressed gather to be forged into God’s mightiest army. Stand steadfast. | Dáfídì, ní ihò yìí àwọn tí ó bàjẹ́ àti tí wọ́n ní ìpọ́njú ń kóra jọ láti di ọmọ-ogun Ọlọ́run tó lágbára jùlọ. Dúró ṣinṣin. |  |
+| `adullam.forgeBtn` | ⚒️ FORGE YOUR WEAPONS | ⚒️ ṢE ÀWỌN OHUN ÌJÀ RẸ |  |
+| `adullam.forgeText` | The Anointing Stone holds the spoils of Elah. Spend your coins and armour shards to forge bronze armour, strengthen your sling, and temper your staff. Each upgrade carries into every battle. | Òkúta Ìfòróró ní ohun ìkógun Elah. Lo owó àti ìhámọ́ra rẹ láti ṣe ìhámọ́ra idẹ, mú kànnàkànnà rẹ lágbára, kí o sì mú ọ̀pá rẹ le. Ìgbéga kọ̀ọ̀kan ń lọ sí gbogbo ìjà. |  |
+| `adullam.forgeWho` | THE FORGE OF ISRAEL | IBI ÌṢẸ́ ÌSIRẸ́LÌ |  |
+| `adullam.jaelBtn` | WALK IN HER STEPS IN THIS CAVE (PLAY AS JAEL HERE) | RÌN NÍ ÌPÀSẸ̀ RẸ̀ NÍ IHÒ YÌÍ (ṢERÉ BÍ JÁẸ́LÌ NÍBÍ) |  |
+| `adullam.jaelText` | “She put her hand to the nail, and her right hand to the workmen’s hammer; and with the hammer she smote Sisera…”<br><br><b>Weapon:</b> Forged Tent Peg & Workman’s Hammer<br><b>Ability:</b> Lordly Dish of Milk (Area of Effect Sleep) | “Ó fi ọwọ́ rẹ̀ mú èèkàn náà, ọwọ́ ọ̀tún rẹ̀ sì mú òòlù àwọn òṣìṣẹ́; ó sì fi òòlù náà lu Sisera…”<br><br><b>Ohun ìjà:</b> Èèkàn Àgọ́ àti Òòlù Òṣìṣẹ́<br><b>Agbára:</b> Àwo Wàrà Ọlọ́lá (oorun sí agbègbè) |  |
+| `adullam.parryNow` | PARRY NOW! | DÈNÀ NÍSINSÌNYÍ! |  |
+| `adullam.sanctum` | SANCTUM · CAVE OF ADULLAM (1 SAMUEL 22:1) | IBI MÍMỌ́ · IHÒ ADULLAM (1 SÁMÚẸ́LÌ 22:1) |  |
+| `adullam.welcome` | WELCOME TO THE CAVE OF ADULLAM · SANCTUM OF THE MIGHTY | KÁÀBỌ̀ SÍ IHÒ ADULLAM · IBI MÍMỌ́ ÀWỌN AKÍKANJÚ |  |
+| `adullam.zone.altar.desc` | Forge bronze armor and upgrade divine abilities. | Ṣe ìhámọ́ra idẹ kí o sì gbé agbára Ọlọ́run ga. |  |
+| `adullam.zone.altar.name` | ANOINTING STONE | ÒKÚTA ÌFÒRÓRÓ |  |
+| `adullam.zone.ark.desc` | Commune with the Almighty and choose your active covenant vow. | Bá Ọlọ́run sọ̀rọ̀ kí o sì yan ẹ̀jẹ́ májẹ̀mú rẹ. |  |
+| `adullam.zone.ark.name` | COVENANT SHRINE | IBI MÁJẸ̀MÚ |  |
+| `adullam.zone.dummy.desc` | Train Sekiro-style deflection timing, executions, and weapon combos. | Kọ́ àkókò ìdènà, ìparí àti ìdàpọ̀ ohun ìjà. |  |
+| `adullam.zone.dummy.name` | TRAINING DUMMY (PHILISTINE TARGET) | OHUN ÌDÁNRA WÒ (ÀMÌ FILISTINI) |  |
+| `adullam.zone.table.desc` | Select and launch an unlocked campaign battle across the Holy Land. | Yan kí o sì bẹ̀rẹ̀ ìjà ìtàn tí ó ti ṣí ní Ilẹ̀ Mímọ́. |  |
+| `adullam.zone.table.name` | WAR MAP OF CANAAN | ÀWÒRÁN ÌJÀ KÉNÁÁNÌ |  |
 | `announce.angelRescue` | Angel rescue — you are healed | Ìgbàlà áńgẹ́lì — o ti gba ìwòsàn |  |
 | `announce.blessing` | Blessing received: {name} | O ti gba ìbùkún: {name} |  |
 | `announce.bossIntro` | {name} approaches — watch the tell ring, dodge or parry | {name} ń bọ̀ — wo àmì ìkìlọ̀, yẹ̀ sílẹ̀ tàbí dènà |  |
@@ -82,6 +101,15 @@ phrasing delight wants echoed.
 | `announce.spiritReady` | Spirit ready | Ẹ̀mí ti ṣetán |  |
 | `announce.victory` | Victory. Level {level} complete | Ìṣẹ́gun. Ìpele {level} ti parí |  |
 | `announce.wave` | Wave {wave} begins | Ìgbì {wave} ti bẹ̀rẹ̀ |  |
+| `blessing.clearedSub` | {wave} cleared · {score} {scoreValue} · Choose 1 of 3 | {wave} ti parí · {score} {scoreValue} · Yan 1 nínú 3 |  |
+| `blessing.endure.desc` | Restore 18% health and gain 40 Spirit. | Mú 18% ìlera padà kí o sì gba Ẹ̀mí 40. |  |
+| `blessing.guard.desc` | +25 max health and heal 25. | +25 ìlera tó pọ̀ jùlọ, kí o sì wo 25 sàn. |  |
+| `blessing.heal.desc` | Restore 35% health now. | Mú 35% ìlera padà nísinsìnyí. |  |
+| `blessing.might.desc` | +12% weapon damage for this run. | +12% ìpalára ohun ìjà fún ìjà yìí. |  |
+| `blessing.parry.desc` | Perfect-parry window +45ms this run. | Àkókò ìdènà pípé +45ms ní ìjà yìí. |  |
+| `blessing.spirit.desc` | Spirit gains 25% faster this run. | Ẹ̀mí ń kún 25% yára sí i ní ìjà yìí. |  |
+| `blessing.spoils.desc` | Gain coins and armour for upgrades. | Gba owó àti ìhámọ́ra fún ìgbéga. |  |
+| `blessing.swift.desc` | Sling/bow cooldown 15% faster. | Àkókò ìdúró kànnàkànnà/ọfà 15% yára sí i. |  |
 | `boss.introTell` | Watch the dashed ring close — dodge or parry the committed strike. | Wo ìyípo àmì náà bí ó ṣe ń súnmọ́ — yẹ̀ tàbí dènà ìkọlù náà. |  |
 | `boss.phase` | {name} · PHASE {phase} | {name} · ÌPELE {phase} |  |
 | `boss.phase2Tell` | He presses harder — watch the tell. | Ó ń tẹ̀ síwájú púpọ̀ — wo àmì ìkìlọ̀ náà. |  |
@@ -105,21 +133,42 @@ phrasing delight wants echoed.
 | `caption.parry` | [perfect parry] | [ìdènà pípé] |  |
 | `caption.speakerLine` | {speaker}: {line} | {speaker}: {line} |  |
 | `caption.spiritReady` | [Spirit ready] | [Ẹ̀mí ti ṣetán] |  |
+| `covenant.abraham.desc` | Faith strikes true. Sling +50% dmg. Enemies below 20% HP sometimes flee in terror. | Ìgbàgbọ́ ń lu ní tòótọ́. Kànnàkànnà +50% ìpalára. Àwọn ọ̀tá tí ìlera wọn kéré sí 20% máa ń sá fún ẹ̀rù nígbà míì. |  |
+| `covenant.david.desc` | First sling shot of every wave always crits (3× dmg). Sling reload 25% faster. | Òkúta àkọ́kọ́ ní ìgbì kọ̀ọ̀kan máa ń lu ní ìpalára ẹ̀ẹ́mẹta. Ìtúnkún kànnàkànnà 25% yára sí i. |  |
+| `covenant.elijah.desc` | Spirit fills 60% faster. All spirit abilities cost 15% less. Bloom ignites on spirit use. | Ẹ̀mí ń kún 60% yára sí i. Gbogbo agbára ẹ̀mí ń ná 15% kéré sí i. Ìmọ́lẹ̀ ń tàn nígbà tí o bá lo ẹ̀mí. |  |
+| `covenant.joshua.desc` | The shofar echoes. +30 coins at run start. Each kill: 15% chance of a bonus coin drop. | Ìwo àgbò ń dún. +30 owó ní ìbẹ̀rẹ̀ ìjà. Ìṣẹ́gun kọ̀ọ̀kan: àǹfààní 15% owó àfikún. |  |
+| `covenant.keep` | KEEP (CURRENT) | PA MỌ́ (ÈYÍ TÓ WÀ) |  |
+| `covenant.samson.desc` | Staff & jawbone +60% dmg. Near death (<25% HP): enter Rage — speed +40%, no flinch. | Ọ̀pá àti egungun ẹ̀rẹ̀kẹ́ +60% ìpalára. Nígbà tí ìlera bá kéré sí 25%: wọ Ìbínú — ìyára +40%, kò sí ìfàsẹ́yìn. |  |
+| `covenant.shield.desc` | +50 max HP. Parry window +40ms wider. Blocking reduces damage by an extra 30%. | +50 ìlera tó pọ̀ jùlọ. Àkókò ìdènà +40ms. Ìdènà ń dín ìpalára kù ní 30% sí i. |  |
+| `covenant.sub` | Choose a holy vow to bless your crusade across this realm. | Yan ẹ̀jẹ́ mímọ́ kan láti bùkún ìjà rẹ ní ilẹ̀ yìí. |  |
+| `covenant.title` | DIVINE COVENANTS | ÀWỌN MÁJẸ̀MÚ ỌLỌ́RUN |  |
 | `dialog.cancel` | Cancel | Fagilé |  |
 | `endless.blessingSub` | One blessing for the next stand. | Ìbùkún kan fún ìdúró tó kàn. |  |
+| `endless.challengeBeaten` | ✓ CHALLENGE BEATEN | ✓ A TI ṢẸ́GUN ÌPÈNÍJÀ |  |
+| `endless.challengeStands` | Challenge stands | Ìpèníjà ṣì dúró |  |
+| `endless.challengeTarget` | Challenge target | Àmì ìpèníjà |  |
 | `endless.championTag` | CHAMPION | AṢẸ́GUN |  |
 | `endless.championWave` | A champion comes — hold your ground! | Akíkanjú ọ̀tá kan ń bọ̀ — dúró ṣinṣin! |  |
 | `endless.chooseBlessing` | CHOOSE A BLESSING | YAN ÌBÙKÚN KAN |  |
 | `endless.clipUnsupported` | Clip recording is not supported on this device — share the record card instead. | Ẹ̀rọ yìí kò ṣe àtìlẹ́yìn gbígba fídíò sílẹ̀ — pín káàdì àmì náà dípò. |  |
 | `endless.copyChallenge` | COPY CHALLENGE | DA ÌPÈNÍJÀ KỌ |  |
 | `endless.dailyTag` | DAILY | OJÚMỌ́ |  |
+| `endless.dailyTrial` | Daily Trial | Ìdánwò Ojoojúmọ́ |  |
 | `endless.eliteTag` | ELITE | ÀWỌN TÓ LÁGBÁRA |  |
 | `endless.extract` | EXTRACT WITH HONOUR | JÁDE PẸ̀LÚ ỌLÁ |  |
 | `endless.extractPrompt` | Extract now with honour, or stand and risk it for greater glory? | Ṣé kí o jáde nísinsìnyí pẹ̀lú ọlá, tàbí kí o dúró kí o sì gbé e léwu fún ògo tó pọ̀ sí i? |  |
+| `endless.extractSub` | Champion wave cleared. Extract now for +{bonus} honour, or risk the run for a greater record. | Ìgbì akíkanjú ti parí. Jáde nísinsìnyí fún +{bonus} ọlá, tàbí gbé ìjà náà léwu fún àmì tó pọ̀ sí i. |  |
+| `endless.extractTitle` | EXTRACT OR STAND? | JÁDE TÀBÍ DÚRÓ? |  |
+| `endless.extractedRank` | EXTRACTED WITH HONOUR | Ó JÁDE PẸ̀LÚ ỌLÁ |  |
+| `endless.extractedTitle` | The Mighty Men Stand Down | Àwọn Akíkanjú Dúró Sílẹ̀ |  |
+| `endless.fallenTitle` | The Sword Rested Not | Idà Kò Sinmi |  |
 | `endless.fightAgain` | FIGHT AGAIN | JÀ LẸ́Ẹ̀KAN SÍ |  |
 | `endless.kills` | Enemies defeated | Àwọn ọ̀tá tí a ṣẹ́gun |  |
+| `endless.killsLabel` | Kills | Ìṣẹ́gun |  |
+| `endless.mode` | Mode | Ọ̀nà |  |
 | `endless.newRecord` | NEW RECORD! | ÀMÌ TUNTUN! |  |
 | `endless.parries` | Parries | Ìdènà pípé |  |
+| `endless.parriesLabel` | Perfect parries | Ìdènà pípé |  |
 | `endless.personalBest` | Personal best | Àmì tó dára jùlọ rẹ |  |
 | `endless.recordClip` | RECORD CLIP | GBÀ FÍDÍÒ SÍLẸ̀ |  |
 | `endless.score` | Score | Àmì |  |
@@ -127,6 +176,7 @@ phrasing delight wants echoed.
 | `endless.shareCancelled` | Sharing was cancelled or unavailable. | A fagilé pípín náà, tàbí kò sí ní ìsinsìnyí. |  |
 | `endless.shareCard` | SHARE RECORD CARD | PÍN KÁÀDÌ ÀMÌ |  |
 | `endless.stand` | STAND AND FIGHT ON | DÚRÓ KÍ O JÀ LỌ |  |
+| `endless.time` | Time | Àkókò |  |
 | `endless.variant.adullam.hazard` | Shield hosts press the cave entrance. | Àwọn ọmọ-ogun oní-asà ń tẹ ẹnu ihò náà. |  |
 | `endless.variant.adullam.name` | ADULLAM DEFENCE | ÀÀBÒ ADULLAM |  |
 | `endless.variant.adullam.objective` | Defend the cave mouth while the four hundred gather. | Dáàbò bo ẹnu ihò náà bí àwọn irinwó ṣe ń kóra jọ. |  |
@@ -145,7 +195,10 @@ phrasing delight wants echoed.
 | `endless.variant.valley.hazard` | Archers rain from the far slope. | Àwọn tafàtafà ń rọ̀jò láti òkè kejì. |  |
 | `endless.variant.valley.name` | VALLEY WAVES | ÀWỌN ÌGBÌ ÀFONÍFOJÌ |  |
 | `endless.variant.valley.objective` | Hold the brook line against Philistine waves. | Dúró ní ìlà odò náà sí àwọn ìgbì Filistini. |  |
+| `endless.variantBest` | Variant best | Àmì ọ̀nà tó dára jùlọ |  |
 | `endless.wave` | Wave {wave} | Ìgbì {wave} |  |
+| `endless.waveLabel` | Wave | Ìgbì |  |
+| `endless.weeklyBoss` | Weekly Boss | Akíkanjú Ọ̀sẹ̀ |  |
 | `endless.weeklyBossTag` | WEEKLY BOSS | Ọ̀GÁ Ọ̀SẸ̀ |  |
 | `feat.adullam_sanctum.desc` | Enter and inspect the sanctum within the Cave of Adullam. | Wọlé kí o sì wo ibi mímọ́ nínú Ihò Adullam. |  |
 | `feat.barley_stand.desc` | Stand alone in the plot of ground with Shammah. | Dúró nìkan nínú ilẹ̀ náà pẹ̀lú Shammah. |  |
@@ -357,6 +410,18 @@ phrasing delight wants echoed.
 | `prompt.takeJawbone` | TAKE UP THE JAWBONE | GBÉ EGBUN Ẹ̀RẸ̀KẸ́ NÁÀ |  |
 | `prompt.tapSpiritBreakCords` | TAP SPIRIT — BREAK THE CORDS | TẸ Ẹ̀MÍ — FỌ́ ÀWỌN ÒKÙN NÁÀ |  |
 | `prompt.tapToSkip` | TAP TO SKIP ▸ | TẸ̀ LÁTI KỌJÁ ▸ |  |
+| `relic.acquired` | Relic acquired: {icon} {name} | A ti gba ohun mímọ́: {icon} {name} |  |
+| `relic.angels_bread.desc` | Heal 15 HP on every enemy kill. | Wo ìlera 15 sàn ní ìṣẹ́gun ọ̀tá kọ̀ọ̀kan. |  |
+| `relic.armor_light.desc` | Each perfect parry restores 8 HP. | Ìdènà pípé kọ̀ọ̀kan ń mú ìlera 8 padà. |  |
+| `relic.ephod.desc` | Staff hits deal bonus holy damage (×1.3) to captains and champions. | Ìlù ọ̀pá ń ṣe ìpalára mímọ́ àfikún (×1.3) sí àwọn olórí àti akíkanjú. |  |
+| `relic.fire_chariot.desc` | Every 30s, divine fire rains on 3 random enemies. | Ní gbogbo ìṣẹ́jú-àáyá 30, iná Ọlọ́run ń rọ̀ sórí ọ̀tá 3. |  |
+| `relic.goliath_helm.desc` | Gain 25 HP at the start of each new wave. | Gba ìlera 25 ní ìbẹ̀rẹ̀ ìgbì tuntun kọ̀ọ̀kan. |  |
+| `relic.jawbone.desc` | Every 8th kill triggers a divine shockwave, stunning nearby enemies. | Ìṣẹ́gun kẹjọ kọ̀ọ̀kan ń mú ìmìtìtì Ọlọ́run wá, ó ń mú àwọn ọ̀tá tó súnmọ́ dúró. |  |
+| `relic.samuels_oil.desc` | Coins drop 40% more. Spirit fills 25% faster. | Owó ń jáde 40% pọ̀ sí i. Ẹ̀mí ń kún 25% yára sí i. |  |
+| `relic.skip` | FORGO RELIC | FI OHUN MÍMỌ́ SÍLẸ̀ |  |
+| `relic.sub` | The fallen have yielded a sacred artifact. Select your relic: | Àwọn tí ó ṣubú ti fi ohun mímọ́ sílẹ̀. Yan ohun mímọ́ rẹ: |  |
+| `relic.ten_strings.desc` | Your songs calm the enemy. Enemies stagger 20% longer. | Àwọn orin rẹ ń mú ọ̀tá balẹ̀. Àwọn ọ̀tá ń mì 20% pẹ́ sí i. |  |
+| `relic.title` | SACRED RELIC CLAIMED | A TI GBA OHUN MÍMỌ́ |  |
 | `remap.reserved` | That key is reserved for a fixed control. Choose another key. | Bọ́tìnì yẹn wà fún ìdarí tí kò yí padà. Yan ẹlòmíràn. |  |
 | `settings.autoLock` | Auto Lock-On | Ìdìmọ́ fúnra rẹ̀ |  |
 | `settings.autoLockNote` | Automatically lock the nearest enemy and retarget when it falls. Press Lock to release it for a few seconds. | Dìmọ́ ọ̀tá tó súnmọ́ jùlọ fúnra rẹ̀, kí o sì yí ìfojúsùn padà nígbà tó bá ṣubú. Tẹ Ìdìmọ́ láti tú u sílẹ̀ fún ìṣẹ́jú díẹ̀. |  |
@@ -421,7 +486,7 @@ phrasing delight wants echoed.
 | `settings.refreshDiagnostics` | REFRESH DIAGNOSTICS | TÚN ÀYẸ̀WÒ ṢE |  |
 | `settings.remapDone` | {action} is now {key} | {action} ti di {key} nísinsìnyí |  |
 | `settings.remapInvalid` | That key cannot be used for remapping. | A kò lè lo bọ́tìnì yẹn fún yíyí padà. |  |
-| `settings.remapNote` | Choose an action, then press a key. Escape cancels. Movement and camera can be remapped too; arrow keys still move unless you assign them to another action. C, L, Enter and Escape stay fixed. | Yan iṣẹ́ kan, lẹ́yìn náà tẹ bọ́tìnì kan. Escape ń fagilé. O lè yí ìṣípò àti kámẹ́rà padà pẹ̀lú; àwọn ọfà ṣì ń ṣípò àyàfi tí o bá yàn wọ́n fún iṣẹ́ mìíràn. C, L, Enter àti Escape kò yí padà. |  |
+| `settings.remapNote` | Choose an action, then press a key. Escape cancels. Movement and camera can be remapped too; arrow keys still move unless you assign them to another action. C, L, Enter, Escape, Shift, Tab and F9 stay fixed. | Yan iṣẹ́ kan, lẹ́yìn náà tẹ bọ́tìnì kan. Escape ń fagilé. O lè yí ìṣípò àti kámẹ́rà padà pẹ̀lú; àwọn ọfà ṣì ń ṣípò àyàfi tí o bá yàn wọ́n fún iṣẹ́ mìíràn. C, L, Enter, Escape, Shift, Tab àti F9 kò yí padà. |  |
 | `settings.remapPressKey` | PRESS KEY · {action} | TẸ BỌ́TÌNÌ · {action} |  |
 | `settings.reportBug` | REPORT A BUG | RÒYÌN ÀṢÌṢE |  |
 | `settings.reportCategory` | Category: | Ẹ̀ka: |  |
@@ -456,6 +521,16 @@ phrasing delight wants echoed.
 | `settings.touchSouthpawLarge` | SOUTHPAW + LARGE | ÒSÌ + ŃLÁ |  |
 | `settings.vibration` | Vibration | Ìgbọ̀n |  |
 | `settings.whatHappened` | What happened? Steps to repeat, chapter, device: | Kí ló ṣẹlẹ̀? Àwọn ìgbésẹ̀ láti tún un ṣe, orí, ẹ̀rọ: |  |
+| `share.challengeFriend` | Challenge a friend in ELAH | Pe ọ̀rẹ́ kan níjà ní ELAH |  |
+| `share.challengeText` | ELAH challenge: beat my {score} in {variant}. {link} | Ìpèníjà ELAH: ṣẹ́gun àmì mi {score} ní {variant}. {link} |  |
+| `share.dailySeed` | Daily Trial · same seed for everyone | Ìdánwò Ojoojúmọ́ · ìbẹ̀rẹ̀ kan náà fún gbogbo ènìyàn |  |
+| `share.dailyTrial` | DAILY TRIAL | ÌDÁNWO OJOJÚMỌ́ |  |
+| `share.kills` | {kills} kills | ìṣẹ́gun {kills} |  |
+| `share.mightyMen` | MIGHTY MEN | ÀWỌN AKÍKANJÚ |  |
+| `share.standLonger` | CAN YOU STAND LONGER? | ṢÉ O LÈ DÚRÓ PẸ́ SÍ I? |  |
+| `share.survived` | {time} survived · {parries} parries | {time} ní ìyè · ìdènà {parries} |  |
+| `share.text` | I scored {score} in {variant}. Can you stand longer? {link} | Mo gba àmì {score} ní {variant}. Ṣé o lè dúró pẹ́ sí i? {link} |  |
+| `share.weeklyBoss` | WEEKLY BOSS | AKÍKANJÚ Ọ̀SẸ̀ |  |
 | `storage.failed` | This browser could not save progress. Export your save from Settings before closing. | Browser yìí kò lè pa ìtẹ̀síwájú rẹ mọ́. Fi save rẹ ránṣẹ́ láti Settings kí o tó tì í. |  |
 | `story.seqTag` | SEQ {n}/{total} ·  | APÁ {n}/{total} ·  |  |
 | `story.sequence` | SEQUENCE {n} OF {total} | APÁ {n} NÍNÚ {total} |  |
@@ -532,7 +607,7 @@ phrasing delight wants echoed.
 
 - **Status: DRAFT — shipped as labelled draft, pending delight /
   native-speaker review. Not approved, not final.**
-- Coverage: all 499 dictionary keys listed above.
+- Coverage: all 574 dictionary keys listed above.
 - Next step: delight corrects/approves each row (or marks rows for a
   second native reviewer); approved wording lands in `js/core/i18n.js`
   in a separate reviewed change, then this sheet is regenerated.

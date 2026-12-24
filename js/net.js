@@ -40,6 +40,13 @@ class NetworkClient {
     this.muted = idSet('elah_mp_muted');
   }
 
+  adoptSeq(lastSeq) {
+    if (Number.isInteger(lastSeq) && lastSeq > this.seq) {
+      this.seq = Math.min(lastSeq, 1e9);
+      try { sessionStorage.setItem('elah_mp_seq', String(this.seq)); } catch { /* private mode */ }
+    }
+  }
+
   nextSeq() {
     this.seq += 1;
     try { sessionStorage.setItem('elah_mp_seq', String(this.seq)); } catch { /* private mode */ }
@@ -137,12 +144,16 @@ class NetworkClient {
   }
 
   applyRoom(room) {
-    if (!room) return;
+    if (!room) return false;
+    // Stale snapshots (older room revision) never regress lobby state.
+    if (this.room && room.code === this.room.code && Number.isInteger(room.revision) &&
+        Number.isInteger(this.room.revision) && room.revision < this.room.revision) return false;
     this.room = room;
     this.isHost = room.hostId === this.playerId;
     this.isPvP = room.mode === 'pvp';
     this.isCoop = room.mode === 'coop' || room.mode === 'coop-endless';
     this.isCoopEndless = room.mode === 'coop-endless';
+    return true;
   }
 
   handleMessage(msg) {
@@ -150,23 +161,26 @@ class NetworkClient {
       case 'room_list': this.emit('room_list', msg.rooms); break;
       case 'room_joined':
         this.playerId = msg.playerId;
+        this.adoptSeq(msg.lastSeq);
         this.isMultiplayer = true;
         this.applyRoom(msg.room);
         this.emit('room_joined', msg.room);
         break;
       case 'room_resumed':
         this.playerId = msg.playerId;
+        this.adoptSeq(msg.lastSeq ?? msg.snapshot?.lastSeq);
         this.isMultiplayer = true;
         this.applyRoom(msg.room);
         this.emit('room_resumed', msg);
         break;
-      case 'player_joined': this.applyRoom(msg.room); this.emit('player_joined', msg); break;
-      case 'player_left': this.applyRoom(msg.room); this.emit('player_left', msg); break;
-      case 'player_disconnected': this.applyRoom(msg.room); this.emit('player_disconnected', msg); break;
-      case 'player_reconnected': this.applyRoom(msg.room); this.emit('player_reconnected', msg); break;
-      case 'host_changed': this.applyRoom(msg.room); this.emit('host_changed', msg); break;
-      case 'lobby_updated': this.applyRoom(msg.room); this.emit('lobby_updated', msg.room); break;
-      case 'game_started': this.applyRoom(msg.room); this.emit('game_started', msg); break;
+      case 'player_joined': if (this.applyRoom(msg.room)) this.emit('player_joined', msg); break;
+      case 'player_left': if (this.applyRoom(msg.room)) this.emit('player_left', msg); break;
+      case 'player_disconnected': if (this.applyRoom(msg.room)) this.emit('player_disconnected', msg); break;
+      case 'player_reconnected': if (this.applyRoom(msg.room)) this.emit('player_reconnected', msg); break;
+      case 'host_changed': if (this.applyRoom(msg.room)) this.emit('host_changed', msg); break;
+      case 'lobby_updated': if (this.applyRoom(msg.room)) this.emit('lobby_updated', msg.room); break;
+      case 'game_started': this.adoptSeq(msg.lastSeq ?? msg.snapshot?.lastSeq); if (this.applyRoom(msg.room)) this.emit('game_started', msg); break;
+      case 'seq_resync': this.adoptSeq(msg.lastSeq); break;
       case 'error': this.emit('error', msg.message); break;
       case 'state': this.emit('peer_state', msg); break;
       case 'attack': this.emit('peer_attack', msg); break;
@@ -227,8 +241,8 @@ class NetworkClient {
     this._sendWhenConnected({ type: 'resume_room', code, name, hero });
   }
 
-  updateLobby(updates) { this.send({ type: 'update_lobby', ...updates }); }
-  startGame() { this.send({ type: 'start_game' }); }
+  updateLobby(updates) { this._sendWhenConnected({ type: 'update_lobby', ...updates }); }
+  startGame() { this._sendWhenConnected({ type: 'start_game' }); }
 
   leaveRoom() {
     this.send({ type: 'leave_room' });

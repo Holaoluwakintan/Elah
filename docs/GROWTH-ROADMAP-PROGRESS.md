@@ -1142,3 +1142,79 @@ deploy, sign, submit, public online, or P0-6 decision.
   static-serving dev symlink/bundle-hash gaps, trust-proxy/origin
   hardening, lobby atomicity/readiness. Yorùbá remains DRAFT;
   human/device/SR evidence still required.
+
+## 44. Audit-fix batch 3 (2026-12-24)
+
+Continuing the §43 audit list. No character work, spend, contact, merge,
+deploy, sign, submit, public online, or P0-6 decision. Online remains
+hidden/fail-closed; multiplayer fixes are launch blockers cleared in
+code, not a public-online launch.
+
+- **Large layout / focus:** root cause was a `transition: all` animating button width
+  (stuck at base size when the animation timeline is paused);
+  `.act` now transitions only transform/opacity/border, so large
+  PUSH/EXECUTE measure 116/90px in browser smoke and synthetic touch. Settings close
+  re-shows the opener screen before restoring focus; dialog close also
+  restores when focus fell to body, falling back to the top screen or
+  the game canvas (tabindex=-1); upgrade buys keep focus on the bought
+  card after re-render. Extraction/blessing/covenant/relic close returns
+  focus to the canvas instead of body.
+- **Tier B i18n:** blessing/covenant/relic descriptions, panel
+  titles/subs/keep/skip/acquired, extraction title/sub, endless summary
+  labels/rank/title/challenge, share-card/share-text/challenge text,
+  and Adullam hub welcome/sanctum/zone names+descs/advisor counsel/
+  Jael/forge/parry-now are dictionary-driven EN/Yorùbá DRAFT
+  (499 -> 574 keys, ratchet-expanded, review sheet regenerated).
+  Names, scripture and story prose stay English.
+- **Ranged multiplayer:** ranged `hit_*` claims removed; the server
+  simulates projectiles (alive/fresh-position/facing/kind/cooldown at
+  shoot time, swept segment collision, disconnected PvP targets
+  immune). Visual attack is melee-only/alive. Sequence: snapshots carry
+  `lastSeq`, client adopts it, gap bound stops slot poisoning,
+  duplicates get a rate-limited `seq_resync`.
+- **Trust proxy / origin:** forwarded headers honoured only from a
+  trusted peer (same-host loopback for legacy `ELAH_TRUST_PROXY=1`, or
+  `ELAH_TRUSTED_PROXIES` CIDRs); client IP is the rightmost untrusted
+  chain entry, validated/canonicalised; forwarded proto uses the
+  proxy-observed hop. Origin must match `ELAH_PUBLIC_ORIGIN` or a
+  validated allowlist; Host-based same-origin is loopback-dev only.
+  Admin requires resolved client loopback too. OPTIONS no longer
+  answers while online is off; an unverified static bundle closes
+  online as well as static serving.
+- **Lobby:** validate-then-commit updates (no partial mutation, error
+  returns authoritative snapshot), readiness enforced at start and
+  reset on hero/mode/level change and resume, ready/start UI synced
+  from snapshots and connection-waiting, ghost rooms unlisted and
+  joiner/resumer host migration, MP hero allowlist, endless level
+  pinned to 1, room revision + deferred slow-client close stop stale
+  snapshot regression, half-close sockets clean up their slot.
+- **Save quarantine / cross-tab:** corrupt/future v2 saves are
+  quarantined in slots (never stale-v1 fallback); future saves play
+  read-only instead of being rewritten as v2; quarantine failure is
+  read-only; v1 deleted only after a verified v2 write; future imports
+  refused. Cross-tab adoption refreshes the live economy snapshot,
+  corrupt/future cross-tab saves and erase-all force other tabs to
+  reload instead of resurrecting progress. No quarantine restore UI
+  yet — preserved data only.
+- **PWA range/query:** hero GLB + post chain are critical precache
+  (boot awaits hero; Medium/High import post); cache keys canonicalised
+  (query variants share entries); range requests slice cached full
+  files into proper 206/416 and background-cache full files on miss,
+  never caching a 206; scope-root and non-shell navigation handled.
+  SW cache stamp hashes SW logic + every bundle file.
+- **Static serving:** bundle verification is exact (manifest list =
+  disk list, every hash/size, no symlinks/special files, QA-stripped,
+  realism excluded); dev-source real-path gates stop symlink/case
+  aliases bypassing realism/dev/moderation gates or crashing on
+  unknown extensions; builders reject special files and verify exact
+  bundles. Manifest remains self-attested (skew evidence, not a
+  signature).
+- Perf ceilings: shell +~5.0KB raw/+~1.4KB gzip (Tier B dictionary,
+  save/net/focus code); critical precache +hero/post (~1.75MB, 9
+  files) with optional ceiling tightened to icons/credits. No new
+  assets/requests/draw calls.
+- Still open (not claimed fixed): quarantine/backup restore UI,
+  two-tab browser evidence, builder symlink functional tests,
+  post-start static swap re-verification, multi-instance rooms,
+  line-of-sight scenery for projectiles. Yorùbá remains DRAFT;
+  human/device/SR evidence still required.

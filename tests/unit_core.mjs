@@ -2,7 +2,7 @@
 // Run: node --test tests/unit_core.mjs  (also wired into npm test)
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { normalizeSave, migrateSaveV1toV2, normalizeSettings, UP0, DEFAULT_REMAP, DEFAULT_PAD_REMAP, DIFFICULTY, encodeSaveText, decodeSaveText } from '../js/core/save.js';
+import { normalizeSave, migrateSaveV1toV2, normalizeSettings, UP0, DEFAULT_REMAP, DEFAULT_PAD_REMAP, DIFFICULTY, encodeSaveText, decodeSaveText, classifySaveRaw } from '../js/core/save.js';
 import { createLevelNav, WORLD_OF } from '../js/core/level-nav.js';
 import { LEVEL_ORDER } from '../js/data/levels.js';
 import { hash, vnoise, fbm, angDiff, turnTo, clamp, clampArenaPoint } from '../js/core/math.js';
@@ -636,4 +636,21 @@ test('§41 upgrade/feat descriptions: dsKey wired, dictionary EN byte-identical'
     assert.equal(I18N_STRINGS.en[`feat.${f.id}.desc`], f.desc, f.id);
     assert.ok(I18N_STRINGS.yo[`feat.${f.id}.desc`] !== f.desc, `${f.id} yo draft`);
   }
+});
+
+test('classifySaveRaw: corrupt/future v2 never falls back to stale v1',()=>{
+  assert.equal(classifySaveRaw(null).kind,'absent');
+  assert.equal(classifySaveRaw('').kind,'absent');
+  assert.equal(classifySaveRaw('{"_v":2,"coins":3}').kind,'v2');
+  assert.equal(classifySaveRaw('{"_v":3,"futureField":1}').kind,'future');
+  assert.equal(classifySaveRaw('{"_v":"2"}').kind,'corrupt');
+  assert.equal(classifySaveRaw('{"_v":1}').kind,'corrupt');
+  assert.equal(classifySaveRaw('{broken').kind,'corrupt');
+  assert.equal(classifySaveRaw('[1,2]').kind,'corrupt');
+  const game=fs.readFileSync(new URL('../js/game.js',import.meta.url),'utf8');
+  assert.match(game,/SAVE_READ_ONLY = true/,'future save read-only');
+  assert.match(game,/quarantine.*-quarantine.*i === 1/s,'quarantine slots beyond first');
+  assert.match(game,/G\.coins=SAVE\.coins;G\.armour=SAVE\.armour/,'cross-tab economy refresh');
+  assert.match(game,/elah-erase-epoch/,'erase broadcast to other tabs');
+  assert.match(game,/newer version of ELAH/,'future import refused');
 });

@@ -11,7 +11,7 @@ let NET={isMultiplayer:false,isCoop:false,isCoopEndless:false,isPvP:false,isHost
 let netLoadPromise=null;
 async function loadNet(){if(!netLoadPromise)netLoadPromise=import('./net.js').then(m=>{NET=m.NET;return NET;});return netLoadPromise;}
 import { FEATURES } from './features.js';
-import { SET_KEY, SAVE_KEY, SAVE_KEY_V1, UP0, normalizeSettings, normalizeSave, DEFAULT_REMAP, DEFAULT_PAD_REMAP, PAD_BUTTON_LABELS, RESERVED_KEYS, DIFFICULTY, migrateSaveV1toV2, encodeSaveText, decodeSaveText } from './core/save.js';
+import { SET_KEY, SAVE_KEY, SAVE_KEY_V1, UP0, normalizeSettings, normalizeSave, DEFAULT_REMAP, DEFAULT_PAD_REMAP, PAD_BUTTON_LABELS, RESERVED_KEYS, DIFFICULTY, migrateSaveV1toV2, encodeSaveText, decodeSaveText, classifySaveRaw } from './core/save.js';
 import { createLevelNav, WORLD_OF } from './core/level-nav.js';
 import { hash, vnoise, fbm, angDiff, turnTo, clampArenaPoint } from './core/math.js';
 import { stripTags, narrId } from './core/text.js';
@@ -86,36 +86,76 @@ const vibrate = (ms) => { if (!SETTINGS.vib) return; if (typeof GP !== 'undefine
 const HD = +(Q.get('hd') || 0);
 // ---- save system: versioned schema migration (v1 → v2); pure normalisation in js/core/save.js ----
 
-function loadSave() {
-  // 1. Try current v2 save. A corrupt or future-version blob is quarantined
-  // (never silently overwritten) so progress stays recoverable.
-  const quarantine = (raw) => { try { if (raw && !localStorage.getItem(SAVE_KEY + '-quarantine')) localStorage.setItem(SAVE_KEY + '-quarantine', raw); } catch (e) {} };
+let SAVE_READ_ONLY = false;
+function quarantineSave(raw) {
+  // Preserve every distinct corrupt/future blob, not just the first:
+  // base slot, then -2, -3, ... Identical raw already kept counts as done.
+  if (!raw) return false;
   try {
-    const raw = localStorage.getItem(SAVE_KEY);
-    if (raw) {
-      const s = JSON.parse(raw);
-      if (s && typeof s === 'object' && !Array.isArray(s) && s._v === 2) return normalizeSave(s);
-      quarantine(raw); // corrupt, wrong shape, or future version: keep the original
-      if (s && typeof s === 'object' && !Array.isArray(s) && s._v > 2) return normalizeSave(s); // play on normalised copy; original preserved above
+    for (let i = 1; i <= 20; i++) {
+      const key = SAVE_KEY + '-quarantine' + (i === 1 ? '' : '-' + i);
+      const existing = localStorage.getItem(key);
+      if (existing === raw) return true;
+      if (!existing) { localStorage.setItem(key, raw); return true; }
     }
-  } catch (e) { try { quarantine(localStorage.getItem(SAVE_KEY)); } catch (e2) {} }
-
-  // 2. Fall back to v1 migration
+  } catch (e) { return false; }
+  return false;
+}
+function loadSave() {
+  let raw = null;
+  try { raw = localStorage.getItem(SAVE_KEY); } catch (e) { SAVE_READ_ONLY = true; return normalizeSave({}); }
+  const classified = classifySaveRaw(raw);
+  if (classified.kind === 'v2') return normalizeSave(classified.data);
+  if (classified.kind === 'future') {
+    // Play a normalised copy read-only; never rewrite the future blob
+    // as v2 and destroy unknown fields (PWA update overlap safety).
+    quarantineSave(raw);
+    SAVE_READ_ONLY = true;
+    return normalizeSave(classified.data);
+  }
+  if (classified.kind === 'corrupt') {
+    // v2 exists but is unreadable: quarantine it and start fresh. Never
+    // resurrect stale v1 progress over a newer corrupt v2.
+    const kept = quarantineSave(raw);
+    const fresh = normalizeSave({});
+    if (!kept) { SAVE_READ_ONLY = true; return fresh; }
+    try { localStorage.setItem(SAVE_KEY, JSON.stringify(fresh)); } catch (e) { SAVE_READ_ONLY = true; }
+    return fresh;
+  }
+  // v2 absent: one-time v1 migration, then delete v1 after verified write.
   let v1 = {};
   try { v1 = JSON.parse(localStorage.getItem(SAVE_KEY_V1) || '{}') || {}; } catch (e) {}
   const migrated = migrateSaveV1toV2(v1, LEVEL_ORDER.map(l => l.run));
-  try { localStorage.setItem(SAVE_KEY, JSON.stringify(migrated)); } catch (e) {}
+  try {
+    localStorage.setItem(SAVE_KEY, JSON.stringify(migrated));
+    localStorage.removeItem(SAVE_KEY_V1);
+  } catch (e) { /* keep v1 for a later retry */ }
   return migrated;
 }
-
 let SAVE = loadSave();
 let _persistState='unknown',_persistAsked=false;
 function requestPersistentStorage(){if(_persistAsked)return;_persistAsked=true;try{const st=navigator.storage;if(!st||!st.persist){_persistState='unsupported';return}st.persisted?.().then(p=>{if(p){_persistState='persisted';return}return st.persist().then(ok=>{_persistState=ok?'persisted':'denied'})}).catch(()=>{_persistState='denied'})}catch(e){_persistState='unsupported'}}
-function writeSave() { try { SAVE._v = 2; localStorage.setItem(SAVE_KEY, JSON.stringify(SAVE)); requestPersistentStorage(); return true; } catch (e) { storageFailed('save-storage',e); return false; } }
+function writeSave() { if (SAVE_READ_ONLY) { storageFailed('save-read-only', new Error('future/corrupt save preserved read-only')); return false; } try { SAVE._v = 2; localStorage.setItem(SAVE_KEY, JSON.stringify(SAVE)); requestPersistentStorage(); return true; } catch (e) { storageFailed('save-storage',e); return false; } }
 // Cross-tab: adopt other tabs' save/settings so stale tabs never clobber/resurrect.
 addEventListener('storage',e=>{try{
-  if(e.key===SAVE_KEY){SAVE=e.newValue?normalizeSave(JSON.parse(e.newValue)):normalizeSave({});if(typeof G!=='undefined'&&G.phase==='title'&&typeof renderTitle==='function')renderTitle();if(typeof renderGrowthSummary==='function')renderGrowthSummary();}
-  else if(e.key===SET_KEY){Object.assign(SETTINGS,normalizeSettings(e.newValue?JSON.parse(e.newValue):{},{shake:!_prefersReduced,reducedMotion:_prefersReduced}));applyAccessibilitySettings();if(typeof applyTouchLayout==='function')applyTouchLayout();if(typeof syncLatchVisuals==='function')syncLatchVisuals();if(typeof IN!=='undefined'){IN.attackTouch=false;IN.attackPad=false;}if(typeof _holdAttackArmed!=='undefined')_holdAttackArmed=false;if(!SETTINGS.autoLock&&typeof setLockedTarget==='function')setLockedTarget(null);if(typeof applyLanguage==='function')applyLanguage();if(typeof renderSettings==='function'&&document.querySelector('#settings.show'))renderSettings();}
+  if(e.key===null||e.key==='elah-erase-epoch'){location.reload();return;} // clear()/erase-all in another tab: no stale resurrection
+  if(e.key===SAVE_KEY){
+    if(e.newValue){const c=classifySaveRaw(e.newValue);if(c.kind!=='v2'){location.reload();return;}SAVE=normalizeSave(c.data);}
+    else SAVE=normalizeSave({});
+    SAVE_READ_ONLY=false;
+    // Refresh the live economy snapshot too: a stale mid-run G must not
+    // resurrect erased/imported coins/armour/upgrades on its next win,
+    // nor clobber legitimate progress earned in the other tab.
+    if(typeof G!=='undefined'){G.coins=SAVE.coins;G.armour=SAVE.armour;G.up={...SAVE.up};}
+    if(typeof LEVEL!=='undefined'&&typeof G!=='undefined'&&G.phase==='title')LEVEL=(ORD(SAVE.level)&&isOpen(SAVE.level)?SAVE.level:1);
+    if(typeof G!=='undefined'&&G.phase==='title'&&typeof renderTitle==='function')renderTitle();
+    if(typeof renderGrowthSummary==='function')renderGrowthSummary();
+    if(typeof updateRelicHUD==='function')updateRelicHUD();
+  }
+  else if(e.key===SET_KEY){
+    let parsed={};try{parsed=e.newValue?JSON.parse(e.newValue):{};}catch(_){location.reload();return;}
+    Object.assign(SETTINGS,normalizeSettings(parsed,{shake:!_prefersReduced,reducedMotion:_prefersReduced}));applyAccessibilitySettings();if(typeof applyTouchLayout==='function')applyTouchLayout();if(typeof syncLatchVisuals==='function')syncLatchVisuals();if(typeof IN!=='undefined'){IN.attackTouch=false;IN.attackPad=false;}if(typeof _holdAttackArmed!=='undefined')_holdAttackArmed=false;if(!SETTINGS.autoLock&&typeof setLockedTarget==='function')setLockedTarget(null);if(typeof applyLanguage==='function')applyLanguage();if(typeof renderSettings==='function'&&document.querySelector('#settings.show'))renderSettings();
+  }
 }catch(_){}});
 
 // ── Save export/import utilities ──────────────────────────────
@@ -141,9 +181,10 @@ async function importSaveText(text) { await ensureI18n();
     if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('Invalid save');
     const known = ['_v', 'done', 'coins', 'armour', 'up', 'level', 'unlocked', 'feats', 'highKills'];
     if (!known.some(k => k in data)) throw new Error('That is not an ELAH save');
+    if (typeof data._v === 'number' && data._v > 2) throw new Error('That save is from a newer version of ELAH');
     if (!(await confirmDialog({titleKey:'settings.importSave',titleFallback:'IMPORT',textKey:'settings.importConfirm',textFallback:'Importing replaces your current progress on this device. Continue?',okKey:'settings.importSave',okFallback:'IMPORT'}))) { toastText(tx('settings.importCancelled','Import cancelled — progress unchanged'), 3000); return false; }
     try { localStorage.setItem(SAVE_KEY + '-backup-before-import', JSON.stringify(SAVE)); } catch (e) {}
-    SAVE = (data._v >= 2) ? normalizeSave(data) : migrateSaveV1toV2(data, LEVEL_ORDER.map(l => l.run));
+    SAVE_READ_ONLY = false; SAVE = (data._v === 2) ? normalizeSave(data) : migrateSaveV1toV2(data, LEVEL_ORDER.map(l => l.run));
     if (!writeSave()) { toastText('❌ '+tx('storage.failed','This browser could not save progress. Export your save from Settings before closing.'), 5000); return false; } // imported SAVE stays in memory; never claim success/reload into the old save
     toastText('✅ '+tx('settings.saveImported','Save imported! Reloading…'), 2000);
     setTimeout(() => location.reload(), 2200);
@@ -3154,11 +3195,15 @@ function show(id, on = true) {
   if (on && !was) {
     _focusReturn[id] = document.activeElement && document.activeElement !== document.body ? document.activeElement : null;
     focusFirstIn(el);
-  } else if (!on && was && el.contains(document.activeElement)) {
+  } else if (!on && was && (el.contains(document.activeElement) || document.activeElement === document.body)) {
     const back = _focusReturn[id];
     delete _focusReturn[id];
     if (back && back.isConnected && back.offsetParent !== null) back.focus({ preventScroll: true });
-    else { const top = topUiScreen(); if (top) focusFirstIn(top); }
+    else {
+      const top = topUiScreen();
+      if (top && top !== el) focusFirstIn(top);
+      else if ($('hud') && !$('hud').classList.contains('hidden') && canvas) canvas.focus({ preventScroll: true });
+    }
   }
 }
 // Open/close a 'hidden'-toggled dialog with focus management mirroring
@@ -3314,15 +3359,7 @@ function releaseStone() {
   s.hostile = false; s.v.copy(aim).sub(from).normalize().multiplyScalar(36); s.m.position.copy(from); s.m.lookAt(aim); s.m.visible = true; s.life = 1.4; s.dmg = cvOnSling(STATS().sling);
   if (NET && NET.isMultiplayer) {
     const kind = (LEVEL === 3 || LEVEL >= 5) ? 'arrow' : 'stone';
-    NET.sendProjectile(kind, s.v.clone().normalize());
-    const travelMs = Math.min(1200, Math.max(80, from.distanceTo(aim) / 36 * 1000));
-    if (NET.isCoop && tg && tg.isBoss) after(travelMs, () => NET.sendHitBoss(kind));
-    else if (NET.isCoop && tg && tg.serverEnemyId) { const id = tg.serverEnemyId; after(travelMs, () => NET.sendHitEnemy(id, kind)); }
-    else if (NET.isPvP) {
-      let bestId = null, bd = 38;
-      for (const [pid, peer] of REMOTE_PEERS) { if (!peer.actor || peer.hp <= 0) continue; const d = peer.actor.pos.distanceTo(P.pos); if (d < bd) { bd = d; bestId = pid; } }
-      if (bestId) after(travelMs, () => NET.sendHitPlayer(bestId, kind));
-    }
+    NET.sendProjectile(kind, s.v.clone().normalize()); // server simulates collision
   }
   if (LEVEL === 3 || LEVEL >= 5) SFX.bow(); else SFX.sling(); LOG('sling');
 }
@@ -4550,8 +4587,8 @@ function covenantPanel() {
       btn.innerHTML = `<div class="cvc-ic">${cv.ic}</div>
         <div class="cvc-nm">${cv.name}</div>
         <div class="cvc-verse">${cv.verse}<span>${cv.ref}</span></div>
-        <div class="cvc-ds">${cv.desc}</div>
-        ${cv.id === G.covenant ? '<div class="cvc-keep">KEEP (CURRENT)</div>' : ''}`;
+        <div class="cvc-ds">${tx('covenant.'+cv.id+'.desc',cv.desc)}</div>
+        ${cv.id === G.covenant ? `<div class="cvc-keep">${tx('covenant.keep','KEEP (CURRENT)')}</div>` : ''}`;
       btn.onclick = () => {
         if ((G.flowId || 0) !== flow) return;
         G.covenant = cv.id; unlockFeat('covenant_vow');
@@ -4587,12 +4624,12 @@ function relicPanel() {
       btn.innerHTML = `<div class="rlc-ic">${r.ic}</div>
         <div class="rlc-nm">${r.name}</div>
         <div class="rlc-ref">${r.ref}</div>
-        <div class="rlc-ds">${r.desc}</div>`;
+        <div class="rlc-ds">${tx('relic.'+r.id+'.desc',r.desc)}</div>`;
       btn.onclick = () => {
         if ((G.flowId || 0) !== flow) return;
         G.relics.push(r.id); unlockFeat('relic_keeper');
         show('relic-screen', false);
-        toast(`Relic acquired: ${r.ic} ${r.name}`, 2800);
+        toastText(tx('relic.acquired',`Relic acquired: ${r.ic} ${r.name}`,{icon:r.ic,name:r.name}), 2800);
         bloomPulse(1.3, 0.8); godRayPulse(0.18);
         updateRelicHUD();
         res();
@@ -4679,7 +4716,7 @@ function upgradePanel(nextLabel) {
         const c = document.createElement('button'); c.className = 'upc' + (canBuy(u) ? '' : ' cant');
         const cost = u.cost.coin ? `<span class="coin"></span>${u.cost.coin}` : `<span class="armour"></span>${u.cost.armour}`;
         c.innerHTML = `<div class="ic">${u.ic}</div><div class="nm">${u.nm}</div><div class="ds">${tx(u.dsKey,u.ds)}</div><div class="lv">${tx('upgrade.level',`Level ${G.up[u.k]} / ${u.max || 3}`,{level:G.up[u.k],max:u.max || 3})}</div><div class="cost">${G.up[u.k] >= (u.max || 3) ? tx('upgrade.max','MAX') : cost}</div>`;
-        c.onclick = () => { if ((G.flowId || 0) !== flow) return; if (buy(u)) { render(); box.children[UPG.indexOf(u)].classList.add('bought'); } };
+        c.onclick = () => { if ((G.flowId || 0) !== flow) return; if (buy(u)) { const idx = UPG.indexOf(u); render(); const card = box.children[idx]; card.classList.add('bought'); card.focus({ preventScroll: true }); } };
         box.appendChild(c);
       }
     };
@@ -6885,22 +6922,22 @@ function applyBlessing(b){
   else if(b.id==='spoils'){G.coins+=35+G.hordeWave*5;G.armour+=4;}
   else if(b.id==='swift')bm.cd*=.85;
   else if(b.id==='endure'){P.hp=Math.min(STATS().maxHp,P.hp+STATS().maxHp*.18);G.spirit=Math.min(100,G.spirit+40);}
-  toast(`<b>${b.icon} ${b.name}</b><br>${b.desc}`,2600);soundCaption('caption.blessing',{name:b.name});announceSr('announce.blessing',{name:b.name});SFX.buy();trackGrowth('blessing_choice',{id:b.id,wave:G.hordeWave});
+  toast(`<b>${b.icon} ${b.name}</b><br>${tx('blessing.'+b.id+'.desc',b.desc)}`,2600);soundCaption('caption.blessing',{name:b.name});announceSr('announce.blessing',{name:b.name});SFX.buy();trackGrowth('blessing_choice',{id:b.id,wave:G.hordeWave});
 }
 function blessingPanel(){
   const flow=G.flowId||0;return new Promise(res=>{
     const picks=blessingChoices(G.endlessSeed,G.hordeWave,G.blessings||[]);
     $('blessing-title').textContent=tx('endless.chooseBlessing','CHOOSE A BLESSING');
-    $('blessing-sub').textContent=`${tx('endless.wave','Wave '+G.hordeWave,{wave:G.hordeWave})} cleared · ${tx('endless.score','Score')} ${endlessScore().toLocaleString()} · Choose 1 of 3`;
+    $('blessing-sub').textContent=tx('blessing.clearedSub',`${tx('endless.wave','Wave '+G.hordeWave,{wave:G.hordeWave})} cleared · ${tx('endless.score','Score')} ${endlessScore().toLocaleString()} · Choose 1 of 3`,{wave:tx('endless.wave','Wave '+G.hordeWave,{wave:G.hordeWave}),score:tx('endless.score','Score'),scoreValue:endlessScore().toLocaleString()});
     $('extract-row').style.display='none';const box=$('blessing-cards');box.innerHTML='';
-    picks.forEach(b=>{const btn=document.createElement('button');btn.className='cvc';btn.innerHTML=`<div class="cvc-ic">${b.icon}</div><div class="cvc-nm">${b.name}</div><div class="cvc-verse">${b.ref}</div><div class="cvc-ds">${b.desc}</div>`;btn.onclick=()=>{if((G.flowId||0)!==flow)return;show('blessing-screen',false);applyBlessing(b);res(b)};box.appendChild(btn)});
+    picks.forEach(b=>{const btn=document.createElement('button');btn.className='cvc';btn.innerHTML=`<div class="cvc-ic">${b.icon}</div><div class="cvc-nm">${b.name}</div><div class="cvc-verse">${b.ref}</div><div class="cvc-ds">${tx('blessing.'+b.id+'.desc',b.desc)}</div>`;btn.onclick=()=>{if((G.flowId||0)!==flow)return;show('blessing-screen',false);applyBlessing(b);res(b)};box.appendChild(btn)});
     show('blessing-screen');if(BOT)after(700,()=>box.firstChild&&box.firstChild.click());
   });
 }
 function extractionPanel(){
   const flow=G.flowId||0;return new Promise(res=>{
-    $('blessing-title').textContent='EXTRACT OR STAND?';
-    $('blessing-sub').textContent=`Champion wave cleared. Extract now for +${(1500+G.hordeWave*250).toLocaleString()} honour, or risk the run for a greater record.`;
+    $('blessing-title').textContent=tx('endless.extractTitle','EXTRACT OR STAND?');
+    $('blessing-sub').textContent=tx('endless.extractSub',`Champion wave cleared. Extract now for +${(1500+G.hordeWave*250).toLocaleString()} honour, or risk the run for a greater record.`,{bonus:(1500+G.hordeWave*250).toLocaleString()});
     $('blessing-cards').innerHTML='';$('extract-row').style.display='flex';$('extract-row').setAttribute('aria-label',tx('endless.extractPrompt','Extract now with honour, or stand and risk it for greater glory?'));announceSrText(tx('endless.extractPrompt','Extract now with honour, or stand and risk it for greater glory?'));show('blessing-screen');
     $('btn-extract').onclick=()=>{if((G.flowId||0)!==flow)return;show('blessing-screen',false);res(true)};
     $('btn-stand').onclick=()=>{if((G.flowId||0)!==flow)return;show('blessing-screen',false);res(false)};
@@ -6962,28 +6999,28 @@ function finishEndless(extracted){
   const name=SAVE.growth.playerName||SAVE.growth.groupName||'You';const prev=(SAVE.growth.groupScores||[]).find(r=>r.name===name);SAVE.growth.groupScores=sortGroupScores([...(SAVE.growth.groupScores||[]).filter(r=>r.name!==name),(prev&&prev.score>=score?prev:{name,score,wave:G.hordeWave})]);writeSave();
   trackGrowth(extracted?'endless_extract':'endless_death',{mode:G.endlessMode,wave:G.hordeWave,kills:G.kills,score,seconds:endlessSeconds(),parries:G.parries||0});
   $('hud').classList.add('hidden');$('touch').classList.add('hidden');
-  const rank=getHordeRank(G.kills);$('ho-rank').textContent=extracted?'EXTRACTED WITH HONOUR':rank.title;$('ho-title').textContent=extracted?'The Mighty Men Stand Down':'The Sword Rested Not';
+  const rank=getHordeRank(G.kills);$('ho-rank').textContent=extracted?tx('endless.extractedRank','EXTRACTED WITH HONOUR'):rank.title;$('ho-title').textContent=extracted?tx('endless.extractedTitle','The Mighty Men Stand Down'):tx('endless.fallenTitle','The Sword Rested Not');
   $('ho-verse').innerHTML=`“Saul hath slain his thousands, and David his ten thousands.”<span>${rank.verse}</span>`;
-  const target=G.challengeTarget?`<span>Challenge target <b>${G.challengeTarget.score.toLocaleString()}</b></span><span>${score>G.challengeTarget.score?'✓ CHALLENGE BEATEN':'Challenge stands'}</span>`:'';
-  $('ho-stats').innerHTML=`<span>Mode <b>${G.endlessMode==='daily'?'Daily Trial · '+variantName(endlessVariant(G.endlessVariant)):G.endlessMode==='weekly'?'Weekly Boss':variantName(endlessVariant(G.endlessVariant))}</b></span>${prevBest>0&&score>prevBest?`<span><b>${tx('endless.newRecord','NEW RECORD!')}</b></span>`:''}<span>Variant best <b>${(SAVE.growth.variantBest[G.endlessVariant]||0).toLocaleString()}</b></span><span>${tx('endless.score','Score')} <b>${score.toLocaleString()}</b></span><span aria-label="${tx('endless.wave','Wave '+G.hordeWave,{wave:G.hordeWave})}">Wave <b>${G.hordeWave}</b></span><span aria-label="${tx('endless.seconds',endlessSeconds()+' seconds',{seconds:endlessSeconds()})}">Time <b>${Math.floor(endlessSeconds()/60)}:${String(endlessSeconds()%60).padStart(2,'0')}</b></span><span aria-label="${tx('endless.kills','Enemies defeated')} ${G.kills}">Kills <b>${G.kills}</b></span><span aria-label="${tx('endless.parries','Parries')} ${G.parries||0}">Perfect parries <b>${G.parries||0}</b></span><span>${tx('endless.personalBest','Personal best')} <b>${SAVE.growth.bestScore.toLocaleString()}</b></span>${target}`;
+  const target=G.challengeTarget?`<span>${tx('endless.challengeTarget','Challenge target')} <b>${G.challengeTarget.score.toLocaleString()}</b></span><span>${score>G.challengeTarget.score?tx('endless.challengeBeaten','✓ CHALLENGE BEATEN'):tx('endless.challengeStands','Challenge stands')}</span>`:'';
+  $('ho-stats').innerHTML=`<span>${tx('endless.mode','Mode')} <b>${G.endlessMode==='daily'?tx('endless.dailyTrial','Daily Trial')+' · '+variantName(endlessVariant(G.endlessVariant)):G.endlessMode==='weekly'?tx('endless.weeklyBoss','Weekly Boss'):variantName(endlessVariant(G.endlessVariant))}</b></span>${prevBest>0&&score>prevBest?`<span><b>${tx('endless.newRecord','NEW RECORD!')}</b></span>`:''}<span>${tx('endless.variantBest','Variant best')} <b>${(SAVE.growth.variantBest[G.endlessVariant]||0).toLocaleString()}</b></span><span>${tx('endless.score','Score')} <b>${score.toLocaleString()}</b></span><span aria-label="${tx('endless.wave','Wave '+G.hordeWave,{wave:G.hordeWave})}">${tx('endless.waveLabel','Wave')} <b>${G.hordeWave}</b></span><span aria-label="${tx('endless.seconds',endlessSeconds()+' seconds',{seconds:endlessSeconds()})}">${tx('endless.time','Time')} <b>${Math.floor(endlessSeconds()/60)}:${String(endlessSeconds()%60).padStart(2,'0')}</b></span><span aria-label="${tx('endless.kills','Enemies defeated')} ${G.kills}">${tx('endless.killsLabel','Kills')} <b>${G.kills}</b></span><span aria-label="${tx('endless.parries','Parries')} ${G.parries||0}">${tx('endless.parriesLabel','Perfect parries')} <b>${G.parries||0}</b></span><span>${tx('endless.personalBest','Personal best')} <b>${SAVE.growth.bestScore.toLocaleString()}</b></span>${target}`;
   show('horde-over-screen');announceSr('announce.endlessOver',{score:score.toLocaleString(),wave:G.hordeWave});extracted?SFX.win&&SFX.win():SFX.lose&&SFX.lose();renderGrowthSummary();
 }
 function handleEndlessDefeat(){finishEndless(false)}
 function makeRecordCard(){
   const c=document.createElement('canvas');c.width=720;c.height=1280;const x=c.getContext('2d');const g=x.createLinearGradient(0,0,0,1280);g.addColorStop(0,'#2a1607');g.addColorStop(.55,'#6b2d12');g.addColorStop(1,'#090403');x.fillStyle=g;x.fillRect(0,0,720,1280);
-  x.strokeStyle='#e8c47a';x.lineWidth=8;x.strokeRect(36,36,648,1208);x.textAlign='center';x.fillStyle='#ffe2a0';x.font='700 44px Georgia';x.fillText('ELAH WARRIOR',360,130);x.font='700 58px Georgia';x.fillText('MIGHTY MEN',360,225);x.fillText(G.endlessMode==='weekly'?'WEEKLY BOSS':G.endlessMode==='daily'?'DAILY TRIAL':endlessVariant(G.endlessVariant).short,360,295);
+  x.strokeStyle='#e8c47a';x.lineWidth=8;x.strokeRect(36,36,648,1208);x.textAlign='center';x.fillStyle='#ffe2a0';x.font='700 44px Georgia';x.fillText('ELAH WARRIOR',360,130);x.font='700 58px Georgia';x.fillText(tx('share.mightyMen','MIGHTY MEN'),360,225);x.fillText(G.endlessMode==='weekly'?tx('share.weeklyBoss','WEEKLY BOSS'):G.endlessMode==='daily'?tx('share.dailyTrial','DAILY TRIAL'):variantName(endlessVariant(G.endlessVariant)),360,295);
   x.fillStyle='#fff4d6';x.font='700 118px system-ui';x.fillText(endlessScore(!!G.extracted).toLocaleString(),360,500);x.font='700 34px system-ui';x.fillText(tx('endless.score','Score').toUpperCase(),360,555);
-  x.font='600 38px system-ui';x.fillText(`${tx('endless.wave','Wave '+G.hordeWave,{wave:G.hordeWave})} · ${G.kills} kills`,360,665);x.fillText(`${Math.floor(endlessSeconds()/60)}:${String(endlessSeconds()%60).padStart(2,'0')} survived · ${G.parries||0} parries`,360,725);
-  x.font='italic 34px Georgia';x.fillText('“David his ten thousands.”',360,865);x.font='600 26px system-ui';x.fillText('1 Samuel 18:7',360,915);x.font='700 36px system-ui';x.fillText('CAN YOU STAND LONGER?',360,1060);x.font='24px system-ui';x.fillText(G.endlessMode==='daily'?'Daily Trial · same seed for everyone':'Challenge a friend in ELAH',360,1120);
+  x.font='600 38px system-ui';x.fillText(`${tx('endless.wave','Wave '+G.hordeWave,{wave:G.hordeWave})} · ${tx('share.kills',G.kills+' kills',{kills:G.kills})}`,360,665);x.fillText(tx('share.survived',`${Math.floor(endlessSeconds()/60)}:${String(endlessSeconds()%60).padStart(2,'0')} survived · ${G.parries||0} parries`,{time:`${Math.floor(endlessSeconds()/60)}:${String(endlessSeconds()%60).padStart(2,'0')}`,parries:G.parries||0}),360,725);
+  x.font='italic 34px Georgia';x.fillText('“David his ten thousands.”',360,865);x.font='600 26px system-ui';x.fillText('1 Samuel 18:7',360,915);x.font='700 36px system-ui';x.fillText(tx('share.standLonger','CAN YOU STAND LONGER?'),360,1060);x.font='24px system-ui';x.fillText(G.endlessMode==='daily'?tx('share.dailySeed','Daily Trial · same seed for everyone'):tx('share.challengeFriend','Challenge a friend in ELAH'),360,1120);
   return c;
 }
 async function shareRecordCard(){
   const canvas=makeRecordCard();const blob=await new Promise(r=>canvas.toBlob(r,'image/png'));const file=new File([blob],'elah-last-stand-record.png',{type:'image/png'});
   trackGrowth('share_record',{score:endlessScore(!!G.extracted)});
-  if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:'ELAH Mighty Men: Last Stand',text:`I scored ${endlessScore(!!G.extracted).toLocaleString()} in ${endlessVariant(G.endlessVariant).name}. Can you stand longer? ${challengeLink()}`});return;}
+  if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:'ELAH Mighty Men: Last Stand',text:tx('share.text',`I scored ${endlessScore(!!G.extracted).toLocaleString()} in ${endlessVariant(G.endlessVariant).name}. Can you stand longer? ${challengeLink()}`,{score:endlessScore(!!G.extracted).toLocaleString(),variant:variantName(endlessVariant(G.endlessVariant)),link:challengeLink()})});return;}
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=file.name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);toastText(tx('toast.recordCardDownloaded','Record card downloaded — share it on WhatsApp Status.'),3500);
 }
-async function copyChallenge(){const text=`ELAH challenge: beat my ${endlessScore(!!G.extracted).toLocaleString()} in ${endlessVariant(G.endlessVariant).name}. ${challengeLink()}`;trackGrowth('copy_challenge',{score:endlessScore(!!G.extracted)});try{await navigator.clipboard.writeText(text);toastText(tx('toast.challengeCopied','Challenge link copied.'),3000);}catch{toastText(tx('toast.challengeCopyManual','Copy blocked — open Live-Ops and paste a friend challenge there, or try COPY CHALLENGE again.'),4200);}}
+async function copyChallenge(){const text=tx('share.challengeText',`ELAH challenge: beat my ${endlessScore(!!G.extracted).toLocaleString()} in ${endlessVariant(G.endlessVariant).name}. ${challengeLink()}`,{score:endlessScore(!!G.extracted).toLocaleString(),variant:variantName(endlessVariant(G.endlessVariant)),link:challengeLink()});trackGrowth('copy_challenge',{score:endlessScore(!!G.extracted)});try{await navigator.clipboard.writeText(text);toastText(tx('toast.challengeCopied','Challenge link copied.'),3000);}catch{toastText(tx('toast.challengeCopyManual','Copy blocked — open Live-Ops and paste a friend challenge there, or try COPY CHALLENGE again.'),4200);}}
 let _betaReportId=null;
 function betaReportId(){if(!_betaReportId){const n=new Date();_betaReportId=`${n.getFullYear()}${String(n.getMonth()+1).padStart(2,'0')}${String(n.getDate()).padStart(2,'0')}-${String(n.getHours()).padStart(2,'0')}${String(n.getMinutes()).padStart(2,'0')}-${Math.random().toString(36).slice(2,6).toUpperCase()}`;}return _betaReportId;}
 function betaDiagnostics(){
@@ -7110,7 +7147,7 @@ function applyLanguage(){
   setI('set-autolock-label','settings.autoLock');setI('set-autolock-note','settings.autoLockNote');
   setI('lo-title','liveops.title');setI('lo-progress-title','liveops.progressTitle');setI('lo-rank-label','liveops.yourRank');setI('lo-close','liveops.returnBattle');
   setI('feats-title','feats.title');setI('feats-close','feats.close');
-  setI('upgrade-title','upgrade.title');setI('upgrade-spend','upgrade.spend');
+  setI('upgrade-title','upgrade.title');setI('upgrade-spend','upgrade.spend');setI('covenant-title','covenant.title');setI('covenant-sub','covenant.sub');setI('relic-title','relic.title');setI('relic-sub','relic.sub');setI('relic-skip','relic.skip');
   if($('btn-liveops'))$('btn-liveops').textContent='📜 '+seasonFor().name.toUpperCase();
   renderRemap();renderPadRemap();renderSettings();
   const skip=$('story-skip');if(skip)skip.textContent=i18n(lang,'prompt.tapToSkip');
@@ -7789,7 +7826,7 @@ function openSettings(from, setup = false) { setFrom = from; settingsSetup = !!s
 $('btn-settings').onclick = () => { audioInit(); openSettings('menu'); };
 $('btn-psettings').onclick = () => openSettings('paused');
 if($('btn-pause-report'))$('btn-pause-report').onclick=()=>{openSettings('paused');const bb=$('beta-box');if(bb){bb.open=true;renderDiagnostics();const fb=$('beta-feedback');if(fb)fb.focus();}};
-$('set-done').onclick = () => { padRemapListening = null; remapListening = null; if (settingsSetup) { SETTINGS.setupDone = true; settingsSetup = false; const banner = $('setup-banner'); if (banner) banner.hidden = true; saveSettings(); } show('settings', false); show(setFrom); };
+$('set-done').onclick = () => { padRemapListening = null; remapListening = null; if (settingsSetup) { SETTINGS.setupDone = true; settingsSetup = false; const banner = $('setup-banner'); if (banner) banner.hidden = true; saveSettings(); } show(setFrom); show('settings', false); }; // opener visible before restore
 document.querySelectorAll('#set-q button').forEach(b => b.onclick = () => { SETTINGS.q = b.dataset.q; saveSettings(); renderSettings(); });
 $('set-apply').onclick = () => { location.reload(); };
 $('set-music').oninput = (e) => { SETTINGS.music = e.target.value / 100; saveSettings(); if (AU.musicOut) AU.musicOut.gain.value = SETTINGS.music; };
@@ -7836,8 +7873,8 @@ const bImport = $('set-import-save'); if (bImport) bImport.onclick = importSave;
 const bImportPaste = $('set-import-paste'); if (bImportPaste) bImportPaste.onclick = () => importSaveText(($('save-paste') && $('save-paste').value) || '');
 $('set-narr').onclick = () => { if (!NARRATOR_RECORDINGS_AVAILABLE) return; SETTINGS.narr = !SETTINGS.narr; saveSettings(); if (!SETTINGS.narr) narrStop(); renderSettings(); };
 const eraseAllElahData=()=>{for(const store of [localStorage,sessionStorage]){try{for(let i=store.length-1;i>=0;i--){const k=store.key(i);if(k&&/^elah(?:[-_]|$)/.test(k))store.removeItem(k);}}catch(e){}}};
-if($('set-erase-all'))$('set-erase-all').onclick=async()=>{if(!(await confirmDialog({titleKey:'settings.eraseAll',titleFallback:'ERASE ALL DATA ON THIS DEVICE',textKey:'settings.eraseConfirm',textFallback:'Erase ALL ELAH data on this device, including progress, settings, names and block/mute lists? Export a save first if needed. This cannot be undone.',okKey:'settings.eraseAll',okFallback:'ERASE ALL DATA ON THIS DEVICE'})))return;eraseAllElahData();location.href=location.pathname;};
-$('btn-reset').onclick = async e => { e.preventDefault(); if (!(await confirmDialog({titleKey:'menu.resetProgress',titleFallback:'Reset progress',textKey:'menu.resetConfirm',textFallback:'Reset all saved progress? Export a backup first if you may want it back. Choose Cancel to open Save Backup. This cannot be undone.',okKey:'menu.resetProgress',okFallback:'Reset progress'}))) { openSettings('menu'); const ex=$('set-export-save'); if(ex){ex.scrollIntoView({block:'center'});ex.focus();} return; } try { for (const k of [SAVE_KEY, SAVE_KEY_V1, SAVE_KEY + '-backup-before-import', SAVE_KEY + '-quarantine']) localStorage.removeItem(k); } catch (e) { } location.href = location.pathname; };
+if($('set-erase-all'))$('set-erase-all').onclick=async()=>{if(!(await confirmDialog({titleKey:'settings.eraseAll',titleFallback:'ERASE ALL DATA ON THIS DEVICE',textKey:'settings.eraseConfirm',textFallback:'Erase ALL ELAH data on this device, including progress, settings, names and block/mute lists? Export a save first if needed. This cannot be undone.',okKey:'settings.eraseAll',okFallback:'ERASE ALL DATA ON THIS DEVICE'})))return;eraseAllElahData();try{localStorage.setItem('elah-erase-epoch',String(Date.now()));}catch(e){}location.href=location.pathname;};
+$('btn-reset').onclick = async e => { e.preventDefault(); if (!(await confirmDialog({titleKey:'menu.resetProgress',titleFallback:'Reset progress',textKey:'menu.resetConfirm',textFallback:'Reset all saved progress? Export a backup first if you may want it back. Choose Cancel to open Save Backup. This cannot be undone.',okKey:'menu.resetProgress',okFallback:'Reset progress'}))) { openSettings('menu'); const ex=$('set-export-save'); if(ex){ex.scrollIntoView({block:'center'});ex.focus();} return; } try { for (const k of [SAVE_KEY, SAVE_KEY_V1, SAVE_KEY + '-backup-before-import']) localStorage.removeItem(k); for (let i=localStorage.length-1;i>=0;i--){const k=localStorage.key(i);if(k&&k.startsWith(SAVE_KEY+'-quarantine'))localStorage.removeItem(k);} } catch (e) { } location.href = location.pathname; };
 
 // QA hook
 window.__elah = { G, camera, scene, version:BUILD_VERSION, settings:()=>SETTINGS, errors:()=>ERROR_RING.slice(), diagnostics: () => betaDiagnostics(), session: () => sessionLine(true), input: () => ({ x: IN.x, y: IN.y, kx: IN.kx, ky: IN.ky, push: !!pushHeld(), pushLatch: !!IN.pushLatch, sprint: !!sprintHeld(), sprintLatch: !!IN.sprintLatch, attackHeld: attackHeld(), yaw: CAM.yaw, pitchOff: CAM.pitchOff || 0 }), gyro: () => (typeof GYRO !== 'undefined' ? { active: !!GYRO.active, listening: !!GYRO.listening, permission: GYRO.permission, baseGamma: GYRO.baseGamma } : null), overlay: () => BOOK2_OVERLAY ? { terrain: BOOK2_OVERLAY.userData.terrain, stats: BOOK2_OVERLAY.userData.stats, hazardZones: BOOK2_OVERLAY.userData.hazardZones } : null, growth: () => ({ mode:G.endlessMode, variant:G.endlessVariant, nonCombat:!!G.nonCombat, seed:G.endlessSeed, wave:G.hordeWave, score:typeof endlessScore==='function'?endlessScore(!!G.extracted):0, challenge:typeof currentChallenge==='function'?currentChallenge():null, card:typeof makeRecordCard==='function'?(()=>{const c=makeRecordCard();return {w:c.width,h:c.height,data:c.toDataURL('image/png').length}})():null, save:SAVE.growth, objective:G.objective||null, perf:perfSummary(G.frameMs||[]) }), get calls() { G.wantCalls = true; return G.calls || null; }, get quality() { return QUALITY; }, bindStats() { let a = null; BASE.traverse(o => { if (o.isSkinnedMesh && o.name === 'SuperHero_Male') a = o.geometry.attributes.aBind; }); const rows = {}; for (let i = 0; i < a.count; i++) { const y = a.getY(i), z = a.getZ(i), x = a.getX(i); if (y < 1.45 || Math.abs(x) > 0.12) continue; const k = y.toFixed(2); const r = rows[k] || (rows[k] = { zmax: -9, zmin: 9, xmax: 0, n: 0 }); r.zmax = Math.max(r.zmax, z); r.zmin = Math.min(r.zmin, z); r.xmax = Math.max(r.xmax, Math.abs(x)); r.n++; } return rows; }, faceshot(kind, look, sc) {
@@ -9562,10 +9599,8 @@ async function initMultiplayerUI() {
 
   if (btnReady) {
     btnReady.onclick = () => {
-      btnReady.classList.toggle('gold');
-      const isRdy = btnReady.classList.contains('gold');
-      btnReady.textContent = isRdy ? '✓ READY' : 'READY';
-      NET.updateLobby({ ready: isRdy });
+      const me = NET.room && NET.room.players.find(p => p.id === NET.playerId);
+      NET.updateLobby({ ready: !(me && me.ready) }); // snapshot reconciles the button
     };
   }
 
@@ -9997,6 +10032,16 @@ function renderLobbyView(room) {
   const btnStart = $('mp-btn-start');
   if (btnStart) {
     btnStart.style.display = NET.isHost ? 'inline-block' : 'none';
+    btnStart.disabled = !(NET.isHost && room.players.every(p => p.connected && p.ready) &&
+      (room.mode !== 'pvp' || room.players.length >= 2));
+  }
+  const btnReady = $('mp-btn-ready');
+  if (btnReady) {
+    const me = room.players.find(p => p.id === NET.playerId);
+    const isRdy = !!(me && me.ready);
+    btnReady.classList.toggle('gold', isRdy);
+    btnReady.textContent = isRdy ? '✓ READY' : 'READY';
+    btnReady.setAttribute('aria-pressed', String(isRdy));
   }
 }
 
@@ -10971,7 +11016,7 @@ function buildAdullam() {
     {
       id: 'table',
       name: 'WAR MAP OF CANAAN',
-      desc: 'Select and launch an unlocked campaign battle across the Holy Land.',
+      desc: tx('adullam.zone.table.desc','Select and launch an unlocked campaign battle across the Holy Land.'),
       pos: new THREE.Vector3(-6, 0, -4.5),
       dist: 3.2,
       action: () => { show('title'); renderTitle(); }
@@ -10979,7 +11024,7 @@ function buildAdullam() {
     {
       id: 'altar',
       name: 'ANOINTING STONE',
-      desc: 'Forge bronze armor and upgrade divine abilities.',
+      desc: tx('adullam.zone.altar.desc','Forge bronze armor and upgrade divine abilities.'),
       pos: new THREE.Vector3(0, 0, -9.5),
       dist: 3.0,
       action: async () => { await upgradePanel({key:'upgrade.returnCave',fallback:'RETURN TO CAVE'}); }
@@ -10987,7 +11032,7 @@ function buildAdullam() {
     {
       id: 'ark',
       name: 'COVENANT SHRINE',
-      desc: 'Commune with the Almighty and choose your active covenant vow.',
+      desc: tx('adullam.zone.ark.desc','Commune with the Almighty and choose your active covenant vow.'),
       pos: new THREE.Vector3(-8, 0, 5.5),
       dist: 3.2,
       action: async () => { await covenantPanel(); }
@@ -10995,7 +11040,7 @@ function buildAdullam() {
     {
       id: 'dummy',
       name: 'TRAINING DUMMY (PHILISTINE TARGET)',
-      desc: 'Train Sekiro-style deflection timing, executions, and weapon combos.',
+      desc: tx('adullam.zone.dummy.desc','Train Sekiro-style deflection timing, executions, and weapon combos.'),
       pos: new THREE.Vector3(6.5, 0, -3.5),
       dist: 3.5,
       action: () => {
@@ -11045,18 +11090,18 @@ function buildAdullam() {
     ADULLAM.zones.push({
       id: ad.id,
       name: ad.name,
-      desc: 'Seek wise counsel and spiritual courage.',
+      desc: tx('adullam.advisorDesc','Seek wise counsel and spiritual courage.'),
       pos: ad.pos,
       dist: 2.8,
       action: async () => {
         if (ad.id === 'jael') {
           const chooseJael = await card({
             who: 'JAEL · HEROINE OF THE KENITES',
-            text: '“She put her hand to the nail, and her right hand to the workmen’s hammer; and with the hammer she smote Sisera…”<br><br><b>Weapon:</b> Forged Tent Peg & Workman’s Hammer<br><b>Ability:</b> Lordly Dish of Milk (Area of Effect Sleep)',
+            text: tx('adullam.jaelText','“She put her hand to the nail, and her right hand to the workmen’s hammer; and with the hammer she smote Sisera…”<br><br><b>Weapon:</b> Forged Tent Peg & Workman’s Hammer<br><b>Ability:</b> Lordly Dish of Milk (Area of Effect Sleep)'),
             verse: ad.verse,
             ref: ad.ref,
-            btn: 'WALK IN HER STEPS IN THIS CAVE (PLAY AS JAEL HERE)',
-            btn2: 'AMEN'
+            btn: tx('adullam.jaelBtn','WALK IN HER STEPS IN THIS CAVE (PLAY AS JAEL HERE)'),
+            btn2: tx('adullam.amen','AMEN')
           });
           if (chooseJael) {
             P.remove();
@@ -11073,14 +11118,14 @@ function buildAdullam() {
           who: ad.name,
           verse: ad.verse,
           ref: ad.ref,
-          text: 'David, in this cave the broken and distressed gather to be forged into God’s mightiest army. Stand steadfast.',
-          btn: 'AMEN'
+          text: tx('adullam.counsel','David, in this cave the broken and distressed gather to be forged into God’s mightiest army. Stand steadfast.'),
+          btn: tx('adullam.amen','AMEN')
         });
       }
     });
   }
 
-  toast('WELCOME TO THE CAVE OF ADULLAM · SANCTUM OF THE MIGHTY', 3500); unlockFeat('adullam_sanctum');
+  toastText(tx('adullam.welcome','WELCOME TO THE CAVE OF ADULLAM · SANCTUM OF THE MIGHTY'), 3500); unlockFeat('adullam_sanctum');
 }
 
 // Update loop for Adullam Hub
@@ -11102,7 +11147,7 @@ function updateAdullam(dt) {
   const textEl = $('hp-text');
   if (nearZone) {
     promptEl.classList.remove('hidden');
-    textEl.textContent = nearZone.name;
+    textEl.textContent = ['table','altar','ark','dummy'].includes(nearZone.id) ? tx('adullam.zone.'+nearZone.id+'.name',nearZone.name) : nearZone.name;
     const hpKey = promptEl.querySelector('.hp-key'); if (hpKey) hpKey.textContent = SETTINGS.remap.interact.replace('Key', '').replace('Space', '␣').replace('Arrow', '');
     // Handle E key or tap
     if (take('interact') || (IN && IN.q && IN.q.KeyE)) {
@@ -11126,7 +11171,7 @@ function updateAdullam(dt) {
       if (!d.warned) {
         d.warned = true;
         flashAt(d.pos.clone().setY(2.0), 1.2, 0.25, 0xffd700);
-        dmgText(d.pos.clone().setY(2.4), 'PARRY NOW!', 'parry');
+        dmgText(d.pos.clone().setY(2.4), tx('adullam.parryNow','PARRY NOW!'), 'parry');
       }
     } else if (d.st >= 3.8 && d.st < 4.0) {
       // Swing strike forward
@@ -11174,7 +11219,7 @@ async function enterAdullam(fromWin = false) {
   G.phase = 'adullam';
   $('hud').classList.remove('hidden');
   $('boss-wrap').classList.add('hidden');
-  $('wave').textContent = 'SANCTUM · CAVE OF ADULLAM (1 SAMUEL 22:1)';
+  $('wave').textContent = tx('adullam.sanctum','SANCTUM · CAVE OF ADULLAM (1 SAMUEL 22:1)');
   updateRelicHUD && updateRelicHUD();
 
   // ── First-visit: cinematic pull to the Anointing Stone + Forge card ──
@@ -11196,11 +11241,11 @@ async function enterAdullam(fromWin = false) {
 
     // Scripture card — The Forge of Israel
     await card({
-      who: 'THE FORGE OF ISRAEL',
+      who: tx('adullam.forgeWho','THE FORGE OF ISRAEL'),
       verse: '"And David took the gold that was brought to him… and brought it to Jerusalem. And Hiram was full of wisdom and understanding and cunning to work all works in brass. And he came to king Solomon, and wrought all his work."',
       ref: '1 Kings 7:13–14 (KJV)',
-      text: 'The Anointing Stone holds the spoils of Elah. Spend your coins and armour shards to forge bronze armour, strengthen your sling, and temper your staff. Each upgrade carries into every battle.',
-      btn: '⚒️ FORGE YOUR WEAPONS'
+      text: tx('adullam.forgeText','The Anointing Stone holds the spoils of Elah. Spend your coins and armour shards to forge bronze armour, strengthen your sling, and temper your staff. Each upgrade carries into every battle.'),
+      btn: tx('adullam.forgeBtn','⚒️ FORGE YOUR WEAPONS')
     });
 
     // Clear cinematic, let player roam

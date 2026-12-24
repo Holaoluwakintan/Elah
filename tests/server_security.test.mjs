@@ -24,6 +24,7 @@ function makeBundle(t, { qaStripped = true, gameJs = 'const BOT = false; // stri
     'index.html': '<!doctype html><title>ELAH fixture</title>',
     'js/game.js': gameJs,
     'js/features.js': 'const devOnline = false; // stripped\n',
+    'sw.js': 'const CACHE = "fixture";\n',
   };
   for (const [rel, body] of Object.entries(files)) {
     fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
@@ -31,6 +32,7 @@ function makeBundle(t, { qaStripped = true, gameJs = 'const BOT = false; // stri
   }
   const manifest = {
     name: 'elah-warrior', version: '0.0.0-fixture', realismIncluded: false, qaStripped,
+    totalBytes: Object.values(files).reduce((n,b)=>n+Buffer.byteLength(b),0),
     files: Object.entries(files).map(([rel, body]) => ({
       path: rel, bytes: Buffer.byteLength(body),
       sha256: crypto.createHash('sha256').update(body).digest('hex'),
@@ -331,6 +333,8 @@ test('websocket requires origin + session; relay is allowlisted and names are se
   assert.equal(chat.name, 'Alice');
   assert.equal(chat.text, 'hello <script>alert(1)</script>'); // data; client renders via textContent
 
+  b.send({ type: 'update_lobby', ready: true });
+  await a.waitFor(m => m.type === 'lobby_updated');
   // Oversized damage / invalid state rejected.
   a.send({ type: 'start_game' });
   await b.waitFor(m => m.type === 'game_started');
@@ -421,7 +425,7 @@ test('missing or unstripped public bundle fails closed, never falls back to sour
   assert.equal((await rawGet(missing, '/js/game.js')).status, 503);
   const health = await rawGet(missing, '/healthz');
   assert.equal(health.status, 503);
-  assert.deepEqual(JSON.parse(health.body), { ok: false, online: true });
+  assert.deepEqual(JSON.parse(health.body), { ok: false, online: false }); // unverified bundle closes online too
 
   // A bundle whose manifest admits QA gates were retained (--dev-qa build).
   const devQa = await startApp(t, { staticDir: makeBundle(t, { qaStripped: false }) });
@@ -440,6 +444,41 @@ test('missing or unstripped public bundle fails closed, never falls back to sour
   const app = createElahServer({ config: { dataDir }, log: { log() {}, error() {}, warn() {} } });
   assert.ok(app.staticRoot.endsWith(path.join('elah-warrior', 'dist-web')) || app.staticRoot.endsWith('dist-web'), app.staticRoot);
   await app.shutdown();
+});
+
+test('public bundle verification is exact: tamper, extra and symlink fail closed', async t => {
+  const tamperedDir = makeBundle(t);
+  fs.writeFileSync(path.join(tamperedDir, 'index.html'), '<title>tampered</title>');
+  const tampered = await startApp(t, { staticDir: tamperedDir });
+  assert.equal(tampered.app.staticReady, false);
+  assert.equal((await rawGet(tampered, '/')).status, 503);
+
+  const extraDir = makeBundle(t);
+  fs.writeFileSync(path.join(extraDir, 'js/evil.js'), 'globalThis.evil=1');
+  const extra = await startApp(t, { staticDir: extraDir });
+  assert.equal(extra.app.staticReady, false);
+
+  const linkDir = makeBundle(t);
+  fs.rmSync(path.join(linkDir, 'sw.js'));
+  fs.symlinkSync(path.join(linkDir, 'js/game.js'), path.join(linkDir, 'sw.js'));
+  const linked = await startApp(t, { staticDir: linkDir });
+  assert.equal(linked.app.staticReady, false, 'same-content symlink replacement must not pass');
+});
+
+test('dev static aliases cannot bypass provenance gates or crash on extension', async t => {
+  const root = new URL('../', import.meta.url).pathname;
+  const alias = path.join(root, 'assets/__elah_alias_test__.js');
+  const note = path.join(root, 'assets/__elah_note_test__.js');
+  for (const f of [alias, note]) fs.rmSync(f, { force: true });
+  fs.symlinkSync(path.join(root, 'js/realism.js'), alias);
+  fs.symlinkSync(path.join(root, 'audio/narration/narrator_script.txt'), note);
+  t.after(() => { for (const f of [alias, note]) fs.rmSync(f, { force: true }); });
+  const ctx = await startApp(t, { staticDir: '', devSource: true, realismDev: false });
+  assert.equal((await rawGet(ctx, '/assets/__elah_alias_test__.js')).status, 404,
+    'real path js/realism.js must re-run the provenance gate');
+  assert.equal((await rawGet(ctx, '/assets/__elah_note_test__.js')).status, 404,
+    'unknown real extension must 404, not crash on Content-Type');
+  assert.equal((await rawGet(ctx, '/js/features.js')).status, 200, 'server stays up');
 });
 
 test('leaderboard covers all 36 chapters (Books II-III run token + score)', async t => {
@@ -521,4 +560,34 @@ test('corrupt moderation store fails the score API closed (503)', async t => {
   assert.equal((await api(ctx, 'POST', '/api/session', { body: {} })).res.status, 503);
   assert.equal((await api(ctx, 'POST', '/api/runs', { body: { level: 1 } })).res.status, 503);
   assert.equal((await api(ctx, 'GET', '/api/leaderboard')).res.status, 503);
+});
+
+test('trust proxy: spoofed first XFF cannot rotate limiter; origin needs configured host', async t => {
+  const ctx = await startApp(t, { trustProxy: true, sessionRateLimit: 2, publicOrigin: 'https://play.example' });
+  // Evil Origin + evil Host against configured public origin: refused.
+  const evil = await api(ctx, 'POST', '/api/session', { body: {}, origin: 'https://evil.example', headers: { Host: 'evil.example' } });
+  assert.equal(evil.res.status, 403);
+  assert.notEqual(evil.res.headers.get('access-control-allow-origin'), 'https://evil.example');
+  // http scheme for https public origin refused.
+  const httpOrigin = await api(ctx, 'POST', '/api/session', { body: {}, origin: 'http://play.example' });
+  assert.equal(httpOrigin.res.status, 403);
+  // Appending-proxy chain: rotating spoofed first entry, constant real
+  // client second — limiter identity stays the real client.
+  for (let i = 0; i < 2; i++) {
+    const r = await api(ctx, 'POST', '/api/session', {
+      body: {}, origin: 'https://play.example',
+      headers: { 'X-Forwarded-For': `10.0.0.${i + 1}, 203.0.113.7`, 'X-Forwarded-Proto': 'http, https' },
+    });
+    assert.equal(r.res.status, 200);
+    assert.match(r.setCookie || '', /Secure/, 'trusted proto chain yields Secure cookie');
+  }
+  const third = await api(ctx, 'POST', '/api/session', {
+    body: {}, origin: 'https://play.example',
+    headers: { 'X-Forwarded-For': '10.9.9.9, 203.0.113.7' },
+  });
+  assert.equal(third.res.status, 429, 'spoof rotation does not bypass');
+  // Invalid allowlist entries are dropped at config load.
+  const cfg = envConfig({ ELAH_ALLOWED_ORIGINS: 'https://ok.example,https://bad.example/,*,null,https://x.example/path', ELAH_PUBLIC_ORIGIN: 'https://play.example/' });
+  assert.deepEqual(cfg.allowedOrigins, ['https://ok.example']);
+  assert.equal(cfg.publicOrigin, null);
 });

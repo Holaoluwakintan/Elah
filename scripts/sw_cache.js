@@ -22,11 +22,23 @@ function stampSwCache(outDir) {
   const source = fs.readFileSync(swPath, 'utf8');
   if (!source.includes(TOKEN)) throw new Error('sw.js: cache hash token missing');
   const hash = crypto.createHash('sha256');
+  // Hash SW logic itself plus every bundle file (runtime audio/net.js
+  // included), not just precache: a runtime-only or fetch-logic change
+  // must still create a fresh cache instead of serving stale offline.
+  hash.update('sw.js').update('\0').update(source).update('\0');
   for (const rel of precachePaths(source)) {
-    const file = path.join(outDir, rel);
-    if (!fs.existsSync(file)) throw new Error(`sw.js precache file missing from bundle: ${rel}`);
-    hash.update(rel).update('\0').update(fs.readFileSync(file)).update('\0');
+    if (!fs.existsSync(path.join(outDir, rel))) throw new Error(`sw.js precache file missing from bundle: ${rel}`);
   }
+  const walk = (dir, base = '') => {
+    for (const e of fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+      const rel = base ? `${base}/${e.name}` : e.name;
+      if (e.isDirectory()) walk(path.join(dir, e.name), rel);
+      else if (e.isFile() && rel !== 'sw.js' && rel !== 'build-manifest.json') {
+        hash.update(rel).update('\0').update(fs.readFileSync(path.join(dir, e.name))).update('\0');
+      }
+    }
+  };
+  walk(outDir);
   const digest = hash.digest('hex').slice(0, 12);
   const stamped = source.replaceAll(TOKEN, digest);
   fs.writeFileSync(swPath, stamped);

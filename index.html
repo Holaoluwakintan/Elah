@@ -23,7 +23,7 @@
 <script type="importmap">{"imports":{"three":"./vendor/three.module.min.js","three/addons/":"./vendor/addons/"}}</script>
 </head>
 <body>
-<canvas id="c" role="img" aria-label="ELAH WARRIOR 3D game view"></canvas>
+<canvas id="c" tabindex="-1" role="img" aria-label="ELAH WARRIOR 3D game view"></canvas>
 <!-- PWA Install Banner -->
 <div id="pwa-banner" class="pwa-banner hidden">
   <div class="pwa-banner-icon" aria-hidden="true">⚔️</div>
@@ -268,7 +268,7 @@
 <div id="covenant-screen" class="screen" role="dialog" aria-modal="true" aria-labelledby="covenant-title" tabindex="-1">
   <div class="cvhead">
     <div class="cvtitle" id="covenant-title">DIVINE COVENANTS</div>
-    <div class="cvsub">Choose a holy vow to bless your crusade across this realm.</div>
+    <div class="cvsub" id="covenant-sub">Choose a holy vow to bless your crusade across this realm.</div>
   </div>
   <div class="cvcards" id="covenant-cards"></div>
 </div>
@@ -276,7 +276,7 @@
 <div id="relic-screen" class="screen" role="dialog" aria-modal="true" aria-labelledby="relic-title" tabindex="-1">
   <div class="rlhead">
     <div class="rltitle" id="relic-title">SACRED RELIC CLAIMED</div>
-    <div class="rlsub">The fallen have yielded a sacred artifact. Select your relic:</div>
+    <div class="rlsub" id="relic-sub">The fallen have yielded a sacred artifact. Select your relic:</div>
   </div>
   <div class="rlcards" id="relic-cards"></div>
   <button id="relic-skip" class="ghost">FORGO RELIC</button>

@@ -32,6 +32,8 @@ for (let r = 0; r < ROOMS; r++) {
     members[i].ws.send({ type: 'join_room', code: joined.room.code, name: members[i].name, hero: 'benaiah' });
     await members[i].ws.waitFor(m => m.type === 'room_joined');
   }
+  for (let i = 1; i < PER_ROOM; i++) members[i].ws.send({ type: 'update_lobby', ready: true });
+  await members[0].ws.waitFor(m => m.type === 'lobby_updated' && m.room.players.every(p => p.ready));
   members[0].ws.send({ type: 'start_game' });
   await members[0].ws.waitFor(m => m.type === 'server_wave_spawn');
   rooms.push({ code: joined.room.code, members });

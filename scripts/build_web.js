@@ -23,7 +23,7 @@ const excluded = rel => bundleExclusions.excluded(rel, { includeRealismDev: INCL
 const ROOT_FILES = ['index.html', 'style.css', 'credits.html', ...(INCLUDE_REALISM_DEV ? ['realism.html', 'realism.css'] : []), 'sw.js', 'manifest.webmanifest', 'icon.svg', 'og.jpg'];
 const DIRS = ['js', 'audio', 'assets', 'vendor'];
 
-function assertNoSymlink(p, rel) { if (fs.lstatSync(p).isSymbolicLink()) { console.error(`✗ symlink in web bundle source (refusing to follow): ${rel}`); process.exit(1); } }
+function assertNoSymlink(p, rel) { const st = fs.lstatSync(p); if (st.isSymbolicLink()) { console.error(`✗ symlink in web bundle source (refusing to follow): ${rel}`); process.exit(1); } if (!st.isFile() && !st.isDirectory()) { console.error(`✗ special file in web bundle source: ${rel}`); process.exit(1); } }
 function sha256(file) { return crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex'); }
 function listFiles(dir, base = dir) {
   const out = [];
@@ -40,13 +40,23 @@ if (process.argv.includes('--check')) {
   if (!fs.existsSync(manifestPath)) { console.error('✗ dist-web/build-manifest.json missing — run node scripts/build_web.js first'); process.exit(1); }
   const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
   const actual = listFiles(OUT).filter(f => f !== 'build-manifest.json');
-  const expected = manifest.files.map(f => f.path);
+  const expected = (manifest.files || []).map(f => f.path);
   let bad = 0;
+  // --check is the public-bundle gate: a dev-qa / realism-dev build must
+  // not print "verified" here even though its hashes are self-consistent.
+  if (manifest.qaStripped !== true) { console.error('✗ dist-web is not QA-stripped (dev-qa build?)'); bad++; }
+  if (manifest.realismIncluded === true) { console.error('✗ dist-web includes realism dev files'); bad++; }
   if (JSON.stringify(actual) !== JSON.stringify(expected)) { console.error('✗ dist-web file list differs from manifest'); bad++; }
-  for (const f of manifest.files) {
+  let total = 0;
+  for (const f of manifest.files || []) {
     const p = path.join(OUT, f.path);
-    if (!fs.existsSync(p) || sha256(p) !== f.sha256 || fs.statSync(p).size !== f.bytes) { console.error(`✗ hash/size mismatch: ${f.path}`); bad++; }
+    total += f.bytes || 0;
+    let st = null; try { st = fs.lstatSync(p); } catch { /* missing below */ }
+    if (!st || st.isSymbolicLink() || !st.isFile()) { console.error(`✗ not a regular file (symlink/special/missing): ${f.path}`); bad++; continue; }
+    if (bundleExclusions.forbiddenInBundle(f.path)) { console.error(`✗ forbidden file in bundle: ${f.path}`); bad++; }
+    if (sha256(p) !== f.sha256 || st.size !== f.bytes) { console.error(`✗ hash/size mismatch: ${f.path}`); bad++; }
   }
+  if (manifest.totalBytes !== total) { console.error('✗ manifest totalBytes mismatch'); bad++; }
   if (manifest.qaStripped) {
     for (const rel of ['js/game.js', 'js/features.js']) {
       try { assertNoQa(rel, fs.readFileSync(path.join(OUT, rel), 'utf8')); }

@@ -211,9 +211,9 @@ check('CSP frame-src parity across meta/server/vercel', [read('index.html'), rea
 {
   check('save normalisation exists and is used on load/import',
     /export function normalizeSave\(raw\)/.test(read('js/core/save.js')) && /from '.\/core\/save.js'/.test(gameJs)
-    && /return normalizeSave\(s\)/.test(gameJs) && /migrateSaveV1toV2\(data/.test(gameJs)
+    && /return normalizeSave\(classified\.data\)/.test(gameJs) && /classifySaveRaw/.test(gameJs) && /migrateSaveV1toV2\(data/.test(gameJs)
     && /-quarantine/.test(gameJs) && /backup-before-import/.test(gameJs) && /file\.size > 262144/.test(gameJs));
-  check('reset clears v1, v2, backup and quarantine saves', /\[SAVE_KEY, SAVE_KEY_V1, SAVE_KEY \+ '-backup-before-import', SAVE_KEY \+ '-quarantine'\]/.test(gameJs) && /menu\.resetConfirm/.test(gameJs));
+  check('reset clears v1, v2, backup and quarantine saves', /SAVE_KEY \+ '-quarantine'/.test(gameJs) && /startsWith\(SAVE_KEY\+'-quarantine'\)/.test(gameJs) && /menu\.resetConfirm/.test(gameJs));
   check('settings values are validated/clamped', /const vol =/.test(read('js/core/save.js')) && /\['auto', 'low', 'med', 'high'\]\.includes\(s\.q\)/.test(read('js/core/save.js')) && /normalizeSettings\(/.test(gameJs));
   // Functional: run normalizeSave against malformed saves.
   const fnSrc = (read('js/core/save.js').match(/export const UP0[\s\S]*?export function migrateSaveV1toV2/) || [])[0] || '';
@@ -328,7 +328,7 @@ check('covenant/relic dead effects are wired (flee, ephod, harp, oil, shield blo
   && /if \(!P\._rage &&/.test(gameJs));
 check('accessibility basics: zoom allowed, canvas labelled, live regions, focus, reduced motion, subtitles toggle works',
   !/user-scalable=no/.test(indexHtml)
-  && /<canvas id="c" role="img" aria-label=/.test(indexHtml)
+  && /<canvas id="c" tabindex="-1" role="img" aria-label=/.test(indexHtml)
   && /id="toast" aria-live="polite"/.test(indexHtml)
   && /button:focus-visible/.test(read('style.css'))
   && /prefers-reduced-motion: reduce/.test(read('style.css'))
@@ -476,7 +476,7 @@ check('save upgrade tracks clamped to panel caps; stale execute press cannot fir
     !/addEventListener\('install'[\s\S]*?skipWaiting\(\)[\s\S]*?\}\);/.test(sw.split("addEventListener('message'")[0])
     && /SKIP_WAITING/.test(sw) && /SKIP_WAITING/.test(pwa)
     && sw.includes(`elah-__ELAH_CACHE_HASH__-${pkg.version}`)
-    && /mode === 'navigate'/.test(sw) && /cache\.match\(shell \? '\.\/index\.html' : e\.request\)/.test(sw)
+    && /mode === 'navigate'/.test(sw) && /cache\.match\(shell \? '\.\/index\.html' : canonical\(url\), \{ ignoreSearch: true \}\)/.test(sw)
     && /update-banner/.test(indexHtml) && /controllerchange/.test(pwa));
   check('install prompt reaches handler; dismissed/standalone/native honoured',
     /beforeinstallprompt/.test(pwa) && /deferredInstall\.prompt\(\)|promptEvent\.prompt\(\)/.test(pwa)

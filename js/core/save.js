@@ -146,3 +146,16 @@ export function encodeSaveText(save) {
 export function decodeSaveText(text) {
   return JSON.parse(decodeURIComponent(escape(atob(String(text).trim()))));
 }
+
+// Classify a raw stored save without touching storage. Callers must not
+// fall back to stale v1 when v2 exists but is corrupt/future, and must
+// not rewrite a future save as v2 (unknown fields would be destroyed).
+export function classifySaveRaw(raw) {
+  if (raw == null || raw === '') return { kind: 'absent' };
+  let data;
+  try { data = JSON.parse(raw); } catch { return { kind: 'corrupt' }; }
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return { kind: 'corrupt' };
+  if (data._v === 2) return { kind: 'v2', data };
+  if (typeof data._v === 'number' && data._v > 2) return { kind: 'future', data };
+  return { kind: 'corrupt', data };
+}

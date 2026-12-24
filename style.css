@@ -43,7 +43,7 @@ body.cine #hud,body.cine #touch{opacity:0;pointer-events:none}
 .act{position:absolute;pointer-events:auto;border-radius:50%;background:radial-gradient(circle at 40% 30%,rgba(90,60,30,.85),rgba(30,18,8,.85));border:2px solid rgba(232,194,122,.7);box-shadow:0 4px 14px rgba(0,0,0,.5),inset 0 0 12px rgba(255,200,120,.15);color:var(--gold);display:flex;flex-direction:column;align-items:center;justify-content:center;overflow:hidden}
 .act svg{width:52%;height:52%}
 .act span{font:700 9px system-ui,sans-serif;letter-spacing:.15em;margin-top:1px}
-.act{opacity:var(--touch-opacity)}
+.act{opacity:var(--touch-opacity);transition:transform .1s,opacity .2s,border-color .15s} /* never transition width/height: layout switch must resize instantly, even if the animation timeline is paused (hidden tab) */
 .act.down{transform:scale(.92);border-color:#fff2c8}
 .act.latched{border-color:#fff2c8;box-shadow:0 0 0 3px rgba(255,211,106,.75),0 4px 14px rgba(0,0,0,.5)}
 #b-attack{width:92px;height:92px;right:calc(max(18px,env(safe-area-inset-right)) + 0px);bottom:22px}

@@ -279,7 +279,7 @@ async function main() {
     const southpaw = await evaluate(`(() => { document.getElementById('touch').classList.remove('hidden'); document.getElementById('b-push').classList.add('on'); document.getElementById('b-exec').classList.remove('hidden'); const c = (id) => { const r = document.getElementById(id).getBoundingClientRect(); return Math.round(r.x + r.width / 2); }; return { pushCx: c('b-push'), execCx: c('b-exec'), attackCx: c('b-attack'), mid: Math.round(innerWidth / 2) }; })()`);
     await clickVisible('#set-touch-layout button[data-tl="large"]');
     await sleep(600); // let any width transition settle before measuring
-    const large = await evaluate(`(() => { const w = (id) => Math.round(document.getElementById(id).getBoundingClientRect().width); return { pushW: w('b-push'), execW: w('b-exec'), touchClass: document.getElementById('touch').className }; })()`);
+    const large = await evaluate(`(() => { const w = (id) => Math.round(document.getElementById(id).getBoundingClientRect().width); return { pushW: w('b-push'), execW: w('b-exec'), touchClass: document.getElementById('touch').className, setting: window.__elah.settings().touchLayout }; })()`);
     await clickVisible('#set-touch-layout button[data-tl="standard"]');
     await clickVisible('#set-motion'); // restore reduced motion off for later levels
     await evaluate(`(() => { document.getElementById('b-push').classList.remove('on'); document.getElementById('b-exec').classList.add('hidden'); window.__fakeGp = { connected: true, id: 'QA Fake Pad', axes: [0, 0, 0, 0], buttons: Array.from({ length: 16 }, () => ({ pressed: false, value: 0 })) }; navigator.getGamepads = () => [window.__fakeGp]; document.getElementById('set-q').querySelector('button').focus(); return document.activeElement.textContent; })()`);
@@ -300,7 +300,7 @@ async function main() {
       ok: dialog0.role === 'dialog' && dialog0.modal === 'true' && dialog0.focusInside && tabInside && shiftTabInside
         && motionOn.pressed === 'true' && motionOn.bodyClass && motionOn.saved === true
         && southpaw.pushCx < southpaw.mid && southpaw.execCx < southpaw.mid && southpaw.attackCx < southpaw.mid
-        && large.pushW >= 110 && large.execW >= 86 && padAfterDown.inside && padAfterDown.text !== padBefore && escapeClosed };
+        && large.setting === 'large' && large.pushW >= 110 && large.execW >= 86 && padAfterDown.inside && padAfterDown.text !== padBefore && escapeClosed };
     console.log('menu:', JSON.stringify(report.menu));
     } else report.menu = { skipped: true };
 

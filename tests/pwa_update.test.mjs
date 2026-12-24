@@ -118,7 +118,7 @@ test('PWA offline: navigation fallback is shell-only; asset match is own-cache o
 
 test('PWA assets: precached paths are never runtime-put; runtime assets are',async()=>{
   const handlers={};const puts=[];
-  const cache={addAll:async()=>{},add:async()=>{},keys:async()=>[],put:async req=>{puts.push(req.url);},match:async()=>null};
+  const cache={addAll:async()=>{},add:async()=>{},keys:async()=>[],put:async req=>{puts.push(typeof req==='string'?req:req.url);},match:async()=>null};
   const self={addEventListener:(n,f)=>handlers[n]=f,skipWaiting:async()=>{},clients:{claim:async()=>{}},location:{origin:'https://elah.test'}};
   const caches={open:async()=>cache,keys:async()=>[],delete:async()=>true,match:async()=>null};
   const netRes=()=>({status:200,body:'new-deploy',clone(){return this;}});
@@ -130,4 +130,64 @@ test('PWA assets: precached paths are never runtime-put; runtime assets are',asy
   assert.deepEqual(puts,[],'old worker must not overwrite versioned precache with next-deploy assets');
   await get('https://elah.test/audio/music_valley.ogg'); // runtime asset
   assert.deepEqual(puts,['https://elah.test/audio/music_valley.ogg'],'runtime media still stale-while-revalidates');
+});
+
+test('PWA range/query: canonical keys, 206 slicing, full-file background cache', async()=>{
+  const handlers={};const store=new Map();const puts=[];
+  const full=new Response('0123456789',{status:200,headers:{'Content-Type':'audio/ogg'}});
+  store.set('https://elah.test/audio/music.ogg',full);
+  const cache={addAll:async()=>{},add:async()=>{},keys:async()=>[],delete:async()=>true,
+    match:async req=>{const k=typeof req==='string'?req:req.url;const v=store.get(k.split('?')[0]);return v?v.clone():null;},
+    put:async(req,res)=>{const k=typeof req==='string'?req:req.url;puts.push(k);store.set(k,res);}};
+  const self={addEventListener:(n,f)=>handlers[n]=f,skipWaiting:async()=>{},clients:{claim:async()=>{}},
+    location:{origin:'https://elah.test'},registration:{scope:'https://elah.test/elah/'}};
+  let fetches=[];
+  const fetchMock=async req=>{const url=typeof req==='string'?req:req.url;fetches.push(url);
+    if(url.includes('music2'))return new Response('abcdefghij',{status:200});
+    throw new Error('offline');};
+  vm.runInNewContext(fs.readFileSync(new URL('../sw.js',import.meta.url),'utf8'),
+    {self,caches:{open:async()=>cache,keys:async()=>[],delete:async()=>true},URL,Response,Headers,
+     Request:class{constructor(url,opts){this.url=url;this.cache=opts&&opts.cache}},fetch:fetchMock});
+  const get=(url,headers={})=>{let p;const waits=[];handlers.fetch({request:{method:'GET',mode:'cors',url,headers:new Headers(headers)},respondWith:x=>p=x,waitUntil:x=>waits.push(x)});return {p,waits};};
+  // Query variant + range hits canonical cached full file, sliced to 206.
+  let r=get('https://elah.test/audio/music.ogg?v=2',{range:'bytes=2-5'});
+  let res=await r.p;
+  assert.equal(res.status,206);assert.equal(await res.text(),'2345');
+  assert.equal(res.headers.get('content-range'),'bytes 2-5/10');
+  // Suffix range and unsatisfiable range.
+  res=await get('https://elah.test/audio/music.ogg',{range:'bytes=-3'}).p;
+  assert.equal(await res.text(),'789');
+  res=await get('https://elah.test/audio/music.ogg',{range:'bytes=99-100'}).p;
+  assert.equal(res.status,416);
+  // Range miss: network range served, full file cached under canonical key.
+  fetches=[];
+  r=get('https://elah.test/audio/music2.ogg?v=1',{range:'bytes=0-3'});
+  res=await r.p; await Promise.all(r.waits);
+  assert.ok(puts.includes('https://elah.test/audio/music2.ogg'),'full file cached canonical, never the 206');
+  assert.ok(fetches.some(u=>u==='https://elah.test/audio/music2.ogg'),'background full fetch');
+  // Scope root without trailing slash is shell navigation.
+  store.set('./index.html',new Response('shell'));
+  let p;handlers.fetch({request:{method:'GET',mode:'navigate',url:'https://elah.test/elah',headers:new Headers()},respondWith:x=>p=x});
+  assert.equal(await (await p).text(),'shell');
+});
+
+test('PWA critical precache includes hero/post; hash covers runtime + SW logic',()=>{
+  const sw=fs.readFileSync(new URL('../sw.js',import.meta.url),'utf8');
+  const precache=sw.match(/const PRECACHE = \[([\s\S]*?)\];/)[1];
+  const optional=sw.match(/const PRECACHE_OPTIONAL = \[([\s\S]*?)\];/)[1];
+  assert.ok(precache.includes('assets/hero2.glb'));
+  assert.ok(precache.includes('EffectComposer.js'));
+  assert.ok(!optional.includes('hero2.glb')&&!optional.includes('EffectComposer'));
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'elah-sw2-'));
+  try{
+    fs.writeFileSync(path.join(dir,'sw.js'),sw);
+    for(const m of sw.matchAll(/'\.\/([^']+)'/g)){const p=path.join(dir,m[1]);fs.mkdirSync(path.dirname(p),{recursive:true});fs.writeFileSync(p,'x');}
+    fs.mkdirSync(path.join(dir,'audio'),{recursive:true});fs.writeFileSync(path.join(dir,'audio/music.ogg'),'a');
+    const first=stampSwCache(dir);
+    fs.writeFileSync(path.join(dir,'audio/music.ogg'),'b');
+    fs.writeFileSync(path.join(dir,'sw.js'),sw);
+    assert.notEqual(stampSwCache(dir),first,'runtime-only change rekeys cache');
+    fs.writeFileSync(path.join(dir,'sw.js'),sw.replace('MAX_RUNTIME_ENTRIES = 140','MAX_RUNTIME_ENTRIES = 141'));
+    assert.notEqual(stampSwCache(dir),first,'SW logic change rekeys cache');
+  }finally{fs.rmSync(dir,{recursive:true,force:true});}
 });

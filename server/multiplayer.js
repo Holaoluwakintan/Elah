@@ -143,6 +143,17 @@ function resolveAttack(player, kind, targetPos, nowMs) {
   return { ok: true, dmg: atk.dmg, dist: d };
 }
 
+
+// Swept segment-to-point distance for authoritative projectiles: a fast
+// stone cannot tunnel past a target between 10 Hz server ticks.
+function segmentPointDistance(a, b, point) {
+  const ab = [b[0]-a[0], b[1]-a[1], b[2]-a[2]];
+  const len2 = ab[0]*ab[0] + ab[1]*ab[1] + ab[2]*ab[2];
+  const t = len2 ? Math.max(0, Math.min(1, ((point[0]-a[0])*ab[0] + (point[1]-a[1])*ab[1] + (point[2]-a[2])*ab[2]) / len2)) : 0;
+  const c = [a[0]+ab[0]*t, a[1]+ab[1]*t, a[2]+ab[2]*t];
+  return Math.hypot(point[0]-c[0], point[1]-c[1], point[2]-c[2]);
+}
+
 function stampCooldown(player, kind, nowMs) {
   if (!player.cooldowns) player.cooldowns = {};
   player.cooldowns[kind] = nowMs;
@@ -258,6 +269,6 @@ module.exports = {
   RESPAWN_MS, RECONNECT_GRACE_MS, ATTACKS, PVP_DAMAGE_SCALE,
   ENEMY_TYPES, BOSS, COOP_WAVES, ANIM_ALLOWLIST,
   inArena, validateMove, dist2d, facingOk, resolveAttack, stampCooldown,
-  makeEnemy, publicEnemy, tickEnemies, spawnSlot,
+  makeEnemy, publicEnemy, tickEnemies, spawnSlot, segmentPointDistance,
   ENDLESS_BLESSINGS, endlessWave, endlessBlessingChoices, endlessScore,
 };

@@ -25,6 +25,8 @@ async function pair(t, mode = 'coop', level = 1) {
   b.send({ type: 'join_room', code: joined.room.code, name: 'Bob', hero: 'benaiah' });
   const joinedB = await b.waitFor(m => m.type === 'room_joined');
   await a.waitFor(m => m.type === 'player_joined');
+  b.send({ type: 'update_lobby', ready: true });
+  await a.waitFor(m => m.type === 'lobby_updated' && m.room.players.every(p => p.ready));
   return { ctx, nowRef, a, b, cookieA, cookieB, code: joined.room.code, idA: joined.playerId, idB: joinedB.playerId };
 }
 
@@ -101,6 +103,8 @@ test('coop: honest scope, server waves, forged damage/teleport/duplicate rejecte
   t.after(() => b.destroy());
   b.send({ type: 'join_room', code: joined.room.code, name: 'Bob', hero: 'benaiah' });
   await b.waitFor(m => m.type === 'room_joined');
+  b.send({ type: 'update_lobby', ready: true });
+  await a.waitFor(m => m.type === 'lobby_updated');
 
   a.send({ type: 'start_game' });
   const started = await a.waitFor(m => m.type === 'game_started');
@@ -395,4 +399,97 @@ test('duplicate same-socket join is a no-op; coalesced legal frames survive', as
   await sleep(100);
   assert.equal(a.closed, false);
   assert.equal(ctx.app.rooms.size, 1);
+});
+
+test('lobby: readiness enforced/reset, update atomic, ghost host migrates', async t => {
+  const nowRef = { t: Date.now() };
+  const ctx = await startApp(t, CFG, nowRef);
+  const a = await wsConnect(ctx, { cookie: await guestCookie(ctx) });
+  const b = await wsConnect(ctx, { cookie: await guestCookie(ctx) });
+  t.after(() => { a.destroy(); b.destroy(); });
+  a.send({ type: 'create_room', name: 'Alice', mode: 'coop', level: 1, hero: 'david', visibility: 'public' });
+  const joined = await a.waitFor(m => m.type === 'room_joined');
+  b.send({ type: 'join_room', code: joined.room.code, name: 'Bob', hero: 'benaiah' });
+  await b.waitFor(m => m.type === 'room_joined');
+  await a.waitFor(m => m.type === 'player_joined');
+  a.send({ type: 'start_game' });
+  const err = await a.waitFor(m => m.type === 'error');
+  assert.match(err.message, /ready/);
+  // Failed combined update commits nothing.
+  a.send({ type: 'update_lobby', hero: 'jael', mode: 'bogus' });
+  const snap = await a.waitFor(m => m.type === 'lobby_updated');
+  assert.equal(snap.room.players.find(p => p.id === joined.playerId).hero, 'david');
+  await a.waitFor(m => m.type === 'error');
+  // Ready, then hero change resets own readiness.
+  b.send({ type: 'update_lobby', ready: true });
+  await a.waitFor(m => m.type === 'lobby_updated' && m.room.players.every(p => p.ready));
+  b.send({ type: 'update_lobby', hero: 'jael' });
+  const reset = await a.waitFor(m => m.type === 'lobby_updated');
+  assert.equal(reset.room.players.find(p => p.name === 'Bob').ready, false);
+  // Non-MP hero and endless level rejected.
+  b.send({ type: 'update_lobby', hero: 'goliath' });
+  await b.waitFor(m => m.type === 'error');
+  const c = await wsConnect(ctx, { cookie: await guestCookie(ctx) });
+  t.after(() => c.destroy());
+  c.send({ type: 'create_room', name: 'Carol', mode: 'coop-endless', level: 12, hero: 'david', visibility: 'private' });
+  await c.waitFor(m => m.type === 'error');
+  // Ghost host: public room unlisted after host disconnect; joiner hosts.
+  const d = await wsConnect(ctx, { cookie: await guestCookie(ctx) });
+  t.after(() => d.destroy());
+  d.send({ type: 'create_room', name: 'Dave', mode: 'coop', level: 1, hero: 'david', visibility: 'public' });
+  const ghost = await d.waitFor(m => m.type === 'room_joined');
+  d.destroy();
+  await sleep(350);
+  c.send({ type: 'list_rooms' });
+  const list = await c.waitFor(m => m.type === 'room_list');
+  assert.ok(!list.rooms.some(r => r.code === ghost.room.code), 'ghost room not listed');
+  c.send({ type: 'join_room', code: ghost.room.code, name: 'Carol', hero: 'jael' });
+  const joinedC = await c.waitFor(m => m.type === 'room_joined');
+  assert.equal(joinedC.room.hostId, joinedC.playerId, 'joiner becomes host');
+});
+
+test('pvp ranged: server-simulated projectile, no hitscan claim, seq resync/gap', async t => {
+  const { ctx, nowRef, a, b, cookieA, idA, idB } = await pair(t, 'pvp');
+  a.send({ type: 'start_game' });
+  await a.waitFor(m => m.type === 'game_started');
+  await b.waitFor(m => m.type === 'game_started');
+  // Hitscan claim rejected, no damage.
+  a.send({ type: 'hit_player', seq: a.nextSeq(), targetId: idB, atkType: 'stone' });
+  await a.waitFor(m => m.type === 'error');
+  await sleep(60);
+  assert.ok(!b.messages.some(m => m.type === 'player_damaged'));
+  // Backwards shot rejected (Alice at z=10 facing -z; dir +z is behind).
+  a.send({ type: 'shoot_projectile', seq: a.nextSeq(), kind: 'stone', dir: [0, 0, 1] });
+  await a.waitFor(m => m.type === 'error');
+  // Honest shot north hits Bob after travel time (server tick).
+  a.send({ type: 'shoot_projectile', seq: a.nextSeq(), kind: 'stone', dir: [0, 0.02, -1] });
+  await b.waitFor(m => m.type === 'shoot_projectile');
+  nowRef.t += 350; await sleep(150); nowRef.t += 350;
+  const hit = await b.waitFor(m => m.type === 'player_damaged' && m.playerId === idB, 6000);
+  assert.equal(hit.hp, MP.PLAYER_MAX_HP - Math.round(MP.ATTACKS.stone.dmg * MP.PVP_DAMAGE_SCALE));
+  // Second shot inside cooldown: no broadcast.
+  a.send({ type: 'shoot_projectile', seq: a.nextSeq(), kind: 'stone', dir: [0, 0, -1] });
+  await sleep(80);
+  assert.equal(b.drain('shoot_projectile').length, 0);
+  // Huge seq rejected without consuming; honest seq still works.
+  a.send({ type: 'state', seq: 2_000_000_000, pos: [0, 0, 10], yaw: Math.PI, anim: 'Idle_Loop' });
+  await a.waitFor(m => m.type === 'error');
+  nowRef.t += 1000;
+  state(a, [0, 0, 9]);
+  await b.waitFor(m => m.type === 'state' && m.pos[2] === 9);
+  // Fresh-tab resume: server lastSeq lets client resync.
+  const lastSeq = a.seq;
+  a.destroy();
+  await b.waitFor(m => m.type === 'player_disconnected');
+  const a2 = await wsConnect(ctx, { cookie: cookieA });
+  t.after(() => a2.destroy());
+  a2.seq = 0;
+  a2.send({ type: 'resume_room', code: [...ctx.app.rooms.values()][0].code, name: 'Alice', hero: 'david' });
+  const resumed = await a2.waitFor(m => m.type === 'room_resumed');
+  assert.equal(resumed.lastSeq, lastSeq);
+  a2.seq = resumed.lastSeq;
+  nowRef.t += 1000;
+  state(a2, [0, 0, 8]);
+  await b.waitFor(m => m.type === 'state' && m.pos[2] === 8);
+  void idA;
 });

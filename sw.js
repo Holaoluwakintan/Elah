@@ -7,8 +7,8 @@
 // SKIP_WAITING) or every tab is closed, so a battle is never swapped
 // mid-run and players are never trapped on a stale build either.
 // CACHE embeds the app version plus a content hash stamped by the bundle
-// builders (scripts/sw_cache.js) over every precached file after QA
-// stripping. Any shell change therefore creates a fresh cache; no manual
+// builders (scripts/sw_cache.js) over the whole bundle + SW logic after
+// QA stripping. Any shell change therefore creates a fresh cache; no manual
 // vN bump can be forgotten. The unstamped token only appears in dev source.
 const CACHE = 'elah-__ELAH_CACHE_HASH__-2.0.0';
 const MAX_RUNTIME_ENTRIES = 140;
@@ -38,23 +38,13 @@ const PRECACHE = [
   './vendor/addons/loaders/GLTFLoader.js',
   './vendor/addons/utils/SkeletonUtils.js',
   './vendor/addons/utils/BufferGeometryUtils.js',
-  './manifest.webmanifest'
-];
-// Best-effort: the menu needs the hero model and icons, but a failed
-// optional fetch must not block the whole update. Runtime caching fills
-// any gap on first online play; level art/music cache as they are used.
-// The post-processing chain (dynamic-imported at boot on Medium/High,
-// ~27KB total) is here too: install-then-offline before a first online
-// play otherwise failed initComposer() and silently ran the whole
-// session with post/bloom off. Transitive imports included (Pass,
-// MaskPass, CopyShader, LuminosityHighPassShader) — a test walks the
-// import graph so this list cannot silently rot.
-const PRECACHE_OPTIONAL = [
+  './manifest.webmanifest',
+  // Boot-critical: game.js awaits the hero GLB with no fallback, and the
+  // Medium/High post chain is dynamic-imported at boot. Optional failure
+  // here meant install-then-offline reached an error screen / silent
+  // post-off, so these are critical: install fails and the old worker
+  // keeps serving instead of activating a half-broken offline build.
   './assets/hero2.glb',
-  './assets/icon-192.png',
-  './assets/icon-512.png',
-  './icon.svg',
-  './credits.html',
   './vendor/addons/postprocessing/EffectComposer.js',
   './vendor/addons/postprocessing/RenderPass.js',
   './vendor/addons/postprocessing/ShaderPass.js',
@@ -63,6 +53,14 @@ const PRECACHE_OPTIONAL = [
   './vendor/addons/postprocessing/MaskPass.js',
   './vendor/addons/shaders/CopyShader.js',
   './vendor/addons/shaders/LuminosityHighPassShader.js'
+];
+// Best-effort only: icons/credits. A failed optional fetch must not block
+// the whole update; runtime caching fills gaps on first online play.
+const PRECACHE_OPTIONAL = [
+  './assets/icon-192.png',
+  './assets/icon-512.png',
+  './icon.svg',
+  './credits.html'
 ];
 self.addEventListener('install', e => {
   e.waitUntil((async () => {
@@ -94,6 +92,30 @@ async function trimRuntimeCache(cache) {
   const runtime = keys.filter(req => !pinned.some(path => new URL(req.url).pathname.endsWith(path.replace('./', '/'))));
   for (const req of runtime.slice(0, Math.max(0, runtime.length - MAX_RUNTIME_ENTRIES))) await cache.delete(req);
 }
+// Cache keys are canonical (query/hash stripped): a cache-busted shell or
+// media URL must hit the precached/runtime copy offline instead of missing
+// on an exact-URL match while also being refused runtime-put as "pinned".
+const canonical = url => { const u = new URL(url); u.search = ''; u.hash = ''; return u.href; };
+const isPinned = url => [...PRECACHE, ...PRECACHE_OPTIONAL]
+  .some(path => url.pathname.endsWith(path.replace('./', '/')));
+// Media elements range-request recorded music; a 206 must never be cached
+// and a cached full 200 must be sliced into a proper 206 (Safari seeking).
+async function rangeResponse(cached, rangeHeader) {
+  const m = /^bytes=(\d*)-(\d*)$/.exec(rangeHeader || '');
+  if (!m || (!m[1] && !m[2]) || !cached || typeof cached.arrayBuffer !== 'function') return null;
+  const buf = await cached.arrayBuffer();
+  const size = buf.byteLength;
+  let start = m[1] ? parseInt(m[1], 10) : Math.max(0, size - parseInt(m[2], 10));
+  let end = m[1] && m[2] ? Math.min(parseInt(m[2], 10), size - 1) : size - 1;
+  if (start > end || start >= size) {
+    return new Response(null, { status: 416, headers: { 'Content-Range': `bytes */${size}` } });
+  }
+  const headers = new Headers(cached.headers || {});
+  headers.set('Content-Range', `bytes ${start}-${end}/${size}`);
+  headers.set('Accept-Ranges', 'bytes');
+  headers.set('Content-Length', String(end - start + 1));
+  return new Response(buf.slice(start, end + 1), { status: 206, headers });
+}
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET') return;
   const url = new URL(e.request.url);
@@ -105,32 +127,53 @@ self.addEventListener('fetch', e => {
     // overwrote the content-hashed precache. Network only on cache
     // miss (first visit / non-shell page like credits.html), and the
     // network response is never written into the versioned cache.
-    const shell = url.pathname.endsWith('/index.html') || url.pathname.endsWith('/');
+    let scopePath = '/';
+    try { scopePath = new URL(self.registration.scope).pathname; } catch (err) { /* dev */ }
+    const shell = url.pathname.endsWith('/index.html') || url.pathname.endsWith('/') ||
+      url.pathname === scopePath.replace(/\/$/, '');
     e.respondWith((async () => {
       const cache = await caches.open(CACHE);
-      const hit = await cache.match(shell ? './index.html' : e.request);
+      const hit = await cache.match(shell ? './index.html' : canonical(url), { ignoreSearch: true });
       if (hit) return hit;
       try { return await fetch(e.request); }
-      catch (err) { return (await cache.match('./index.html')) && shell ? cache.match('./index.html') : Response.error(); }
+      catch (err) { return shell ? cache.match('./index.html') : Response.error(); }
     })());
     return;
   }
-  // SWR for runtime assets only; precached shell paths are never
-  // re-put (old worker must not overwrite its versioned precache).
-  const pinned = [...PRECACHE, ...PRECACHE_OPTIONAL].some(path => url.pathname.endsWith(path.replace('./', '/')));
-  e.respondWith(
+  const pinned = isPinned(url);
+  const key = canonical(url);
+  const rangeHeader = e.request.headers && typeof e.request.headers.get === 'function'
+    ? e.request.headers.get('range')
+    : (e.request.headers && e.request.headers.has && e.request.headers.has('range') ? 'bytes=0-' : null);
+  e.respondWith((async () => {
     // Match only this worker's cache: a waiting update's precache (or
     // another app's cache on a shared origin) must never mix assets
     // into the running build.
-    caches.open(CACHE).then(c => c.match(e.request)).then(cached => {
-      const net = fetch(e.request).then(res => {
-        if (!pinned && res.status === 200 && !e.request.headers.has('range')) {
-          const copy = res.clone();
-          caches.open(CACHE).then(async c => { await c.put(e.request, copy); await trimRuntimeCache(c); }).catch(() => {});
-        }
-        return res;
-      }).catch(() => cached);
-      return cached || net;
-    })
-  );
+    const cache = await caches.open(CACHE);
+    const cached = await cache.match(key, { ignoreSearch: true });
+    if (rangeHeader) {
+      if (cached) {
+        const sliced = await rangeResponse(cached.clone ? cached.clone() : cached, rangeHeader);
+        if (sliced) return sliced;
+        return cached;
+      }
+      // Range miss: serve the network range now, and cache the full file
+      // in the background so offline replay works. Never cache a 206.
+      if (!pinned && typeof e.waitUntil === 'function') {
+        e.waitUntil(fetch(key).then(async res => {
+          if (res && res.status === 200) { await cache.put(key, res.clone()); await trimRuntimeCache(cache); }
+        }).catch(() => {}));
+      }
+      return fetch(e.request);
+    }
+    const net = fetch(e.request).then(async res => {
+      // Precached shell paths are never re-put (old worker must not
+      // overwrite its versioned precache with next-deploy assets).
+      if (!pinned && res.status === 200) {
+        try { await cache.put(key, res.clone()); await trimRuntimeCache(cache); } catch (err) { /* quota */ }
+      }
+      return res;
+    }).catch(() => cached);
+    return cached || net;
+  })());
 });

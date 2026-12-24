@@ -184,9 +184,26 @@ test('applyLanguage wiring targets exist and every i18n key is referenced (ratch
   assert.ok(game.includes("'feat.'+f.id+'.desc'"), 'feat desc template');
   for (const m of feats.matchAll(/id:\s*'([a-z0-9_]+)'/g)) referenced.add(`feat.${m[1]}.desc`);
   for (const m of tables.matchAll(/dsKey:\s*'([^']+)'/g)) referenced.add(m[1]);
+  // Tier B dynamic families: blessing/covenant/relic desc by id, and
+  // Adullam zone name/desc by zone id (templates + id lists in source).
+  for (const [tmpl, ids] of [
+    ["'blessing.'+b.id+'.desc'", ['heal','might','guard','spirit','parry','spoils','swift','endure']],
+    ["'covenant.'+cv.id+'.desc'", ['abraham','elijah','samson','joshua','shield','david']],
+    ["'relic.'+r.id+'.desc'", ['goliath_helm','jawbone','fire_chariot','armor_light','samuels_oil','angels_bread','ephod','ten_strings']],
+  ]) {
+    assert.ok(game.includes(tmpl), tmpl);
+    const prefix = tmpl.split("'")[1];
+    for (const id of ids) referenced.add(`${prefix}${id}.desc`);
+  }
+  assert.ok(game.includes("'adullam.zone.'+nearZone.id+'.name'"), 'adullam zone name template');
+  for (const id of ['table','altar','ark','dummy']) {
+    referenced.add(`adullam.zone.${id}.name`);
+    assert.ok(game.includes(`'adullam.zone.${id}.desc'`), `adullam ${id} desc`);
+    referenced.add(`adullam.zone.${id}.desc`);
+  }
   const unreferenced = Object.keys(STRINGS.en).filter((k) => !referenced.has(k)).sort();
   assert.deepEqual(unreferenced, [], `unreferenced i18n keys: ${unreferenced.join(', ')}`);
-  assert.ok(referenced.size >= 490, `referenced i18n keys ${referenced.size} below ratchet 490`);
+  assert.ok(referenced.size >= 560, `referenced i18n keys ${referenced.size} below ratchet 560`);
   // Templated prompts replaced the word-swap localizer for good.
   assert.ok(!game.includes('localizePrompt'), 'word-swap localizer retired');
   for (const key of ['prompt.dodgeNow', 'prompt.strikeNow', 'prompt.slingForehead', 'prompt.heCharges',
@@ -752,7 +769,7 @@ test('controls batch: movement/camera names, touch opacity, hold/toggle, gyro co
   assert.ok(game.includes("setI('set-gyrosens-label','settings.gyroSensitivity')"));
   assert.ok(game.includes("['set-touch-opacity','settings.touchOpacity']"), 'opacity aria localized');
   // Opacity touches only the touch layer (buttons + stick), not the HUD.
-  assert.ok(css.includes('.act{opacity:var(--touch-opacity)}'));
+  assert.ok(css.includes('.act{opacity:var(--touch-opacity);transition:transform .1s,opacity .2s,border-color .15s}')); // no width/height transition: large layout resizes instantly
   assert.ok(css.includes('opacity:calc(.75*var(--touch-opacity))'));
   assert.ok(!/#hud\{[^}]*--touch-opacity/.test(css), 'HUD unaffected by touch opacity');
   // Gyro: single named listener, removed on off, honest N/A, calibrate+sens.
@@ -797,7 +814,7 @@ test('§41 instruction i18n + hold/auto-lock + setup + text scale + one-hand+lar
   const css = fs.readFileSync(new URL('../style.css', import.meta.url), 'utf8');
   const groups = ['prompt.', 'toast.', 'liveops.', 'feats.', 'feat.', 'upgrade.'];
   for (const g of groups) assert.ok(Object.keys(STRINGS.en).some(k => k.startsWith(g)), g);
-  assert.equal(Object.keys(STRINGS.en).length, 499);
+  assert.equal(Object.keys(STRINGS.en).length, 574);
   assert.deepEqual(Object.keys(STRINGS.yo).sort(), Object.keys(STRINGS.en).sort());
   for (const k of ['settings.play','settings.controls','settings.graphicsSound','settings.setupBanner','settings.textScale','settings.holdAttack','settings.autoLock','settings.touchOneRightLarge','settings.touchOneLeftLarge','liveops.title','feats.title','upgrade.title','toast.lockOff','prompt.slingForeheadNow']) {
     assert.ok(STRINGS.en[k] && STRINGS.yo[k] && STRINGS.yo[k] !== STRINGS.en[k], k);

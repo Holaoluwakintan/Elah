@@ -176,6 +176,11 @@ const SCENARIO = `(async () => {
   out.textScale = window.__elah.settings().textScale;
   out.textScaleVar = getComputedStyle(document.documentElement).getPropertyValue('--text-scale').trim();
   ts.value = '100'; ts.dispatchEvent(new Event('input', { bubbles: true }));
+  document.querySelector('#set-touch-layout button[data-tl="large"]').click();
+  out.largeWidths = { push: Math.round(document.getElementById('b-push').getBoundingClientRect().width),
+    exec: Math.round(document.getElementById('b-exec').getBoundingClientRect().width),
+    setting: window.__elah.settings().touchLayout,
+    cls: document.getElementById('touch').className };
   document.querySelector('#set-touch-layout button[data-tl="standard"]').click();
   document.getElementById('b-push').classList.remove('on');
   document.getElementById('b-exec').classList.add('hidden');
@@ -261,6 +266,7 @@ async function main() {
       oneHandLargeLeft: r.oneLeftLargeSetting === 'one-left-large' && r.oneLeftLarge.every(x => x < r.mid),
       oneHandLargeShortRight: Object.values(r.shortOne.rightLarge).every(g => g.cx > r.shortOne.mid) && r.shortOne.rightLarge['b-exec'].top > 60,
       oneHandLargeShortLeft: Object.values(r.shortOne.leftLarge).every(g => g.cx < r.shortOne.mid) && r.shortOne.leftLarge['b-exec'].top > 60,
+      largeGeometry: r.largeWidths.setting === 'large' && r.largeWidths.push >= 110 && r.largeWidths.exec >= 86,
       textScale140: r.textScale === 1.4 && r.textScaleVar === '1.4',
       noExceptions: errors.length === 0,
     };
