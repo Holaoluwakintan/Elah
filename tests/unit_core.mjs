@@ -178,6 +178,7 @@ test('input helpers: typing targets and buffered press queue', () => {
   pq.press('attack'); t = 10.2; assert.equal(pq.take('attack'), true);
   assert.equal(pq.take('attack'), false);
   pq.press('dodge'); t = 11; assert.equal(pq.take('dodge'), false);
+  pq.press('interact'); t = 11.1; assert.equal(pq.take('interact'), true);
   assert.equal(pq.q.execute, -9);
 });
 
@@ -242,8 +243,9 @@ test('growth: deterministic daily/endless/blessings and scoring', () => {
 test('growth: challenge/social/season/analytics/book2 data', () => {
   const code=encodeChallenge({mode:'daily',seed:'elah-daily-2026-12-23',score:1234,wave:5,kills:40,seconds:300,name:'Tester'});
   assert.equal(decodeChallenge(code).score,1234); assert.equal(ENDLESS_VARIANTS.length,6); assert.equal(endlessVariant('lions').nonCombat,true); assert.ok(dailyVariant(new Date('2026-12-23')).id); assert.equal(decodeChallenge(encodeChallenge({mode:'daily',variant:'jericho',seed:'x',score:1})).variant,'jericho'); assert.equal(decodeChallenge('bad'),null);const crafted='ELAH1.'+Buffer.from(JSON.stringify({v:1,mode:'evil',variant:{x:1},seed:'s',score:1e308,wave:1e9,kills:-5,seconds:'x',name:'<b>A</b>'})).toString('base64url');const dec=decodeChallenge(crafted);assert.equal(dec.score,100000000);assert.equal(dec.wave,100000);assert.equal(dec.mode,'laststand');assert.equal(dec.variant,'laststand');assert.ok(!dec.name.includes('<'));assert.equal(sortGroupScores([{name:'x',score:1e308,wave:1e9}])[0].score,100000000);
-  assert.ok(weeklyBoss(new Date('2026-12-23')).variant); assert.equal(seasonObjectives({chapters:12})[0].done,true); assert.equal(cosmeticTitle({chapters:12}),'Keeper of the Chronicles'); const grp=decodeGroup(encodeGroup({groupName:'Blossom',groupCode:'B-1',groupScores:[{name:'A',score:5,wave:2}]})); assert.equal(grp.groupScores[0].score,5); assert.equal(mergeGroupScores([{name:'A',score:3,wave:9}],grp.groupScores)[0].wave,9); assert.equal(analyticsFunnel([{type:'endless_start'},{type:'endless_extract'},{type:'share_record'}]).shareRate,100); assert.equal(seasonFor(new Date('2026-12-23')).id,1);
+  assert.ok(weeklyBoss(new Date('2026-12-23')).variant); assert.equal(seasonObjectives({chapters:12})[0].done,true); assert.equal(cosmeticTitle({chapters:12}),'Keeper of the Chronicles'); const grp=decodeGroup(encodeGroup({groupName:'Blossom',groupCode:'B-1',groupScores:[{name:'A',score:5,wave:2}]})); assert.equal(grp.groupScores[0].score,5); assert.equal(mergeGroupScores([{name:'A',score:3,wave:9}],grp.groupScores)[0].wave,2); assert.equal(analyticsFunnel([{type:'endless_start'},{type:'endless_extract'},{type:'share_record'}]).shareRate,100); assert.equal(seasonFor(new Date('2026-12-23')).id,1);
   assert.deepEqual(sortGroupScores([{name:'b',score:2},{name:'a',score:9}]).map(r=>r.name),['a','b']);
+  assert.equal(sortGroupScores([...Array.from({length:500},(_,i)=>({name:'p'+i,score:1,wave:1})),{name:'champion',score:99,wave:7}])[0].name,'champion');
   assert.equal(analyticsEvent('share_record',{score:3,evil:{}}).data.score,3);
   assert.equal(BOOK2_CHAPTERS.length,12); assert.deepEqual(BOOK2_CHAPTERS.map(c=>c.run),[13,14,15,16,17,18,19,20,21,22,23,24]); assert.equal(BOOK3_CHAPTERS.length,12); assert.deepEqual(BOOK3_CHAPTERS.map(c=>c.run),[25,26,27,28,29,30,31,32,33,34,35,36]); assert.equal(GROWTH_CHAPTERS.length,24); assert.equal(BOOK3_CHAPTERS.find(c=>c.run===34).nonCombat,true); const nav=createLevelNav(LEVEL_ORDER); assert.equal(nav.isOpen({24:true},25),true); assert.equal(nav.isOpen({},25),false); assert.equal(nav.isOpen({35:true},36),true);
 });
@@ -342,7 +344,7 @@ test('growth helpers survive non-finite/hostile inputs', () => {
   assert.equal(decodeGroup('ELAHG1.' + 'A'.repeat(20000)), null);
   assert.equal(decodeGroup(encodeGroup({ groupName: 'A\nB', groupScores: [{ name: 'Eve', score: Infinity, wave: NaN }] })).groupName, 'A B');
   assert.deepEqual(mergeGroupScores([{ name: 'Eve', score: 5, wave: 2 }, null, { name: 7 }],
-    [{ name: 'Eve', score: 9, wave: 1 }]), [{ name: 'Eve', score: 9, wave: 2 }]);
+    [{ name: 'Eve', score: 9, wave: 1 }]), [{ name: 'Eve', score: 9, wave: 1 }]);
   assert.deepEqual(analyticsEvent('x', null).data, {});
   assert.deepEqual(analyticsEvent('x', { a: NaN, b: 'y'.repeat(99) }).data, { b: 'y'.repeat(64) });
   const hold = objectiveTick({ type: 'hold', progress: NaN }, { inZone: true }, Infinity);
@@ -409,7 +411,7 @@ test('imported save: junk keys/rows cannot evict real progress at the caps', () 
       analytics: [{ type: '!!!', at: 1 }, { type: 'ok', at: 2 }] } });
   assert.deepEqual(s.done, { 1: true, 36: true }); // filtered before the 64-key cap
   assert.deepEqual(s.growth.dailyBest, { '2024-02-29': 8, '2026-12-23': 7 }); // Feb 31 / non-leap Feb 29 dropped
-  assert.deepEqual(s.growth.groupScores, [{ name: 'Eve', score: 9, wave: 9 }, { name: 'Adam', score: 7, wave: 3 }]);
+  assert.deepEqual(s.growth.groupScores, [{ name: 'Eve', score: 9, wave: 2 }, { name: 'Adam', score: 7, wave: 3 }]);
   assert.deepEqual(s.growth.analytics.map(a => a.type), ['ok']);
 });
 

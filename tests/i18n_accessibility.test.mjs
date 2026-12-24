@@ -836,3 +836,27 @@ test('§41 instruction i18n + hold/auto-lock + setup + text scale + one-hand+lar
   // Cross-tab settings apply touch layout + clear held/lock state.
   assert.match(game, /applyTouchLayout\(\);if\(typeof syncLatchVisuals/);
 });
+
+test('§42 audit fixes: interact, gamepad controls, hold disarm, HUD/endless', async () => {
+  const fs = await import('node:fs');
+  const game = fs.readFileSync(new URL('../js/game.js', import.meta.url), 'utf8');
+  const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const input = fs.readFileSync(new URL('../js/core/input.js', import.meta.url), 'utf8');
+  assert.match(input, /'execute', 'interact'/);
+  assert.match(game, /focusedControl\.matches\('input\[type="range"\],select'\)/);
+  assert.match(game, /'confirm-dialog': 'confirm-cancel'/);
+  assert.match(game, /settingsSetup\) \? null : 'set-done'/);
+  assert.match(game, /lang\.scrollIntoView\(\{ block: 'center' \}\)/);
+  assert.match(game, /#covenant-screen\.show,#relic-screen\.show,#blessing-screen\.show/);
+  assert.match(game, /if\(G\.paused\)\{_holdAttackWas=false;_holdAttackArmed=false;/);
+  assert.match(game, /if\(!SETTINGS\.autoLock&&typeof setLockedTarget==='function'\)setLockedTarget\(null\)/);
+  assert.ok(html.includes('id="sp-bar" role="progressbar"'));
+  assert.match(game, /Math\.round\(G\.spirit\) \+ '\|' \+ badgeState/);
+  assert.match(game, /G\.phase='cine';G\.spirit=0;G\.angelUsed=false/);
+  assert.match(game, /P\.hp=STATS\(\)\.maxHp;P\.state='idle';P\.bound=false/);
+  assert.match(game, /if\(!SAVE\.growth\)SAVE=normalizeSave\(SAVE\);saveProgress\(\);const score=endlessScore/);
+  assert.match(game, /resetRun\(false\); G\.t0 = now\(\); G\.kills = 0;/);
+  assert.match(game, /a\.m\.position\.copy\(from\); a\.m\.lookAt/);
+  assert.ok(!game.includes('a.pos.copy(from)') && !game.includes('s.pos.copy(from)'));
+  assert.match(game, /SETTINGS\.flashReduction \? '0' : reducedMotion\(\) \? '0\.35' : '1'/);
+});

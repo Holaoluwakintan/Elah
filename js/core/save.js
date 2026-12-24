@@ -104,7 +104,7 @@ export function normalizeSave(raw) {
     playerName:cleanStr(growthSrc.playerName,24),
     groupName:cleanStr(growthSrc.groupName,32),
     groupCode:typeof growthSrc.groupCode==='string'?growthSrc.groupCode.replace(/[^A-Z0-9-]/gi,'').slice(0,16).toUpperCase():'',
-    groupScores:Array.isArray(growthSrc.groupScores)?[...growthSrc.groupScores.filter(r=>r&&cleanStr(r.name,24)).map(r=>({name:cleanStr(r.name,24),score:int(r.score,0,0,100000000),wave:int(r.wave,1,1,100000)})).reduce((m,r)=>{const p=m.get(r.name);m.set(r.name,p?{name:r.name,score:Math.max(p.score,r.score),wave:Math.max(p.wave,r.wave)}:r);return m},new Map()).values()].sort((a,b)=>b.score-a.score).slice(0,50):[],
+    groupScores:Array.isArray(growthSrc.groupScores)?[...growthSrc.groupScores.filter(r=>r&&cleanStr(r.name,24)).map(r=>({name:cleanStr(r.name,24),score:int(r.score,0,0,100000000),wave:int(r.wave,1,1,100000)})).reduce((m,r)=>{const p=m.get(r.name);m.set(r.name,p&&p.score>=r.score?p:r);return m},new Map()).values()].sort((a,b)=>b.score-a.score).slice(0,50):[],
     analytics:Array.isArray(growthSrc.analytics)?growthSrc.analytics.filter(e=>e&&typeof e.type==='string'&&/[a-z0-9_-]/i.test(e.type)).slice(-100).map(e=>({type:e.type.replace(/[^a-z0-9_-]/gi,'').slice(0,40),at:int(e.at,0,0,9999999999),data:(e.data&&typeof e.data==='object'&&!Array.isArray(e.data))?Object.fromEntries(Object.entries(e.data).filter(([k,v])=>/^[a-z0-9_-]{1,24}$/i.test(k)&&(typeof v==='boolean'||(typeof v==='number'&&Number.isFinite(v))||typeof v==='string')).slice(0,12).map(([k,v])=>[k,typeof v==='string'?cleanStr(v,64):v])): {}})):[],
   };
   // Strict locking: no legacy shortcut opens later levels early. A level

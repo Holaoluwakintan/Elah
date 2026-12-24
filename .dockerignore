@@ -11,6 +11,7 @@ scripts/*
 !scripts/build_web.js
 !scripts/strip_qa.js
 !scripts/bundle_exclusions.js
+!scripts/sw_cache.js
 tests
 .elah-data
 scores.json
@@ -43,3 +44,4 @@ assets/real
 assets/realism-low
 assets/realism-med
 assets/procedural
+assets/cc0-prototypes

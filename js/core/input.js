@@ -20,7 +20,7 @@ export function sprintLatchAfterTick(latch, opts = {}) {
 }
 // Buffered press queue: press() stamps an action, take() consumes it if it
 // is still inside the buffer window. nowFn is injected for testability.
-export function createPressQueue(nowFn, actions = ['attack', 'sling', 'dodge', 'parry', 'execute']) {
+export function createPressQueue(nowFn, actions = ['attack', 'sling', 'dodge', 'parry', 'execute', 'interact']) {
   const q = {};
   for (const a of actions) q[a] = -9;
   return {

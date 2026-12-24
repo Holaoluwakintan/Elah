@@ -285,8 +285,9 @@ function createElahServer(options = {}) {
     if (!config.moderationAdmin || !isLoopback(req)) return false;
     const token = config.adminToken;
     const supplied = String(req.headers['x-elah-admin'] || '');
-    if (typeof token !== 'string' || token.length < 32 || supplied.length !== token.length) return false;
-    return crypto.timingSafeEqual(Buffer.from(supplied), Buffer.from(token));
+    if (typeof token !== 'string' || token.length < 32) return false;
+    const suppliedBuf = Buffer.from(supplied), tokenBuf = Buffer.from(token);
+    return suppliedBuf.length === tokenBuf.length && crypto.timingSafeEqual(suppliedBuf, tokenBuf);
   }
   async function handleAdmin(req, res, url) {
     // Deliberately 404 unless explicitly enabled locally with a long token.
@@ -766,6 +767,7 @@ function createElahServer(options = {}) {
   }
   function roomScore(room) {
     if (room.mode !== 'coop-endless') return 0;
+    if (Number.isFinite(room.finalScore)) return room.finalScore;
     const seconds = room.startedAt ? Math.max(0, Math.floor((now() - room.startedAt) / 1000)) : 0;
     return MP.endlessScore({ kills: room.kills, wave: Math.max(1, room.waveIndex + 1), seconds, revives: room.revives || 0 });
   }
@@ -814,6 +816,7 @@ function createElahServer(options = {}) {
   }
   function finishCoop(room, victory) {
     if (room.state !== 'playing') return;
+    room.finalScore = roomScore(room);
     room.state = 'finished';
     room.waveState = victory ? 'won' : 'lost';
     room.generation += 1;
@@ -965,6 +968,10 @@ function createElahServer(options = {}) {
       const existing = [...room.players.values()].find(p => p.sessionId === client.sessionId);
       if (existing) {
         if (existing.connected && existing.client !== client) return wsError(client, 'Already connected to this room');
+        if (existing.connected && existing.client === client && client.roomCode === code) {
+          sendWS(client, { type: 'room_resumed', playerId: existing.id, snapshot: gameSnapshot(room, existing), room: roomSnapshot(room) });
+          return;
+        }
         leaveRoom(client);
         if (existing.disconnectTimer) { clearTimeout(existing.disconnectTimer); existing.disconnectTimer = null; }
         existing.connected = true;
@@ -1295,8 +1302,12 @@ function createElahServer(options = {}) {
     socket.on('data', chunk => {
       client.lastSeen = now();
       buffer = Buffer.concat([buffer, chunk]);
-      if (buffer.length > MAX_WS_MESSAGE_BYTES + 14) return closeWS(client, 1009);
+      // A TCP chunk may coalesce many legal small frames; cap each frame
+      // (and fragmented message) below, not the aggregate chunk. An
+      // incomplete frame is bounded by that same per-frame cap.
+      let framesThisChunk = 0;
       while (buffer.length >= 2) {
+        if (++framesThisChunk > 10000) return closeWS(client, 1008);
         const byte0 = buffer[0];
         const byte1 = buffer[1];
         const fin = (byte0 & 0x80) !== 0;

@@ -73,6 +73,9 @@ test('both builders use the shared module and scan the whole tree', () => {
   // build breaks while local builds pass.
   assert.match(read('Dockerfile'), /scripts\/bundle_exclusions\.js/);
   assert.match(read('.dockerignore'), /!scripts\/bundle_exclusions\.js/);
+  assert.match(read('Dockerfile'), /scripts\/sw_cache\.js/);
+  assert.match(read('.dockerignore'), /!scripts\/sw_cache\.js/);
+  assert.match(read('.dockerignore'), /^assets\/cc0-prototypes$/m);
 });
 
 test('bundle builders refuse to follow symlinks out of the repo', () => {

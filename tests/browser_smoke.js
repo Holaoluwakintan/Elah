@@ -38,7 +38,7 @@ const VIEW_W = +(process.env.ELAH_VIEW_W || 960), VIEW_H = +(process.env.ELAH_VI
 // ELAH_SEED_UP=sword:2,bow:2,bronze:2,men:1 simulates upgrades a player
 // would carry into a later level from earlier campaign levels.
 const SEED_UP = process.env.ELAH_SEED_UP || '';
-const CHROME_CANDIDATES = [process.env.ELAH_CHROME, '/opt/meta-chromium/chrome', 'chromium', 'chromium-browser', 'google-chrome', 'google-chrome-stable'].filter(Boolean);
+const CHROME_CANDIDATES = [process.env.ELAH_CHROME, path.join(process.env.HOME || '', '.cache/elah-chrome/chrome-linux64/chrome'), '/opt/meta-chromium/chrome', 'chromium', 'chromium-browser', 'google-chrome', 'google-chrome-stable'].filter(Boolean);
 
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml', '.jpg': 'image/jpeg', '.png': 'image/png', '.glb': 'model/gltf-binary', '.mp3': 'audio/mpeg', '.hdr': 'application/octet-stream' };
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));

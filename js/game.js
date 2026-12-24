@@ -2714,7 +2714,7 @@ const IN = { x: 0, y: 0, kx: 0, ky: 0, q: null, keys: {}, push: false, pushLatch
 const isOneHandLayout = (tl = SETTINGS.touchLayout) => typeof tl === 'string' && tl.startsWith('one-');
 const attackHeld = () => !!(IN.attackTouch || IN.attackPad || IN.keys[SETTINGS.remap.attack] || IN.keys.Enter);
 let _holdAttackWas = false, _holdAttackArmed = false;
-const holdAttackValid = () => !!SETTINGS.holdAttack && G.phase === 'play' && !G.paused && !G.cine && !G.nonCombat && G.stage !== 'escape' && !!P && !P.bound && !['dead','push','spirit','execute','cine','hit','bound'].includes(P.state);
+const holdAttackValid = () => !!SETTINGS.holdAttack && G.phase === 'play' && !G.paused && !G.cine && !G.nonCombat && G.stage !== 'escape' && !!P && !P.bound && !['dead','push','spirit','execute','cine','hit','bound'].includes(P.state) && !document.querySelector('#covenant-screen.show,#relic-screen.show,#blessing-screen.show,#upgrade.show,#confirm-dialog.show,#settings.show');
 function tickHoldAttack() { const physical = attackHeld(); if (!SETTINGS.holdAttack || !physical) { _holdAttackWas = false; _holdAttackArmed = false; return; } if (!_holdAttackWas) { _holdAttackWas = true; _holdAttackArmed = holdAttackValid(); return; } if (!holdAttackValid()) _holdAttackArmed = false; }
 const takeAttack = (windowSec) => take('attack', windowSec) || (_holdAttackArmed && attackHeld() && holdAttackValid());
 // Declared early: diagnostics/QA read it before the gyro section runs.
@@ -2959,6 +2959,18 @@ function pollGamepad(dt = 1 / 60) {
       const key = stickDir.join(',');
       if (GP.navKey !== key || tNow - (GP.navT || 0) > 240) { dx = stickDir[0]; dy = stickDir[1]; GP.navKey = key; GP.navT = tNow; }
     } else if (!stickDir[0] && !stickDir[1]) GP.navKey = '';
+    const focusedControl = items.includes(document.activeElement) ? document.activeElement : null;
+    if (dx && focusedControl && focusedControl.matches('input[type="range"],select')) {
+      if (focusedControl.tagName === 'SELECT') {
+        const next = Math.max(0, Math.min(focusedControl.options.length - 1, focusedControl.selectedIndex + dx));
+        if (next !== focusedControl.selectedIndex) { focusedControl.selectedIndex = next; focusedControl.dispatchEvent(new Event('input', { bubbles: true })); focusedControl.dispatchEvent(new Event('change', { bubbles: true })); }
+      } else {
+        const step = Number(focusedControl.step) || 1, min = Number(focusedControl.min), max = Number(focusedControl.max);
+        const next = Math.max(Number.isFinite(min) ? min : -Infinity, Math.min(Number.isFinite(max) ? max : Infinity, Number(focusedControl.value) + dx * step));
+        if (next !== Number(focusedControl.value)) { focusedControl.value = String(next); focusedControl.dispatchEvent(new Event('input', { bubbles: true })); focusedControl.dispatchEvent(new Event('change', { bubbles: true })); }
+      }
+      dx = 0;
+    }
     if (dx || dy) moveFocus(dx, dy);
     if (isPress(0)) {
       audioInit();
@@ -2967,7 +2979,7 @@ function pollGamepad(dt = 1 / 60) {
     }
     if (isPress(1)) {
       if (G.skipStory) { G.skipStory(); return; }
-      const back = { settings: 'set-done', 'feats-modal': 'feats-close', 'liveops-modal': 'lo-close', paused: 'btn-resume', title: 'btn-back', card: null }[root.id];
+      const back = { settings: (typeof settingsSetup !== 'undefined' && settingsSetup) ? null : 'set-done', 'feats-modal': 'feats-close', 'liveops-modal': 'lo-close', paused: 'btn-resume', title: 'btn-back', 'confirm-dialog': 'confirm-cancel', card: null }[root.id];
       if (back && $(back)) $(back).click();
     }
     if (isPress(8) || isPress(9)) { if (G.paused || G.phase === 'play' || G.phase === 'adullam') togglePause(); }
@@ -3217,7 +3229,7 @@ document.addEventListener('keydown', (e) => {
     const next = e.shiftKey ? items[(i <= 0 ? items.length : i) - 1] : items[(i + 1) % items.length];
     e.preventDefault(); e.stopPropagation(); next.focus({ preventScroll: true });
   } else if (e.key === 'Escape') {
-    const close = { settings: 'set-done', 'feats-modal': 'feats-close', 'liveops-modal': 'lo-close', paused: 'btn-resume', 'lb-modal': 'lb-close', 'mp-modal': 'mp-btn-close', 'confirm-dialog': 'confirm-cancel' }[top.id];
+    const close = { settings: (typeof settingsSetup !== 'undefined' && settingsSetup) ? null : 'set-done', 'feats-modal': 'feats-close', 'liveops-modal': 'lo-close', paused: 'btn-resume', 'lb-modal': 'lb-close', 'mp-modal': 'mp-btn-close', 'confirm-dialog': 'confirm-cancel' }[top.id];
     if (close && $(close)) { e.preventDefault(); e.stopPropagation(); $(close).click(); }
   }
 }, true);
@@ -6288,7 +6300,7 @@ const { sleep, until, after } = createFlowTimers({ getFlow: () => G.flowId || 0,
 function renderPauseRecap(){const obj=$('pause-objective'),ctl=$('pause-controls');if(!obj||!ctl)return;const key=code=>String(code||'').replace('Key','').replace('Space','SPACE');const objective=promptWant||G.objectiveText||'';if(!I18N)ensureI18n().then(()=>{if(G.paused)renderPauseRecap()});obj.textContent=objective?(I18N?i18n(SETTINGS.lang||'en','pause.objective',{objective}):'Objective: '+objective):(I18N?i18n(SETTINGS.lang||'en','pause.noObjective'):'Objective: stand firm and watch for the next prompt.');const rm=SETTINGS.remap;ctl.textContent=I18N?i18n(SETTINGS.lang||'en','pause.controls',{forward:key(rm.forward),left:key(rm.left),back:key(rm.back),right:key(rm.right),cameraLeft:key(rm.cameraLeft),cameraRight:key(rm.cameraRight),attack:key(rm.attack),sling:key(rm.sling),dodge:key(rm.dodge),parry:key(rm.parry)}):`Move ${key(rm.forward)}${key(rm.left)}${key(rm.back)}${key(rm.right)} · Camera ${key(rm.cameraLeft)}/${key(rm.cameraRight)} · Attack ${key(rm.attack)} · Sling ${key(rm.sling)} · Dodge ${key(rm.dodge)} · Parry ${key(rm.parry)}`;}
 function togglePause(force) {
   if (G.phase !== 'play' && G.phase !== 'adullam' && !G.paused) return;
-  G.paused = force ?? !G.paused; if(G.paused)renderPauseRecap(); show('paused', G.paused); LOG('pause_toggle', { paused: G.paused, hidden: document.hidden }); announceSr(G.paused?'announce.paused':'announce.resumed');
+  G.paused = force ?? !G.paused; if(G.paused){_holdAttackWas=false;_holdAttackArmed=false;renderPauseRecap();} show('paused', G.paused); LOG('pause_toggle', { paused: G.paused, hidden: document.hidden }); announceSr(G.paused?'announce.paused':'announce.resumed');
 }
 
 // ------------------------------------------------------------------ camera
@@ -6304,7 +6316,7 @@ function finisher(target, boss) {
   G.slow = Math.min(G.slow, boss ? 0.2 : 0.25); G.slowT = Math.max(G.slowT || 0, FIN.dur);
   G.flashV = Math.max(G.flashV || 0, 0.55); shake(0.35); vibrate(boss ? 120 : 60);
   if (!finFlashEl) { finFlashEl = document.createElement('div'); finFlashEl.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:40;opacity:0;background:radial-gradient(ellipse at center,rgba(255,250,235,.85),rgba(255,240,210,.35) 55%,rgba(0,0,0,0) 80%);transition:opacity .45s ease-out'; document.body.appendChild(finFlashEl); }
-  finFlashEl.style.transition = 'none'; finFlashEl.style.opacity = '1'; void finFlashEl.offsetWidth; finFlashEl.style.transition = 'opacity .5s ease-out'; finFlashEl.style.opacity = '0';
+  finFlashEl.style.transition = 'none'; finFlashEl.style.opacity = SETTINGS.flashReduction ? '0' : reducedMotion() ? '0.35' : '1'; void finFlashEl.offsetWidth; finFlashEl.style.transition = 'opacity .5s ease-out'; finFlashEl.style.opacity = '0';
   document.body.classList.add('finisher'); LOG('finisher', { boss: !!boss, kind: target.kind });
 }
 function finisherEnd() { FIN.on = false; document.body.classList.remove('finisher'); if (G.slowT > 0 && G.slow < 1) { G.slowT = 0; G.slow = 1; } }
@@ -6559,7 +6571,7 @@ function updateHud() {
   const _hb=G.boss||((G.growthBossRef&&G.growthBossRef.alive)?G.growthBossRef:null); const bp = G.fin ? (G.fin.prog * 100).toFixed(1) : _hb ? Math.max(0,_hb.hp / _hb.maxHp * 100).toFixed(1) : 0;
   const cd = LEVEL === 2 ? (100 - G.spirit).toFixed(0) : (P.slingCd / st.slingCd * 100 || 0).toFixed(0);
   const pushOn = !!(G.fin && !G.fin.collapsing && TEMPLE && Math.hypot(P.pos.x - TEMPLE.spot.x, P.pos.z - TEMPLE.spot.z) < 3.2);
-  const key = hpP + '|' + G.coins + '|' + G.armour + '|' + bp + '|' + cd + '|' + pushOn; if (key === lastHud) return; lastHud = key;
+  const badgeState = _hb ? (_hb.stumbleT > 0 || _hb.state === 'stumble' ? 'vuln' : (_hb.phase2 || _hb.hp / _hb.maxHp <= 0.35 ? 'enraged' : 'armoured')) : ''; const key = hpP + '|' + G.coins + '|' + G.armour + '|' + bp + '|' + cd + '|' + pushOn + '|' + Math.round(G.spirit) + '|' + badgeState + '|' + (SETTINGS.lang || 'en'); if (key === lastHud) return; lastHud = key;
   hud.hp.style.width = hpP + '%'; hud.ghost.style.width = hpP + '%'; hud.coins.textContent = G.coins; hud.armour.textContent = G.armour; hud.boss.style.width = bp + '%'; hud.cd.style.height = cd + '%';
   const _pb=(id,v,label)=>{const e=$(id);if(e){e.setAttribute('aria-valuenow',String(Math.round(+v)));e.setAttribute('aria-label',label);}};
   _pb('hp-bar',hpP,I18N?i18n(SETTINGS.lang||'en','hud.health',{current:Math.max(0,Math.round(P.hp)),max:st.maxHp}):'Health');
@@ -6597,7 +6609,7 @@ function updateHud() {
       bossBadge.className = 'boss-badge';
     }
   }
-  { $('sp-fill').style.width = G.spirit.toFixed(0) + '%'; $('b-sling').classList.toggle('ready', G.spirit >= spiritCost()); $('sp-wrap').classList.toggle('ready', G.spirit >= spiritCost()); }
+  { $('sp-fill').style.width = G.spirit.toFixed(0) + '%'; $('b-sling').classList.toggle('ready', G.spirit >= spiritCost()); $('sp-wrap').classList.toggle('ready', G.spirit >= spiritCost()); _pb('sp-bar', G.spirit, tx('hud.spirit','Spirit')); }
   $('b-push').classList.toggle('on', pushOn);
 }
 
@@ -6906,9 +6918,9 @@ async function startEndlessHorde(mode='laststand',seed=null,challenge=null,varia
   if(challenge){mode=challenge.mode;seed=challenge.seed;variantId=challenge.variant||variantId;G.challengeTarget=challenge;}else G.challengeTarget=null; if(ENDLESS_VARIANTS.some(v=>v.id===mode)){variantId=mode;mode='laststand';} const variant=mode==='daily'&&!variantId?dailyVariant():endlessVariant(variantId||'laststand'); G.endlessVariant=variant.id; G.nonCombat=!!variant.nonCombat; G.variantBonus=0;
   LEVEL=1;UPG=UPG1;G.coins=SAVE.coins;G.armour=SAVE.armour;G.up=Object.assign(UP0(),SAVE.up);G._joshuaCoins=false;G._jawKills=0;G._chariotT=0;G._brookStoneReady=false;
   G.isEndless=true;G.endlessMode=mode;G.weeklyBossKind=mode==='weekly'?weeklyBoss().kind:null;G.endlessSeed=seed||(mode==='daily'?dailySeed():mode==='weekly'?weeklyBoss().seed:`laststand-${Date.now()}`);
-  G.hordeWave=1;G.kills=0;G.parries=0;G.deaths=0;G.relics=[];G.covenant=null;G.blessings=[];G.blessingMods={dmg:1,spirit:1,cd:1,parry:0,maxHp:0};G.extracted=false;G.endlessT0=now();G.endlessActive=0;G.t0=now();G.phase='play';
+  G.hordeWave=1;G.kills=0;G.parries=0;G.deaths=0;G.relics=[];G.covenant=null;G.blessings=[];G.blessingMods={dmg:1,spirit:1,cd:1,parry:0,maxHp:0};G.extracted=false;G.endlessT0=now();G.endlessActive=0;G.t0=now();G.phase='cine';G.spirit=0;G.angelUsed=false;G.angel=null;G.boss=null;G.growthBossRef=null;clearDead();clearCaptives();for(const b of (G.extraBosses||[])){b.remove();if(b.marker)scene.remove(b.marker);}G.extraBosses=[];for(const x of spoils){x.live=false;x.m.visible=false;}for(const x of arrows){x.life=0;x.m.visible=false;}for(const x of stones){x.life=0;x.m.visible=false;}prompt('');
   if(!SAVE.growth)SAVE=normalizeSave(SAVE);SAVE.growth.runs++;SESSION.endless++;trackGrowth('endless_start',{mode,seed:G.endlessSeed});
-  G.dailyKey=mode==='daily'?((String(G.endlessSeed).match(/\d{4}-\d{2}-\d{2}/)||[])[0]||dateKey()):null;clearBiomeOverlay();buildWorld(variant.world);makeHero();if(P.look!==variant.hero){P.remove();P=new Actor(variant.hero,1.02,variant.hero);P.pos.set(0,0,10);ground(P);P.yaw=Math.PI;P.play('Idle_Loop');}setLevelUI();$('who-name').textContent=mode==='daily'?`DAILY · ${variant.short}`:mode==='weekly'?'WEEKLY BOSS':variant.short;updateHeroArmorVisuals();spawnAllies(variant.allies);toast(`<b>${variantName(variant).toUpperCase()}</b><br>${tx('endless.variant.'+variant.id+'.objective',variant.objective)}<br><i>${tx('endless.variant.'+variant.id+'.hazard',variant.hazard)}</i>`,4200);announceSr('announce.objective',{objective:tx('endless.variant.'+variant.id+'.objective',variant.objective)});
+  G.dailyKey=mode==='daily'?((String(G.endlessSeed).match(/\d{4}-\d{2}-\d{2}/)||[])[0]||dateKey()):null;clearBiomeOverlay();buildWorld(variant.world);makeHero();if(P.look!==variant.hero){P.remove();P=new Actor(variant.hero,1.02,variant.hero);P.pos.set(0,0,10);ground(P);P.yaw=Math.PI;P.play('Idle_Loop');}setLevelUI();$('who-name').textContent=mode==='daily'?`DAILY · ${variant.short}`:mode==='weekly'?'WEEKLY BOSS':variant.short;updateHeroArmorVisuals();P.hp=STATS().maxHp;P.state='idle';P.bound=false;spawnAllies(variant.allies);toast(`<b>${variantName(variant).toUpperCase()}</b><br>${tx('endless.variant.'+variant.id+'.objective',variant.objective)}<br><i>${tx('endless.variant.'+variant.id+'.hazard',variant.hazard)}</i>`,4200);announceSr('announce.objective',{objective:tx('endless.variant.'+variant.id+'.objective',variant.objective)});
   $('hud').classList.remove('hidden');if(isTouch||BOT)$('touch').classList.remove('hidden');
   if(G.challengeTarget)toastText(tx('toast.friendChallenge',`Friend challenge: beat ${G.challengeTarget.score.toLocaleString()} by ${G.challengeTarget.name}`,{score:G.challengeTarget.score.toLocaleString(),name:G.challengeTarget.name}),4200);
   await covenantPanel();unlockFeat('covenant_vow');runEndlessLoop();
@@ -6921,7 +6933,7 @@ async function runEndlessLoop(){
     toast(`<b>${plan.name}</b><br>${plan.modifier} · Rank: <i>${rank.title}</i>`,2800);SFX.horn();
     G.waveSpawned=plan.list.length;
     plan.list.forEach(([k0,x,z],j)=>{const k=variant.bias&&j%3===1&&!plan.boss?variant.bias:k0;const e=spawnEnemy(k,x,z,j*.45);if(e){let scale=1+(G.hordeWave-1)*.08;if(plan.modifier==='Armoured host')scale*=1.25;e.hp=e.maxHp=Math.round(e.maxHp*scale);e.dmg=Math.round((e.dmg||14)*(1+(G.hordeWave-1)*.04)*(plan.modifier==='Champion’s pride'?1.2:1));if(plan.modifier==='Swift host')e.speed*=1.18;if(plan.boss&&j===0){const profile=BOSS_PROFILES[k]||BOSS_PROFILES.captain;e.growthBoss=profile;e.bossPattern=bossPatternFor({run:13+G.hordeWave,objectiveType:'assault'});e.bossName='Champion of Wave '+G.hordeWave;G.growthBossRef=e;e.hp=e.maxHp=Math.round(Math.max(e.maxHp,420)*profile.hp/3.2);e.dmg*=profile.dmg;e.speed*=profile.speed;e.obj.scale.multiplyScalar(profile.scale);bossIntro(e,e.bossName);}}});
-    if(variant.timedWave){let waited=0;while(waited<variant.timedWave&&G.phase!=='lost'&&G.isEndless){prompt(tx('prompt.lionsEndure',`Lions’ Den: endure ${Math.ceil(variant.timedWave-waited)}s · no weapons`,{seconds:Math.ceil(variant.timedWave-waited)}));await sleep(500);waited+=.5;}G.enemies.forEach(e=>e.alive=false);prompt('');}else await until(()=>waveCleared()||G.phase==='lost');if(G.phase==='lost'||!G.isEndless)break; if(P.hp>STATS().maxHp*.5)G.variantBonus=(G.variantBonus||0)+250;
+    if(variant.timedWave){let waited=0;while(waited<variant.timedWave&&G.phase!=='lost'&&G.isEndless){prompt(tx('prompt.lionsEndure',`Lions’ Den: endure ${Math.ceil(variant.timedWave-waited)}s · no weapons`,{seconds:Math.ceil(variant.timedWave-waited)}));await sleep(500);waited+=.5;}G.enemies.forEach(e=>{e.alive=false;e.state='dead';e.st=0;releaseAttackToken(e);});prompt('');}else await until(()=>waveCleared()||G.phase==='lost');if(G.phase==='lost'||!G.isEndless)break; if(P.hp>STATS().maxHp*.5)G.variantBonus=(G.variantBonus||0)+250;
     await sleep(650);clearDead();recordEndlessBest(false);
     if(G.kills>=100)unlockFeat('horde_100');
     G.coins+=10+G.hordeWave*2;G.armour+=2;
@@ -6933,7 +6945,7 @@ async function runEndlessLoop(){
   finishEndless(!!G.extracted);
 }
 function recordEndlessBest(extracted){
-  if(!SAVE.growth)SAVE=normalizeSave(SAVE);const score=endlessScore(extracted),secs=endlessSeconds();
+  if(!SAVE.growth)SAVE=normalizeSave(SAVE);saveProgress();const score=endlessScore(extracted),secs=endlessSeconds();
   SAVE.highKills=Math.max(SAVE.highKills||0,G.kills);SAVE.highWave=Math.max(SAVE.highWave||0,G.hordeWave||1);
   SAVE.growth.bestScore=Math.max(SAVE.growth.bestScore||0,score);SAVE.growth.bestSeconds=Math.max(SAVE.growth.bestSeconds||0,secs);SAVE.growth.bestParries=Math.max(SAVE.growth.bestParries||0,G.parries||0);
   if(G.endlessMode==='daily'){const k=G.dailyKey||dateKey();SAVE.growth.dailyBest[k]=Math.max(SAVE.growth.dailyBest[k]||0,score);}
@@ -6946,7 +6958,7 @@ function exitEndless(){G.isEndless=false;G.challengeTarget=null;G.dailyKey=null;
 function finishEndless(extracted){
   if(!G.isEndless&&G._endlessFinished)return;G.isEndless=false;G._endlessFinished=true;setTimeout(()=>G._endlessFinished=false,1000);
   const prevBest=SAVE.growth?SAVE.growth.bestScore||0:0;const score=recordEndlessBest(extracted);if(extracted){SAVE.growth.extractions++;writeSave();}
-  const name=SAVE.growth.playerName||SAVE.growth.groupName||'You';const prev=(SAVE.growth.groupScores||[]).find(r=>r.name===name);SAVE.growth.groupScores=sortGroupScores([...(SAVE.growth.groupScores||[]).filter(r=>r.name!==name),{name,score:Math.max(score,prev?.score||0),wave:Math.max(G.hordeWave,prev?.wave||0)}]);writeSave();
+  const name=SAVE.growth.playerName||SAVE.growth.groupName||'You';const prev=(SAVE.growth.groupScores||[]).find(r=>r.name===name);SAVE.growth.groupScores=sortGroupScores([...(SAVE.growth.groupScores||[]).filter(r=>r.name!==name),(prev&&prev.score>=score?prev:{name,score,wave:G.hordeWave})]);writeSave();
   trackGrowth(extracted?'endless_extract':'endless_death',{mode:G.endlessMode,wave:G.hordeWave,kills:G.kills,score,seconds:endlessSeconds(),parries:G.parries||0});
   $('hud').classList.add('hidden');$('touch').classList.add('hidden');
   const rank=getHordeRank(G.kills);$('ho-rank').textContent=extracted?'EXTRACTED WITH HONOUR':rank.title;$('ho-title').textContent=extracted?'The Mighty Men Stand Down':'The Sword Rested Not';
@@ -7200,7 +7212,7 @@ function renderSocialPanel(){
   const importGroup=document.createElement('button');importGroup.id='lo-import-group';importGroup.textContent=tx('liveops.importGroup','IMPORT / MERGE GROUP');importGroup.onclick=()=>{const imported=decodeGroup(groupData.value.trim());if(!imported){toastText(tx('liveops.groupCodeInvalid','That group code is not valid.'),2200);return}if(imported.groupName)g.groupName=imported.groupName;if(imported.groupCode)g.groupCode=imported.groupCode;g.groupScores=mergeGroupScores(g.groupScores||[],imported.groupScores);SAVE=normalizeSave(SAVE);writeSave();trackGrowth('group_import',{rows:imported.groupScores.length});renderSocialPanel();renderGrowthSummary();toastText(tx('liveops.groupMerged','Group records merged on this device.'),2200)};grow.appendChild(importGroup);
   const chal=mk(tx('liveops.challengeLabel','Paste a friend challenge code or link'),'','ELAH1.…');chal.id='lo-challenge';
   const crow=document.createElement('div');crow.className='row';box.appendChild(crow);
-  const open=document.createElement('button');open.id='lo-open-challenge';open.textContent=tx('liveops.openChallenge','OPEN CHALLENGE');open.onclick=()=>{const raw=chal.value.trim();const code=(raw.match(/ELAH1\.[A-Za-z0-9_-]+/)||[])[0]||raw;const c=decodeChallenge(code);if(!c||!['laststand','daily','weekly',...ENDLESS_VARIANTS.map(v=>v.id)].includes(c.mode)){toastText(tx('liveops.challengeCodeInvalid','That challenge code is not valid.'),2200);return}const prev=(SAVE.growth.groupScores||[]).find(r=>r.name===c.name);SAVE.growth.groupScores=sortGroupScores([...(SAVE.growth.groupScores||[]).filter(r=>r.name!==c.name),{name:c.name,score:Math.max(c.score,prev?.score||0),wave:Math.max(c.wave,prev?.wave||0)}]);writeSave();trackGrowth('challenge_import',{mode:c.mode,score:c.score});show('liveops-modal',false);startEndlessHorde(c.mode,c.seed,c)};crow.appendChild(open);
+  const open=document.createElement('button');open.id='lo-open-challenge';open.textContent=tx('liveops.openChallenge','OPEN CHALLENGE');open.onclick=()=>{const raw=chal.value.trim();const code=(raw.match(/ELAH1\.[A-Za-z0-9_-]+/)||[])[0]||raw;const c=decodeChallenge(code);if(!c||!['laststand','daily','weekly',...ENDLESS_VARIANTS.map(v=>v.id)].includes(c.mode)){toastText(tx('liveops.challengeCodeInvalid','That challenge code is not valid.'),2200);return}const prev=(SAVE.growth.groupScores||[]).find(r=>r.name===c.name);SAVE.growth.groupScores=sortGroupScores([...(SAVE.growth.groupScores||[]).filter(r=>r.name!==c.name),(prev&&prev.score>=c.score?prev:{name:c.name,score:c.score,wave:c.wave})]);writeSave();trackGrowth('challenge_import',{mode:c.mode,score:c.score});show('liveops-modal',false);startEndlessHorde(c.mode,c.seed,c)};crow.appendChild(open);
 }
 
 async function openLiveOpsModal() { await ensureI18n();
@@ -7448,7 +7460,7 @@ async function flowGrowthChapter(retry=false){
       await sleep(500);elapsed+=.5*(G.objective.timerRate||1);
     }
     clearObjectiveRing();
-    if(G.phase==='lost'||(G.flowId||0)!==flow)return;G.enemies.forEach(e=>e.alive=false);prompt('');
+    if(G.phase==='lost'||(G.flowId||0)!==flow)return;G.enemies.forEach(e=>{e.alive=false;e.state='dead';e.st=0;releaseAttackToken(e);});prompt('');
   }else{
     const stages=ch.stages||chapterStages(ch); const profile=BOSS_PROFILES[ch.boss]||BOSS_PROFILES.captain;
     for(let si=0;si<stages.length;si++){
@@ -7476,7 +7488,7 @@ async function flowGrowthChapter(retry=false){
           const contested=alive.some(e=>Math.hypot(e.pos.x-zone.x,e.pos.z-zone.z)<=zone.r);
           G.objective=objectiveTick(G.objective,{inZone,contested},.35);
           {const pct=Math.min(100,Math.round(G.objective.progress/spec.holdSeconds*100)),stage=tx('objective.stage','Stage 2/3',{stage:'2/3'});prompt(tx(!inZone?'prompt.holdRingReturn':contested?'prompt.holdRingContested':'prompt.holdRingHeld',`${ch.name}: hold the ring ${pct}% or rout the host · ${!inZone?'return to the ring':contested?'contested — clear them out':'ground held'} · ${stage}`,{name:ch.name,percent:pct,stage}));}
-          if(G.objective.complete){G.enemies.forEach(e=>e.alive=false);toastText(tx('toast.hostBreaks','The host breaks — you held your ground.'),2600);soundCaption('caption.objectiveComplete');announceSr('announce.objectiveComplete');break;}
+          if(G.objective.complete){G.enemies.forEach(e=>{e.alive=false;e.state='dead';e.st=0;releaseAttackToken(e);});toastText(tx('toast.hostBreaks','The host breaks — you held your ground.'),2600);soundCaption('caption.objectiveComplete');announceSr('announce.objectiveComplete');break;}
         }else if(si===1&&ch.objectiveType==='protect'){
           const down=ALLIES.find(a=>a.down);
           const nearDownAlly=!!down&&Math.hypot(P.pos.x-down.pos.x,P.pos.z-down.pos.z)<=spec.rallyRadius;
@@ -7527,7 +7539,7 @@ $('btn-start').onclick = async () => {
 };
 $('btn-again').onclick = () => { buildWorld(WORLD_OF(LEVEL)); startLevel(); };
 $('btn-next').onclick = () => { const nx = NEXT_RUN(LEVEL); if (nx) { switchLevel(nx); startLevel(); } else goTitle(); };
-$('btn-retry').onclick = () => { bumpFlow(); requestRunToken(); SESSION.tried.add(LEVEL); SESSION.attempts++; const esc = LEVEL === 1 && G.stage === 'escape'; show('lose', false); resetRun(false); if (esc) { runEscape(true); return; } G.phase = 'play'; if (LEVEL <= 6 && (G.resumeWave ?? 0) < curWaves().length) runWaves(G.resumeWave ?? 0); else if (LEVEL === 4) { if (G.resumeWave >= 4) egyptFight(); else pitFight(); } else if (LEVEL === 5) { if (G.resumeWave >= 4) pursueSisera(); else if (G.resumeWave >= 3) riverSeq(); else chariotSeq(); } else if (LEVEL === 6) { if (G.resumeWave >= 4) wellSeq(); else if (G.resumeWave >= 3) lentilSeq(); else barleySeq(); } else if (LEVEL>=13) { flowGrowthChapter(true); return; } else if (LEVEL === 11) { flow11(); return; } else if (LEVEL === 12) { flow12(); return; } else if (LEVEL === 10) { flow10(); return; } else if (LEVEL === 9) { flow9(); return; } else if (LEVEL === 8) { flow8(); return; } else if (LEVEL === 7) { flow7(); return; } else if (LEVEL === 2) finale(true); else if (LEVEL === 3) { if (G.resumeWave >= 4) chaseToHobah(); else kingFight(); } else { G.bossRetrying = true; bossFight(true); } };
+$('btn-retry').onclick = () => { bumpFlow(); requestRunToken(); SESSION.tried.add(LEVEL); SESSION.attempts++; const esc = LEVEL === 1 && G.stage === 'escape'; show('lose', false); resetRun(false); G.t0 = now(); G.kills = 0; if (esc) { runEscape(true); return; } G.phase = 'play'; if (LEVEL <= 6 && (G.resumeWave ?? 0) < curWaves().length) runWaves(G.resumeWave ?? 0); else if (LEVEL === 4) { if (G.resumeWave >= 4) egyptFight(); else pitFight(); } else if (LEVEL === 5) { if (G.resumeWave >= 4) pursueSisera(); else if (G.resumeWave >= 3) riverSeq(); else chariotSeq(); } else if (LEVEL === 6) { if (G.resumeWave >= 4) wellSeq(); else if (G.resumeWave >= 3) lentilSeq(); else barleySeq(); } else if (LEVEL>=13) { flowGrowthChapter(true); return; } else if (LEVEL === 11) { flow11(); return; } else if (LEVEL === 12) { flow12(); return; } else if (LEVEL === 10) { flow10(); return; } else if (LEVEL === 9) { flow9(); return; } else if (LEVEL === 8) { flow8(); return; } else if (LEVEL === 7) { flow7(); return; } else if (LEVEL === 2) finale(true); else if (LEVEL === 3) { if (G.resumeWave >= 4) chaseToHobah(); else kingFight(); } else { G.bossRetrying = true; bossFight(true); } };
 $('btn-pause').onclick = () => togglePause();
 $('btn-resume').onclick = () => togglePause(false);
 $('btn-restart').onclick = () => { location.reload(); };
@@ -7772,7 +7784,7 @@ function renderSettings() {
   const expBtn = $('set-export-save'); if (expBtn) expBtn.style.display = '';
   const impBtn = $('set-import-save'); if (impBtn) impBtn.style.display = '';
 }
-function openSettings(from, setup = false) { setFrom = from; settingsSetup = !!setup; const banner = $('setup-banner'); if (banner) banner.hidden = !setup; show(from, false); renderSettings(); show('settings'); const box = document.querySelector('#settings .setbox'); if (box) box.scrollTop = 0; if (setup) { const lang = document.querySelector('#set-lang button.on') || document.querySelector('#set-lang button'); if (lang) lang.focus({ preventScroll: true }); } }
+function openSettings(from, setup = false) { setFrom = from; settingsSetup = !!setup; const banner = $('setup-banner'); if (banner) banner.hidden = !setup; show(from, false); renderSettings(); show('settings'); const box = document.querySelector('#settings .setbox'); if (box) box.scrollTop = 0; if (setup) { const lang = document.querySelector('#set-lang button.on') || document.querySelector('#set-lang button'); if (lang) { lang.focus({ preventScroll: true }); lang.scrollIntoView({ block: 'center' }); } } }
 $('btn-settings').onclick = () => { audioInit(); openSettings('menu'); };
 $('btn-psettings').onclick = () => openSettings('paused');
 if($('btn-pause-report'))$('btn-pause-report').onclick=()=>{openSettings('paused');const bb=$('beta-box');if(bb){bb.open=true;renderDiagnostics();const fb=$('beta-feedback');if(fb)fb.focus();}};
@@ -7798,7 +7810,7 @@ if($('set-camera'))$('set-camera').oninput=e=>{SETTINGS.cameraSens=e.target.valu
 if($('set-hudscale'))$('set-hudscale').oninput=e=>{SETTINGS.hudScale=e.target.value/100;saveSettings();applyAccessibilitySettings();$('set-hudscale-value').textContent=e.target.value+'%';};
 if($('set-textscale'))$('set-textscale').oninput=e=>{SETTINGS.textScale=Math.min(1.4,Math.max(.9,e.target.value/100));saveSettings();applyAccessibilitySettings();$('set-textscale-value').textContent=e.target.value+'%';};
 if($('set-holdattack'))$('set-holdattack').onclick=()=>{SETTINGS.holdAttack=!SETTINGS.holdAttack;_holdAttackWas=false;_holdAttackArmed=false;saveSettings();renderSettings();};
-if($('set-autolock'))$('set-autolock').onclick=()=>{SETTINGS.autoLock=!SETTINGS.autoLock;saveSettings();renderSettings();};
+if($('set-autolock'))$('set-autolock').onclick=()=>{SETTINGS.autoLock=!SETTINGS.autoLock;if(!SETTINGS.autoLock&&typeof setLockedTarget==='function')setLockedTarget(null);saveSettings();renderSettings();};
 if($('set-inverty'))$('set-inverty').onclick=()=>{SETTINGS.invertY=!SETTINGS.invertY;saveSettings();renderSettings();};
 if($('set-leftstick'))$('set-leftstick').onclick=()=>{SETTINGS.leftStickCamera=!SETTINGS.leftStickCamera;saveSettings();renderSettings();};
 document.querySelectorAll('#set-subsize button').forEach(b=>b.onclick=()=>{SETTINGS.subtitleSize=b.dataset.subsize;saveSettings();renderSettings();});
@@ -9672,10 +9684,10 @@ async function initMultiplayerUI() {
     const dir = new THREE.Vector3(...msg.dir);
     if (msg.kind === 'arrow') {
       const a = arrows.find(a => a.life <= 0);
-      if (a) { a.pos.copy(from); a.v.copy(dir).multiplyScalar(msg.speed || 36); a.life = 2.0; a.dmg = 0; a.m.visible = true; a.by = p.actor; SFX.bow(); }
+      if (a) { a.m.position.copy(from); a.m.lookAt(from.clone().add(dir)); a.v.copy(dir).multiplyScalar(msg.speed || 36); a.life = 2.0; a.dmg = 0; a.m.visible = true; a.by = p.actor; SFX.bow(); }
     } else {
       const s = stones.find(s => s.life <= 0);
-      if (s) { s.pos.copy(from); s.v.copy(dir).multiplyScalar(msg.speed || 36); s.life = 2.0; s.dmg = 0; s.hostile = false; s.m.position.copy(from); s.m.visible = true; SFX.sling(); }
+      if (s) { s.v.copy(dir).multiplyScalar(msg.speed || 36); s.life = 2.0; s.dmg = 0; s.hostile = false; s.m.position.copy(from); s.m.lookAt(from.clone().add(dir)); s.m.visible = true; SFX.sling(); }
     }
   });
 

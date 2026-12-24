@@ -41,11 +41,29 @@ function compactForFilter(value) {
   return normalizeForFilter(value).replace(/\s+/g, '').replace(/(.)\1{2,}/g, '$1$1');
 }
 function containsBlockedTerm(value) {
-  const spaced = ` ${normalizeForFilter(value)} `;
-  const compact = compactForFilter(value);
+  const rawTokens = normalizeForFilter(value).split(' ').filter(Boolean);
+  // Join separator evasion ("f u c k") without substring-matching inside
+  // ordinary words ("Kyson", "retardant", "the sky's blue").
+  const tokens = [];
+  let joiningSingles = false;
+  for (const token of rawTokens) {
+    if (token.length === 1 && joiningSingles) tokens[tokens.length - 1] += token;
+    else { tokens.push(token); joiningSingles = token.length === 1; }
+    if (token.length !== 1) joiningSingles = false;
+  }
+  const variants = (token) => new Set([
+    token,
+    token.replace(/(.)\1{2,}/g, '$1$1'),
+    token.replace(/(.)\1+/g, '$1'),
+  ]);
+  const tokenVariants = tokens.map(variants);
+  const joined = ` ${tokens.join(' ')} `;
   return BLOCKED_TERMS.some(term => {
     const t = normalizeForFilter(term);
-    return spaced.includes(` ${t} `) || compact.includes(t.replace(/\s+/g, ''));
+    if (joined.includes(` ${t} `)) return true;
+    if (t.includes(' ')) return false;
+    const termVariants = variants(t);
+    return tokenVariants.some(set => [...set].some(v => termVariants.has(v)));
   });
 }
 function isReservedName(value) {

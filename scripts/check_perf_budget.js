@@ -232,8 +232,12 @@ const shellGzip = shell.reduce((n, f) => n + gzipBytes(f), 0);
 // targetability/cross-tab fixes: +~21.6KB raw/+~4.9KB gzip shell,
 // +~45.3KB precache incl. dictionary. No new files/assets/requests/
 // draw calls. Minimal raise to measured total +~100B.
-budget('initial shell+code raw', shellRaw, 1916800); // §41 as above
-budget('initial shell+code gzip', shellGzip, 530100); // §41 as above
+// +§42 (2026-12-24): audit fixes (interact queue, endless restart/banking,
+// gamepad slider/select, hold disarm, HUD spirit/badge, peer projectiles,
+// retry honesty): +~2.6KB raw/+~0.7KB gzip shell, +~2.4KB precache.
+// No new files/assets/requests/draw calls. Minimal raise +~100B.
+budget('initial shell+code raw', shellRaw, 1919400); // §42 as above
+budget('initial shell+code gzip', shellGzip, 530800); // §42 as above
 budget('initial static modules', graph.size, 20, 'files');
 if ([...graph].some(f => f.includes('postprocessing'))) { console.error('  ✗ post-processing leaked into static import graph (Low must not download it)'); errors++; }
 else console.log('  ✓ post-processing is dynamic-import only (Low initial graph excludes it)');
@@ -265,7 +269,7 @@ function swList(name) {
   return block ? [...block[1].matchAll(/'\.\/([^']+)'/g)].map(m => m[1]).filter(f => fs.existsSync(path.join(ROOT, f))) : [];
 }
 const precache = swList('PRECACHE');
-budget('service-worker critical precache raw', precache.reduce((n, f) => n + fileBytes(f), 0), 2030200); // §41 shell+dictionary above // §40 shell+i18n hint keys above // +audit batch shell above // +one-hand/HUD-label + audit-fix shell above // +sprint/framing shell+i18n above // +i18n/a11y + controls shell/i18n above // +collider/storage shell above // +P0 beta/erase shell + lazy i18n strings above // +partly-shipped close-out shell + lazy i18n strings above // +level-card i18n strings in lazy i18n.js (precached) + tell shapes above; +P1-5 a11y leftovers shell growth above; +vendor addons already downloaded at boot; precache only stores them; +3KB for leaderboard i18n/focus trap above; +0.5KB aria i18n above
+budget('service-worker critical precache raw', precache.reduce((n, f) => n + fileBytes(f), 0), 2032700); // §42 shell above // §41 shell+dictionary above // §40 shell+i18n hint keys above // +audit batch shell above // +one-hand/HUD-label + audit-fix shell above // +sprint/framing shell+i18n above // +i18n/a11y + controls shell/i18n above // +collider/storage shell above // +P0 beta/erase shell + lazy i18n strings above // +partly-shipped close-out shell + lazy i18n strings above // +level-card i18n strings in lazy i18n.js (precached) + tell shapes above; +P1-5 a11y leftovers shell growth above; +vendor addons already downloaded at boot; precache only stores them; +3KB for leaderboard i18n/focus trap above; +0.5KB aria i18n above
 budget('service-worker critical precache files', precache.length, 24, 'files'); // +3 statically-imported vendor addons (offline boot)
 const precacheOptional = swList('PRECACHE_OPTIONAL');
 budget('service-worker optional precache raw (hero/icons/post, post-load)', precacheOptional.reduce((n, f) => n + fileBytes(f), 0), 1850000); // raw ceiling unchanged: +27KB post chain fits inside it

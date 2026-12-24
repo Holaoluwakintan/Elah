@@ -6,7 +6,7 @@
 FROM node:22-alpine AS build
 WORKDIR /app
 COPY package.json ./
-COPY scripts/build_web.js scripts/strip_qa.js scripts/bundle_exclusions.js ./scripts/
+COPY scripts/build_web.js scripts/strip_qa.js scripts/bundle_exclusions.js scripts/sw_cache.js ./scripts/
 COPY index.html credits.html style.css sw.js manifest.webmanifest icon.svg og.jpg ./
 COPY js ./js
 COPY assets ./assets

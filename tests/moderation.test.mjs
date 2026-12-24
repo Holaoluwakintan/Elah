@@ -15,6 +15,10 @@ test('moderation filters catch separator/leet/reserved variants without blocking
   assert.equal(containsBlockedTerm('f u c k'), true);
   assert.equal(containsBlockedTerm('sh1t'), true);
   assert.equal(containsBlockedTerm('stand firm, brother'), false);
+  assert.equal(containsBlockedTerm('Kyson'), false);
+  assert.equal(containsBlockedTerm('retardant'), false);
+  assert.equal(containsBlockedTerm("the sky's blue"), false);
+  assert.equal(containsBlockedTerm('k y s'), true);
   assert.equal(isReservedName('Admin1'), true);
   assert.equal(isReservedName('ELAH Staff'), true);
   assert.equal(cleanDisplayName('Admin1'), null);
@@ -48,6 +52,9 @@ test('moderation store persists reports/actions and expiry/unmute semantics', t 
 test('admin API is 404 unless local opt-in + token; reports persist and actions enforce', async t => {
   const off = await startApp(t, { moderationAdmin: false, adminToken: ADMIN });
   assert.equal((await fetch(off.base + '/api/admin/moderation', { headers: { 'X-ELAH-Admin': ADMIN } })).status, 404);
+
+  const multi = await startApp(t, { moderationAdmin: true, adminToken: 'é'.repeat(32) });
+  assert.equal((await fetch(multi.base + '/api/admin/moderation', { headers: { 'X-ELAH-Admin': 'a'.repeat(32) } })).status, 404);
 
   const ctx = await startApp(t, { moderationAdmin: true, adminToken: ADMIN });
   assert.equal((await fetch(ctx.base + '/api/admin/moderation')).status, 404);

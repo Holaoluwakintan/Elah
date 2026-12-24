@@ -1041,3 +1041,65 @@ deploy, sign, submit, public online, or P0-6 decision.
   Live-Ops modifier/season-objective names, covenant/relic/Adullam/
   endless summary/share-card text (Tier B); Yorùbá native review;
   real-device thumb-reach/text-scale/hold/auto-lock judgement.
+
+## 42. Audit-fix batch (2026-12-24)
+
+Two read-only audits of §41 (accessibility/i18n/controls/beta and
+gameplay/beta/environment/security) produced ranked findings. This batch
+fixes the clear, bounded subset below. No character work, spend, contact,
+merge, deploy, sign, submit, public online, or P0-6 decision.
+
+- **Controls/accessibility:** Adullam keyboard/gamepad interact now works
+  (`interact` added to the buffered press queue); gamepad D-pad left/right
+  adjusts a focused range/select instead of moving focus away; gamepad B
+  cancels the confirm dialog; Escape/B during first-run setup no longer
+  marks setup complete, and the focused language control is scrolled into
+  view at short landscape heights; turning Auto Lock-On off clears the
+  current lock immediately.
+- **Hold to Attack:** holding through pause or an open covenant/relic/
+  blessing/upgrade/confirm/settings panel now disarms, matching the §41
+  documented behaviour.
+- **HUD:** the update key now includes rounded Spirit, boss badge state
+  (vulnerable/armoured/enraged) and language, so the Spirit bar and badge
+  cannot go stale; the Spirit bar exposes progressbar semantics.
+- **Endless integrity:** restarting endless clears live enemies, captives,
+  extra bosses, spoils, arrows, stones, prompt, Spirit and angel state,
+  seats the hero at full upgraded HP, and holds phase `cine` behind the
+  covenant panel; earnings are banked (`saveProgress`) when a best is
+  recorded, so death/extraction before the upgrade panel cannot lose
+  coins/armour/upgrades. Timed/objective-ended enemies are marked dead
+  and release attack tokens so they cannot hit after the wave ends.
+- **Campaign honesty:** retry resets the run timer and kill count, so the
+  leaderboard token measures the retry attempt only.
+- **Multiplayer/server (still hidden/dev-gated):** duplicate same-socket
+  join/resume is a no-op snapshot instead of destroying the room; many
+  legal small WebSocket frames coalesced into one TCP chunk are processed
+  (per-frame/fragment caps unchanged, 10,000-frame chunk cap added);
+  co-op endless final score is frozen at finish; peer arrow/stone visuals
+  use `m.position` (the pool objects have no `.pos`); admin-token compare
+  is byte-length safe for multibyte tokens.
+- **Moderation:** blocked-term matching is token-based — separator/leet/
+  repeated-letter evasion still caught, ordinary words containing a term
+  as a substring ("Kyson", "retardant", "the sky's blue") no longer
+  blocked.
+- **Group records:** merges keep the whole winning record instead of a
+  composite max-score/max-wave row; sorting considers 5,000 input rows so
+  a champion beyond row 500 is not dropped.
+- **Docker:** image build copies/unignores `scripts/sw_cache.js` (required
+  by `build_web.js`) and excludes `assets/cc0-prototypes` from the build
+  context. Docker build itself was not run in this environment.
+- **Finisher flash** honours Reduce Flashes (off) and reduced motion
+  (dimmed). Browser-smoke Chrome candidates include the local
+  `~/.cache/elah-chrome` install.
+- Perf ceilings minimally raised with recorded justification (§42 shell
+  +~2.6KB raw/+~0.7KB gzip, precache +~2.4KB; no new files/assets/
+  requests/draw calls).
+- Still open from the audits (not claimed fixed): one-hand tap-attack
+  surface covered by the stick zone; modal focus/input-grace and remap
+  focus/Shift collision; beta diagnostics preview/draft polish; Tier B
+  instruction i18n (blessing/covenant/relic/Adullam/endless summary);
+  ranged multiplayer projectile validation and sequence reset; save
+  quarantine/cross-tab resurrection; PWA offline range/query gaps;
+  static-serving dev symlink/bundle-hash gaps; trust-proxy/origin
+  hardening; lobby atomicity/readiness; FPS/AQE measurement honesty.
+  Yorùbá remains DRAFT; human/device/SR evidence still required.

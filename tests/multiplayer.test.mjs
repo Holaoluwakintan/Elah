@@ -376,3 +376,23 @@ test('coop-endless: guest resume, host migration, host resume keeps score/wave',
   const resumedA=await a2.waitFor(m=>m.type==='room_resumed');
   assert.equal(resumedA.playerId,idA);assert.equal(resumedA.room.hostId,idB);assert.equal(resumedA.snapshot.score,1450);
 });
+
+
+test('duplicate same-socket join is a no-op; coalesced legal frames survive', async t => {
+  const { ctx, a, code, idA } = await pair(t, 'coop');
+  a.send({ type: 'join_room', code, name: 'Alice', hero: 'david' });
+  const resumed = await a.waitFor(m => m.type === 'room_resumed');
+  assert.equal(resumed.playerId, idA);
+  assert.equal(resumed.room.players.length, 2);
+  assert.equal(ctx.app.rooms.size, 1);
+  // 3,000 masked ping frames in one TCP write: each frame is legal even
+  // though the aggregate exceeds the single-message cap.
+  const frame = Buffer.from([0x89, 0x81, 1, 2, 3, 4, 0x78 ^ 1]);
+  a.socket.write(Buffer.concat(Array.from({ length: 3000 }, () => frame)));
+  await sleep(250);
+  assert.equal(a.closed, false);
+  a.send({ type: 'chat', text: 'still here' });
+  await sleep(100);
+  assert.equal(a.closed, false);
+  assert.equal(ctx.app.rooms.size, 1);
+});
