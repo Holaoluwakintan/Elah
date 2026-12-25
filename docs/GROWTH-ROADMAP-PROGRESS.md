@@ -2351,3 +2351,40 @@ code, not a public-online launch.
   submitted, spent on, contacted about or enabled publicly.
   Evidence bot/headless/synthetic only; not premium, 10/10 or
   launch-ready.
+
+## §78 audit (2026-12-25)
+- Short-landscape panels: .screen scrolls with safe centring and
+  covenant/relic/upgrade cards compact under 500px height, so the
+  only exit (Next Wave, covenant cards, win Next, horde-over return,
+  paused controls) is reachable by touch at 640x360 and 140% text
+  instead of clipped off-screen. Feats/Live-Ops/locked-card opens
+  capture flow before the dictionary await and abort if a run
+  started meanwhile; Calibrate Gyro reports denied permission
+  instead of false success.
+- Endless hero loadouts: Dagon's House Samson fights with jawbone
+  and Spirit only (no David sling stone, labels/icons/UPG2, sling
+  covenants and Swift blessing excluded from pools, Might kept),
+  Jericho Breach Joshua with sword/bow and UPG7; Lions' Den Daniel
+  uses spiritDanielPrayer; Ziklag David no longer triggers Samson's
+  Lehi HEAPS ring; Hezekiah Spirit iterates targets() so Rabshakeh
+  is hit (bosses not hard-stunned); angel rescue dazes Zebah and
+  Zalmunna; gamepad Execute cannot spend Spirit during the escape.
+- Hidden-online/builders: bundle gate checks run on comment-stripped
+  code in strip_qa and server parity; duplicate gate properties or
+  constants, non-stripped gate values (online: !false), searchParams
+  outside gate files and location.search rewriting are refused, so
+  a tampered bundle that enabled online/QA no longer verifies.
+  Moderation blocks trailing leet punctuation evasions and
+  leading-digit reserved names; ordinary exclamations and names
+  (Modupe, Dickens, shiitake) still pass.
+- Deferred (named): builder temporary-output symlink race (local
+  write access plus PID/timing prerequisite; predictable tmp dir
+  and preview zip path), per-chapter leaderboard UI, remaining
+  English toasts/damage text/settings summaries in Yorùbá mode as a
+  native-reviewed draft batch, subpath/hosting model, static
+  compression precompute, Adullam Defence arena override and
+  Goliath periodic throws. Still delight/human gates unchanged.
+  Online hidden/disabled; nothing merged, deployed, signed,
+  submitted, spent on, contacted about or enabled publicly.
+  Evidence bot/headless/synthetic only; not premium, 10/10 or
+  launch-ready.

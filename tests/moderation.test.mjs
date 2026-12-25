@@ -33,6 +33,12 @@ test('moderation filters catch separator/leet/reserved variants without blocking
   for (const n of ['adminteam','officialelah','officialteam','modteam','staffteam','supportteam','elahteam','blossomteam','teamadmin','theadmin','realadmin','sysadmin','devteam']) assert.equal(isReservedName(n), true, n);
   for (const t of ['fucks','fucked','fuckers','shits','bastards','pussies','niggers','faggots','retards','motherfuckers','f\u03c5ck']) assert.equal(containsBlockedTerm(t), true, t);
   for (const t of ['classes','glass','retardant','hello friend']) assert.equal(containsBlockedTerm(t), false, t);
+  // §78 trailing leet punctuation glued a letter onto the term; leading
+  // digits impersonated reserved names. Ordinary exclamations stay allowed.
+  for (const t of ['fuck!','shit!','bitch!','kys!','fucking!','kill yourself!','Fuck1','Shit1','Bitch7']) assert.equal(containsBlockedTerm(t), true, t);
+  for (const t of ['hello friend!','shiitake mushrooms!','Dickens']) assert.equal(containsBlockedTerm(t), false, t);
+  assert.equal(isReservedName('123admin'), true);
+  assert.equal(isReservedName('123ola'), false);
   for (const bad of ['admin', 'mod', 'official', 'admin team', 'mod_ola', 'support123']) assert.equal(isReservedName(bad), true, bad);
   assert.equal(cleanChatText('hello warrior'), 'hello warrior');
   assert.equal(cleanChatText('f.u.c.k'), null);

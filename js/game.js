@@ -23,7 +23,7 @@ import { stripTags, narrId } from './core/text.js';
 import { isTypingTarget, createPressQueue, nextSprintLatch, sprintLatchAfterTick, gyroYawRate, selectActiveGamepad } from './core/input.js';
 import { createFlowTimers, createSerialQueue } from './core/timers.js';
 import { QP, PITH, PITD, ARENA_BY, MUSIC_CFG } from './data/config.js';
-import { UPG1, WAVES6, upgradeTableForRun, wavesForRun } from './data/tables.js';
+import { UPG1, UPG2, UPG7, WAVES6, upgradeTableForRun, wavesForRun } from './data/tables.js';
 import { BIOMES, biomeFor, chapterCardArt, motifFor, STRINGS, t as tr, nextGoal, masteryTitle } from './core/growth2.js';
 let I18N=null,I18N_LOAD=null;
 let _covenantRender=null,_relicRender=null,_upgradeRender=null,_recoveryRender=null,_graphicsLost=false,_recoverySpec=null,_hordeSummary=null,_winSummary=null; // §74 summary specs for cross-tab/language rerender
@@ -3185,7 +3185,13 @@ const G = { flowId: 0, captives: [], divided: false, phase: 'loading', covenant:
 const LOG = (type, data = {}) => { G.log.push({ t: +(performance.now() / 1000).toFixed(2), type, ...data }); if (G.log.length > 400) G.log.shift(); };
 let P, MOSES, ANGEL, MELCH;
 const CAM = { yaw: 0, pitch: 0.33, pitchOff: 0, dist: 6.9, tgt: new THREE.Vector3(), lastDrag: -10, pos: new THREE.Vector3(0, 6, 14) };
-let STATS = () => LEVEL === 11
+const dagonSamson = () => !!(G.isEndless && G.endlessVariant === 'dagon'); // §78 endless hero loadouts, not David's (LEVEL is forced to 1 in endless)
+const jerichoJoshua = () => !!(G.isEndless && G.endlessVariant === 'jericho');
+let STATS = () => dagonSamson()
+  ? ({ maxHp: 120 + 30 * G.up.bronze, staff: 30 * (1 + 0.3 * (G.up.jaw || 0)), sling: 0, slingCd: 1, spiritGain: 1 + 0.3 * (G.up.spirit || 0), wave: 48 * (1 + 0.3 * (G.up.spirit || 0)) })
+  : jerichoJoshua()
+  ? ({ maxHp: 135 + 30 * G.up.bronze, staff: 29 * (1 + 0.3 * (G.up.sword || 0)), sling: 26 * (1 + 0.4 * (G.up.bow || 0)), slingCd: Math.max(0.4, 0.85 - 0.14 * (G.up.bow || 0)), spiritGain: 0.8, wave: 44, ally: 13 * (1 + 0.3 * (G.up.men || 0)), allyHp: 120 * (1 + 0.3 * (G.up.men || 0)) })
+  : LEVEL === 11
   ? ({ maxHp: 150 + 30 * G.up.bronze, staff: 32 * (1 + 0.3 * (G.up.sword || 0)), sling: 28 * (1 + 0.4 * (G.up.bow || 0)), slingCd: Math.max(0.4, 0.75 - 0.1 * (G.up.bow || 0)), spiritGain: 1.15, wave: 55, ally: 16 * (1 + 0.3 * (G.up.men || 0)), allyHp: 160 * (1 + 0.3 * (G.up.men || 0)) })
   : LEVEL === 12
   ? ({ maxHp: 120 + 30 * G.up.bronze, staff: 28 * (1 + 0.3 * (G.up.staff || 0)), sling: 0, slingCd: 1, spiritGain: 1.3, wave: 45 })
@@ -3556,7 +3562,7 @@ function pollGamepad(dt = 1 / 60) {
   if (padAct('execute')) {
     if (typeof tryExecute === 'function' && tryExecute()) {
       // executed!
-    } else if (G.phase === 'play' && typeof trySpirit === 'function') {
+    } else if (G.phase === 'play' && G.stage !== 'escape' && typeof trySpirit === 'function') { // §78 escape Execute must not spend Spirit on hunters targets() cannot hit
       trySpirit(); // §74 never spend Spirit on a hub Execute press
     }
   }
@@ -4004,7 +4010,7 @@ function updateStones(dt) {
 function updatePlayer(dt) {
   const p = P, st = STATS(); p.st += dt; p.slingCd = Math.max(0, (p.slingCd || 0) - dt); const ox = p.pos.x, oz = p.pos.z;
   if (p.state !== 'push' && !p.keepPose) p.poseT = 0;
-  if (G.phase === 'play' && !p.bound) gainSpirit((LEVEL === 2 ? 1.5 : 0.8) * dt);
+  if (G.phase === 'play' && !p.bound) gainSpirit((LEVEL === 2 || dagonSamson() ? 1.5 : 0.8) * dt);
   const iv = ((G.phase === 'play' || G.phase === 'adullam') && p.state !== 'cine' && !G.cine) ? inputVec() : { x: 0, z: 0, m: 0 };
   p.vel.multiplyScalar(Math.pow(0.002, dt));
   const canAct = (G.phase === 'play' || G.phase === 'adullam') && !G.cine; const canCombat = G.phase === 'play' && !G.cine;
@@ -4156,7 +4162,7 @@ function tryJaelMilk() {
 }
 
 function trySpirit() {
-  if (LEVEL===9 && G.nonCombat) { if (G.spirit < spiritCost()) { toastText(tx('toast.prayerGathering','Prayer is gathering — endure a little longer.'),1600); return false; } spendSpirit(); spiritDanielPrayer(); return true; }
+  if ((LEVEL===9 || (G.isEndless && G.endlessVariant==='lions')) && G.nonCombat) { /* §78 Lions' Den Daniel gets his prayer, not the generic one (spiritBlast branch was unreachable) */ if (G.spirit < spiritCost()) { toastText(tx('toast.prayerGathering','Prayer is gathering — endure a little longer.'),1600); return false; } spendSpirit(); spiritDanielPrayer(); return true; }
   if (G.nonCombat) { if (G.spirit < spiritCost()) { toastText(tx('toast.prayerGathering','Prayer is gathering — endure a little longer.'),1600); return false; } spendSpirit(); P.hp=Math.min(STATS().maxHp,P.hp+18); if(G.objective)G.objective.composure=Math.min(100,(G.objective.composure||60)+35); for(const a of arrows)if(a.life>0&&a.m.position.distanceTo(P.pos)<9){a.life=0;a.m.visible=false;} flashAt(P.pos.clone().setY(P.pos.y+1.2),3.2,.5,0xffe9a8); effortVoice('rally',.35); toastText(tx('toast.prayerRestored','Prayer: composure restored, arrows turned aside.'),2200); LOG('noncombat_prayer',{level:LEVEL}); return true; }
   if (P && P.look === 'jael') return tryJaelMilk();
   if (G.spirit < spiritCost()) { if (now() - (G.spNag || 0) > 1.5) { G.spNag = now(); dmgText(P.headPos(new THREE.Vector3()), tx('hud.spiritPercent','SPIRIT ' + Math.floor(G.spirit) + '%',{percent:Math.floor(G.spirit)}), ''); } return false; }
@@ -4201,7 +4207,7 @@ function samsonSpiritBlast() {
   for (const a of arrows) if (a.life > 0 && a.m.position.distanceTo(P.pos) < R) { a.life = 0; a.m.visible = false; }
   if (P.heave && G.fin && !G.fin.collapsing) { G.fin.prog = Math.min(1, G.fin.prog + 0.2); dmgText(P.pos.clone().setY(P.pos.y + 2.4), 'MIGHTY HEAVE', 'crit'); SFX.rumble(); }
   // GoT extra: bone-fracture ground crack — secondary shockwave at half-radius
-  if (WORLD === 'lehi') {
+  if (WORLD === 'lehi' && (LEVEL === 2 || dagonSamson())) { // §78 growth David in Ziklag (lehi world) must not trigger Samson's HEAPS ring
     const R2 = 5; G.slow = Math.max(G.slow || 0, 0.25); G.slowT = Math.max(G.slowT || 0, 0.6);
     for (const e of targets()) {
       if (!e.alive || !e.obj.visible) continue;
@@ -4966,7 +4972,7 @@ function updateAngel(dt) {
   if (!A.healed && A.t > 1.1) {
     A.healed = true; const st = STATS(); const gain = st.maxHp - P.hp; P.hp = st.maxHp; dmgText(P.pos.clone().setY(P.pos.y + 2.3), '+' + Math.round(gain), 'heal'); flashAt(P.pos.clone().setY(P.pos.y + 1.2), 6, 0.6, 0xfff0c0); SFX.win();
     for (const e of G.enemies) if (e.alive && !e.growthBoss) { const dir = e.pos.clone().sub(P.pos).setY(0).normalize(); e.vel.addScaledVector(dir, 12); e.state = 'hit'; e.st = 0; e.stun = 2.2; e.play('Hit_Chest', { loop: false, restart: true }); releaseAttackToken(e); }
-    if (G.boss && G.boss.alive && G.boss.state !== 'intro') { const b = G.boss; b.vel.addScaledVector(b.pos.clone().sub(P.pos).setY(0).normalize(), 6); b.state = 'dazed'; b.st = 0; b.play('Hit_Head', { loop: false, ts: 0.5, restart: true }); if(LEVEL===3)promptKey('prompt.stumblesStrikeHim',{},'HE STUMBLES — STRIKE HIM!',true);else promptKey('prompt.slingForehead',{},'HE STUMBLES — SLING HIS FOREHEAD!',true); }
+    { let dazed=false; for (const b of [G.boss, ...(G.extraBosses || [])]) if (b && b.alive && b.state !== 'intro') { b.vel.addScaledVector(b.pos.clone().sub(P.pos).setY(0).normalize(), 6); b.state = 'dazed'; b.st = 0; b.play('Hit_Head', { loop: false, ts: 0.5, restart: true }); dazed=true; } if(dazed){ if(LEVEL===3)promptKey('prompt.stumblesStrikeHim',{},'HE STUMBLES — STRIKE HIM!',true);else promptKey('prompt.slingForehead',{},'HE STUMBLES — SLING HIS FOREHEAD!',true); } } /* §78 Zalmunna (extra boss) dazes too, not only Zebah */
     if (P.state === 'hit' || P.state === 'dead') P.state = 'idle';
     for (const a of ALLIES) if (a.down) a.st = 99;
     if (ESC && G.stage === 'escape') for (const h of ESC.hunters) if (h.pos.distanceTo(P.pos) < 16) { h.state = 'stun'; h.st = 0; h.stun = 3.2; h.vel.addScaledVector(h.pos.clone().sub(P.pos).setY(0).normalize(), 9); h.play('Hit_Head', { loop: false, restart: true }); }
@@ -5178,7 +5184,7 @@ function activeCovenant() { return COVENANTS.find(c => c.id === G.covenant) || n
 
 // Apply covenant + relic passive modifiers to a STATS() result object
 function applyCovenantStats(S) {
-  if (LEVEL !== 2 && G.up && G.up.spirit) S.spiritGain = (S.spiritGain || 1) * (1 + 0.25 * G.up.spirit);
+  if (LEVEL !== 2 && !dagonSamson() && G.up && G.up.spirit) S.spiritGain = (S.spiritGain || 1) * (1 + 0.25 * G.up.spirit);
   const cv = activeCovenant(); if (cv && cv.apply) cv.apply(S);
   for (const r of activeRelics()) if (r.apply) r.apply(S);
   const bm=G.isEndless?G.blessingMods:null; if(bm){S.maxHp+=bm.maxHp||0;S.staff*=bm.dmg||1;if(S.sling)S.sling*=bm.dmg||1;S.spiritGain*=bm.spirit||1;S.slingCd*=bm.cd||1;S.parryWindow=(S.parryWindow||240)+(bm.parry||0);}
@@ -5209,7 +5215,7 @@ function covenantPanel(opts={}) { const grantRunCoins=opts.grantRunCoins!==false
   const flow = G.flowId || 0;
   return new Promise(res => {
     // Pick 3 unique covenants at random (or fewer if already has one — show upgrade/swap)
-    const useful = c => { if(c.id==='joshua'&&!shrine&&(LEVEL>12||LEVEL===9||(G.isEndless&&G.nonCombat)))return false; return !G.nonCombat || ['elijah','shield','joshua'].includes(c.id); }; // §72 Horn coins have no upgrade panel in growth chapters or Daniel (shrine vow keeps its warning); §70 Lions' Den likewise
+    const useful = c => { if(dagonSamson()&&['abraham','david'].includes(c.id))return false; /* §78 sling covenants are dead picks for jawbone Samson */ if(c.id==='joshua'&&!shrine&&(LEVEL>12||LEVEL===9||(G.isEndless&&G.nonCombat)))return false; return !G.nonCombat || ['elijah','shield','joshua'].includes(c.id); }; // §72 Horn coins have no upgrade panel in growth chapters or Daniel (shrine vow keeps its warning); §70 Lions' Den likewise
     const pool = COVENANTS.filter(c => c.id !== G.covenant && useful(c));
     const picks = pool.sort(() => Math.random() - 0.5).slice(0, 3);
     if (G.covenant && useful(COVENANTS.find(c => c.id === G.covenant))) picks.unshift(COVENANTS.find(c => c.id === G.covenant)); // keep current as first option
@@ -7650,7 +7656,8 @@ function renderFeats() {
   if (modal) modal.scrollTop = scroll;
 }
 async function openFeatsModal() {
-  audioInit(); await ensureI18n();
+  audioInit(); const flow = G.flowId || 0; await ensureI18n();
+  if ((G.flowId || 0) !== flow) return; /* §78 slow dictionary load must not open the modal over a started run */
   renderFeats();
   show('feats-modal');
 }
@@ -7698,7 +7705,7 @@ function applyBlessing(b){
 let _blessingRender=null;
 function blessingPanel(){
   const flow=G.flowId||0;return new Promise(res=>{
-    const picks=blessingChoices(G.endlessSeed,G.hordeWave,G.blessings||[],!!G.nonCombat);
+    const picks=blessingChoices(G.endlessSeed,G.hordeWave,G.blessings||[],!!G.nonCombat,dagonSamson()); /* §78 Swift only speeds a sling Samson does not carry; might still strengthens the jawbone */
     $('extract-row').style.display='none';const box=$('blessing-cards');box.innerHTML='';
     picks.forEach(b=>{const btn=document.createElement('button');btn.className='cvc';btn.dataset.blessing=b.id;btn.innerHTML=`<div class="cvc-ic">${b.icon}</div><div class="cvc-nm">${b.name}</div><div class="cvc-verse">${b.ref}</div><div class="cvc-ds"></div>`;btn.onclick=()=>{if((G.flowId||0)!==flow)return;_blessingRender=null;show('blessing-screen',false);applyBlessing(b);res(b)};box.appendChild(btn)});
     const render=()=>{$('blessing-title').textContent=tx('endless.chooseBlessing','CHOOSE A BLESSING');$('blessing-sub').textContent=tx('blessing.clearedSub',`${tx('endless.wave','Wave '+G.hordeWave,{wave:G.hordeWave})} cleared · ${tx('endless.score','Score')} ${endlessScore().toLocaleString()} · Choose 1 of 3`,{wave:tx('endless.wave','Wave '+G.hordeWave,{wave:G.hordeWave}),score:tx('endless.score','Score'),scoreValue:endlessScore().toLocaleString()});box.querySelectorAll('[data-blessing]').forEach(btn=>{const b=picks.find(x=>x.id===btn.dataset.blessing);const ds=btn.querySelector('.cvc-ds');if(b&&ds)ds.textContent=tx('blessing.'+b.id+'.desc',b.desc);});};_blessingRender=render;render();
@@ -8240,8 +8247,8 @@ function renderSocialPanel(){
   if(activeId){const el=$(activeId);if(el){el.focus({preventScroll:true});try{el.setSelectionRange(selStart,selEnd);}catch(_){}}}
 }
 
-async function openLiveOpsModal() { await ensureI18n();
-  if (!$('liveops-modal')) return;
+async function openLiveOpsModal() { const flow = G.flowId || 0; await ensureI18n();
+  if ((G.flowId || 0) !== flow || !$('liveops-modal')) return; /* §78 stale-surface guard, as Feats */
   renderLiveOps();
   show('liveops-modal', true);
 }
@@ -8683,9 +8690,9 @@ const ICONS = {
 // hold for a button that does something else.
 function actionLabelKey(action) {
   const jael = typeof P !== 'undefined' && P && P.look === 'jael';
-  const arms = (LEVEL === 3 || LEVEL >= 5) && LEVEL !== 12; // Jonah: bone blade + Spirit, no bow (§68)
-  if (action === 'attack') return jael ? 'action.tentpeg' : arms ? 'action.sword' : LEVEL === 2 ? 'action.jawbone' : 'action.staff';
-  if (action === 'sling') return jael ? 'action.milk' : arms ? 'action.bow' : (LEVEL === 2 || LEVEL === 12) ? 'action.spirit' : 'action.sling';
+  const arms = jerichoJoshua() || ((LEVEL === 3 || LEVEL >= 5) && LEVEL !== 12 && !G.isEndless); // Jonah: bone blade + Spirit, no bow (§68); §78 endless Joshua sword/bow, endless others staff/sling or jawbone
+  if (action === 'attack') return jael ? 'action.tentpeg' : arms ? 'action.sword' : (LEVEL === 2 || dagonSamson()) ? 'action.jawbone' : 'action.staff';
+  if (action === 'sling') return jael ? 'action.milk' : arms ? 'action.bow' : (LEVEL === 2 || LEVEL === 12 || dagonSamson()) ? 'action.spirit' : 'action.sling';
   if (action === 'push') return SETTINGS.pushMode === 'toggle' ? 'action.pushPillarsToggle' : 'action.pushPillars';
   return { forward:'action.forward', back:'action.back', left:'action.left', right:'action.right',
     cameraLeft:'action.cameraLeft', cameraRight:'action.cameraRight', dodge:'action.dodge',
@@ -8702,7 +8709,7 @@ const ACTION_LABEL_EN = { 'action.tentpeg':'Tent peg strike', 'action.sword':'Sw
 function syncCombatLabels() {
   const esc = typeof G !== 'undefined' && G.stage === 'escape';
   const jael = typeof P !== 'undefined' && P && P.look === 'jael';
-  const arms = (LEVEL === 3 || LEVEL >= 5) && LEVEL !== 12;
+  const arms = jerichoJoshua() || ((LEVEL === 3 || LEVEL >= 5) && LEVEL !== 12 && !G.isEndless); const samson = LEVEL === 2 || dagonSamson();
   const set = (id, key, fb) => { const s = $(id) && $(id).querySelector('span'); if (s) s.textContent = tx(key, fb); };
   const ariaTx = (id, key, fb) => { const el = $(id); if (el) el.setAttribute('aria-label', tx(key, fb)); };
   const nonCombat = typeof G !== 'undefined' && !!G.nonCombat;
@@ -8715,10 +8722,10 @@ function syncCombatLabels() {
     set('b-sling', 'hud.hide', 'HIDE'); ariaTx('b-sling', 'hud.hide', 'HIDE');
     set('b-dodge', 'hud.roll', 'ROLL'); ariaTx('b-dodge', 'hud.roll', 'ROLL');
   } else {
-    set('b-attack', jael ? 'hud.btnTentpeg' : arms ? 'hud.btnSword' : LEVEL === 2 ? 'hud.btnJawbone' : 'hud.btnStaff',
-        jael ? 'TENT PEG' : arms ? 'SWORD' : LEVEL === 2 ? 'JAWBONE' : 'STAFF');
-    set('b-sling', jael ? 'hud.btnMilk' : arms ? 'hud.btnBow' : (LEVEL === 2 || LEVEL === 12) ? 'hud.spirit' : 'hud.btnSling',
-        jael ? 'MILK' : arms ? 'BOW' : (LEVEL === 2 || LEVEL === 12) ? 'SPIRIT' : 'SLING');
+    set('b-attack', jael ? 'hud.btnTentpeg' : arms ? 'hud.btnSword' : samson ? 'hud.btnJawbone' : 'hud.btnStaff',
+        jael ? 'TENT PEG' : arms ? 'SWORD' : samson ? 'JAWBONE' : 'STAFF');
+    set('b-sling', jael ? 'hud.btnMilk' : arms ? 'hud.btnBow' : (samson || LEVEL === 12) ? 'hud.spirit' : 'hud.btnSling',
+        jael ? 'MILK' : arms ? 'BOW' : (samson || LEVEL === 12) ? 'SPIRIT' : 'SLING');
     set('b-dodge', 'hud.btnDodge', 'DODGE');
     ariaTx('b-attack', actionLabelKey('attack'), ACTION_LABEL_EN[actionLabelKey('attack')]);
     ariaTx('b-sling', actionLabelKey('sling'), ACTION_LABEL_EN[actionLabelKey('sling')]);
@@ -8732,9 +8739,9 @@ function syncCombatLabels() {
   ariaTx('b-push', actionLabelKey('push'), ACTION_LABEL_EN[actionLabelKey('push')]);
 }
 function setLevelUI() {
-  UPG = upgradeTableForRun(LEVEL); stoneLook();
+  UPG = dagonSamson() ? UPG2 : jerichoJoshua() ? UPG7 : upgradeTableForRun(LEVEL); stoneLook(); // §78 endless upgrade tables follow the hero
   $('who-name').textContent = LEVEL === 11 ? 'HEZEKIAH' : LEVEL === 12 ? 'JONAH' : LEVEL === 10 ? 'ELIJAH' : LEVEL === 9 ? 'DANIEL' : LEVEL === 8 ? 'GIDEON' : LEVEL === 7 ? 'JOSHUA' : LEVEL === 6 ? 'DAVID' : LEVEL === 5 ? 'BARAK' : LEVEL === 4 ? 'BENAIAH' : LEVEL === 3 ? 'ABRAM' : LEVEL === 2 ? 'SAMSON' : 'DAVID';
-  const B2UI=growthChapter(LEVEL); if(B2UI){$('who-name').textContent=B2UI.name.toUpperCase();$('bname').textContent=B2UI.bossName.toUpperCase();} const ARMS = (LEVEL === 3 || LEVEL >= 5) && LEVEL !== 12; $('b-attack').innerHTML = ARMS ? ICONS.sword : LEVEL === 2 ? ICONS.jaw : ICONS.staff; $('b-sling').innerHTML = ARMS ? ICONS.bow : (LEVEL === 2 || LEVEL === 12) ? ICONS.spirit : ICONS.sling; hud.cd = $('sling-cd');
+  const B2UI=growthChapter(LEVEL); if(B2UI){$('who-name').textContent=B2UI.name.toUpperCase();$('bname').textContent=B2UI.bossName.toUpperCase();} const ARMS = jerichoJoshua() || ((LEVEL === 3 || LEVEL >= 5) && LEVEL !== 12 && !G.isEndless); const SAMSON = LEVEL === 2 || dagonSamson(); $('b-attack').innerHTML = ARMS ? ICONS.sword : SAMSON ? ICONS.jaw : ICONS.staff; $('b-sling').innerHTML = ARMS ? ICONS.bow : (SAMSON || LEVEL === 12) ? ICONS.spirit : ICONS.sling; hud.cd = $('sling-cd');
   $('sp-wrap').classList.remove('hidden'); if(!B2UI)$('bname').textContent = LEVEL === 11 ? 'RABSHAKEH & ASSYRIAN HOST' : LEVEL === 12 ? 'CARNIVOROUS FISH SWARM' : LEVEL === 10 ? 'PROPHETS OF BAAL' : LEVEL === 9 ? 'THE LIONS' : LEVEL === 8 ? 'ZEBAH & ZALMUNNA' : LEVEL === 7 ? 'KING OF JERICHO' : LEVEL === 6 ? 'THE HOST' : LEVEL === 5 ? 'SISERA' : LEVEL === 4 ? 'THE LION' : LEVEL === 3 ? 'CHEDORLAOMER' : 'GOLIATH OF GATH'; $('boss-wrap').classList.remove('house');
   if (P && P.look === 'jael') {
     $('who-name').textContent = 'JAEL';
@@ -8836,7 +8843,8 @@ function switchLevel(l) {
         const l = o.run; audioInit();
         if (!isOpen(l)) {
           // Strict locking: a locked card only explains the requirement.
-          await ensureI18n();
+          const flow = G.flowId || 0; await ensureI18n();
+          if ((G.flowId || 0) !== flow) return; /* §78 a run started meanwhile: no locked card over gameplay */
           const lang = SETTINGS.lang || 'en';
           show('title', false);
           await card(I18N
@@ -8844,7 +8852,7 @@ function switchLevel(l) {
                 text: i18n(lang, 'level.lockedText', { level: NUM(l), name: `<b>${prev.name}</b>`, prev: NUM(prev.run) }),
                 btn: i18n(lang, 'level.back') }
             : { who: `LEVEL ${NUM(l)} · LOCKED`, text: `Level ${NUM(l)} unlocks when you finish <b>${prev.name}</b> (Level ${NUM(prev.run)}).`, btn: 'BACK' });
-          show('title'); b.focus({preventScroll:true}); return;
+          if ((G.flowId || 0) === flow) { show('title'); b.focus({preventScroll:true}); } return;
         }
         switchLevel(l);
       };
@@ -10420,13 +10428,14 @@ function spiritHezekiahAngel() {
 
   // Heavenly judgment wave knocks back and smites all Assyrians
   const R = 20; const st = STATS();
-  for (const e of G.enemies) {
+  for (const e of targets()) { /* §78 Rabshakeh is G.boss, not an enemy-list entry: he was untouched */
     if (!e.alive || !e.obj.visible) continue;
     const dx = e.pos.x - P.pos.x, dz = e.pos.z - P.pos.z;
     const d = Math.hypot(dx, dz);
     if (d > R) continue;
     const dir = new THREE.Vector3(dx, 0, dz).normalize();
     hurtEnemy(e, st.wave * 1.6 * (1 - d / R * 0.3), dir, 'spirit', true);
+    if (e.isBoss || e.growthBoss) { e.vel.addScaledVector(dir, 6 * (1 - d / R * 0.4)); continue; } /* boss-safe: smitten, not hard-stunned */
     e.vel.addScaledVector(dir, 16 * (1 - d / R * 0.4));
     if (e.alive) { e.state = 'hit'; e.st = 0; e.stun = 4.0; e.play('Hit_Chest', { loop: false, restart: true, ts: 0.6 }); }
   }
@@ -11704,6 +11713,7 @@ async function initGyro() {
 }
 function calibrateGyro() {
   if (!gyroAvailable() || !SETTINGS.gyro) return;
+  if (!GYRO.listening) { toastText(I18N ? i18n(SETTINGS.lang || 'en', 'settings.gyroDenied') : 'Motion permission was not granted. Turn Gyro Aim off and on to try again.', 3200); return; } /* §78 never claim calibration when permission was denied and nothing is listening */
   if (GYRO.listening && GYRO.baseGamma !== null) { GYRO.baseGamma = GYRO.gamma; GYRO.baseBeta = GYRO.beta; } else { GYRO.baseGamma = null; GYRO.baseBeta = null; } GYRO.smoothRate = 0; // next event re-baselines if no reading yet
   toastText(I18N ? i18n(SETTINGS.lang || 'en', 'settings.gyroCalibrated') : 'Gyro calibrated to how you are holding the device now.', 2400);
 }

@@ -971,7 +971,7 @@ test('§52 enclosed endless spawns, Stephen alone, urgent prompts, visible focus
 test('§53 Daniel non-combat, display levels, labels, teardown, endless', () => {
   const game = fs.readFileSync(new URL('../js/game.js', import.meta.url), 'utf8');
   assert.match(game, /async function danielSurvivalSeq\(\) \{\s*G\.nonCombat=true; syncCombatLabels\(\);/);
-  assert.match(game, /LEVEL===9 && G\.nonCombat[\s\S]*?spiritDanielPrayer\(\); return true;/);
+  assert.match(game, /\(LEVEL===9 \|\| \(G\.isEndless && G\.endlessVariant==='lions'\)\) && G\.nonCombat[\s\S]*?spiritDanielPrayer\(\); return true;/);
   assert.match(game, /const daniel=LEVEL===9\|\|\(G\.isEndless&&G\.endlessVariant==='lions'\)/);
   assert.match(game, /announceSr\('announce\.victory',\{level:NUM\(LEVEL\)\}\)/);
   assert.match(game, /announceSr\('announce\.levelUnlocked',\{level:NUM\(NX\)\}\)/);
@@ -1604,4 +1604,22 @@ test('§76 endless allies executable, cinema/rotate, erase inert, execute label,
   assert.deepEqual(precachePaths('const PRECACHE = ["./a.js", \'./b.js\', `./c.js`]; const PRECACHE_OPTIONAL = [];'), ['a.js', 'b.js', 'c.js']);
   assert.throws(() => precachePaths('const PRECACHE = ["https://evil.example/x.js"]; const PRECACHE_OPTIONAL = [];'), /not a \.\/ path/);
   assert.throws(() => precachePaths('const PRECACHE = [SOME_VAR]; const PRECACHE_OPTIONAL = [];'), /unparseable/);
+});
+
+test('§78 endless hero loadouts and panel scroll guards', () => {
+  // Dagon Samson: no Swift blessing (sling cooldown), Might still offered pool.
+  for (let wave = 1; wave <= 12; wave++) {
+    const picks = blessingChoices('dagon-seed', wave, [], false, true);
+    assert.equal(picks.length, 3);
+    assert.ok(picks.every(b => b.id !== 'swift'), `wave ${wave} no dead Swift for Samson`);
+  }
+  const fs = require('node:fs');
+  const game = fs.readFileSync(new URL('../js/game.js', import.meta.url), 'utf8');
+  assert.match(game, /const dagonSamson = /);
+  assert.match(game, /dagonSamson\(\)\n  \? \(\{[^}]*sling: 0/);
+  assert.match(game, /UPG = dagonSamson\(\) \? UPG2 : jerichoJoshua\(\) \? UPG7/);
+  assert.match(game, /for \(const e of targets\(\)\) \{ \/\* §78 Rabshakeh/);
+  const css = fs.readFileSync(new URL('../style.css', import.meta.url), 'utf8');
+  assert.match(css, /\.screen\{[^}]*overflow-y:auto/);
+  assert.match(css, /justify-content:safe center/);
 });

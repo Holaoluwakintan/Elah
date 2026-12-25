@@ -709,11 +709,11 @@ test('level-card state words localized EN/Yoruba-draft; strict locking intact', 
   assert.match(game, /function applyLanguage\(\)\{[\s\S]*?document\.querySelectorAll\('\.lvc:not\(\.soon\)'\)\.forEach\(levelCardState\);[\s\S]*?renderTitle\(\);/); // §40: hint re-renders too
   // Locked dialog waits for the dictionary, then localizes title/text/back;
   // strict locking unchanged (locked card only explains, never switches).
-  assert.match(game, /if \(!isOpen\(l\)\) \{\s*\n\s*\/\/ Strict locking: a locked card only explains the requirement\.\s*\n\s*await ensureI18n\(\);/);
+  assert.match(game, /if \(!isOpen\(l\)\) \{\s*\n\s*\/\/ Strict locking: a locked card only explains the requirement\.\s*\n\s*const flow = G\.flowId \|\| 0; await ensureI18n\(\);/); // §78 stale-surface guard
   assert.match(game, /i18n\(lang, 'level\.lockedTitle', \{ level: NUM\(l\) \}\)/);
   assert.match(game, /i18n\(lang, 'level\.lockedText', \{ level: NUM\(l\), name: `<b>\$\{prev\.name\}<\/b>`, prev: NUM\(prev\.run\) \}\)/);
   assert.match(game, /btn: i18n\(lang, 'level\.back'\)/);
-  assert.match(game, /show\('title'\); b\.focus\(\{preventScroll:true\}\); return;\s*\n\s*\}\s*\n\s*switchLevel\(l\);/);
+  assert.match(game, /if \(\(G\.flowId \|\| 0\) === flow\) \{ show\('title'\); b\.focus\(\{preventScroll:true\}\); \} return;\s*\n\s*\}\s*\n\s*switchLevel\(l\);/); // §78 title re-shown only if no run started
 });
 
 test('beta partly-shipped close-out: HUD size, gamepad remap/invert/left-stick, touch-action, narrator gate', async () => {
@@ -1020,8 +1020,8 @@ test('boss/Samson/escape/growth i18n batch: EN byte-identical, YO draft, names/s
     assert.notEqual(STRINGS.yo[k], en, `${k} yo draft`);
     assert.ok(game.includes(`'${k}'`), `${k} wired`);
   }
-  assert.match(game, /LEVEL === 2 \? 'action\.jawbone'/);
-  assert.match(game, /\(LEVEL === 2 \|\| LEVEL === 12\) \? 'action\.spirit'/); // §68 Jonah Spirit, no zero-damage bow
+  assert.match(game, /\(LEVEL === 2 \|\| dagonSamson\(\)\) \? 'action\.jawbone'/); // §78 Dagon Samson
+  assert.match(game, /\(LEVEL === 2 \|\| LEVEL === 12 \|\| dagonSamson\(\)\) \? 'action\.spirit'/); // §68 Jonah Spirit, no zero-damage bow
   assert.ok(!game.includes("'Jawbone attack' : 'Staff attack'"), 'hard-coded aria retired');
   assert.ok(game.includes('const labelKey=actionLabelKey(action);'), 'remap grids use loadout label');
   // Spirit status: ready/percent + progressbar label (EN 'Spirit', and

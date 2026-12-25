@@ -74,6 +74,13 @@ function identityNameKey(value) {
     .replace(/[^\p{L}\p{N}]+/gu, ''); // §67 identity: no leet/repeat folding (Ade1 != Adei, Bolaaa != Bolaa)
 }
 function containsBlockedTerm(value) {
+  /* §78 trailing leet punctuation glued a letter onto the term
+     (fuck! -> fucki, kill yourself! -> yourselfi) and evaded every
+     variant; also test the text with that trailing punctuation removed
+     before leet folding. Ordinary exclamations stay allowed because
+     matching is still whole-token. */
+  const detrailed = String(value || '').replace(/[!1@7+$]+(?=$|[^a-zA-Z0-9])/g, '');
+  if (detrailed !== String(value || '') && containsBlockedTerm(detrailed)) return true;
   const rawTokens = normalizeForFilter(value).split(' ').filter(Boolean);
   // Join separator evasion ("f u c k") without substring-matching inside
   // ordinary words ("Kyson", "retardant", "the sky's blue").
@@ -128,7 +135,7 @@ function isReservedName(value) {
   // Exact reserved name (trailing digits stripped: admin123), or a reserved
   // word as its own token ("admin team", "mod_ola"). Prefix matching
   // rejected legitimate names like Modupe/Model/Modern/Supporter.
-  const cleaned = String(value || '').replace(/([a-zA-Z])[0-9]+(?=$|[^a-zA-Z0-9])/g, '$1');
+  const cleaned = String(value || '').replace(/([a-zA-Z])[0-9]+(?=$|[^a-zA-Z0-9])/g, '$1').replace(/(^|[^a-zA-Z0-9])[0-9]+(?=[a-zA-Z])/g, '$1'); /* §78 123admin impersonated as surely as Admin1 */
   const compact = compactForFilter(cleaned);
   if (RESERVED_COMPACT.has(compact)) return true;
   // Camel-case compounds (AdminTeam, OfficialElah) and simple plurals

@@ -1163,7 +1163,7 @@ test('§72 per-peer cap wiring + shutdown lock order', async t => {
 test('§73 nonce cap covers sustained budget; server QA parity + preview atomicity', async t => {
   assert.ok(MAX_NONCES > 120 * 120, 'cap exceeds 120/min x 120min sustained need');
   const src = fs.readFileSync(new URL('../server.js', import.meta.url), 'utf8');
-  assert.match(src, /§73 parity with strip_qa FORBIDDEN/);
+  assert.match(src, /§73\/§78 parity with strip_qa FORBIDDEN/);
   assert.match(src, /htmlNorm/);
   assert.match(src, /external base/);
   assert.match(src, /for \(const k of \['q','challenge','nomusic','intro'\]\)/);

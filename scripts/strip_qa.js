@@ -35,6 +35,7 @@ const FORBIDDEN = [
   /\[\s*`(?:get|has|__elah)`\s*\]/, // §73 params[`get`] / window[`__elah`]
   /\.(?:get|has)\s*(?:\?\.)?\s*\(\s*`[^`]*\$\{/, // §73 params.get(`on${'line'}`)
   /['"`](?:b|o|on|onlin|r|re|reali|realis|d|q|qa|qaSp|qaSpe|qaSpee|qaRe|qaRen|qaRend|qaRende|botMe|botMen)['"`]\s*\+/, // §73 any-prefix gate concat
+  /\blocation\.search\s*=(?!=)/, // §78 inline script must not rewrite the query into a gate (?online'+'=1)
 ];
 const QUERY_ALLOWLIST = new Set(['js/game.js', 'js/features.js']);
 
@@ -151,41 +152,59 @@ function assertNoQa(label, src) {
     if (re.test(src)) throw new Error(`strip_qa: forbidden QA pattern ${re} still present in ${label}`);
   }
   const rel = String(label).replace(/\\/g, '/');
-  if (!QUERY_ALLOWLIST.has(rel) && /URLSearchParams/.test(src)) {
-    throw new Error(`strip_qa: URLSearchParams query access outside gate files in ${label}`);
+  if (!QUERY_ALLOWLIST.has(rel) && /URLSearchParams|\bsearchParams\b/.test(src)) {
+    throw new Error(`strip_qa: URLSearchParams query access outside gate files in ${label}`); /* §78 new URL(location.href).searchParams spelling too */
   }
   // Exact stripped gate values, not just absence of known spellings.
   // §77 a comment must not satisfy the check while real code enables the
   // gate (online: true, // online: devOnline,): the exact text must appear
   // in code position (no // before it on its line) and the enabled form
   // must not appear in code position either.
-  const codeHas = (exact) => {
-    let at = src.indexOf(exact);
-    while (at >= 0) {
-      const lineStart = src.lastIndexOf('\n', at) + 1;
-      if (!src.slice(lineStart, at).includes('//')) return true;
-      at = src.indexOf(exact, at + 1);
+  /* §78 block comments satisfied the §77 line check and duplicate
+     properties (online: devOnline, online: !false) silently won.
+     Gate checks now run on comment-stripped code, each gate key and
+     gate constant must be assigned exactly once, and any gate value
+     other than the stripped wiring is rejected. */
+  const code = (() => {
+    let out = '', i = 0;
+    while (i < src.length) {
+      const c = src[i], n = src[i + 1];
+      if (c === '/' && n === '/') { const nl = src.indexOf('\n', i); i = nl < 0 ? src.length : nl; continue; }
+      if (c === '/' && n === '*') { const close = src.indexOf('*/', i + 2); i = close < 0 ? src.length : close + 2; out += ' '; continue; }
+      if (c === "'" || c === '"' || c === '`') {
+        out += c; i++;
+        while (i < src.length && src[i] !== c) { if (src[i] === '\\') { out += src.slice(i, i + 2); i += 2; continue; } out += src[i]; i++; }
+        if (i < src.length) { out += src[i]; i++; }
+        continue;
+      }
+      out += c; i++;
     }
-    return false;
-  };
+    return out;
+  })();
+  const codeHas = (exact) => code.includes(exact);
+  const count = (re) => (code.match(re) || []).length;
   if (rel === 'js/game.js') {
     for (const exact of ["for (const k of ['q','challenge','nomusic','intro'])", 'const BOT = false;', 'const QA_SPEED = 1;', 'const BOT_MENU = false;',
       'const QA_RENDER = 1;', 'const HD = 0;', 'const LQ = null,', 'const SHOT_X = 1;']) {
       if (!codeHas(exact)) throw new Error(`strip_qa: expected stripped assignment ${exact} in ${label}`);
     }
-    for (const bad of ['const BOT = true', 'const BOT_MENU = true']) {
-      if (codeHas(bad)) throw new Error(`strip_qa: forbidden enabled gate ${bad} in ${label}`);
+    for (const name of ['BOT', 'BOT_MENU', 'QA_SPEED', 'QA_RENDER', 'HD', 'SHOT_X']) {
+      if (count(new RegExp('\\b' + name + '\\s*=(?!=)', 'g')) !== 1) throw new Error(`strip_qa: gate constant ${name} must be assigned exactly once in ${label}`);
     }
   }
   if (rel === 'js/features.js') {
-    // §75 exact field wiring too: a second query read (e.g.
-    // Object.fromEntries(new URLSearchParams(location.search))) must not
-    // rewire online/multiplayer/leaderboard past the stripped devOnline.
     for (const exact of ['const params = new URLSearchParams();', 'const devOnline = false;', 'online: devOnline,', 'multiplayer: devOnline,', 'leaderboard: devOnline,', 'proceduralArena: false,', 'realismPreview: false,']) {
       if (!codeHas(exact)) throw new Error(`strip_qa: expected stripped assignment ${exact} in ${label}`);
     }
-    for (const bad of ['online: true', 'multiplayer: true', 'leaderboard: true', 'const devOnline = true', 'proceduralArena: true', 'realismPreview: true']) {
-      if (codeHas(bad)) throw new Error(`strip_qa: forbidden enabled gate ${bad} in ${label}`);
+    for (const key of ['online', 'multiplayer', 'leaderboard', 'proceduralArena', 'realismPreview']) {
+      if (count(new RegExp('\\b' + key + '\\s*:', 'g')) !== 1) throw new Error(`strip_qa: gate ${key} must appear exactly once in ${label}`);
+    }
+    if (count(/\bdevOnline\s*=(?!=)/g) !== 1 || count(/\bparams\s*=(?!=)/g) !== 1) {
+      throw new Error(`strip_qa: devOnline/params must be assigned exactly once in ${label}`);
+    }
+    if (/\b(?:online|multiplayer|leaderboard)\s*:(?!\s*devOnline\b)/.test(code) ||
+        /\b(?:proceduralArena|realismPreview)\s*:(?!\s*false\b)/.test(code)) {
+      throw new Error(`strip_qa: gate wired to a non-stripped value in ${label}`);
     }
   }
 }

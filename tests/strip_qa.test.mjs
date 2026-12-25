@@ -136,3 +136,19 @@ test('§77 comment cannot satisfy gate checks; QA scan is not quadratic', () => 
   assert.throws(() => stripQa.assertNoQa('js/extra.js', 'const {search} = location;'), /forbidden/);
   assert.throws(() => stripQa.assertNoQa('js/extra.js', 'const {href, search} = window.location;'), /forbidden/);
 });
+
+test('§78 duplicate properties and block comments cannot enable gates', () => {
+  const good = stripQa.stripBundleFile('js/features.js', features);
+  assert.throws(() => stripQa.assertNoQa('js/features.js',
+    good.replace('online: devOnline,', 'online: devOnline, online: !false,')), /exactly once/);
+  assert.throws(() => stripQa.assertNoQa('js/features.js',
+    '/* const params = new URLSearchParams(); const devOnline = false; online: devOnline, multiplayer: devOnline, ' +
+    'leaderboard: devOnline, proceduralArena: false, realismPreview: false, */ let devOnline = true;'), /expected stripped/);
+  assert.throws(() => stripQa.assertNoQa('js/net.js',
+    'Object.fromEntries(new URL(location.href).searchParams)'), /outside gate files/);
+  assert.throws(() => stripQa.assertNoQa('index.html',
+    "<script>location.search='?online'+'=1'</script>"), /forbidden/);
+  const gameGood = stripQa.stripBundleFile('js/game.js', game);
+  assert.throws(() => stripQa.assertNoQa('js/game.js',
+    gameGood.replace('const BOT = false;', '/* const BOT = false; */ let BOT = true;')), /expected stripped|exactly once/);
+});

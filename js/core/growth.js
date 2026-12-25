@@ -15,7 +15,7 @@ export function hashSeed(text){let h=2166136261>>>0;for(const c of String(text))
 export function seededRng(seed){let a=hashSeed(seed)||1;return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
 export function dateKey(date=new Date()){return date.toISOString().slice(0,10)}
 export function dailySeed(date=new Date()){return `elah-daily-${dateKey(date)}`}
-export function blessingChoices(seed,wave,owned=[],nonCombat=false){const rng=seededRng(`${seed}:blessing:${wave}`);const pool=BLESSINGS.filter(b=>(!nonCombat||!['might','swift'].includes(b.id))&&(!(Array.isArray(owned)&&owned.includes(b.id))||['heal','spoils','endure'].includes(b.id)));const out=[];while(out.length<3&&pool.length){out.push(pool.splice(Math.floor(rng()*pool.length),1)[0])}return out}
+export function blessingChoices(seed,wave,owned=[],nonCombat=false,noRanged=false){const rng=seededRng(`${seed}:blessing:${wave}`);const pool=BLESSINGS.filter(b=>(!noRanged||b.id!=='swift')&&(!nonCombat||!['might','swift'].includes(b.id))&&(!(Array.isArray(owned)&&owned.includes(b.id))||['heal','spoils','endure'].includes(b.id)));const out=[];while(out.length<3&&pool.length){out.push(pool.splice(Math.floor(rng()*pool.length),1)[0])}return out}
 export const ENDLESS_MODIFIERS=['None','Swift host','Armoured host','Archers’ rain','Champion’s pride','Dust storm'];
 export function endlessWavePlan(seed,wave,bossKind=null,forcedModifier=null,variantId=null){
   const rng=seededRng(`${seed}:wave:${wave}`);const boss=wave%5===0, elite=wave%3===0&&!boss;
