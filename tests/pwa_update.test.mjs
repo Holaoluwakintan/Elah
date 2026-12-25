@@ -299,7 +299,7 @@ test('§61 PWA installing-at-register, retry/resume, banner queue',()=>{
   assert.match(pwa,/watchInstalling\(reg\.installing\)/);
   assert.match(pwa,/registerAttempts <= 5/);
   assert.match(pwa,/visibilitychange.*checkForUpdate|checkForUpdate\(\).*visibility/s);
-  assert.match(pwa,/pageshow.*checkForUpdate/);
+  assert.match(pwa,/pageshow', checkOrRegister/); /* §85 */
   assert.match(pwa,/desiredBanners/);
   assert.match(pwa,/bannerPriority/);
   assert.match(pwa,/waitingWorker\.state === 'redundant'/);
@@ -350,4 +350,13 @@ test('§84 install prompt in-flight guard and native dismissal snooze', () => {
   assert.match(pwa, /if \(installPrompting\) return;/);
   assert.match(pwa, /outcome === 'dismissed'[\s\S]{0,120}snoozeInstall\(\)/);
   assert.match(pwa, /failed prompt is not a dismissal/);
+});
+
+test('§85 cross-tab install snooze, portrait banner focus, SW registration retry', () => {
+  const pwa = fs.readFileSync(new URL('../js/pwa.js', import.meta.url), 'utf8');
+  assert.match(pwa, /addEventListener\('storage'[\s\S]{0,200}elah-pwa-dismissed-at[\s\S]{0,200}cancelBanner\(installBanner\)/);
+  assert.match(pwa, /portraitMq\.addEventListener\('change', queueRender\)/);
+  assert.match(pwa, /bannerReturnFocus\.closest\('\[inert\]'\)/);
+  assert.match(pwa, /function checkOrRegister\(\)/);
+  assert.match(pwa, /addEventListener\('focus', checkOrRegister\)/);
 });

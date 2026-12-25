@@ -1750,5 +1750,23 @@ test('§84 pad hold sprint, Horn shrine preservation, Daniel evade Spirit', () =
   assert.match(game, /c\.id==='joshua'&&!shrine&&\(LEVEL>=7\|\|\(G\.isEndless&&G\.nonCombat\)\)/);
   // Daniel: no dodge-spam poll; Spirit only on an actual evaded strike.
   assert.doesNotMatch(game, /if \(P\.state === 'dodge'\) gainSpirit\(8\);/);
-  assert.match(game, /'DODGED', 'heal'\); if \(LEVEL === 9 && G\.nonCombat\) gainSpirit\(8\);/);
+  assert.match(game, /'DODGED', 'heal'\); if \(\(LEVEL === 9 \|\| lionsDaniel\(\)\) && G\.nonCombat\) gainSpirit\(8\);/); /* §85 Lions' Den parity */
+});
+
+test('§85 shrine dead-vow preservation, panel tap-through, BFCache, beta tombstone, share analytics', () => {
+  const fs = require('node:fs');
+  const game = fs.readFileSync(new URL('../js/game.js', import.meta.url), 'utf8');
+  assert.match(game, /\[2,9,12\]\.includes\(LEVEL\)&&\['abraham','david'\]\.includes\(G\.shrineCovenant\)/);
+  assert.match(game, /LEVEL===9&&G\.shrineCovenant==='samson'/);
+  for (const handler of [/btn\.onclick=\(e\)=>\{if\(\(G\.flowId\|\|0\)!==flow\|\|panelTapThrough\(e\)\)/,
+    /\$\('btn-extract'\)\.onclick=\(e\)=>\{if\(\(G\.flowId\|\|0\)!==flow\|\|panelTapThrough\(e\)\)/,
+    /\$\('relic-skip'\)\.onclick = \(e\) => \{ if \(\(G\.flowId \|\| 0\) !== flow \|\| panelTapThrough\(e\)\)/,
+    /c\.onclick = \(e\) => \{ if \(\(G\.flowId \|\| 0\) !== flow \|\| panelTapThrough\(e\)\)/])
+    assert.match(game, handler);
+  assert.match(game, /addEventListener\('pageshow', e=>\{ if\(e&&e\.persisted\)\{location\.reload\(\);return;\}/);
+  assert.match(game, /Number\.isFinite\(d\.clearedAt\)\)_betaClearedAt=d\.clearedAt/);
+  assert.match(game, /_shareResult==='shared'\|\|_shareResult==='downloaded'\)trackGrowth\('share_record'/);
+  assert.match(game, /_clipResult==='shared'\|\|_clipResult==='downloaded'\)trackGrowth\('record_clip'/);
+  assert.doesNotMatch(game, /trackGrowth\('share_record',\{score\}\);\s*await shareFileOrDownload/);
+  assert.match(game, /LEVEL !== 9 && LEVEL !== 34/);
 });

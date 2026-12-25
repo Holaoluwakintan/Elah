@@ -1022,7 +1022,7 @@ test('boss/Samson/escape/growth i18n batch: EN byte-identical, YO draft, names/s
     assert.ok(game.includes(`'${k}'`), `${k} wired`);
   }
   assert.match(game, /\(LEVEL === 2 \|\| dagonSamson\(\)\) \? 'action\.jawbone'/); // §78 Dagon Samson
-  assert.match(game, /\(LEVEL === 2 \|\| LEVEL === 12 \|\| dagonSamson\(\)\) \? 'action\.spirit'/); // §68 Jonah Spirit, no zero-damage bow
+  assert.match(game, /\(LEVEL === 2 \|\| LEVEL === 12 \|\| LEVEL === 9 \|\| LEVEL === 34 \|\| dagonSamson\(\)\) \? 'action\.spirit'/); // §68 Jonah Spirit, no zero-damage bow
   assert.ok(!game.includes("'Jawbone attack' : 'Staff attack'"), 'hard-coded aria retired');
   assert.ok(game.includes('const labelKey=actionLabelKey(action);'), 'remap grids use loadout label');
   // Spirit status: ready/percent + progressbar label (EN 'Spirit', and
@@ -1213,9 +1213,9 @@ test('§84 long-panel title focus, summary export guard, beta share, covenant ta
   assert.match(game, /if\(_recordCardSharing\|\|_clipRecording\|\|_challengeCopying\)return;/);
   assert.match(game, /if\(_challengeCopying\|\|_recordCardSharing\|\|_clipRecording\)return;/);
   assert.match(game, /if\(_clipRecording\|\|_recordCardSharing\|\|_challengeCopying\)return;/);
-  assert.match(game, /analytics only after clipboard success/);
+  assert.match(game, /analytics\/toast only if summary still open/); /* §85 */
   assert.match(game, /let _betaSharing=false;/);
   assert.match(game, /if\(_betaSharing\)return;/);
-  assert.match(game, /entry double-tap must not tap through into a covenant pick/);
-  assert.match(game, /e\.detail > 0 && performance\.now\(\) - openedAt < 300/);
+  assert.match(game, /entry\/panel double-tap must not tap through into a covenant pick/);
+  assert.match(game, /panelTapThrough=e=>!!\(e&&e\.detail>0&&performance\.now\(\)-_panelOpenedAt<300\)/); /* §85 shared panel guard */
 });

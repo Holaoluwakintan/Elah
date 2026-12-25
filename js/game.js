@@ -3873,7 +3873,7 @@ function damagePlayer(dmg, from, opts = {}) {
   if (NET && NET.isMultiplayer) return; // Phase 8: server player_damaged owns HP/death
   haptic && haptic('damage');
   if (P.state === 'dead' || G.phase !== 'play') return;
-  if (!opts.environment && P.state === 'dodge' && P.st < 0.5) { dmgText(P.headPos(tmpV), 'DODGED', 'heal'); if (LEVEL === 9 && G.nonCombat) gainSpirit(8); /* §84 Daniel prayer is earned by evading a lion, not dodge-spamming anywhere */ return; }
+  if (!opts.environment && P.state === 'dodge' && P.st < 0.5) { dmgText(P.headPos(tmpV), 'DODGED', 'heal'); if ((LEVEL === 9 || lionsDaniel()) && G.nonCombat) gainSpirit(8); /* §84 Daniel prayer is earned by evading a lion, not dodge-spamming anywhere */ return; }
   if (P.bound || P.state === 'spirit' || (G.fin && G.fin.collapsing)) return;
   if (!opts.environment && P.state === 'parry' && P.st <= (P.parryWindow || 0.24)) { handlePerfectParry(from); return; } // furnace heat is not a strike: no perfect-parry rewards (§59)
   if (!opts.environment && P.state === 'parry' && G.covenant === 'shield') dmg *= 0.7; // Shield of Faith: late block still turns 30% of the blow
@@ -5221,6 +5221,7 @@ function relicOnWaveStart(){for(const r of activeRelics())if(r.onWaveStart)r.onW
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 // COVENANT SELECTION PANEL
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+let _panelOpenedAt=0; const panelTapThrough=e=>!!(e&&e.detail>0&&performance.now()-_panelOpenedAt<300); /* §85 double-tap must not tap through panel-to-panel (keyboard/pad/BOT detail=0 exempt) */
 function covenantPanel(opts={}) { const grantRunCoins=opts.grantRunCoins!==false; const shrine=!!opts.shrine;
   const flow = G.flowId || 0;
   return new Promise(res => {
@@ -5231,7 +5232,7 @@ function covenantPanel(opts={}) { const grantRunCoins=opts.grantRunCoins!==false
     if (G.covenant && useful(COVENANTS.find(c => c.id === G.covenant))) picks.unshift(COVENANTS.find(c => c.id === G.covenant)); // keep current as first option
 
     const el = $('covenant-screen');
-    const openedAt = performance.now();
+    _panelOpenedAt = performance.now();
     const cards = $('covenant-cards');
     cards.innerHTML = '';
     const entries=[];
@@ -5247,7 +5248,7 @@ function covenantPanel(opts={}) { const grantRunCoins=opts.grantRunCoins!==false
       entries.push({cv,ds:btn.querySelector('.cvc-ds'),keep:btn.querySelector('.cvc-keep')});
       btn.onclick = (e) => {
         if ((G.flowId || 0) !== flow) return;
-        if (e && e.detail > 0 && performance.now() - openedAt < 300) return; /* §84 entry double-tap must not tap through into a covenant pick (keyboard/pad/BOT detail=0 unaffected) */
+        if (panelTapThrough(e)) return; /* §84/§85 entry/panel double-tap must not tap through into a covenant pick */
         const _oldMax=STATS().maxHp; G.covenant = cv.id; { const _newMax=STATS().maxHp; if(typeof P!=='undefined'&&P&&Number.isFinite(P.hp))P.hp=Math.min(_newMax,P.hp+Math.max(0,_newMax-_oldMax)); } // §72 panel Shield heals its +50 like the shrine route starts full; swapping away clamps
         if(shrine){G.shrineCovenant=cv.id;if(['abraham','samson','david','joshua'].includes(cv.id))toastText(tx('covenant.shrineWarn','This vow blesses the next run only where that hero can use it — a hero who cannot strike may gain nothing from it.'),4200);} unlockFeat('covenant_vow'); // §68 shrine dead-pick warning
         if (cv.id === 'joshua' && grantRunCoins && !G._joshuaCoins) { G.coins += 30; G._joshuaBonus = (G._joshuaBonus || 0) + 30; G._joshuaCoins = true; } // run-start only; unspent bonus is never banked
@@ -5288,8 +5289,8 @@ function relicPanel() {
         <div class="rlc-ref">${r.ref}</div>
         <div class="rlc-ds"></div>`;
       entries.push({r,ds:btn.querySelector('.rlc-ds')});
-      btn.onclick = () => {
-        if ((G.flowId || 0) !== flow) return;
+      btn.onclick = (e) => {
+        if ((G.flowId || 0) !== flow || panelTapThrough(e)) return;
         G.relics.push(r.id); unlockFeat('relic_keeper');
         _relicRender=null; show('relic-screen', false);
         toastText(tx('relic.acquired',`Relic acquired: ${r.ic} ${r.name}`,{icon:r.ic,name:r.name}), 2800);
@@ -5302,8 +5303,8 @@ function relicPanel() {
     const render=()=>{for(const {r,ds} of entries)if(ds)ds.textContent=tx('relic.'+r.id+'.desc',r.desc);};
     _relicRender=render;render(); // §66 open panel relocalises in place
     // Skip button
-    $('relic-skip').onclick = () => { if ((G.flowId || 0) !== flow) return; _relicRender=null; show('relic-screen', false); res(); };
-    show('relic-screen');
+    $('relic-skip').onclick = (e) => { if ((G.flowId || 0) !== flow || panelTapThrough(e)) return; _relicRender=null; show('relic-screen', false); res(); };
+    _panelOpenedAt=performance.now(); show('relic-screen');
     if (BOT) after(900, () => $('relic-cards').firstChild && $('relic-cards').firstChild.click());
   });
 }
@@ -5396,7 +5397,7 @@ function upgradePanel(nextLabel) {
         c.setAttribute('aria-disabled', String(!affordable));
         c.setAttribute('aria-label', `${u.nm}. ${tx(u.dsKey,u.ds)}. ${tx('upgrade.level',`Level ${G.up[u.k]} / ${u.max || 3}`,{level:G.up[u.k],max:u.max || 3})}. ${costText}${reason ? '. ' + reason : ''}`);
         c.innerHTML = `<div class="ic">${u.ic}</div><div class="nm">${u.nm}</div><div class="ds">${tx(u.dsKey,u.ds)}</div><div class="lv">${tx('upgrade.level',`Level ${G.up[u.k]} / ${u.max || 3}`,{level:G.up[u.k],max:u.max || 3})}</div><div class="cost">${maxed ? tx('upgrade.max','MAX') : cost}</div>`;
-        c.onclick = () => { if ((G.flowId || 0) !== flow) return; if (buy(u)) { const idx = choices.indexOf(u); render(); const card = box.children[idx]; card.classList.add('bought'); card.focus({ preventScroll: true }); } else if (reason) { toastText(reason, 2200); announceSrText(reason, true); } };
+        c.onclick = (e) => { if ((G.flowId || 0) !== flow || panelTapThrough(e)) return; if (buy(u)) { const idx = choices.indexOf(u); render(); const card = box.children[idx]; card.classList.add('bought'); card.focus({ preventScroll: true }); } else if (reason) { toastText(reason, 2200); announceSrText(reason, true); } };
         box.appendChild(c);
       }
       $('up-go').textContent = typeof nextLabel==='object'&&nextLabel?tx(nextLabel.key,nextLabel.fallback,nextLabel.params):nextLabel;
@@ -5404,8 +5405,8 @@ function upgradePanel(nextLabel) {
       else if(focusIdx>=0&&box.children[focusIdx])box.children[focusIdx].focus({preventScroll:true});
     };
     _upgradeRender=render; // §66 cross-tab economy + language refresh, focus preserved
-    render(); show('upgrade'); const prevPhase = G.phase; G.phase = 'upgrade';
-    const go = () => { if ((G.flowId || 0) !== flow) return; _upgradeRender=null; show('upgrade', false); $('up-go').onclick = null; if (G.phase === 'upgrade') G.phase = prevPhase === 'upgrade' ? 'play' : prevPhase; saveProgress(); res(); };
+    render(); _panelOpenedAt=performance.now(); show('upgrade'); const prevPhase = G.phase; G.phase = 'upgrade';
+    const go = (e) => { if ((G.flowId || 0) !== flow || panelTapThrough(e)) return; _upgradeRender=null; show('upgrade', false); $('up-go').onclick = null; if (G.phase === 'upgrade') G.phase = prevPhase === 'upgrade' ? 'play' : prevPhase; saveProgress(); res(); };
     $('up-go').onclick = go;
     if (BOT) { let n = 0; const tick = () => { const u = choices.find(canBuy); if (u && n++ < 6) { buy(u); render(); after(250, tick); } else after(500, go); }; after(400, tick); }
   });
@@ -5672,7 +5673,7 @@ function resetRun(full, consumeShrine=false) {
   if (full) { exitEndless(); G.parries = 0; G.deaths = 0; G.activeSeconds = 0; G.resumed = false; G.coins = SAVE.coins; G.armour = SAVE.armour; G.up = Object.assign(UP0(), SAVE.up); updateHeroArmorVisuals(); G.kills = 0; /* §84 a shrine vow this chapter cannot use is preserved, not consumed:
      Horn coins have no upgrade panel in L7-L12 and are filtered from
      growth panels; Stephen's panel only offers Elijah/Shield. */
-  const _shrineUsable = consumeShrine && G.shrineCovenant && !(G.shrineCovenant==='joshua'&&LEVEL>=7) && !(LEVEL===34&&!['elijah','shield'].includes(G.shrineCovenant));
+  const _shrineUsable = consumeShrine && G.shrineCovenant && !(G.shrineCovenant==='joshua'&&LEVEL>=7) && !(LEVEL===34&&!['elijah','shield'].includes(G.shrineCovenant)) && !([2,9,12].includes(LEVEL)&&['abraham','david'].includes(G.shrineCovenant)) && !(LEVEL===9&&G.shrineCovenant==='samson'); /* §85 sling/Samson vows are dead for Samson/Daniel/Jonah campaign heroes: preserve, do not consume */
   G.covenant = _shrineUsable ? G.shrineCovenant : null; if(_shrineUsable)G.shrineCovenant=null; G.relics = []; G._joshuaCoins = false; G._joshuaBonus = 0; if(G.covenant==='joshua'&&LEVEL>=2&&LEVEL<=6){G.coins+=30;G._joshuaBonus=30;G._joshuaCoins=true;} G._jawKills = 0; G._chariotT = 0; G._brookStoneReady = false; updateRelicHUD && updateRelicHUD(); }
   buildWorld(WORLD_OF(LEVEL), true); // replay/retry/title: stateful worlds (Jericho wall, Carmel storm/trench, heaps, lights) must not leak into the next run
   G.nonCombat=false;G.objective=null;G.growthBossRef=null;if(typeof clearObjectiveRing==='function')clearObjectiveRing();G.angelUsed = false; syncAngelIcon(); G.angel = null; if (ANGEL) ANGEL.obj.visible = false; FX.pillar.visible = false; if (FX.pillar.material) FX.pillar.material.opacity = 0; G.slow = 1; G.slowT = 0; G.hitstop = 0; G.fin = null; G.stage = null; G.wave = 0; G.spirit = 0; if (typeof setLockedTarget === 'function') setLockedTarget(null);
@@ -7732,17 +7733,17 @@ function blessingPanel(){
   const flow=G.flowId||0;return new Promise(res=>{
     const picks=blessingChoices(G.endlessSeed,G.hordeWave,G.blessings||[],!!G.nonCombat,dagonSamson()); /* §78 Swift only speeds a sling Samson does not carry; might still strengthens the jawbone */
     $('extract-row').style.display='none';const box=$('blessing-cards');box.innerHTML='';
-    picks.forEach(b=>{const btn=document.createElement('button');btn.className='cvc';btn.dataset.blessing=b.id;btn.innerHTML=`<div class="cvc-ic">${b.icon}</div><div class="cvc-nm">${b.name}</div><div class="cvc-verse">${b.ref}</div><div class="cvc-ds"></div>`;btn.onclick=()=>{if((G.flowId||0)!==flow)return;_blessingRender=null;show('blessing-screen',false);applyBlessing(b);res(b)};box.appendChild(btn)});
+    picks.forEach(b=>{const btn=document.createElement('button');btn.className='cvc';btn.dataset.blessing=b.id;btn.innerHTML=`<div class="cvc-ic">${b.icon}</div><div class="cvc-nm">${b.name}</div><div class="cvc-verse">${b.ref}</div><div class="cvc-ds"></div>`;btn.onclick=(e)=>{if((G.flowId||0)!==flow||panelTapThrough(e))return;_blessingRender=null;show('blessing-screen',false);applyBlessing(b);res(b)};box.appendChild(btn)});
     const render=()=>{$('blessing-title').textContent=tx('endless.chooseBlessing','CHOOSE A BLESSING');$('blessing-sub').textContent=tx('blessing.clearedSub',`${tx('endless.wave','Wave '+G.hordeWave,{wave:G.hordeWave})} cleared · ${tx('endless.score','Score')} ${endlessScore().toLocaleString()} · Choose 1 of 3`,{wave:tx('endless.wave','Wave '+G.hordeWave,{wave:G.hordeWave}),score:tx('endless.score','Score'),scoreValue:endlessScore().toLocaleString()});box.querySelectorAll('[data-blessing]').forEach(btn=>{const b=picks.find(x=>x.id===btn.dataset.blessing);const ds=btn.querySelector('.cvc-ds');if(b&&ds)ds.textContent=tx('blessing.'+b.id+'.desc',b.desc);});};_blessingRender=render;render();
-    show('blessing-screen');if(BOT)after(700,()=>box.firstChild&&box.firstChild.click());
+    _panelOpenedAt=performance.now();show('blessing-screen');if(BOT)after(700,()=>box.firstChild&&box.firstChild.click());
   });
 }
 function extractionPanel(){
   const flow=G.flowId||0;return new Promise(res=>{
     $('blessing-cards').innerHTML='';$('extract-row').style.display='flex';
-    const render=()=>{$('blessing-title').textContent=tx('endless.extractTitle','EXTRACT OR STAND?');$('blessing-sub').textContent=tx('endless.extractSub',`Champion wave cleared. Extract now for +${(1500+G.hordeWave*250).toLocaleString()} honour, or risk the run for a greater record.`,{bonus:(1500+G.hordeWave*250).toLocaleString()});$('extract-row').setAttribute('aria-label',tx('endless.extractPrompt','Extract now with honour, or stand and risk it for greater glory?'));};_blessingRender=render;render();announceSrText(tx('endless.extractPrompt','Extract now with honour, or stand and risk it for greater glory?'));show('blessing-screen');
-    $('btn-extract').onclick=()=>{if((G.flowId||0)!==flow)return;_blessingRender=null;show('blessing-screen',false);res(true)};
-    $('btn-stand').onclick=()=>{if((G.flowId||0)!==flow)return;_blessingRender=null;show('blessing-screen',false);res(false)};
+    const render=()=>{$('blessing-title').textContent=tx('endless.extractTitle','EXTRACT OR STAND?');$('blessing-sub').textContent=tx('endless.extractSub',`Champion wave cleared. Extract now for +${(1500+G.hordeWave*250).toLocaleString()} honour, or risk the run for a greater record.`,{bonus:(1500+G.hordeWave*250).toLocaleString()});$('extract-row').setAttribute('aria-label',tx('endless.extractPrompt','Extract now with honour, or stand and risk it for greater glory?'));};_blessingRender=render;render();announceSrText(tx('endless.extractPrompt','Extract now with honour, or stand and risk it for greater glory?'));_panelOpenedAt=performance.now();show('blessing-screen');
+    $('btn-extract').onclick=(e)=>{if((G.flowId||0)!==flow||panelTapThrough(e))return;_blessingRender=null;show('blessing-screen',false);res(true)};
+    $('btn-stand').onclick=(e)=>{if((G.flowId||0)!==flow||panelTapThrough(e))return;_blessingRender=null;show('blessing-screen',false);res(false)};
     if(BOT)after(700,()=>$('btn-stand').click());
   });
 }
@@ -7857,11 +7858,11 @@ async function shareRecordCard(){
     if(!stillOpen())return; // §83 leaving the summary discards the stale card, like recordClip
     if(!blob||!blob.size){toastText(tx('endless.shareCancelled','Sharing was cancelled or unavailable.'),3000);return;} /* §82 null toBlob made a corrupt 'null' PNG */
     const file=new File([blob],'elah-last-stand-record.png',{type:'image/png'});
-    trackGrowth('share_record',{score});
-    await shareFileOrDownload(file,{files:[file],title:'ELAH Mighty Men: Last Stand',text},blob,tx('toast.recordCardDownloaded','Record card downloaded — share it on WhatsApp Status.'));
+    const _shareResult=await shareFileOrDownload(file,{files:[file],title:'ELAH Mighty Men: Last Stand',text},blob,tx('toast.recordCardDownloaded','Record card downloaded — share it on WhatsApp Status.'));
+    if(_shareResult==='shared'||_shareResult==='downloaded')trackGrowth('share_record',{score}); /* §85 aborted share is not a share */
   }finally{_recordCardSharing=false;}
 }
-async function copyChallenge(){if(_challengeCopying||_recordCardSharing||_clipRecording)return;_challengeCopying=true;try{const text=tx('share.challengeText',`ELAH challenge: beat my ${endlessScore(!!G.extracted).toLocaleString()} in ${endlessVariant(G.endlessVariant).name}. ${challengeLink()}`,{score:endlessScore(!!G.extracted).toLocaleString(),variant:variantName(endlessVariant(G.endlessVariant)),link:challengeLink()});try{await navigator.clipboard.writeText(text);trackGrowth('copy_challenge',{score:endlessScore(!!G.extracted)});toastText(tx('toast.challengeCopied','Challenge link copied.'),3000);}catch{toastText(tx('toast.challengeCopyManual','Copy blocked — open Live-Ops and paste a friend challenge there, or try COPY CHALLENGE again.'),4200);}}finally{_challengeCopying=false;}} /* §84 analytics only after clipboard success */
+async function copyChallenge(){if(_challengeCopying||_recordCardSharing||_clipRecording)return;_challengeCopying=true;try{const flow=G.flowId||0,score=endlessScore(!!G.extracted),variant=endlessVariant(G.endlessVariant),link=challengeLink();const text=tx('share.challengeText',`ELAH challenge: beat my ${score.toLocaleString()} in ${variant.name}. ${link}`,{score:score.toLocaleString(),variant:variantName(variant),link});const stillOpen=()=>(G.flowId||0)===flow&&$('horde-over-screen')&&$('horde-over-screen').classList.contains('show')&&!document.hidden;try{await navigator.clipboard.writeText(text);if(!stillOpen())return;trackGrowth('copy_challenge',{score});toastText(tx('toast.challengeCopied','Challenge link copied.'),3000);}catch{if(stillOpen())toastText(tx('toast.challengeCopyManual','Copy blocked — open Live-Ops and paste a friend challenge there, or try COPY CHALLENGE again.'),4200);}}finally{_challengeCopying=false;}} /* §84/§85 snapshot first; analytics/toast only if summary still open */
 let _betaReportId=null;
 let _betaExportedHash=null; // hash of the draft fields last exported under _betaReportId
 let _betaClearedWhileEditing=false; // §79 tombstone arrived while focused: export must not republish cleared fields
@@ -8051,6 +8052,7 @@ function initBetaDraft(){
     for(const id of BETA_DRAFT_IDS){const el=$(id);if(el&&typeof d[id]==='string')el.value=d[id];}
     if(typeof d.reportId==='string'&&BETA_REPORT_ID_RE.test(d.reportId))_betaReportId=d.reportId;
     if(typeof d.exportedHash==='string')_betaExportedHash=d.exportedHash;
+    if(typeof d.clearedAt==='number'&&Number.isFinite(d.clearedAt))_betaClearedAt=d.clearedAt; /* §85 reload must know the tombstone, else a fresh draft carrying it reads as a new clear */
   }
   for(const id of BETA_DRAFT_IDS){const el=$(id);if(!el)continue;
     const save=()=>{
@@ -8240,8 +8242,9 @@ async function recordClip(){
     if(!clipStillOpen())return; /* §81 no share sheet over next run/menu */
     if(capHit||!chunks.length||bytes===0)throw new Error('clip too large or empty');
     const blob=new Blob(chunks,{type:rec.mimeType||'video/webm'});const ext=(rec.mimeType||'').includes('mp4')?'mp4':'webm';
-    const file=new File([blob],'elah-last-stand.'+ext,{type:blob.type});trackGrowth('record_clip',{bytes:blob.size});
-    await shareFileOrDownload(file,{files:[file],title:'ELAH Mighty Men: Last Stand',text:tx('share.clipText','Can you stand longer in ELAH?')},blob,tx('toast.clipDownloaded','Clip downloaded — share it on WhatsApp Status.'),3000);
+    const file=new File([blob],'elah-last-stand.'+ext,{type:blob.type});
+    const _clipResult=await shareFileOrDownload(file,{files:[file],title:'ELAH Mighty Men: Last Stand',text:tx('share.clipText','Can you stand longer in ELAH?')},blob,tx('toast.clipDownloaded','Clip downloaded — share it on WhatsApp Status.'),3000);
+    if(_clipResult==='shared'||_clipResult==='downloaded')trackGrowth('record_clip',{bytes:blob.size}); /* §85 aborted clip share is not a share */
   }catch(e){toastText(tx('toast.clipCancelled','Clip recording was cancelled or unavailable.'),3000);}
   finally{_clipRecording=false;try{if(rec&&rec.state!=='inactive')rec.stop();}catch(e){}if(stream)stream.getTracks().forEach(t=>t.stop());}
 }
@@ -8736,7 +8739,7 @@ const pauseForCover = () => { if (!BOT && (G.phase === 'play' || G.phase === 'ad
 if (portraitCoverMq.addEventListener) portraitCoverMq.addEventListener('change', e => { syncPortraitCover(); if (e.matches) pauseForCover(); }); syncPortraitCover();_portraitCoverReady=true;
 addEventListener('blur', pauseForCover);
 addEventListener('pagehide', lifecycleHide);
-addEventListener('pageshow', lifecycleShow); // bfcache restore resumes audio clock
+addEventListener('pageshow', e=>{ if(e&&e.persisted){location.reload();return;} lifecycleShow(); }); /* §85 BFCache page holds stale SAVE/SETTINGS/draft and missed storage events: reload, never resurrect reset progress */
 // Android back button (Capacitor WebView has no @capacitor/app plugin):
 // keep a history sentinel so Back pauses/closes instead of exiting the
 // app mid-battle. At the title screen Back is left to exit normally.
@@ -8781,9 +8784,9 @@ const ICONS = {
 // hold for a button that does something else.
 function actionLabelKey(action) {
   const jael = typeof P !== 'undefined' && P && P.look === 'jael';
-  const arms = jerichoJoshua() || ((LEVEL === 3 || LEVEL >= 5) && LEVEL !== 12 && !G.isEndless); // Jonah: bone blade + Spirit, no bow (§68); §78 endless Joshua sword/bow, endless others staff/sling or jawbone
+  const arms = jerichoJoshua() || ((LEVEL === 3 || LEVEL >= 5) && LEVEL !== 12 && LEVEL !== 9 && LEVEL !== 34 && !G.isEndless) /* §85 Daniel/Stephen witness chapters carry no sword/bow */; // Jonah: bone blade + Spirit, no bow (§68); §78 endless Joshua sword/bow, endless others staff/sling or jawbone
   if (action === 'attack') return jael ? 'action.tentpeg' : arms ? 'action.sword' : (LEVEL === 2 || dagonSamson()) ? 'action.jawbone' : 'action.staff';
-  if (action === 'sling') return jael ? 'action.milk' : arms ? 'action.bow' : (LEVEL === 2 || LEVEL === 12 || dagonSamson()) ? 'action.spirit' : 'action.sling';
+  if (action === 'sling') return jael ? 'action.milk' : arms ? 'action.bow' : (LEVEL === 2 || LEVEL === 12 || LEVEL === 9 || LEVEL === 34 || dagonSamson()) ? 'action.spirit' : 'action.sling';
   if (action === 'push') return SETTINGS.pushMode === 'toggle' ? 'action.pushPillarsToggle' : 'action.pushPillars';
   return { forward:'action.forward', back:'action.back', left:'action.left', right:'action.right',
     cameraLeft:'action.cameraLeft', cameraRight:'action.cameraRight', dodge:'action.dodge',
@@ -8800,7 +8803,7 @@ const ACTION_LABEL_EN = { 'action.tentpeg':'Tent peg strike', 'action.sword':'Sw
 function syncCombatLabels() {
   const esc = typeof G !== 'undefined' && G.stage === 'escape';
   const jael = typeof P !== 'undefined' && P && P.look === 'jael';
-  const arms = jerichoJoshua() || ((LEVEL === 3 || LEVEL >= 5) && LEVEL !== 12 && !G.isEndless); const samson = LEVEL === 2 || dagonSamson();
+  const arms = jerichoJoshua() || ((LEVEL === 3 || LEVEL >= 5) && LEVEL !== 12 && LEVEL !== 9 && LEVEL !== 34 && !G.isEndless) /* §85 Daniel/Stephen witness chapters carry no sword/bow */; const samson = LEVEL === 2 || dagonSamson();
   const set = (id, key, fb) => { const s = $(id) && $(id).querySelector('span'); if (s) s.textContent = tx(key, fb); };
   const ariaTx = (id, key, fb) => { const el = $(id); if (el) el.setAttribute('aria-label', tx(key, fb)); };
   const nonCombat = typeof G !== 'undefined' && !!G.nonCombat;
@@ -8815,8 +8818,8 @@ function syncCombatLabels() {
   } else {
     set('b-attack', jael ? 'hud.btnTentpeg' : arms ? 'hud.btnSword' : samson ? 'hud.btnJawbone' : 'hud.btnStaff',
         jael ? 'TENT PEG' : arms ? 'SWORD' : samson ? 'JAWBONE' : 'STAFF');
-    set('b-sling', jael ? 'hud.btnMilk' : arms ? 'hud.btnBow' : (samson || LEVEL === 12) ? 'hud.spirit' : 'hud.btnSling',
-        jael ? 'MILK' : arms ? 'BOW' : (samson || LEVEL === 12) ? 'SPIRIT' : 'SLING');
+    set('b-sling', jael ? 'hud.btnMilk' : arms ? 'hud.btnBow' : (samson || LEVEL === 12 || LEVEL === 9 || LEVEL === 34) ? 'hud.spirit' : 'hud.btnSling',
+        jael ? 'MILK' : arms ? 'BOW' : (samson || LEVEL === 12 || LEVEL === 9 || LEVEL === 34) ? 'SPIRIT' : 'SLING');
     set('b-dodge', 'hud.btnDodge', 'DODGE');
     ariaTx('b-attack', actionLabelKey('attack'), ACTION_LABEL_EN[actionLabelKey('attack')]);
     ariaTx('b-sling', actionLabelKey('sling'), ACTION_LABEL_EN[actionLabelKey('sling')]);
@@ -8832,7 +8835,7 @@ function syncCombatLabels() {
 function setLevelUI() {
   UPG = dagonSamson() ? UPG2 : jerichoJoshua() ? UPG7 : lionsDaniel() ? UPG9 : upgradeTableForRun(LEVEL); stoneLook(); // §78 endless upgrade tables follow the hero
   $('who-name').textContent = lionsDaniel() ? 'DANIEL' : LEVEL === 11 ? 'HEZEKIAH' : LEVEL === 12 ? 'JONAH' : LEVEL === 10 ? 'ELIJAH' : LEVEL === 9 ? 'DANIEL' : LEVEL === 8 ? 'GIDEON' : LEVEL === 7 ? 'JOSHUA' : LEVEL === 6 ? 'DAVID' : LEVEL === 5 ? 'BARAK' : LEVEL === 4 ? 'BENAIAH' : LEVEL === 3 ? 'ABRAM' : LEVEL === 2 ? 'SAMSON' : 'DAVID';
-  const B2UI=growthChapter(LEVEL); if(B2UI){$('who-name').textContent=B2UI.name.toUpperCase();$('bname').textContent=B2UI.bossName.toUpperCase();} const ARMS = jerichoJoshua() || ((LEVEL === 3 || LEVEL >= 5) && LEVEL !== 12 && !G.isEndless); const SAMSON = LEVEL === 2 || dagonSamson(); $('b-attack').innerHTML = ARMS ? ICONS.sword : SAMSON ? ICONS.jaw : ICONS.staff; $('b-sling').innerHTML = ARMS ? ICONS.bow : (SAMSON || LEVEL === 12 || lionsDaniel()) ? ICONS.spirit : ICONS.sling; hud.cd = $('sling-cd');
+  const B2UI=growthChapter(LEVEL); if(B2UI){$('who-name').textContent=B2UI.name.toUpperCase();$('bname').textContent=B2UI.bossName.toUpperCase();} const ARMS = jerichoJoshua() || ((LEVEL === 3 || LEVEL >= 5) && LEVEL !== 12 && LEVEL !== 9 && LEVEL !== 34 && !G.isEndless) /* §85 Daniel/Stephen witness chapters carry no sword/bow */; const SAMSON = LEVEL === 2 || dagonSamson(); $('b-attack').innerHTML = ARMS ? ICONS.sword : SAMSON ? ICONS.jaw : ICONS.staff; $('b-sling').innerHTML = ARMS ? ICONS.bow : (SAMSON || LEVEL === 12 || LEVEL === 9 || LEVEL === 34 || lionsDaniel()) ? ICONS.spirit : ICONS.sling; hud.cd = $('sling-cd');
   $('sp-wrap').classList.remove('hidden'); if(!B2UI)$('bname').textContent = LEVEL === 11 ? 'RABSHAKEH & ASSYRIAN HOST' : LEVEL === 12 ? 'CARNIVOROUS FISH SWARM' : LEVEL === 10 ? 'PROPHETS OF BAAL' : LEVEL === 9 ? 'THE LIONS' : LEVEL === 8 ? 'ZEBAH & ZALMUNNA' : LEVEL === 7 ? 'KING OF JERICHO' : LEVEL === 6 ? 'THE HOST' : LEVEL === 5 ? 'SISERA' : LEVEL === 4 ? 'THE LION' : LEVEL === 3 ? 'CHEDORLAOMER' : 'GOLIATH OF GATH'; $('boss-wrap').classList.remove('house');
   if (P && P.look === 'jael') {
     $('who-name').textContent = 'JAEL';

@@ -37,7 +37,7 @@ const FORBIDDEN = [
   /['"`](?:b|o|on|onlin|r|re|reali|realis|d|q|qa|qaSp|qaSpe|qaSpee|qaRe|qaRen|qaRend|qaRende|botMe|botMen)['"`]\s*\+/, // §73 any-prefix gate concat
   /\blocation\.search\s*=(?!=)/, // §78 inline script must not rewrite the query into a gate (?online'+'=1)
   /\b(?:baseURI|documentURI)\b/, // §81 document.baseURI carries ?online=1
-  /getEntriesByType\s*\(\s*['"`]navigation['"`]\s*\)[^\n;]*\.\s*name\b/, // §81 navigation entry name is full URL (duration stays allowed)
+  /getEntriesByType\s*\(\s*['"`]navigation['"`]\s*\)[^\n;]{0,256}\.\s*name\b/, // §81 navigation entry name is full URL (duration stays allowed)
   /Reflect\s*\.\s*get\s*\([^)]{0,256}\blocation\b/, // §81 Reflect.get(location,'search'); §84 bounded (was quadratic on repeated Reflect.get(x,)
   /getOwnPropertyDescriptor\s*\([^)]{0,256}\blocation\b/, // §81 descriptor getter spelling; §84 bounded
   /\[\s*['"`](?:baseURI|documentURI)['"`]\s*\]/,
@@ -49,7 +49,9 @@ const QUERY_ALLOWLIST = new Set(['js/game.js', 'js/features.js']);
 // the builder. An unclosed tag fails closed after 8 KiB.
 function scanTagAttrs(src, tag, label) {
   const out = [];
+  let prevEnd = -1; /* §85 a '<meta' inside a previous tag's attrs is not a tag: skipping overlaps kills the quadratic rescan */
   for (const m of String(src).matchAll(new RegExp('<' + tag + '\\b', 'gi'))) {
+    if (m.index < prevEnd) continue;
     let i = m.index + m[0].length, quote = null;
     const tagEnd = Math.min(src.length, i + 8192);
     while (i < tagEnd) {
@@ -60,12 +62,13 @@ function scanTagAttrs(src, tag, label) {
       i++;
     }
     if (i >= tagEnd && src[i] !== '>') throw new Error(`strip_qa: unclosed ${tag} tag in ${label}`);
+    prevEnd = i;
     out.push(src.slice(m.index + m[0].length, i));
   }
   return out;
 }
-const decodeEntities = (s) => String(s).replace(/&#x([0-9a-f]+);?/gi, (_, h) => String.fromCodePoint(parseInt(h, 16)))
-  .replace(/&#(\d+);?/g, (_, d) => String.fromCodePoint(Number(d)))
+const decodeEntities = (s) => String(s).replace(/&#x([0-9a-f]+);?/gi, (_, h) => String.fromCodePoint(Math.min(0x10FFFF, parseInt(h, 16))))
+  .replace(/&#(\d+);?/g, (_, d) => String.fromCodePoint(Math.min(0x10FFFF, Number(d))))
   .replace(/&(colon|sol|Tab|NewLine);/gi, (_, n) => ({ colon: ':', sol: '/', tab: '\t', newline: '\n' })[n.toLowerCase()]);
 // §84 linear CSS comment strip (regex replace was quadratic on
 // repeated unterminated '/*'); an unterminated comment eats the rest,
@@ -166,8 +169,8 @@ function assertNoQa(label, src) {
     return;
   }
   if (/\.(?:html?|svg)$/i.test(label)) { // §80 CSP meta is not the only gate (preview/Capacitor have no header CSP)
-    const decoded = String(src).replace(/&#x([0-9a-f]+);?/gi, (_, h) => String.fromCodePoint(parseInt(h, 16)))
-      .replace(/&#(\d+);?/g, (_, d) => String.fromCodePoint(Number(d)))
+    const decoded = String(src).replace(/&#x([0-9a-f]+);?/gi, (_, h) => String.fromCodePoint(Math.min(0x10FFFF, parseInt(h, 16))))
+      .replace(/&#(\d+);?/g, (_, d) => String.fromCodePoint(Math.min(0x10FFFF, Number(d))))
       .replace(/&(colon|sol|Tab|NewLine);/gi, (_, n) => ({ colon: ':', sol: '/', tab: '\t', newline: '\n' })[n.toLowerCase()]);
     const norm = decoded.replace(/[\t\r\n]/g, '');
     const spaced = decoded.replace(/[\t\r\n]/g, ' '); // §81 deleting newline joined <svg onload> into <svgonload>
@@ -189,7 +192,9 @@ function assertNoQa(label, src) {
     // may contain '>' before src (both bypassed the old [^>]* regex).
     const html = String(src);
     const htmlLower = html.toLowerCase(); let nextClose = -2; // §77 single-pass close-tag scan (was quadratic on many <script>)
+    let prevScriptEnd = -1; /* §85 '<script' inside a previous tag's attrs is not a tag */
     for (const m of html.matchAll(/<script\b/gi)) {
+      if (m.index < prevScriptEnd) continue;
       let i = m.index + m[0].length, quote = null;
       const tagEnd = Math.min(html.length, i + 8192); // §77 unclosed-tag scan bounded (was quadratic)
       while (i < tagEnd) {
@@ -200,9 +205,10 @@ function assertNoQa(label, src) {
         i++;
       }
       if (i >= tagEnd && html[i] !== '>') throw new Error(`strip_qa: unclosed script tag in ${label}`);
+      prevScriptEnd = i;
       const attrs = html.slice(m.index + m[0].length, i);
-      const decoded = attrs.replace(/&#x([0-9a-f]+);?/gi, (_, h) => String.fromCodePoint(parseInt(h, 16)))
-        .replace(/&#(\d+);?/g, (_, d) => String.fromCodePoint(Number(d)))
+      const decoded = attrs.replace(/&#x([0-9a-f]+);?/gi, (_, h) => String.fromCodePoint(Math.min(0x10FFFF, parseInt(h, 16))))
+        .replace(/&#(\d+);?/g, (_, d) => String.fromCodePoint(Math.min(0x10FFFF, Number(d))))
         .replace(/&(colon|sol|Tab|NewLine);/gi, (_, n) => ({ colon: ':', sol: '/', tab: '\t', newline: '\n' })[n.toLowerCase()]);
       const srcMatch = decoded.match(/\bsrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i);
       const scriptSrc = srcMatch ? (srcMatch[1] ?? srcMatch[2] ?? srcMatch[3] ?? '').replace(/[\t\r\n]/g, '').trim() : '';

@@ -1081,3 +1081,13 @@ test('§84 trim superset un-action drops sanction alone, reverse subset does not
   ], 3, 1000).map(x => x.id);
   assert.ok(kept.includes('2') && kept.includes('3'), kept.join(','));
 });
+
+test('§85 trim shadowed sanction: timed pair survives name-only unmute at capacity', () => {
+  const now = 1000000000000, H = 'b'.repeat(64);
+  const kept = trimActions([
+    { id: 'm-name', action: 'mute', targetNameKey: 'a', targetSessionHash: '', expiresAt: null, at: now - 3000 },
+    { id: 'm-pair', action: 'mute', targetNameKey: 'a', targetSessionHash: H, expiresAt: now + 3600000, at: now - 2000 },
+    { id: 'un-name', action: 'unmute', targetNameKey: 'a', targetSessionHash: '', expiresAt: null, at: now - 1000 },
+  ], 2, now).map(x => x.id);
+  assert.deepEqual(kept, ['m-pair', 'un-name']);
+});

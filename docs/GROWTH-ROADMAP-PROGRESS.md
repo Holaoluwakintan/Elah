@@ -2585,3 +2585,28 @@ code, not a public-online launch.
   signed, submitted, spent on, contacted about or enabled publicly.
   Evidence bot/headless/synthetic only; not premium, 10/10 or
   launch-ready.
+
+## §85 audit (2026-12-25)
+- Gameplay/client: BFCache restore reloads (no reset/stale-state
+  resurrection); beta tombstone restored on reload; shrine dead
+  vows preserved for campaign Samson/Daniel/Jonah; Lions' Den
+  evade Spirit; Daniel/Stephen no sword/bow HUD; shared panel
+  tap-through guard across blessing/extraction/relic/upgrade;
+  aborted shares do not count; copy-challenge snapshot/still-open.
+- PWA: cross-tab install snooze honoured; portrait banner hide
+  and rotate-prompt focus; SW registration retry on focus/
+  visibility after boot budget.
+- Builders/server/moderation: navigation gate scan bounded;
+  overlapping tag scans skipped; out-of-range entities clamp;
+  moderation shadowed-sanction trim plus state-preservation
+  verification (now and future expiries) failing closed.
+- Deferred (named): per-chapter leaderboard UI, remaining English
+  toasts/damage text/settings summaries in Yorùbá mode as a
+  native-reviewed draft batch, subpath/hosting model, static
+  compression precompute/first-hit cost, builder/server bundle
+  parity remainder, Adullam Defence arena override, Goliath periodic
+  throws and growth-chapter Spirit redesign. Still delight/human
+  gates unchanged. Online hidden/disabled; nothing merged, deployed,
+  signed, submitted, spent on, contacted about or enabled publicly.
+  Evidence bot/headless/synthetic only; not premium, 10/10 or
+  launch-ready.

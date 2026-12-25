@@ -322,6 +322,17 @@ function trimActions(actions, cap = MAX_ACTIONS, now = Date.now()) {
       if(exact&&excess>0){drop.add(b);excess--;} /* §84 superset un-action stays: it still guards its extra channel */
     }
   }
+  // Shadowed sanctions (§85): scanning backwards, a later un-action or
+  // permanent sanction seals its channels; a sanction whose every
+  // channel is sealed can leave without changing state (the timed
+  // pair + name-only unmute case the pair phase cannot pair).
+  if(excess>0){const sealed=new Set(),shadowed=[];
+    for(let i=n-1;i>=0;i--){const a=actions[i];if(drop.has(i))continue;const ks=keys(a);if(!ks.length)continue;
+      if(a.action==='unmute'||a.action==='unblock'){const kind=a.action.slice(2);for(const k of ks)sealed.add(kind+'|'+k);}
+      else if(_sanctionActive(a,now)){
+        if(ks.every(k=>sealed.has(a.action+'|'+k)))shadowed.push(i);
+        else if(!a.expiresAt)for(const k of ks)sealed.add(a.action+'|'+k);}}
+    for(const i of shadowed.reverse()){if(excess<=0)break;drop.add(i);excess--;}}
   if(excess>0){const cand=actions.map((a,i)=>[a,i]).filter(([a,i])=>!drop.has(i))
       .sort((x,y)=>((_sanctionActive(x[0],now)?0:1)-(_sanctionActive(y[0],now)?0:1))||((x[0].expiresAt||Infinity)-(y[0].expiresAt||Infinity))||(x[1]-y[1]));
     for(const [,i] of cand){if(excess<=0)break;drop.add(i);excess--;}}
@@ -425,6 +436,19 @@ function _activeSanctionState(actions, at) {
   return state;
 }
 
+// §85 trim must preserve sanction state now and after every future
+// expiry, not only at the trim instant.
+function _trimPreservesState(before, after, now) {
+  const times = new Set([now]);
+  for (const a of before) if (a.expiresAt && a.expiresAt > now) times.add(a.expiresAt);
+  for (const t of times) {
+    const want = _activeSanctionState(before, t), got = _activeSanctionState(after, t);
+    for (const [k, v] of want) if ((got.get(k) || false) !== v) return false;
+    for (const [k, v] of got) if ((want.get(k) || false) !== v) return false;
+  }
+  return true;
+}
+
 // First record per id wins (§68): a later duplicate in a restored or
 // tampered store must not replace the original report/intent.
 function firstWins(records){const seen=new Set(),out=[];for(const r of records){if(seen.has(r.id))continue;seen.add(r.id);out.push(r);}return out;}
@@ -446,7 +470,10 @@ class ModerationStore {
       throw new Error('moderation store has unexpected shape');
     }
     data.reports = trimReports(firstWins(data.reports.map(_normalizeReport).filter(Boolean))); // duplicate IDs: first wins (§68; Map was last-wins)
-    data.actions = trimActions(data.actions.map(_normalizeAction).filter(Boolean));
+    { const _acts = data.actions.map(_normalizeAction).filter(Boolean);
+      data.actions = trimActions(_acts);
+      if (data.actions.length < _acts.length && !_trimPreservesState(_acts, data.actions, Date.now()))
+        throw new Error('moderation store actions exceed cap and trim would lift a sanction'); /* §85 fail closed to backup, never silently unmute on restore */ }
     data.scoreFlags = trimScoreFlags(data.scoreFlags);
     // Audit trail added after v1 shipped: older stores have no audit key.
     data.audit = (Array.isArray(data.audit) ? data.audit : [])
@@ -775,12 +802,8 @@ class ModerationStore {
     if (trimmed.length < candidate.length) {
       // At capacity, trimming must never silently discard the new
       // sanction or lift an unrelated one while reporting success (§62).
-      const want = _activeSanctionState(candidate, at);
-      const got = _activeSanctionState(trimmed, at);
-      for (const [k, v] of want) {
-        if ((got.get(k) || false) !== v) {
-          throw Object.assign(new Error('moderation action store at capacity'), { code: 'MODERATION_CAPACITY', status: 503 });
-        }
+      if (!_trimPreservesState(candidate, trimmed, at)) {
+        throw Object.assign(new Error('moderation action store at capacity'), { code: 'MODERATION_CAPACITY', status: 503 });
       }
     }
     this.data.actions = trimmed;

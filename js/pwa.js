@@ -22,7 +22,9 @@
     if (!banner) return;
     if (banner.contains && document.activeElement && banner.contains(document.activeElement)) {
       // §68 return focus to where the player was, not <body>.
-      if (bannerReturnFocus && document.contains(bannerReturnFocus)) bannerReturnFocus.focus({ preventScroll: true });
+      var rotate = document.getElementById('rotate');
+      if (bannerReturnFocus && document.contains(bannerReturnFocus) && !bannerReturnFocus.closest('[inert]')) bannerReturnFocus.focus({ preventScroll: true });
+      else if (rotate && window.matchMedia('(orientation: portrait) and (pointer: coarse)').matches) rotate.focus({ preventScroll: true }); /* §85 portrait cover: focus the rotate prompt, not body */
       else document.activeElement.blur();
     }
     banner.classList.add('hidden');
@@ -48,6 +50,8 @@
   }
   function queueRender() { if (!bannerTimer && !document.hidden) bannerTimer = setTimeout(renderBanners, 0); }
   document.addEventListener('visibilitychange', function () { if (!document.hidden) queueRender(); });
+  var portraitMq = window.matchMedia('(orientation: portrait) and (pointer: coarse)');
+  if (portraitMq.addEventListener) portraitMq.addEventListener('change', queueRender); /* §85 hide banner promptly on rotate, not up to 1s later */
   function cancelBanner(banner) {
     if (!banner) return;
     banner.dataset.elahBannerToken = String(++bannerSeq);
@@ -144,6 +148,10 @@
     } catch (e) { /* private mode */ }
   });
 
+
+  window.addEventListener('storage', function (e) { /* §85 another tab snoozed install: honour it here too */
+    if ((e.key === 'elah-pwa-dismissed-at' || e.key === 'elah-pwa-dismissed' || e.key === null) && dismissedRecently() && !installPrompting) cancelBanner(installBanner);
+  });
 
   // ---- boot watchdog + precache heal (§68) ---------------------------
   // If a precache entry was evicted, game.js may never execute and the
@@ -253,6 +261,7 @@
   function register() {
     if (registration || registering) return; // online + stale retry must not double-register (§62)
     registering = true;
+    lastRegisterAttempt = Date.now();
     if (registerRetryTimer) { clearTimeout(registerRetryTimer); registerRetryTimer = null; }
     navigator.serviceWorker.register('./sw.js').then(function (reg) {
       registering = false;
@@ -286,10 +295,18 @@
       }
     });
   }
+  var lastRegisterAttempt = 0;
+  function checkOrRegister() { /* §85 after the boot retry budget, returning to the tab retries registration (throttled), not only online/reload */
+    if (registration) { checkForUpdate(); return; }
+    if (registering || registerRetryTimer) return;
+    if (Date.now() - lastRegisterAttempt < 60000) return;
+    registerAttempts = 0;
+    register();
+  }
   window.addEventListener('online', function () { if (!registration) register(); else checkForUpdate(); });
-  document.addEventListener('visibilitychange', function () { if (!document.hidden) checkForUpdate(); });
-  window.addEventListener('pageshow', checkForUpdate);
-  window.addEventListener('focus', checkForUpdate);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) checkOrRegister(); });
+  window.addEventListener('pageshow', checkOrRegister);
+  window.addEventListener('focus', checkOrRegister);
   function deferredRegister() {
     if (window.requestIdleCallback) requestIdleCallback(register, { timeout: 5000 });
     else setTimeout(register, 1500);

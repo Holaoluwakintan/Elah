@@ -217,3 +217,14 @@ test('§84 QA gate scans are bounded and type-scoped', () => {
     JSON.stringify({ start_url: './?online=1', screenshots: [{ src: 'https://evil.example/x.png' }] })), /external manifest|forbidden/);
   assert.throws(() => stripQa.assertNoQa('index.html', '<meta data-x=">" http-equiv="refresh" content="0;url=https://evil.example/">'), /inline handler|CSP meta/);
 });
+
+test('§85 gate scans: navigation bound, overlapping tags, out-of-range entities', () => {
+  const t0 = Date.now();
+  stripQa.assertNoQa('js/extra.js', "performance.getEntriesByType('navigation')a".repeat(8000));
+  stripQa.assertNoQa('credits.html', ('<meta '.repeat(1365) + '>').repeat(160) + '<meta http-equiv="Content-Security-Policy" content="default-src \'self\'; script-src \'self\' \'sha256-ysRZfogXlxawiIWfKBuUvk70uo71lbSjpW3k4AQhWl8=\'; style-src \'self\' \'unsafe-inline\'; img-src \'self\' data: blob:; media-src \'self\' blob:; font-src \'self\' data:; connect-src \'self\' blob:; worker-src \'self\'; object-src \'none\'; base-uri \'none\'; form-action \'self\'; frame-src \'none\'">');
+  assert.ok(Date.now() - t0 < 2000, 'crafted gate input must not hang the builder');
+  assert.throws(() => stripQa.assertNoQa('page.html', '<meta <meta http-equiv="refresh" content="0;url=https://evil.example/">'), /inline handler/);
+  stripQa.assertNoQa('js/extra.js', "const s='&#x110000;';");
+  stripQa.assertNoQa('style.css', ".x{content:'&#99999999;'}");
+  stripQa.assertNoQa('page.html', '<p>&#x110000;</p>');
+});

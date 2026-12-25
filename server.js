@@ -168,7 +168,9 @@ function abuseIpKey(ip) { if (!ip || net.isIP(ip) !== 6) return ip || 'unknown';
 // input must not hang bundle verification at startup.
 function scanTagAttrsBounded(src, tag) {
   const out = [];
+  let prevEnd = -1; /* §85 skip '<meta' inside a previous tag's attrs (quadratic rescan) */
   for (const m of String(src).matchAll(new RegExp('<' + tag + '\\b', 'gi'))) {
+    if (m.index < prevEnd) continue;
     let i = m.index + m[0].length, quote = null;
     const tagEnd = Math.min(src.length, i + 8192);
     while (i < tagEnd) {
@@ -179,6 +181,7 @@ function scanTagAttrsBounded(src, tag) {
       i++;
     }
     if (i >= tagEnd && src[i] !== '>') return null; // unclosed tag fails closed
+    prevEnd = i;
     out.push({ attrs: src.slice(m.index + m[0].length, i), end: i });
   }
   return out;
@@ -361,10 +364,10 @@ function createElahServer(options = {}) {
         if (/\.(?:js|html?|svg|css|webmanifest)$/i.test(rel)) { /* §81 CSS/manifest parity */
           const js = data.toString('utf8');
           const isJs = /\.js$/i.test(rel), isHtml = /\.html?$/i.test(rel);
-          const forbiddenJs = (src) => /\\u00(?:62|6c|6f|72|64)/i.test(src) || /window(?:\.__elah|\[['"]__elah['"]\])|\.(?:get|has)\s*(?:\?\.)?\s*\(\s*['"`](?:bot|online|realism|dev|l|hd|shotx|qaSpeed|qaRender|botMenu)['"`]\s*\)|['"](?:qaSpeed|qaRender|botMenu)['"]|(?:location|document\.location|window\.location)\.search\s*(?:\.|\[)|\blocation\s*(?:\.href\s*\.\s*(?:includes|indexOf|match|search)|\[\s*['"](?:search|href)['"]\s*\])|\bdocument\.URL\b|\.(?:get|has)\s*\[|\[\s*['"](?:get|has)['"]\s*\]\s*\(|['"](?:bo|onli|real|de|qaSpe|qaRen|botMe)['"]\s*\+|(?:globalThis|self|window)\s*(?:\.__elah|\[\s*['"]__elah['"]\s*\])|\.search\s*(?:\.|\[|\?\.)|\{\s*[^{}]*\b(?:search|searchParams|href)\b[^{}]*\}\s*=\s*(?:window\.|document\.)?location\b|\b(?:params|Q)\s*\.\s*toString\s*\(\s*\)\s*\.\s*(?:includes|indexOf|match|search)\b|['"`](?:bot|online|realism|dev|qaSpeed|qaRender|botMenu)=|\[\s*['"`](?:__el|__ela)['"`]\s*\+|=\s*(?:window\.|document\.)?location\.search\b|\.(?:get|has)\s*\.\s*bind\s*\(|\b(?:window|document|globalThis|self)\s*\[\s*['"\x60][^'"\x60]*['"\x60]\s*\+|\[\s*['"\x60](?:loc|loca|locat|sear|searc|href)['"\x60]\s*\+|['"\x60](?:onl|rea|qaS|qaR|botM)['"\x60]\s*\+|\[\s*`(?:get|has|__elah)`\s*\]|\.(?:get|has)\s*(?:\?\.)?\s*\(\s*`[^`]*\$\{|['"`](?:b|o|on|onlin|r|re|reali|realis|d|q|qa|qaSp|qaSpe|qaSpee|qaRe|qaRen|qaRend|qaRende|botMe|botMen)['"`]\s*\+|\blocation\.search\s*=(?!=)|\b(?:baseURI|documentURI)\b|getEntriesByType\s*\(\s*['\x60]navigation['\x60]\s*\)[^\n;]*\.\s*name\b|Reflect\s*\.\s*get\s*\([^)]{0,256}\blocation\b|getOwnPropertyDescriptor\s*\([^)]{0,256}\blocation\b/.test(src); /* §73/§78/§84 parity with strip_qa FORBIDDEN, type-scoped like the builder: CSS .search selectors / comment URLs and bare params.toString() are not JS gate probes */
+          const forbiddenJs = (src) => /\\u00(?:62|6c|6f|72|64)/i.test(src) || /window(?:\.__elah|\[['"]__elah['"]\])|\.(?:get|has)\s*(?:\?\.)?\s*\(\s*['"`](?:bot|online|realism|dev|l|hd|shotx|qaSpeed|qaRender|botMenu)['"`]\s*\)|['"](?:qaSpeed|qaRender|botMenu)['"]|(?:location|document\.location|window\.location)\.search\s*(?:\.|\[)|\blocation\s*(?:\.href\s*\.\s*(?:includes|indexOf|match|search)|\[\s*['"](?:search|href)['"]\s*\])|\bdocument\.URL\b|\.(?:get|has)\s*\[|\[\s*['"](?:get|has)['"]\s*\]\s*\(|['"](?:bo|onli|real|de|qaSpe|qaRen|botMe)['"]\s*\+|(?:globalThis|self|window)\s*(?:\.__elah|\[\s*['"]__elah['"]\s*\])|\.search\s*(?:\.|\[|\?\.)|\{\s*[^{}]*\b(?:search|searchParams|href)\b[^{}]*\}\s*=\s*(?:window\.|document\.)?location\b|\b(?:params|Q)\s*\.\s*toString\s*\(\s*\)\s*\.\s*(?:includes|indexOf|match|search)\b|['"`](?:bot|online|realism|dev|qaSpeed|qaRender|botMenu)=|\[\s*['"`](?:__el|__ela)['"`]\s*\+|=\s*(?:window\.|document\.)?location\.search\b|\.(?:get|has)\s*\.\s*bind\s*\(|\b(?:window|document|globalThis|self)\s*\[\s*['"\x60][^'"\x60]*['"\x60]\s*\+|\[\s*['"\x60](?:loc|loca|locat|sear|searc|href)['"\x60]\s*\+|['"\x60](?:onl|rea|qaS|qaR|botM)['"\x60]\s*\+|\[\s*`(?:get|has|__elah)`\s*\]|\.(?:get|has)\s*(?:\?\.)?\s*\(\s*`[^`]*\$\{|['"`](?:b|o|on|onlin|r|re|reali|realis|d|q|qa|qaSp|qaSpe|qaSpee|qaRe|qaRen|qaRend|qaRende|botMe|botMen)['"`]\s*\+|\blocation\.search\s*=(?!=)|\b(?:baseURI|documentURI)\b|getEntriesByType\s*\(\s*['\x60]navigation['\x60]\s*\)[^\n;]{0,256}\.\s*name\b|Reflect\s*\.\s*get\s*\([^)]{0,256}\blocation\b|getOwnPropertyDescriptor\s*\([^)]{0,256}\blocation\b/.test(src); /* §73/§78/§84 parity with strip_qa FORBIDDEN, type-scoped like the builder: CSS .search selectors / comment URLs and bare params.toString() are not JS gate probes */
           if (isJs && forbiddenJs(js)) return null;
           if ((isHtml || /\.svg$/i.test(rel) || /\.webmanifest$/i.test(rel)) && /online=1|__elah|qaSpeed|botMenu/.test(js)) return null;
-          const htmlDecoded = js.replace(/&#x([0-9a-f]+);?/gi, (_, h) => String.fromCodePoint(parseInt(h, 16))).replace(/&#(\d+);?/g, (_, d) => String.fromCodePoint(Number(d))).replace(/&(colon|sol|Tab|NewLine);/gi, (_, n) => ({ colon: ':', sol: '/', tab: '\t', newline: '\n' })[n.toLowerCase()]).replace(/[\t\r\n]/g, ' '); const htmlNorm = htmlDecoded.replace(/ /g,'') + '\n' + htmlDecoded; /* §81 dual norm: deleted-ws joins <svg onload>, spaced keeps handler boundary */
+          const htmlDecoded = js.replace(/&#x([0-9a-f]+);?/gi, (_, h) => String.fromCodePoint(Math.min(0x10FFFF, parseInt(h, 16)))).replace(/&#(\d+);?/g, (_, d) => String.fromCodePoint(Math.min(0x10FFFF, Number(d)))).replace(/&(colon|sol|Tab|NewLine);/gi, (_, n) => ({ colon: ':', sol: '/', tab: '\t', newline: '\n' })[n.toLowerCase()]).replace(/[\t\r\n]/g, ' '); const htmlNorm = htmlDecoded.replace(/ /g,'') + '\n' + htmlDecoded; /* §81 dual norm: deleted-ws joins <svg onload>, spaced keeps handler boundary */
           if (isHtml) { /* §84 bounded tag scans (regexes were quadratic on repeated '<script '/'<base ') */
             const scripts = scanTagAttrsBounded(htmlDecoded, 'script');
             const bases = scanTagAttrsBounded(htmlDecoded, 'base');
