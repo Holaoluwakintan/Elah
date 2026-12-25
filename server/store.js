@@ -2,6 +2,7 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const { isDeepStrictEqual } = require('util');
 
 // Atomic JSON leaderboard store (Phase 7 foundation).
 //
@@ -120,27 +121,29 @@ class LeaderboardStore {
   // Snapshot-rollback mutation: if persist fails, in-memory state must
   // match disk exactly (evicted scores / pruned nonces included), or the
   // running server silently diverges from what a restart would load.
+  // §65: clone + deep-equal for the snapshot/no-op check, so the mutated
+  // state is JSON.stringify'd exactly once and that payload is handed
+  // to _persist (previously stringified for compare and again to write).
   _mutate(fn) {
     if (this.loadError) throw this.loadError;
-    const before = JSON.stringify(this.data);
+    const before = structuredClone(this.data);
     let result;
     try { result = fn(); }
-    catch (e) { this.data = JSON.parse(before); throw e; }
+    catch (e) { this.data = before; throw e; }
     // No-op mutations (e.g. hiding an already-hidden score during
     // pending-intent reconcile) must not persist or churn the backup.
-    if (JSON.stringify(this.data) === before) return result;
-    try { this._persist(); }
-    catch (e) { this.data = JSON.parse(before); throw e; }
+    if (isDeepStrictEqual(this.data, before)) return result;
+    try { this._persist(JSON.stringify(this.data)); }
+    catch (e) { this.data = before; throw e; }
     return result;
   }
 
   get healthy() { return !this.loadError; }
 
-  _persist() {
+  _persist(payload) {
     if (this.loadError) throw this.loadError;
     const tmp = `${this.file}.tmp-${process.pid}-${crypto.randomBytes(6).toString('hex')}`;
     try {
-    const payload = JSON.stringify(this.data);
     const fd = fs.openSync(tmp, 'w', 0o600);
     try {
       fs.writeFileSync(fd, payload);
@@ -173,11 +176,19 @@ class LeaderboardStore {
     return Object.keys(this.data.usedNonces).length >= MAX_NONCES;
   }
 
+  // Exact replay peek (§65): same truthiness check consumeNonce /
+  // submitScore apply, so the server can refuse a replay before it
+  // spends any global mutation budget. An expired-but-unpruned nonce
+  // still counts, exactly as it would in submitScore.
+  hasUsedNonce(nonceHash) {
+    if (this.loadError) throw this.loadError;
+    return !!this.data.usedNonces[nonceHash];
+  }
+
   // Returns false if the nonce was already consumed (replay), or
   // 'capacity' when the unexpired-nonce cap is full (nothing evicted).
   consumeNonce(nonceHash, expiresAtMs, nowMs) {
-    if (this.loadError) throw this.loadError;
-    if (this.data.usedNonces[nonceHash]) return false;
+    if (this.hasUsedNonce(nonceHash)) return false;
     return this._mutate(() => {
       if (this._nonceCapacityFull(nowMs)) return 'capacity';
       this.data.usedNonces[nonceHash] = expiresAtMs;
@@ -190,8 +201,7 @@ class LeaderboardStore {
   // with no score recorded. Returns false on replay, 'capacity' when
   // the unexpired-nonce cap is full, else the rank.
   submitScore(entry, nonceHash, expiresAtMs, nowMs) {
-    if (this.loadError) throw this.loadError;
-    if (this.data.usedNonces[nonceHash]) return false;
+    if (this.hasUsedNonce(nonceHash)) return false;
     return this._mutate(() => {
       if (this._nonceCapacityFull(nowMs)) return 'capacity';
       this.data.usedNonces[nonceHash] = expiresAtMs;

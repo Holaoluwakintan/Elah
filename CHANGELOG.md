@@ -6,6 +6,27 @@ every store upload and never decreases. The service-worker cache name
 embeds the version so PWA updates cannot be trapped on a stale build.
 
 ## 2.0.0 — unreleased (roadmap Phases 0–10 + growth build, 2026-12-23)
+- Audit batch §65 (2026-12-25): death-retry and pause-to-Adullam
+  abandonment now roll back to a segment economy checkpoint (coins,
+  armour, upgrades, kills/parries, covenant, relics, Joshua bonus,
+  relic counters), so a cleared segment cannot be farmed by dying or
+  banking partial spoils at the forge; routed hold-objective enemies
+  drop no spoils. Installed fullscreen PWA gets the same Back
+  protection as standalone/Capacitor (display mode captured at boot,
+  reported in diagnostics). Reduce Flashes now caps direct sparks,
+  god-ray, actor/lion emissive flash and already-high bloom. Save
+  export classifies first: future saves export as export-only,
+  unreadable/thin saves as raw quarantine text, inaccessible stored
+  saves export nothing, instead of a misleading restorable filename.
+  Settings banner has one sync path across language/cross-tab/open,
+  and pause recap refreshes after remapping. Hidden-online: global
+  fixed-window budgets (120/60s each, configurable) on persist-causing
+  score submissions and player reports, checked after replay/dedupe
+  peeks so refusals consume nothing and report refusal adds no strike;
+  a report queue full of open reports refuses instead of evicting
+  evidence; both stores stringify once per mutation. Three i18n keys
+  added (759 total, Yorùbá still DRAFT). Online remains
+  hidden/disabled.
 - Audit batch §64 (2026-12-25): Stone from the Brook now arms at every
   growth stage, growth victory waits bounded for final spoils, ally
   rally buffs increase damage and shorten cooldown, Spirit abilities

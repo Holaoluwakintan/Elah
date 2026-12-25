@@ -16,7 +16,7 @@ async function loadNet(){
   return netLoadPromise;
 }
 import { FEATURES } from './features.js';
-import { SET_KEY, SAVE_KEY, SAVE_KEY_V1, UP0, normalizeSettings, normalizeSave, swapRemap, DEFAULT_REMAP, DEFAULT_PAD_REMAP, PAD_BUTTON_LABELS, RESERVED_KEYS, DIFFICULTY, migrateSaveV1toV2, encodeSaveText, decodeSaveText, classifySaveRaw, SAVE_BACKUP_KEY, SAVE_PRESERVED_META_KEY, quarantineKey, summarizePreservedSave, planRestore, classifySettingsRaw, planImport } from './core/save.js';
+import { SET_KEY, SAVE_KEY, SAVE_KEY_V1, UP0, normalizeSettings, normalizeSave, swapRemap, DEFAULT_REMAP, DEFAULT_PAD_REMAP, PAD_BUTTON_LABELS, RESERVED_KEYS, DIFFICULTY, migrateSaveV1toV2, encodeSaveText, decodeSaveText, classifySaveRaw, SAVE_BACKUP_KEY, SAVE_PRESERVED_META_KEY, quarantineKey, summarizePreservedSave, planRestore, classifySettingsRaw, planImport, economyCheckpoint, restoreEconomyCheckpoint } from './core/save.js';
 import { createLevelNav, WORLD_OF } from './core/level-nav.js';
 import { hash, vnoise, fbm, angDiff, turnTo, clampArenaPoint, earliestCoverT } from './core/math.js';
 import { stripTags, narrId } from './core/text.js';
@@ -65,6 +65,8 @@ const QA_SPEED = BOT ? Math.max(1, Math.min(4, +Q.get('qaSpeed') || 1)) : 1; // 
 const BOT_MENU = BOT && Q.has('botMenu'); // QA-only: bot fights, but boot stays on menu for visible endless clicks
 const QA_RENDER = BOT ? Math.max(1, Math.min(6, +Q.get('qaRender') || 1)) : 1; // QA-only: render 1 of N frames under SwiftShader
 const BUILD_VERSION='2.0.0-beta.1';
+const DISPLAY_MODE_AT_BOOT=(()=>{try{if(matchMedia('(display-mode: fullscreen)').matches)return 'fullscreen';if(matchMedia('(display-mode: standalone)').matches||navigator.standalone===true)return 'standalone';}catch(e){}return 'browser';})();
+const INSTALLED_AT_BOOT=DISPLAY_MODE_AT_BOOT!=='browser'; // §65 manifest prefers fullscreen; capture before element fullscreen
 const ERROR_RING=(()=>{try{const a=JSON.parse(sessionStorage.getItem('elah-errors')||'[]');return Array.isArray(a)?a.slice(-20):[]}catch(e){return[]}})();
 function captureLocalError(kind,err){try{const msg=String((err&&err.message)||err||'unknown').slice(0,300);const stack=String((err&&err.stack)||'').split('\n').slice(0,3).join(' | ').slice(0,500);let level=null,phase=null;try{level=LEVEL}catch(_){}try{phase=G.phase}catch(_){}ERROR_RING.push({at:new Date().toISOString(),kind,msg,stack,level,phase});while(ERROR_RING.length>20)ERROR_RING.shift();sessionStorage.setItem('elah-errors',JSON.stringify(ERROR_RING));}catch(e){}}
 // Minimal report from values that exist before the renderer/game state:
@@ -271,27 +273,42 @@ addEventListener('storage',e=>{try{
 // ── Save export/import utilities ──────────────────────────────
 function exportSave() {
   try {
-    // A future/read-only save must export its preserved data verbatim:
-    // encoding normalised SAVE would silently downgrade _v and drop
-    // unknown fields the newer build wrote (§59).
-    let raw = null;
+    // §65 classify before downloading: a future/unreadable blob must not
+    // wear a normal restorable-save filename or success toast, and an
+    // inaccessible stored save must not export fresh in-memory progress.
+    let raw = null, readFailed = false;
     if (SAVE_READ_ONLY) {
       try {
         raw = localStorage.getItem(SAVE_KEY);
         if ((!raw || classifySaveRaw(raw).kind === 'absent') && SAVE_V1_BLOCKED) raw = localStorage.getItem(SAVE_KEY_V1);
-      } catch (e) { raw = null; }
+      } catch (e) { readFailed = true; raw = null; }
+      if (readFailed || !raw || classifySaveRaw(raw).kind === 'absent') {
+        toastText(tx('settings.saveExportUnavailable','Save export failed: the stored save could not be read.'), 5000); return;
+      }
     }
     const cls = raw ? classifySaveRaw(raw) : null;
     const exportData = cls && cls.data ? cls.data : SAVE;
-    const b64  = cls && cls.data ? encodeSaveText(cls.data) : raw || encodeSaveText(SAVE);
-    const blob = new Blob([b64], { type: 'text/plain' });
-    const url  = URL.createObjectURL(blob);
+    const plan = cls && cls.data ? planImport(cls.data, SAVE, LEVEL_ORDER.map(l => l.run)) : { ok: true };
+    let body, filename, message;
     const done = Object.keys(exportData.done || {}).filter(k => exportData.done[k] && /^(?:[1-9]|[12]\d|3[0-6])$/.test(k)).length;
-    const d=new Date(),localDate=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; const filename = `elah-save-${localDate}-L${exportData.level||1}-${done}of36.txt`;
+    const d=new Date(),localDate=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+    if (cls && cls.kind === 'future') {
+      body = encodeSaveText(cls.data); filename = 'elah-save-future-version-export-only.txt';
+      message = tx('settings.saveExportFuture','Future-version save exported for safekeeping. This version cannot restore it.');
+    } else if (cls && !plan.ok) {
+      body = raw; filename = 'elah-save-quarantine-raw.txt';
+      message = tx('settings.saveExportRaw','Unreadable save exported as raw quarantine text. This version cannot restore it.');
+    } else {
+      body = cls && cls.data ? encodeSaveText(cls.data) : encodeSaveText(SAVE);
+      filename = `elah-save-${localDate}-L${exportData.level||1}-${done}of36.txt`;
+      message = '✅ '+tx('settings.saveExported','Save exported! Keep elah-warrior-save.txt safe.').replace('elah-warrior-save.txt',filename);
+    }
+    const blob = new Blob([body], { type: 'text/plain' });
+    const url  = URL.createObjectURL(blob);
     const a    = Object.assign(document.createElement('a'), { href: url, download: filename });
     document.body.appendChild(a); a.click(); document.body.removeChild(a);
-    setTimeout(() => URL.revokeObjectURL(url), 3000); // §63 immediate revoke can cancel the download
-    toastText('✅ '+tx('settings.saveExported','Save exported! Keep elah-warrior-save.txt safe.').replace('elah-warrior-save.txt',filename), 3000);
+    setTimeout(() => URL.revokeObjectURL(url), 3000);
+    toastText(message, 5000);
   } catch (e) { toastText(tx('toast.exportFailed','Export failed: '+e.message,{error:e.message}), 3000); }
 }
 
@@ -457,15 +474,25 @@ async function restorePreserved(entry) {
 function exportPreserved(entry) {
   let raw = entry.raw; try { raw = localStorage.getItem(entry.key) ?? raw; } catch (e) {}
   const cls = classifySaveRaw(raw);
-  const parseable = !!cls.data;
-  const body = parseable ? encodeSaveText(cls.data) : raw;
+  const plan = cls.data ? planImport(cls.data, SAVE, LEVEL_ORDER.map(l => l.run)) : { ok: false };
+  let body, filename, message;
+  if (cls.kind === 'future') {
+    body = encodeSaveText(cls.data); filename = 'elah-preserved-save-future-version-export-only.txt';
+    message = tx('settings.saveExportFuture','Future-version save exported for safekeeping. This version cannot restore it.');
+  } else if (!plan.ok) {
+    body = raw; filename = 'elah-preserved-save-quarantine-raw.txt';
+    message = tx('settings.saveExportRaw','Unreadable save exported as raw quarantine text. This version cannot restore it.');
+  } else {
+    body = encodeSaveText(cls.data); filename = 'elah-preserved-save.txt';
+    message = '✅ ' + tx('settings.copyExported', 'Preserved copy exported — keep the file safe.');
+  }
   const blob = new Blob([body], { type: 'text/plain' });
-  const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob),
-    download: parseable ? 'elah-preserved-save.txt' : 'elah-preserved-save-quarantine-raw.txt' });
+  const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: filename });
   document.body.appendChild(a); a.click(); document.body.removeChild(a);
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-  toastText('✅ ' + tx('settings.copyExported', 'Preserved copy exported — keep the file safe.'), 3000);
+  toastText(message, 5000);
 }
+
 async function deletePreserved(entry) {
   await ensureI18n();
   // Delete only the exact copy confirmed below.
@@ -538,6 +565,7 @@ let POST = QP[QUALITY].post && !Q.has('nopost'), BLOOM = QP[QUALITY].bloom && !Q
 const BLM = { base: 0.36, cur: 0.36, target: 0.36 };
 function bloomPulse(str = 1.4, dur = 0.6) { const cap = SETTINGS.flashReduction ? BLM.base + 0.08 : str; BLM.target = Math.max(BLM.target, Math.min(str, cap)); BLM._decay = dur; }
 function updateBloom(dt) {
+  if (SETTINGS.flashReduction) { BLM.target=Math.min(BLM.target,BLM.base+0.08); BLM.cur=Math.min(BLM.cur,BLM.base+0.08); } // §65 enabling mid-pulse clamps existing bloom
   if (!bloomPass) return;
   BLM.target = Math.max(BLM.base, BLM.target - dt * (1 / (BLM._decay || 0.6)));
   BLM.cur += (BLM.target - BLM.cur) * Math.min(1, dt * 8);
@@ -616,7 +644,7 @@ function initGodRay() {
 }
 // GodRay state
 const GR = { intensity: 0, target: 0, sunScreen: new THREE.Vector3() };
-function godRayPulse(v) { GR.target = Math.max(GR.target, v); }
+function godRayPulse(v) { const cap=SETTINGS.flashReduction?0.03:v; GR.target = Math.max(GR.target, Math.min(v,cap)); if(SETTINGS.flashReduction)GR.target=Math.min(GR.target,cap); }
 function updateGodRay(dt) {
   if (!godRayPass) return;
   GR.target = Math.max(0, GR.target - dt * 1.2);
@@ -2555,7 +2583,7 @@ class Actor {
     if (this.flash > 0) { this.flash = Math.max(0, this.flash - dt * 5); }
     if(this.impactT>0){this.impactT=Math.max(0,this.impactT-dt*5);const k=this.impactT*(reducedMotion()?.35:1);this.root.rotation.x=-.09*k;this.root.scale.y=this.baseScale.y*(1-.045*k);}
     if(this.trail){const swinging=/Attack|Sword|Punch/.test(this.curName||'')&&this.alive;this.trail.material.opacity+=(((swinging&&!reducedMotion())?.34:0)-this.trail.material.opacity)*Math.min(1,dt*18);this.trail.rotation.z=Math.sin(now()*22+this.lifePhase)*.5;}
-    this.mat.userData.u.uFlash.value = this.flash;
+    this.mat.userData.u.uFlash.value = this.flash*(SETTINGS.flashReduction?0.2:1); // §65 central flash cap
   }
   headPos(out) { return this.head.getWorldPosition(out).add(tmpV2.set(0, 0.12 * this.scale, 0)); }
   handPos(out) { return this.handR.getWorldPosition(out); }
@@ -2633,6 +2661,7 @@ function buildSparks() {
   FX.spkPts = new THREE.Points(g, m); FX.spkPts.frustumCulled = false; scene.add(FX.spkPts);
 }
 function sparks(p, n = 8, power = 1, normalDir = null) {
+  if (SETTINGS.flashReduction) return; // §65 direct hit/parry sparks obey Reduce Flashes
   if (!FX.spk) return; if (LOWQ) n = Math.ceil(n / 2);
   for (let i = 0; i < n; i++) {
     const s = FX.spk[FX.spkI = (FX.spkI + 1) % FX.spk.length];
@@ -5132,6 +5161,11 @@ function updateRelicHUD() {
 let UPG = UPG1;
 function saveProgress() { SAVE.coins = Math.max(0, G.coins - (G._joshuaBonus || 0)); SAVE.armour = G.armour; SAVE.up = Object.assign(UP0(), G.up); writeSave(); }
 function expireJoshuaBonus() { if (G._joshuaBonus > 0) G.coins = Math.max(0, G.coins - G._joshuaBonus); G._joshuaBonus = 0; }
+let _economyCheckpoint=null; // §65 segment snapshot; retry/abandon roll back inside-segment gains
+function snapshotEconomy(key,force=false){if(G.isEndless)return;if(!force&&_economyCheckpoint&&_economyCheckpoint.key===key)return;_economyCheckpoint=economyCheckpoint(G,SAVE,key);}
+function restoreEconomy(){if(!_economyCheckpoint||G.isEndless)return false;Object.assign(G,restoreEconomyCheckpoint(_economyCheckpoint,SAVE));updateRelicHUD();updateHeroArmorVisuals();return true;}
+function clearEconomyCheckpoint(){_economyCheckpoint=null;}
+function abandonEconomy(){if(G.isEndless||!restoreEconomy()){G.coins=SAVE.coins;G.armour=SAVE.armour;G.up=Object.assign(UP0(),SAVE.up);G._joshuaBonus=0;G._joshuaCoins=false;G.covenant=null;G.relics=[];}clearEconomyCheckpoint();}
 // Covenant/relic stat modifier — called after STATS() computes base values
 const _statsBase = STATS;
 STATS = function() { const S = _statsBase(); if (typeof applyCovenantStats === 'function') applyCovenantStats(S); return S; };
@@ -5247,7 +5281,7 @@ async function flow() {
 async function runWaves(from, pre = false) {
   const WV = curWaves();
   for (let i = from; i < WV.length; i++) {
-    G.resumeWave = i; if (!(pre && i === from)) startWave(i);
+    G.resumeWave = i; snapshotEconomy(`L${LEVEL}:wave${i}`); if (!(pre && i === from)) startWave(i);
     await until(() => waveCleared() || G.phase === 'lost');
     if (G.phase === 'lost') return;
     await sleep(900); clearDead();
@@ -5257,10 +5291,11 @@ async function runWaves(from, pre = false) {
     await upgradePanel(i < WV.length - 1 ? {key:'upgrade.nextWave',fallback:'NEXT WAVE'} : LEVEL === 6 ? 'ON TO PASDAMMIM' : LEVEL === 5 ? 'THE CHARIOTS OF IRON' : LEVEL === 4 ? 'GO DOWN INTO THE PIT' : LEVEL === 3 ? 'FACE THE KING OF ELAM' : LEVEL === 2 ? 'ON TO GAZA' : 'FACE GOLIATH');
   }
   if (G.relics.length < RELIC_DEFS.length) await relicPanel();
+  snapshotEconomy(`L${LEVEL}:finale`,true); // after relic choice retry will not repeat
   relicOnWaveStart(); // finale is the next wave for relics (Helmet/Brook); covenant already fired
   if (LEVEL === 2) await finale(); else if (LEVEL === 3) await kingFight(); else if (LEVEL === 4) await pitFight(); else if (LEVEL === 5) await chariotSeq(); else if (LEVEL === 6) { G.horde = false; await barleySeq(); } else await bossFight();
 }
-async function bossFight(isRetry = false) {
+async function bossFight(isRetry = false) { snapshotEconomy(`L${LEVEL}:boss`);
   G.resumeWave = 3;
   P.pos.set(0, 0, 8); ground(P); P.yaw = Math.PI;
 
@@ -5366,7 +5401,7 @@ function winGame() {
   const FEAT_BY_RUN = { 1:'goliath', 4:'lion_snow', 5:'kishon_flood', 6:'barley_stand', 7:'jericho_shofar', 8:'gideon_torch', 9:'daniel_den', 10:'carmel_fire', 11:'hezekiah_angel', 12:'jonah_deep' };
   if (FEAT_BY_RUN[LEVEL]) unlockFeat(FEAT_BY_RUN[LEVEL]);
   if (LEVEL === 2 && G.kills >= 30) unlockFeat('lehi_heaps');
-  SAVE.done[LEVEL] = true; const NX = NEXT_RUN(LEVEL); if (NX) SAVE.open[ORD(NX).key] = true; SAVE.unlocked = Math.max(SAVE.unlocked, LEVEL + 1); saveProgress();
+  SAVE.done[LEVEL] = true; const NX = NEXT_RUN(LEVEL); if (NX) SAVE.open[ORD(NX).key] = true; SAVE.unlocked = Math.max(SAVE.unlocked, LEVEL + 1); saveProgress(); clearEconomyCheckpoint();
   const t = Math.round(G.activeSeconds > 0 ? G.activeSeconds : now() - G.t0), ups = UPG.reduce((s, u) => s + G.up[u.k], 0);
   if(!SAVE.growth) SAVE=normalizeSave(SAVE); const stars=masteryStars({done:true,seconds:t,kills:G.kills,deaths:G.deaths||0}); SAVE.growth.mastery[LEVEL]=Math.max(SAVE.growth.mastery[LEVEL]||0,stars); trackGrowth('chapter_clear',{level:LEVEL,seconds:t,kills:G.kills,stars}); writeSave();
   $('wstats').innerHTML = `<span>${tx('win.time','Time')} <b>${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}</b></span><span>${LEVEL >= 3 ? tx('win.enemies','Enemies') : tx('win.philistines','Philistines')} <b>${G.kills}</b></span>${LEVEL === 3 ? `<span>${tx('win.captivesFreed','Captives freed')} <b>${(G.captives || []).filter(c => c.freed).length}</b></span>` : ''}${LEVEL === 1 && ESC ? `<span>${tx('win.caught','Caught')} <b>${ESC.caught}×</b></span>` : ''}<span>${tx('win.upgrades','Upgrades')} <b>${ups}</b></span><span>${tx('win.mastery','Mastery')} <b>${'★'.repeat(stars)}${'☆'.repeat(3-stars)}</b></span>`;
@@ -5441,6 +5476,7 @@ async function submitScore() {
   } catch (e) { /* silent fail — leaderboard is optional */ }
 }
 function resetRun(full) {
+  if(full)clearEconomyCheckpoint();else restoreEconomy(); // §65 death-retry respawns segment, not its spoils
   clearDead(); if (G.boss) { G.boss.remove(); if (G.boss.marker) scene.remove(G.boss.marker); G.boss = null; } for (const b of (G.extraBosses || [])) { b.remove(); if (b.marker) scene.remove(b.marker); } G.extraBosses = []; $('boss-wrap').classList.add('hidden'); FX.ring.visible = FX.ringFill.visible = false;
   for (const s of spoils) { s.live = false; s.count = 0; s.m.visible = false; } for (const a of arrows) { a.life = 0; a.m.visible = false; a.netSeq = a.netProjectileId = a.netOwnerId = null; }
   for (const s of stones) { s.life = 0; s.hostile = false; s.m.visible = false; s.netSeq = s.netProjectileId = s.netOwnerId = null; }
@@ -5591,6 +5627,7 @@ function setEscapeUI(on) {
 }
 const sprintHeld = () => !!((SETTINGS.sprintMode === 'toggle' ? IN.sprintLatch : (IN.sprintBtn || IN.keys[SETTINGS.remap.attack])) || IN.keys.ShiftLeft || IN.keys.ShiftRight || (BOT && BOTI.sprint));
 async function runEscape(retry) {
+  snapshotEconomy('L1:escape');
   G.resumeWave = 6; G.phase = 'cine'; G.stage = 'escape'; G.seq = 4; document.body.classList.add('cine'); clearSprintLatch();
   await fade(true, '#000', retry ? 200 : 500);
   escClear(); cineClear(); clearDead(); if (G.boss) { G.boss.remove(); scene.remove(G.boss.marker); G.boss = null; }
@@ -5815,7 +5852,7 @@ const INTRO3_SHOTS = {
     G.storyTick = (dt) => { G.cine.pos.z -= dt * 0.7; };
   },
 };
-async function kingFight() {
+async function kingFight() { snapshotEconomy(`L${LEVEL}:king`);
   G.resumeWave = 3; G.phase = 'cine'; G.seq = 4; $('wave').textContent = 'CHEDORLAOMER KING OF ELAM'; document.body.classList.add('cine');
   P.state = 'cine'; P.pos.set(0, 0, 7); ground(P); P.yaw = Math.PI; G.divided = false;
   ALLIES.forEach((a, i) => { if (a.down) { a.down = false; a.hp = a.maxHp * 0.6; if (a.flame) a.flame.visible = true; } a.state = 'follow'; a.pos.set((i - (ALLIES.length - 1) / 2) * 1.6, 0, 9.5 + (i % 2) * 0.8); ground(a); a.yaw = Math.PI; a.play('Idle_Loop'); });
@@ -5937,7 +5974,7 @@ class Lion {
     this.tail.rotation.x = Math.sin(t * 2.2) * 0.15; this.tail.rotation.y = Math.sin(t * 1.7) * tailS;
     this.obj.rotation.y = this.yaw;
     if (this.flash > 0) this.flash = Math.max(0, this.flash - dt * 5);
-    const fl = this.flash; LIONMAT.fur.emissive.setRGB(fl * 0.6, fl * 0.15, fl * 0.1); LIONMAT.mane.emissive.setRGB(fl * 0.4, fl * 0.1, fl * 0.05);
+    const fl = this.flash*(SETTINGS.flashReduction?0.2:1); LIONMAT.fur.emissive.setRGB(fl * 0.6, fl * 0.15, fl * 0.1); LIONMAT.mane.emissive.setRGB(fl * 0.4, fl * 0.1, fl * 0.05);
   }
   remove() { if(this._disposed)return; this._disposed=true; disposeOwned(this.obj); }
 }
@@ -6244,7 +6281,7 @@ function disarmEgyptian(b) {
   G.slow = 0.3; G.slowT = 1.2; SFX.clang(); SFX.shout(); shake(0.5); flashAt(P.pos.clone().setY(P.pos.y + 1.4), 3.5, 0.35, 0xfff0c0);
   toast('“…and plucked the spear out of the Egyptian’s hand…”<i>2 SAMUEL 23:21 (KJV)</i> <b>Now strike with his own spear!</b>', 4200);
 }
-async function pitFight() {
+async function pitFight() { snapshotEconomy(`L${LEVEL}:pit`);
   const S = STORY_L4; G.resumeWave = 3; G.phase = 'cine'; G.seq = 2; G.stage = 'pit'; document.body.classList.add('cine'); prompt('');
   await fade(1); clearDead(); if (G.boss) { G.boss.remove(); scene.remove(G.boss.marker); G.boss = null; } for (const s of spoils) { s.live = false; s.m.visible = false; }
   buildWorld('pit'); MOSES.obj.visible = false; benaiahWeapon(false);
@@ -6256,7 +6293,7 @@ async function pitFight() {
   b.play('Idle_Loop'); G.cine = null; document.body.classList.remove('cine'); P.state = 'idle'; P.cineAnim = null; b.state = 'stalk'; b.st = 0; CAM.yaw = 0;
   $('boss-wrap').classList.remove('hidden'); G.phase = 'play'; seqBanner(2); $('wave').textContent = seqTag() + 'THE LION IN THE PIT';
 }
-async function egyptFight() {
+async function egyptFight() { snapshotEconomy(`L${LEVEL}:egypt`);
   const S = STORY_L4; G.resumeWave = 4; G.phase = 'cine'; G.seq = 3; G.stage = 'egypt'; document.body.classList.add('cine'); prompt('');
   await fade(1); if (G.boss) { G.boss.remove(); scene.remove(G.boss.marker); G.boss = null; } clearDead();
   buildWorld('moab'); MOSES.obj.visible = false; benaiahWeapon(false); $('boss-wrap').classList.add('hidden');
@@ -6499,7 +6536,7 @@ const INTRO6_SHOTS = {
     G.storyTick = (dt) => { G.cine.pos.z -= dt * 1.1; };
   },
 };
-async function barleySeq() {
+async function barleySeq() { snapshotEconomy(`L${LEVEL}:barley`);
   // Sequence 2: Pasdammim. The people flee; David and Eleazar stand in the barley (1 Chr 11:13–14; 2 Sam 23:9–10)
   const S = STORY_L6.barley; G.resumeWave = 2; G.stage = 'barley'; G.phase = 'play'; G.horde = false; clearDead();
   seqBanner(2); $('wave').textContent = seqTag() + 'HOLD THE BARLEY'; toast(S.start + `<i>${S.startRef} (KJV)</i>`, 5000);
@@ -6514,7 +6551,7 @@ async function barleySeq() {
   await upgradePanel('THE FIELD OF LENTILES');
   await lentilSeq();
 }
-async function lentilSeq() {
+async function lentilSeq() { snapshotEconomy(`L${LEVEL}:lentiles`);
   // Sequence 3: Shammah stands in the midst of the field of lentiles and defends it (2 Sam 23:11–12)
   const S = STORY_L6.lentiles; G.resumeWave = 3; G.stage = 'lentiles'; G.phase = 'play'; G.horde = false; clearDead();
   ALLIES.forEach(a => { a.benched = false; });
@@ -6542,7 +6579,7 @@ function fieldLost() {
   after(2200, () => { G.phase = 'lost'; $('lverse').innerHTML = '“But he stood in the midst of the ground, and defended it, and slew the Philistines…”<span>2 Samuel 23:12 (KJV)</span>'; show('lose'); });
 }
 function goalUI(on, label) { const g = $('goal'); g.querySelector('span').textContent = on ? label : tx('goal.cave','CAVE OF ADULLAM'); g.classList.toggle('hidden', !on); }
-async function wellSeq() {
+async function wellSeq() { snapshotEconomy(`L${LEVEL}:well`);
   // Sequence 4: David longs for the water of the well of Bethlehem; the three break through the host and bring it (2 Sam 23:15–17)
   const S = STORY_L6.well; G.resumeWave = 4; G.stage = 'well'; G.phase = 'cine'; G.horde = false; clearDead(); document.body.classList.add('cine'); prompt('');
   if (BETH) { BETH.lentilRing.visible = BETH.barleyRing.visible = false; }
@@ -6675,7 +6712,7 @@ const INTRO5_SHOTS = {
     G.storyTick = (dt) => { P.pos.z -= dt * 1.5; ground(P); for (const a of CINE.actors) if (a.walk) { a.pos.z -= dt * 1.5; ground(a); } G.cine.look.z -= dt * 1.5; G.cine.pos.z -= dt * 1.2; };
   },
 };
-async function chariotSeq() {
+async function chariotSeq() { snapshotEconomy(`L${LEVEL}:chariots`);
   // Sequence 2: the chariots of iron charge across the plain. Iron cannot be cut: dodge them.
   const S = STORY_L5.chariots; G.resumeWave = 2; G.stage = 'chariots'; G.phase = 'play'; clearChariots(); if (KISHON) setStorm(false);
   seqBanner(2); $('wave').textContent = seqTag() + 'THE CHARIOTS OF IRON'; await sleep(400);
@@ -6696,7 +6733,7 @@ function setStorm(on) {
   if (!KISHON) return; setEnv(on ? 'storm' : 'kishon');
   if (on && !KISHON.rain) { KISHON.rain = buildPrecip('rain'); W.add(KISHON.rain); } if (KISHON.rain) KISHON.rain.visible = on;
 }
-async function riverSeq() {
+async function riverSeq() { snapshotEconomy(`L${LEVEL}:river`);
   // Sequence 3: "They fought from heaven" (5:20): the storm comes, the chariots sink in the mud, their drivers leap down
   const S = STORY_L5.chariots; G.resumeWave = 3; G.stage = 'river'; G.phase = 'play'; clearDead();
   while (CH.list.length < Math.max(S.count, S.stuck)) CH.list.push(new Chariot());
@@ -6729,7 +6766,7 @@ async function kishonFlood() {
   G.cine = null; document.body.classList.remove('cine'); P.state = 'idle'; P.cineAnim = null;
   await pursueSisera();
 }
-async function pursueSisera() {
+async function pursueSisera() { snapshotEconomy(`L${LEVEL}:pursue`);
   // Sequence 4: Sisera lights down off his chariot and flees on foot (4:15); his rear-guard turns to fight; on to the tent of Jael
   const T = STORY_L5.tent; G.resumeWave = 4; G.stage = 'pursue'; G.phase = 'play'; seqBanner(4); $('wave').textContent = seqTag() + 'PURSUE SISERA';
   toast('“…so that Sisera lighted down off his chariot, and fled away on his feet.”<i>JUDGES 4:15 (KJV)</i>', 3800);
@@ -6760,7 +6797,7 @@ function updatePrecip(m, dt) {
   p.needsUpdate = true;
 }
 // ---- the finale: the temple of Dagon (Judges 16:22–30)
-async function finale(retry = false) {
+async function finale(retry = false) { snapshotEconomy(`L${LEVEL}:finale2`);
   G.resumeWave = 3; G.stage = 'finale'; G.phase = 'cine'; document.body.classList.add('cine'); prompt(''); G.seq = 0;
   await fade(1);
   clearDead(); for (const s of spoils) { s.live = false; s.m.visible = false; }
@@ -6844,7 +6881,7 @@ function bumpFlow() { G.flowId = (G.flowId || 0) + 1; G.paused = false; show('pa
 const _timersHeld = () => G.paused || (!BOT && typeof document !== 'undefined' && document.hidden) ||
   (!BOT && typeof modalHoldOpen === 'function' && modalHoldOpen()); // story timers wait with the simulation; BOT panel clicks use after()
 const { sleep, until, after } = createFlowTimers({ getFlow: () => G.flowId || 0, isHeld: _timersHeld });
-function renderPauseRecap(){const obj=$('pause-objective'),ctl=$('pause-controls');if(!obj||!ctl)return;const key=code=>String(code||'').replace('Key','').replace('Space','SPACE');const objective=promptWant||G.objectiveText||'';if(!I18N)ensureI18n().then(()=>{if(G.paused)renderPauseRecap()});obj.textContent=objective?(I18N?i18n(SETTINGS.lang||'en','pause.objective',{objective}):'Objective: '+objective):(I18N?i18n(SETTINGS.lang||'en','pause.noObjective'):'Objective: stand firm and watch for the next prompt.');const rm=SETTINGS.remap;ctl.textContent=I18N?i18n(SETTINGS.lang||'en','pause.controls',{forward:key(rm.forward),left:key(rm.left),back:key(rm.back),right:key(rm.right),cameraLeft:key(rm.cameraLeft),cameraRight:key(rm.cameraRight),attack:key(rm.attack),sling:key(rm.sling),dodge:key(rm.dodge),parry:key(rm.parry)}):`Move ${key(rm.forward)}${key(rm.left)}${key(rm.back)}${key(rm.right)} · Camera ${key(rm.cameraLeft)}/${key(rm.cameraRight)} · Attack ${key(rm.attack)} · Sling ${key(rm.sling)} · Dodge ${key(rm.dodge)} · Parry ${key(rm.parry)}`;}
+function renderPauseRecap(){const obj=$('pause-objective'),ctl=$('pause-controls');if(!obj||!ctl)return;const key=code=>({Semicolon:';',Comma:',',Period:'.',Slash:'/',BracketLeft:'[',BracketRight:']',Quote:"'",Backquote:'`',Minus:'-',Equal:'=',Backslash:'\\'}[code]||String(code||'').replace('Key','').replace('Digit','').replace('Numpad','Num').replace('Space','SPACE').replace('Arrow',''));const objective=promptWant||G.objectiveText||'';if(!I18N)ensureI18n().then(()=>{if(G.paused)renderPauseRecap()});obj.textContent=objective?(I18N?i18n(SETTINGS.lang||'en','pause.objective',{objective}):'Objective: '+objective):(I18N?i18n(SETTINGS.lang||'en','pause.noObjective'):'Objective: stand firm and watch for the next prompt.');const rm=SETTINGS.remap;ctl.textContent=I18N?i18n(SETTINGS.lang||'en','pause.controls',{forward:key(rm.forward),left:key(rm.left),back:key(rm.back),right:key(rm.right),cameraLeft:key(rm.cameraLeft),cameraRight:key(rm.cameraRight),attack:key(rm.attack),sling:key(rm.sling),dodge:key(rm.dodge),parry:key(rm.parry)}):`Move ${key(rm.forward)}${key(rm.left)}${key(rm.back)}${key(rm.right)} · Camera ${key(rm.cameraLeft)}/${key(rm.cameraRight)} · Attack ${key(rm.attack)} · Sling ${key(rm.sling)} · Dodge ${key(rm.dodge)} · Parry ${key(rm.parry)}`;}
 const portraitCoverMq = matchMedia('(orientation: portrait) and (pointer: coarse)');
 function togglePause(force) {
   if (G.phase !== 'play' && G.phase !== 'adullam' && !G.paused) return;
@@ -7482,6 +7519,7 @@ function extractionPanel(){
 // English matches growth.js exactly, so tx() is safe there.
 const variantName=v=>curLang()==='yo'&&I18N?i18n('yo','endless.variant.'+v.id+'.name'):v.name;
 async function startEndlessHorde(mode='laststand',seed=null,challenge=null,variantId=null){
+  clearEconomyCheckpoint(); // endless banking is its own economy (§65)
   if(typeof mode!=='string')mode='laststand';
   bumpFlow();armBackSentinel();audioInit();show('menu',false);show('title',false);hideRunDialogs();
   if(!challenge&&!seed&&!startEndlessHorde._urlChallengeUsed){startEndlessHorde._urlChallengeUsed=true;challenge=decodeChallenge(Q.get('challenge')||'');try{const u=new URL(location.href);u.searchParams.delete('challenge');history.replaceState(null,'',u)}catch(e){}} // a friend link applies once; later menu starts are the player's own
@@ -7630,7 +7668,7 @@ function betaDiagnostics(){
     `fps: ${G.fps || 0} · fps min/median last60s: ${fpsMin}/${fpsMedian} · quality: ${QUALITY} · quality setting/auto: ${SETTINGS.q}/${SETTINGS.auto} · AQE bloom=${!!(typeof bloomPass!=='undefined'&&bloomPass&&bloomPass.enabled)} shadows=${!!(typeof sun!=='undefined'&&sun.castShadow)} post=${!!POST} downgrades/upgrades=${aqeDown}/${aqeUp} · DPR: ${DPR.toFixed(2)} · draw calls: ${renderer.info.render.calls} · tris: ${renderer.info.render.triangles}`,
     `cpu update/render ms: ${(G.cpuU || 0).toFixed(1)}/${(G.cpuR || 0).toFixed(1)} · frame median/p95/long/worst: ${perfSummary(G.frameMs||[]).medianMs}/${perfSummary(G.frameMs||[]).p95Ms}/${perfSummary(G.frameMs||[]).longFrames}/${perfSummary(G.frameMs||[]).worstMs}ms · load ms: ${nav ? Math.round(nav.duration) : 'n/a'}`,
     `preserved saves: readOnly=${SAVE_READ_ONLY} copies=${preservedCopies().map(e=>e.slot+':'+e.summary.kind).join(',')||'none'}`,
-    `storage: persisted=${_persistState} (denied/unsupported = browser may evict; Export save in Settings) · device: touch=${isTouch} cores=${navigator.hardwareConcurrency || '?'} memoryGB=${navigator.deviceMemory || '?'} screen=${innerWidth}x${innerHeight} orientation=${innerWidth>=innerHeight?'landscape':'portrait'} standalone=${!!(window.matchMedia && matchMedia('(display-mode: standalone)').matches)} capacitor=${!!window.Capacitor} online=${navigator.onLine} connection=${navigator.connection?.effectiveType||'?'} input=${_lastInputKind||(isTouch?'touch':'keyboard/mouse')} ua=${navigator.userAgent}`,
+    `storage: persisted=${_persistState} (denied/unsupported = browser may evict; Export save in Settings) · device: touch=${isTouch} cores=${navigator.hardwareConcurrency || '?'} memoryGB=${navigator.deviceMemory || '?'} screen=${innerWidth}x${innerHeight} orientation=${innerWidth>=innerHeight?'landscape':'portrait'} standalone=${INSTALLED_AT_BOOT} displayMode=${DISPLAY_MODE_AT_BOOT} capacitor=${!!window.Capacitor} online=${navigator.onLine} connection=${navigator.connection?.effectiveType||'?'} input=${_lastInputKind||(isTouch?'touch':'keyboard/mouse')} ua=${navigator.userAgent}`,
     `settings: q=${SETTINGS.q} music=${SETTINGS.music} sfx=${SETTINGS.sfx} vib=${!!SETTINGS.vib} narr=${!!SETTINGS.narr} gyro=${!!SETTINGS.gyro} subs=${!!SETTINGS.subs} difficulty=${SETTINGS.difficulty} cameraSens=${SETTINGS.cameraSens} subtitleSize=${SETTINGS.subtitleSize} hudScale=${SETTINGS.hudScale} highContrast=${!!SETTINGS.highContrast} flashReduction=${!!SETTINGS.flashReduction} soundCaptions=${!!SETTINGS.soundCaptions} lang=${SETTINGS.lang || 'en'} reducedMotion=${!!SETTINGS.reducedMotion} shake=${!!SETTINGS.shake} touch=${SETTINGS.touchLayout || 'standard'} touchOpacity=${SETTINGS.touchOpacity} pushMode=${SETTINGS.pushMode} sprintMode=${SETTINGS.sprintMode} textScale=${SETTINGS.textScale} holdAttack=${!!SETTINGS.holdAttack} autoLock=${!!SETTINGS.autoLock} setupDone=${!!SETTINGS.setupDone} settingsFuture=${!!SETTINGS_FUTURE} gyroSens=${SETTINGS.gyroSens} gyroState=${typeof GYRO!=='undefined'?`${GYRO.permission}/${GYRO.listening?'listening':'idle'}`:'n/a'} invertY=${!!SETTINGS.invertY} leftStickCamera=${!!SETTINGS.leftStickCamera} remap=${JSON.stringify(SETTINGS.remap)} padRemap=${JSON.stringify(SETTINGS.padRemap)}`,
     `errors: ${ERROR_RING.length?ERROR_RING.slice(-20).map(e=>`${e.at} ${e.kind} L${e.level??'-'}/${e.phase||'-'}: ${e.msg}${e.stack?' | '+e.stack:''}`).join(' || '):'none captured'}`,
     `recent log: ${(G.log || []).slice(-30).map(x => `${x.t}:${x.type}`).join(', ') || '-'}`,
@@ -7778,7 +7816,7 @@ function applyLanguage(){
   seg('#set-difficulty button',{story:'settings.difficultyStory',warrior:'settings.difficultyWarrior',mighty:'settings.difficultyMighty'});
   seg('#set-q button',{auto:'settings.graphicsAuto',low:'settings.graphicsLow',med:'settings.graphicsMedium',high:'settings.graphicsHigh'});
   seg('#set-subsize button',{normal:'a11y.subtitleNormal',large:'a11y.subtitleLarge',xlarge:'a11y.subtitleXLarge'});
-  setI('play-title','settings.play');setI('controls-title','settings.controls');setI('graphics-title','settings.graphicsSound');setI('setup-banner','settings.setupBanner');
+  setI('play-title','settings.play');setI('controls-title','settings.controls');setI('graphics-title','settings.graphicsSound');safe(()=>syncSettingsBanner());
   setI('set-textscale-label','settings.textScale');setI('set-textscale-note','settings.textScaleNote');
   setI('set-holdattack-label','settings.holdAttack');setI('set-holdattack-note','settings.holdAttackNote');
   setI('set-autolock-label','settings.autoLock');setI('set-autolock-note','settings.autoLockNote');
@@ -8185,6 +8223,7 @@ async function flowGrowthChapter(retry=false){
   G.objective={type:ch.objectiveType,progress:0,composure:60,momentum:0,momentumT:0,rally:0,elapsed:0,pattern:pattern.id};
   await growthOverlay(ch);if((G.flowId||0)!==flow)return;
   if(!retry){await card({who:tx('growth.cardWho',`${LEVEL>=25?'BOOK III':'BOOK II'} · LEVEL ${NUM(LEVEL)} · ${ch.name.toUpperCase()}`,{book:LEVEL>=25?'III':'II',level:NUM(LEVEL),name:ch.name.toUpperCase()}),text:`<b>${ch.place}</b><br>${growthObjective(ch)}${ch.hazard?`<br><i>${tx('growth.hazardLine','Hazard: '+ch.hazard,{hazard:growthHazard(ch)})}</i>`:''}<br><i>${tx('growth.championPattern','Champion pattern: '+pattern.name+' — '+pattern.tell,{pattern:patternName(pattern),tell:patternTell(pattern)})}</i>`,verse:ch.verse,ref:ch.ref,tips:ch.nonCombat?tx('growth.tipsNonCombat','<b>Dodge/parry</b> and endure inside the prayer ring. <b>Do not strike back.</b>'):tx('growth.tipsCombat','<b>Sword/staff</b> up close · <b>bow/sling</b> at range · <b>dodge/parry</b> · allies fight beside you.'),btn:tx('growth.beginBtn','BEGIN')});if((G.flowId||0)!==flow)return;await covenantPanel();if((G.flowId||0)!==flow)return;}
+  if(!retry)snapshotEconomy(`L${LEVEL}:chapter`,true); // after covenant; stages must not refresh (§65)
   if(ch.nonCombat){
     const total=ch.endurance||50;let elapsed=0,nextWave=0;const zone=objectiveRing(spec,0xffe9a8);announceSr('announce.objective',{objective:tx('objective.endurance','Stand and witness')+' · '+tx('objective.surviveSeconds','Survive '+total+' seconds',{seconds:total})},true);
     while((G.flowId||0)===flow&&G.phase!=='lost'&&elapsed<total){
@@ -8223,7 +8262,7 @@ async function flowGrowthChapter(retry=false){
           const contested=alive.some(e=>Math.hypot(e.pos.x-zone.x,e.pos.z-zone.z)<=zone.r);
           G.objective=objectiveTick(G.objective,{inZone,contested},.35);
           {const pct=Math.min(100,Math.round(G.objective.progress/spec.holdSeconds*100)),stage=tx('objective.stage','Stage 2/3',{stage:'2/3'});prompt(tx(!inZone?'prompt.holdRingReturn':contested?'prompt.holdRingContested':'prompt.holdRingHeld',`${ch.name}: hold the ring ${pct}% or rout the host · ${!inZone?'return to the ring':contested?'contested — clear them out':'ground held'} · ${stage}`,{name:ch.name,percent:pct,stage}));}
-          if(G.objective.complete){G.enemies.forEach(e=>{e.alive=false;e.state='dead';e.st=0;releaseAttackToken(e);});toastText(tx('toast.hostBreaks','The host breaks — you held your ground.'),2600);soundCaption('caption.objectiveComplete');announceSr('announce.objectiveComplete');break;}
+          if(G.objective.complete){G.enemies.forEach(e=>{e.alive=false;e.state='dead';e.st=0;e.dropped=true;releaseAttackToken(e);});toastText(tx('toast.hostBreaks','The host breaks — you held your ground.'),2600);soundCaption('caption.objectiveComplete');announceSr('announce.objectiveComplete');break;}
         }else if(si===1&&ch.objectiveType==='protect'){
           const down=ALLIES.find(a=>a.down);
           const nearDownAlly=!!down&&Math.hypot(P.pos.x-down.pos.x,P.pos.z-down.pos.z)<=spec.rallyRadius;
@@ -8265,7 +8304,7 @@ function startLevel() {
   requestRunToken();
   show('title', false); show('win', false); $('hud').classList.remove('hidden'); if (isTouch || BOT) $('touch').classList.remove('hidden');
   SAVE.level = LEVEL; writeSave(); G.cine = null; if(LEVEL===1&&!Object.keys(SAVE.done||{}).length&&!BOT)after(900,()=>toast(`<b>${tx('objective.firstFight','Your first fight: move, strike, dodge. David stands with you.')}</b>`,4200));
-  resetRun(true); if(LEVEL<=12)book1Dressing(); MOSES.play('Idle_Loop'); MOSES.obj.visible = true; SESSION.tried.add(LEVEL); SESSION.attempts++; LOG('level_start', { level: LEVEL });
+  resetRun(true); snapshotEconomy(`L${LEVEL}:chapter`,true); if(LEVEL<=12)book1Dressing(); MOSES.play('Idle_Loop'); MOSES.obj.visible = true; SESSION.tried.add(LEVEL); SESSION.attempts++; LOG('level_start', { level: LEVEL });
   if (LEVEL === 2 && BOT && Q.get('dev') === 'temple') { resetRun(false); finale(true); } else if (LEVEL === 3 && BOT && Q.get('dev') === 'king') { G.t0 = now(); kingFight(); } else if (LEVEL === 3 && BOT && Q.get('dev') === 'end') { G.t0 = now(); endingL3(); } else if (LEVEL === 3) flow3(); else if (LEVEL === 4 && BOT && Q.get('dev') === 'pit') { G.t0 = now(); pitFight(); } else if (LEVEL === 4 && BOT && Q.get('dev') === 'egypt') { G.t0 = now(); egyptFight(); } else if (LEVEL === 4) flow4(); else if (LEVEL === 5 && BOT && Q.get('dev') === 'chariots') { G.t0 = now(); chariotSeq(); } else if (LEVEL === 5 && BOT && Q.get('dev') === 'river') { G.t0 = now(); riverSeq(); } else if (LEVEL === 5 && BOT && Q.get('dev') === 'pursue') { G.t0 = now(); pursueSisera(); } else if (LEVEL === 5) flow5(); else if (LEVEL === 6 && BOT && Q.get('dev') === 'barley') { G.t0 = now(); barleySeq(); } else if (LEVEL === 6 && BOT && Q.get('dev') === 'lentil') { G.t0 = now(); lentilSeq(); } else if (LEVEL === 6 && BOT && Q.get('dev') === 'well') { G.t0 = now(); wellSeq(); } else if (LEVEL === 6) flow6(); else if (LEVEL>=13) flowGrowthChapter(); else if (LEVEL === 7) flow7(); else if (LEVEL === 11) flow11(); else if (LEVEL === 12) flow12(); else if (LEVEL === 10) flow10(); else if (LEVEL === 9) flow9(); else if (LEVEL === 8) flow8(); else if (LEVEL === 2) flow2(); else if (BOT && Q.get('dev') === 'escape') { G.t0 = now(); runEscape(false); } else if (BOT && Q.get('dev') === 'jub') { G.t0 = now(); afterGoliath(); } else { cinemaIntro().then(() => flow()); }
 }
 $('btn-start').onclick = async () => {
@@ -8339,7 +8378,7 @@ addEventListener('pageshow', lifecycleShow); // bfcache restore resumes audio cl
 // keep a history sentinel so Back pauses/closes instead of exiting the
 // app mid-battle. At the title screen Back is left to exit normally.
 let _backSentinelArmed = false;
-function backSentinelEnabled(){return !!((window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()) || (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone===true);}
+function backSentinelEnabled(){return !!((window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()) || INSTALLED_AT_BOOT);}
 function armBackSentinel() {
   if (!backSentinelEnabled()) return;
   if (_backSentinelArmed) return;
@@ -8563,8 +8602,10 @@ $('btn-play').onclick = () => { audioInit(); show('menu', false); $('btn-start')
 $('btn-levels').onclick = () => { audioInit(); show('menu', false); show('title'); renderTitle(); };
 $('btn-back').onclick = () => { show('title', false); renderMenu(); show('menu'); };
 let setFrom = 'menu'; let settingsSetup = false;
+function syncSettingsBanner(){const banner=$('setup-banner');if(!banner)return;if(SETTINGS_FUTURE){banner.hidden=false;banner.textContent=tx('settings.settingsFutureNotice','These settings came from a newer version of ELAH. Changes here apply only until you close the game and will not be saved.');}else if(settingsSetup){banner.hidden=false;banner.textContent=tx('settings.setupBanner','Welcome — choose language, difficulty, text size and controls. You can change everything later in Settings.');}else banner.hidden=true;} // §65 one banner truth across language/cross-tab/open
 const Q_NAME = { low: 'Low', med: 'Medium', high: 'High' };
 function renderSettings() {
+  syncSettingsBanner();
   const onOff=v=>tx(v?'settings.on':'settings.off',v?'ON':'OFF'), na=tx('settings.notAvailable','N/A');
   document.querySelectorAll('#set-q button').forEach(b => { b.classList.toggle('on', b.dataset.q === SETTINGS.q); b.setAttribute('aria-pressed', String(b.dataset.q === SETTINGS.q)); }); document.body.classList.toggle('subs-off', !SETTINGS.subs);
   const eff = SETTINGS.q === 'auto' ? SETTINGS.auto : SETTINGS.q, changed = eff !== QUALITY && !['low', 'med', 'high'].includes(QQ);
@@ -8607,11 +8648,11 @@ function renderSettings() {
   const expBtn = $('set-export-save'); if (expBtn) expBtn.style.display = '';
   const impBtn = $('set-import-save'); if (impBtn) impBtn.style.display = '';
 }
-function openSettings(from, setup = false) { setFrom = from; settingsSetup = !!setup; const banner = $('setup-banner'); if (banner) { banner.hidden = !setup && !SETTINGS_FUTURE; if(!setup&&SETTINGS_FUTURE)banner.textContent=tx('settings.settingsFutureNotice','These settings came from a newer version of ELAH. Changes here apply only until you close the game and will not be saved.'); } const opener = document.activeElement && document.activeElement !== document.body && $(from) && $(from).contains(document.activeElement) ? document.activeElement : null; show(from, false); renderSettings(); renderDiagnostics(); show('settings'); _focusReturn.settings = opener || $('btn-settings'); const box = document.querySelector('#settings .setbox'); if (box) box.scrollTop = 0; if (setup) { const lang = document.querySelector('#set-lang button.on') || document.querySelector('#set-lang button'); if (lang) { lang.focus({ preventScroll: true }); lang.scrollIntoView({ block: 'center' }); } } }
+function openSettings(from, setup = false) { setFrom = from; settingsSetup = !!setup; syncSettingsBanner(); const opener = document.activeElement && document.activeElement !== document.body && $(from) && $(from).contains(document.activeElement) ? document.activeElement : null; show(from, false); renderSettings(); renderDiagnostics(); show('settings'); _focusReturn.settings = opener || $('btn-settings'); const box = document.querySelector('#settings .setbox'); if (box) box.scrollTop = 0; if (setup) { const lang = document.querySelector('#set-lang button.on') || document.querySelector('#set-lang button'); if (lang) { lang.focus({ preventScroll: true }); lang.scrollIntoView({ block: 'center' }); } } }
 $('btn-settings').onclick = () => { audioInit(); openSettings('menu'); };
 $('btn-psettings').onclick = () => openSettings('paused');
 if($('btn-pause-report'))$('btn-pause-report').onclick=()=>{openSettings('paused');const bb=$('beta-box');if(bb){bb.open=true;renderDiagnostics();const fb=$('beta-feedback');if(fb)fb.focus();}};
-$('set-done').onclick = () => { padRemapListening = null; remapListening = null; if (settingsSetup) { SETTINGS.setupDone = true; settingsSetup = false; const banner = $('setup-banner'); if (banner) banner.hidden = true; saveSettings(); } show(setFrom); show('settings', false); }; // opener visible before restore
+$('set-done').onclick = () => { padRemapListening = null; remapListening = null; if (settingsSetup) { SETTINGS.setupDone = true; settingsSetup = false; syncSettingsBanner(); saveSettings(); } if(setFrom==='paused')renderPauseRecap(); show(setFrom); show('settings', false); }; // opener visible before restore
 document.querySelectorAll('#set-q button').forEach(b => b.onclick = () => { SETTINGS.q = b.dataset.q; saveSettings(); renderSettings(); });
 $('set-apply').onclick = () => { location.reload(); };
 $('set-music').oninput = (e) => { SETTINGS.music = e.target.value / 100; saveSettings(); if (AU.musicOut) AU.musicOut.gain.value = SETTINGS.music; };
@@ -8644,8 +8685,8 @@ let remapListening=null;
 const keyCodeLabel=c=>({Semicolon:';',Comma:',',Period:'.',Slash:'/',BracketLeft:'[',BracketRight:']',Quote:"'",Backquote:'`',Minus:'-',Equal:'=',Backslash:'\\'}[c]||String(c||'').replace('Key','').replace('Digit','').replace('Numpad','Num').replace('Space','SPACE').replace('Arrow',''));
 function renderRemap(focusAction){const grid=$('remap-grid');if(!grid)return;grid.innerHTML='';for(const action of Object.keys(DEFAULT_REMAP)){const b=document.createElement('button');b.type='button';b.dataset.remap=action;b.className=remapListening===action?'listening':'';const labelKey=actionLabelKey(action);const label=I18N?i18n(SETTINGS.lang||'en',labelKey):action.toUpperCase();b.textContent=remapListening===action?tx('settings.remapPressKey','PRESS KEY · '+label,{action:label}):label+' · '+keyCodeLabel(SETTINGS.remap[action]);b.onclick=()=>{remapListening=remapListening===action?null:action;renderRemap(action);};grid.appendChild(b);}if(focusAction){const f=grid.querySelector(`[data-remap="${focusAction}"]`);if(f)f.focus({preventScroll:true});}}
 addEventListener('pointerdown',e=>{if((remapListening||padRemapListening)&&!(e.target&&e.target.closest&&e.target.closest('#remap-grid,#pad-remap-grid'))){remapListening=null;padRemapListening=null;try{renderRemap();renderPadRemap();}catch(_){}}},true);
-addEventListener('keydown',e=>{const _t=e.target,_editable=_t&&(_t.isContentEditable||/^(INPUT|TEXTAREA|SELECT)$/.test(_t.tagName||''));if(_editable&&(remapListening||padRemapListening)){ /* confirmDialog cancels capture when it opens */remapListening=null;padRemapListening=null;try{renderRemap();renderPadRemap();}catch(_){}return;}if(padRemapListening&&e.code==='Escape'){const a=padRemapListening;padRemapListening=null;renderPadRemap(a);e.preventDefault();e.stopImmediatePropagation();return;}if(!remapListening)return;e.preventDefault();e.stopImmediatePropagation();if(e.code==='Escape'){const a=remapListening;remapListening=null;renderRemap(a);return;}if(!/^(Key[A-Z]|Digit[0-9]|Space|ArrowUp|ArrowDown|ArrowLeft|ArrowRight|Semicolon|Comma|Period|Slash|BracketLeft|BracketRight|Quote|Backquote|Minus|Equal|Backslash|Numpad[0-9])$/.test(e.code)){toastText(tx('settings.remapInvalid','That key cannot be used for remapping.'),2200);return;}if(RESERVED_KEYS.has(e.code)){toastText(I18N?i18n(SETTINGS.lang||'en','remap.reserved'):'That key is reserved for a fixed control. Choose another key.',2600);return;}const action=remapListening;SETTINGS.remap=swapRemap(SETTINGS.remap,action,e.code);remapListening=null;saveSettings();renderRemap(action);toastText(tx('settings.remapDone',action.toUpperCase()+' is now '+keyCodeLabel(e.code),{action:curLang()==='yo'&&I18N?i18n('yo',actionLabelKey(action)):action.toUpperCase(),key:keyCodeLabel(e.code)}),1800);},true);
-if($('remap-reset'))$('remap-reset').onclick=()=>{SETTINGS.remap={...DEFAULT_REMAP};remapListening=null;saveSettings();renderRemap();};
+addEventListener('keydown',e=>{const _t=e.target,_editable=_t&&(_t.isContentEditable||/^(INPUT|TEXTAREA|SELECT)$/.test(_t.tagName||''));if(_editable&&(remapListening||padRemapListening)){ /* confirmDialog cancels capture when it opens */remapListening=null;padRemapListening=null;try{renderRemap();renderPadRemap();}catch(_){}return;}if(padRemapListening&&e.code==='Escape'){const a=padRemapListening;padRemapListening=null;renderPadRemap(a);e.preventDefault();e.stopImmediatePropagation();return;}if(!remapListening)return;e.preventDefault();e.stopImmediatePropagation();if(e.code==='Escape'){const a=remapListening;remapListening=null;renderRemap(a);return;}if(!/^(Key[A-Z]|Digit[0-9]|Space|ArrowUp|ArrowDown|ArrowLeft|ArrowRight|Semicolon|Comma|Period|Slash|BracketLeft|BracketRight|Quote|Backquote|Minus|Equal|Backslash|Numpad[0-9])$/.test(e.code)){toastText(tx('settings.remapInvalid','That key cannot be used for remapping.'),2200);return;}if(RESERVED_KEYS.has(e.code)){toastText(I18N?i18n(SETTINGS.lang||'en','remap.reserved'):'That key is reserved for a fixed control. Choose another key.',2600);return;}const action=remapListening;SETTINGS.remap=swapRemap(SETTINGS.remap,action,e.code);remapListening=null;saveSettings();renderRemap(action);if(G.paused)renderPauseRecap();toastText(tx('settings.remapDone',action.toUpperCase()+' is now '+keyCodeLabel(e.code),{action:curLang()==='yo'&&I18N?i18n('yo',actionLabelKey(action)):action.toUpperCase(),key:keyCodeLabel(e.code)}),1800);},true);
+if($('remap-reset'))$('remap-reset').onclick=()=>{SETTINGS.remap={...DEFAULT_REMAP};remapListening=null;saveSettings();renderRemap();if(G.paused)renderPauseRecap();};
 function renderPadRemap(focusAction){const grid=$('pad-remap-grid');if(!grid)return;grid.innerHTML='';for(const action of Object.keys(DEFAULT_PAD_REMAP)){const b=document.createElement('button');b.type='button';b.dataset.padRemap=action;b.className=padRemapListening===action?'listening':'';const labelKey=actionLabelKey(action);const label=I18N?i18n(SETTINGS.lang||'en',labelKey):action.toUpperCase();b.textContent=padRemapListening===action?(I18N?i18n(SETTINGS.lang||'en','settings.padRemapPress',{action:label}):'PRESS BUTTON · '+label):label+' · '+PAD_BUTTON_LABELS[SETTINGS.padRemap[action]];b.onclick=()=>{padRemapListening=padRemapListening===action?null:action;renderPadRemap(action);};grid.appendChild(b);}if(focusAction){const f=grid.querySelector(`[data-pad-remap="${focusAction}"]`);if(f)f.focus({preventScroll:true});}}
 if($('pad-remap-reset'))$('pad-remap-reset').onclick=()=>{SETTINGS.padRemap={...DEFAULT_PAD_REMAP};padRemapListening=null;saveSettings();renderPadRemap();};
 document.querySelectorAll('#set-touch-layout button').forEach(b => b.onclick = () => {
@@ -12145,6 +12186,7 @@ function updateAdullam(dt) {
 
 // Function to enter the Cave of Adullam Hub directly
 async function enterAdullam(fromWin = false) {
+  if(!fromWin)abandonEconomy(); // §65 abandon=death rollback
   expireJoshuaBonus();
   bumpFlow(); armBackSentinel(); startEndlessHorde._urlChallengeUsed=true; exitEndless(); clearBiomeOverlay();
   audioInit();
@@ -12164,7 +12206,7 @@ async function enterAdullam(fromWin = false) {
   G.fin = null; G.stage = null; G.objective = null; G.growthBossRef = null; G.nonCombat = false; G.slow = 1; G.slowT = 0; G.hitstop = 0; prompt('');
   document.body.classList.remove('cine','escape','vision','dark');
   LEVEL = 1;
-  UPG = UPG1; if (!fromWin && G.coins === 0 && G.armour === 0 && !Object.values(G.up).some(v => v > 0)) { G.coins = SAVE.coins; G.armour = SAVE.armour; G.up = Object.assign(UP0(), SAVE.up); }
+  UPG = UPG1; if (!fromWin && (G.phase==='title'||G.phase==='menu'||(G.coins === 0 && G.armour === 0 && !Object.values(G.up).some(v => v > 0)))) { G.coins = SAVE.coins; G.armour = SAVE.armour; G.up = Object.assign(UP0(), SAVE.up); }
   buildWorld('adullam', true);
   makeHero();
   P.pos.set(0, 0, 4);

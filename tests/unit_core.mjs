@@ -2,7 +2,7 @@
 // Run: node --test tests/unit_core.mjs  (also wired into npm test)
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { normalizeSave, migrateSaveV1toV2, normalizeSettings, swapRemap, UP0, DEFAULT_REMAP, DEFAULT_PAD_REMAP, DIFFICULTY, encodeSaveText, decodeSaveText, classifySaveRaw, summarizePreservedSave, planRestore, quarantineKey, SAVE_BACKUP_KEY, classifySettingsRaw, planImport } from '../js/core/save.js';
+import { normalizeSave, migrateSaveV1toV2, normalizeSettings, swapRemap, UP0, DEFAULT_REMAP, DEFAULT_PAD_REMAP, DIFFICULTY, encodeSaveText, decodeSaveText, classifySaveRaw, summarizePreservedSave, planRestore, quarantineKey, SAVE_BACKUP_KEY, classifySettingsRaw, planImport, economyCheckpoint, restoreEconomyCheckpoint } from '../js/core/save.js';
 import { createLevelNav, WORLD_OF } from '../js/core/level-nav.js';
 import { LEVEL_ORDER } from '../js/data/levels.js';
 import { hash, vnoise, fbm, angDiff, turnTo, clamp, clampArenaPoint, segmentCylinderHitT, earliestCoverT } from '../js/core/math.js';
@@ -1141,7 +1141,7 @@ test('§59 panel teardown, dummy, ship adds, heat, diagnostics, back, export, re
   assert.match(game, /function startLevel\(\) \{\s*bumpFlow\(\); armBackSentinel\(\); hideRunDialogs\(\);/);
   assert.match(game, /_backSentinelArmed = false; \/\/ this Back consumed the sentinel/);
   assert.match(game, /const exportData = cls && cls\.data \? cls\.data : SAVE;/);
-  assert.match(game, /encodeSaveText\(cls\.data\) : raw \|\| encodeSaveText\(SAVE\)/);
+  assert.match(game, /elah-preserved-save-future-version-export-only/); assert.match(game, /elah-preserved-save-quarantine-raw/);
   const future = classifySaveRaw(JSON.stringify({ _v: 3, done: { 1: true }, coins: 50, level: 2, newField: { keep: 'me' } }));
   assert.equal(future.kind, 'future');
   assert.deepEqual(decodeSaveText(encodeSaveText(future.data)).newField, { keep: 'me' });
@@ -1273,4 +1273,36 @@ test('§64 future-settings notice, standalone Back, aria/remap, Spirit/boss/rall
   // Spirit abilities use canonical targets (bosses included), boss-safe.
   assert.ok((game.match(/for \(const e of targets\(\)\)/g) || []).length >= 8);
   assert.match(game, /const all = targets\(\);/);
+});
+
+test('§65 economy checkpoint, fullscreen Back, flash guards, export/banner honesty', () => {
+  const state={coins:80,armour:9,up:{bronze:2,staff:1},kills:7,parries:3,covenant:'joshua',relics:['brook'],_joshuaBonus:30,_joshuaCoins:true,_jawKills:4,_chariotT:2,_brookStoneReady:true};
+  const cp=economyCheckpoint(state,{coins:50,armour:4,up:{bronze:1}},'L1:wave0');
+  state.relics.push('late'); state.up.bronze=5;
+  assert.deepEqual(cp.relics,['brook']); assert.equal(cp.up.bronze,2);
+  const restored=restoreEconomyCheckpoint(cp,{coins:60,armour:6,up:{bronze:3,sword:1}});
+  assert.equal(restored.coins,90); // cross-tab banked +10 preserved, Joshua bonus once
+  assert.equal(restored.armour,11); assert.equal(restored.up.bronze,3); assert.equal(restored.up.sword,1);
+  assert.equal(restored.kills,7); assert.equal(restored.parries,3); assert.equal(restored.covenant,'joshua');
+  const game=fs.readFileSync(new URL('../js/game.js',import.meta.url),'utf8');
+  const pwa=fs.readFileSync(new URL('../js/pwa.js',import.meta.url),'utf8');
+  assert.match(game,/DISPLAY_MODE_AT_BOOT/); assert.match(game,/display-mode: fullscreen/);
+  assert.match(pwa,/display-mode: fullscreen/); assert.match(game,/displayMode=\$\{DISPLAY_MODE_AT_BOOT\}/);
+  assert.match(game,/if \(SETTINGS\.flashReduction\) return; \/\/ §65 direct/);
+  assert.match(game,/godRayPulse[\s\S]*?flashReduction\?0\.03/);
+  assert.match(game,/uFlash\.value = this\.flash\*\(SETTINGS\.flashReduction\?0\.2:1\)/);
+  assert.match(game,/BLM\.target=Math\.min\(BLM\.target,BLM\.base\+0\.08\)/);
+  assert.match(game,/snapshotEconomy\(`L\$\{LEVEL\}:wave\$\{i\}`\)/);
+  assert.match(game,/if\(full\)clearEconomyCheckpoint\(\);else restoreEconomy\(\);/);
+  assert.match(game,/if\(!retry\)snapshotEconomy\(`L\$\{LEVEL\}:chapter`,true\)/);
+  assert.match(game,/e\.dropped=true;releaseAttackToken\(e\);\}\);toastText/);
+  assert.match(game,/elah-save-future-version-export-only\.txt/);
+  assert.match(game,/elah-save-quarantine-raw\.txt/);
+  assert.match(game,/saveExportUnavailable/);
+  assert.match(game,/function syncSettingsBanner/);
+  assert.ok((game.match(/syncSettingsBanner\(\)/g)||[]).length>=4);
+  assert.match(game,/if\(setFrom==='paused'\)renderPauseRecap\(\);/);
+  for(const k of ['settings.saveExportFuture','settings.saveExportRaw','settings.saveExportUnavailable']){
+    assert.ok(I18N_STRINGS.en[k],k); assert.ok(I18N_STRINGS.yo[k],k);
+  }
 });

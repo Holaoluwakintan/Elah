@@ -1836,3 +1836,41 @@ code, not a public-online launch.
   refs, P0-6, Android/signing/store, Yorùbá native review, human/
   device/SR/balance, history, online launch. Online hidden/disabled;
   nothing merged, deployed, signed, submitted, spent or contacted.
+
+### §65 — audit batch: economy checkpoint, fullscreen PWA/flash/export, global server budgets (2026-12-25)
+- Gameplay/economy: segment economy checkpoint snapshot (delta over
+  banked save, so cross-tab banked gains/purchases survive restore);
+  death-retry and pause-to-Adullam abandonment roll back coins,
+  armour, upgrades, kills/parries, covenant, relics, Joshua bonus and
+  relic counters to wave/finale/special-segment/chapter start (growth
+  and Books II-III snapshot after covenant, never refreshed per stage;
+  Books I waves/finale/specials snapshot per retry segment; endless
+  abandonment rolls back to banked save). Deaths/time stay honest for
+  mastery. Routed hold-objective enemies drop no spoils.
+- Client/accessibility/i18n: installed fullscreen display mode
+  captured at boot enables Back sentinel and truthful diagnostics
+  (element fullscreen in a browser tab does not); Reduce Flashes caps
+  direct sparks, god-ray pulse, actor/lion emissive flash and clamps
+  existing bloom; save/preserved export classifies future vs raw
+  quarantine vs restorable vs inaccessible before downloading;
+  settings banner syncs across language, cross-tab and open; pause
+  recap refreshes after remap/reset/return from Settings. 759 i18n
+  keys, Yorùbá DRAFT.
+- Hidden-online server: separate global fixed-window mutation budgets
+  for score submissions and player reports (default 120/60s each,
+  config-overridable, admin exempt), checked after exact replay/dedupe
+  peeks and before mutation; score refusal is 429 + Retry-After with
+  run token unconsumed, report refusal is plain sendWS with no strike
+  and no in-room record; full open-report queue refuses instead of
+  evicting evidence; leaderboard/moderation stores clone + deep-equal
+  and stringify once per mutation.
+- Deferred (named): WebGL context-loss recovery modal behaviour,
+  covenant/relic/upgrade panel relocalisation and upgrade-panel
+  cross-tab refresh, subpath API/WS/cookie deployment model (hosting
+  decision), Adullam Defence arena override (design/balance), static
+  compression precompute (measured not worthwhile), nonce-cap
+  exhaustion at scale (identity/hosting decision).
+- Still delight/human: hosting/multi-instance, character commission/
+  refs, P0-6, Android/signing/store, Yorùbá native review, human/
+  device/SR/balance, history, online launch. Online hidden/disabled;
+  nothing merged, deployed, signed, submitted, spent or contacted.

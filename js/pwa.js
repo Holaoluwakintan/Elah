@@ -7,7 +7,7 @@
 (function () {
   'use strict';
   var native = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
-  var standalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+  var standalone = window.matchMedia('(display-mode: standalone)').matches || window.matchMedia('(display-mode: fullscreen)').matches || window.navigator.standalone === true; // §65 manifest prefers fullscreen
 
   // ---- install prompt -------------------------------------------------
   var deferredInstall = null;

@@ -271,3 +271,28 @@ export function planImport(data, current, orderRuns = []) {
     (summary.doneCount === currentSummary.doneCount && summary.coins + summary.armour < currentSummary.coins + currentSummary.armour);
   return { ok:true, save, summary, currentSummary, downgrade };
 }
+
+// Campaign economy checkpoint (§65): death-retry and pause-abandon must
+// respawn the segment without retaining spoils/kills earned inside it.
+// Economy is stored as a delta over the banked save so a cross-tab banked
+// gain/purchase during the attempt is neither erased nor resurrected.
+const _cpNum=(v,d=0)=>typeof v==='number'&&Number.isFinite(v)?v:d;
+export function economyCheckpoint(state={},save={},key=''){
+  const bonus=Math.max(0,_cpNum(state._joshuaBonus));
+  return {key:String(key||''),coinDelta:_cpNum(state.coins)-bonus-_cpNum(save.coins),
+    armourDelta:_cpNum(state.armour)-_cpNum(save.armour),up:{...UP0(),...(state.up||{})},
+    kills:Math.max(0,_cpNum(state.kills)),parries:Math.max(0,_cpNum(state.parries)),
+    covenant:state.covenant||null,relics:[...(state.relics||[])],joshuaBonus:bonus,
+    joshuaCoins:!!state._joshuaCoins,jawKills:Math.max(0,_cpNum(state._jawKills)),
+    chariotT:Math.max(0,_cpNum(state._chariotT)),brookStoneReady:!!state._brookStoneReady};
+}
+export function restoreEconomyCheckpoint(cp,save={}){
+  if(!cp)return null;
+  const up={...UP0(),...(save.up||{})};
+  for(const k of Object.keys(cp.up||{}))up[k]=Math.max(up[k]||0,cp.up[k]||0);
+  return {coins:Math.max(cp.joshuaBonus||0,_cpNum(save.coins)+_cpNum(cp.coinDelta)+(cp.joshuaBonus||0)),
+    armour:Math.max(0,_cpNum(save.armour)+_cpNum(cp.armourDelta)),up,kills:cp.kills||0,
+    parries:cp.parries||0,covenant:cp.covenant||null,relics:[...(cp.relics||[])],
+    _joshuaBonus:cp.joshuaBonus||0,_joshuaCoins:!!cp.joshuaCoins,_jawKills:cp.jawKills||0,
+    _chariotT:cp.chariotT||0,_brookStoneReady:!!cp.brookStoneReady};
+}

@@ -9,7 +9,7 @@ import { promisify } from 'node:util';
 import { startApp, guestCookie, wsConnect, sleep } from './ws_test_client.mjs';
 
 const require = createRequire(import.meta.url);
-const { containsBlockedTerm, identityNameKey, isReservedName, ModerationStore, trimReports, trimActions, trimScoreFlags, cleanNote, MAX_ACTIONS } = require('../server/moderation.js');
+const { containsBlockedTerm, identityNameKey, isReservedName, ModerationStore, trimReports, trimActions, trimScoreFlags, cleanNote, sessionHash, MAX_ACTIONS, MAX_REPORTS } = require('../server/moderation.js');
 const { cleanDisplayName, cleanChatText, parseCookies, RateLimiter } = require('../server/security.js');
 const { LeaderboardStore } = require('../server/store.js');
 const { executeAdminAction } = require('../server/admin_actions.js');
@@ -746,4 +746,152 @@ test('§64 small-caps/lookalike evasion, spoof chars, audit notes, orphan unflag
   assert.equal(Object.hasOwn(moderation.data.scoreFlags, 'gone'), false);
   assert.equal(moderation.data.audit.at(-1).note, 'score evicted');
   assert.throws(() => executeAdminAction({ moderation, store, action:'flag_score', scoreId:'missing', at:4000 }), e => e.status === 404);
+});
+
+test('§65 global report mutation budget: cap, dedupe/invalid spend none, refusal adds no strike or room record', async t => {
+  const nowRef = { t: Date.now() };
+  const ctx = await startApp(t, {
+    moderationAdmin: true, adminToken: ADMIN,
+    globalReportMutationLimit: 2, globalReportMutationWindowMs: 60_000,
+  }, nowRef);
+  const cookies = [];
+  for (let i = 0; i < 4; i++) cookies.push(await guestCookie(ctx));
+  // Run token issued before the clock advance, spent later while the
+  // report budget is exhausted (separate buckets).
+  const runRes = await fetch(ctx.base + '/api/runs', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Origin: ctx.origin, 'X-ELAH-Client': '1', Cookie: cookies[0] },
+    body: JSON.stringify({ level: 1 }),
+  });
+  assert.equal(runRes.status, 201);
+  const runToken = (await runRes.json()).token;
+  nowRef.t += 65_000;
+  const clients = [];
+  for (const cookie of cookies) clients.push(await wsConnect(ctx, { cookie }));
+  const [a, b, c, d] = clients;
+  t.after(() => clients.forEach(client => client.destroy()));
+  a.send({ type: 'create_room', name: 'Alice', mode: 'coop', level: 1, hero: 'david', visibility: 'private' });
+  const joined = await a.waitFor(m => m.type === 'room_joined');
+  const ids = { Alice: joined.playerId };
+  for (const [client, name, hero] of [[b, 'Bob', 'benaiah'], [c, 'Carol', 'jael'], [d, 'Dave', 'samson']]) {
+    client.send({ type: 'join_room', code: joined.room.code, name, hero });
+    ids[name] = (await client.waitFor(m => m.type === 'room_joined')).playerId;
+  }
+  const room = [...ctx.app.rooms.values()][0];
+  const reportCount = () => ctx.app.moderation.snapshot().totals.reports;
+  // Invalid report first: refused before the budget check, spends none,
+  // so both valid slots below are still available.
+  d.send({ type: 'report_player', targetId: ids.Dave, reason: 'chat' });
+  assert.match((await d.waitFor(m => m.type === 'error')).message, /Invalid report/);
+  a.send({ type: 'report_player', targetId: ids.Bob, reason: 'chat' });
+  await a.waitFor(m => m.type === 'report_received');
+  c.send({ type: 'report_player', targetId: ids.Bob, reason: 'chat' });
+  await c.waitFor(m => m.type === 'report_received');
+  assert.equal(reportCount(), 2);
+  assert.equal(room.reports.length, 2, 'room record only after successful persist');
+  // Exhausted: Dave's valid report is refused plainly, with no room
+  // record and nothing persisted.
+  d.send({ type: 'report_player', targetId: ids.Bob, reason: 'chat' });
+  assert.match((await d.waitFor(m => m.type === 'error')).message, /Report rate limit/);
+  assert.equal(reportCount(), 2);
+  assert.equal(room.reports.length, 2, 'budget refusal leaves no room.reports entry');
+  // Deduped repeat is acked while exhausted and spends no budget.
+  a.send({ type: 'report_player', targetId: ids.Bob, reason: 'chat' });
+  await a.waitFor(m => m.type === 'report_received');
+  assert.equal(reportCount(), 2);
+  assert.equal(room.reports.length, 2, 'deduped repeat adds no duplicate room record');
+  // Three more refusals: with the earlier invalid report, Dave would
+  // reach five strikes and be disconnected if refusals used wsError.
+  for (const reason of ['griefing', 'cheating', 'name']) {
+    d.send({ type: 'report_player', targetId: ids.Bob, reason });
+    assert.match((await d.waitFor(m => m.type === 'error')).message, /Report rate limit/);
+  }
+  assert.equal(d.closed, false, 'global-budget refusals add no strike');
+  d.send({ type: 'chat', text: 'hello warriors' });
+  assert.equal((await d.waitFor(m => m.type === 'chat')).text, 'hello warriors');
+  // Admin moderation is exempt while the report budget is exhausted.
+  const mute = await fetch(ctx.base + '/api/admin/moderation/action', {
+    method: 'POST',
+    headers: { 'X-ELAH-Admin': ADMIN, Origin: ctx.origin, 'X-ELAH-Client': '1', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'mute', targetName: 'Mallory', minutes: 5, note: 'budget test' }),
+  });
+  assert.equal(mute.status, 201, 'admin succeeds while global report budget exhausted');
+  // The score bucket is separate: Alice's score still persists.
+  const scoreRes = await fetch(ctx.base + '/api/score', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Origin: ctx.origin, 'X-ELAH-Client': '1', Cookie: cookies[0] },
+    body: JSON.stringify({ name: 'Alice', hero: 'david', level: 1, kills: 18, time: 60, token: runToken }),
+  });
+  assert.equal(scoreRes.status, 201, 'score succeeds while report budget exhausted');
+  // Fixed-window rollover: Dave's refused report now goes through.
+  nowRef.t += 60_000;
+  d.send({ type: 'report_player', targetId: ids.Bob, reason: 'chat' });
+  await d.waitFor(m => m.type === 'report_received');
+  assert.equal(reportCount(), 3);
+  assert.equal(room.reports.length, 3);
+});
+
+test('§65 report queue full of open reports refuses instead of evicting evidence; peek is exact', t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'elah-mod-65-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const reports = Array.from({ length: MAX_REPORTS }, (_, i) => ({
+    id: `r-${i}`, status: 'open', roomCode: 'ABCD2345',
+    reporterId: `p-${i}`, reporterName: 'Alice',
+    reporterSessionHash: sessionHash(i === 0 ? 'a-session' : `a-${i}`),
+    targetId: 'target', targetName: 'Bob',
+    targetSessionHash: sessionHash(i === 0 ? 'b-session' : `b-${i}`),
+    reason: 'chat', at: 1000 + i, resolvedAt: null, resolution: '',
+  }));
+  fs.writeFileSync(path.join(dir, 'moderation.json'),
+    JSON.stringify({ version: 1, reports, actions: [], scoreFlags: {} }));
+  const store = new ModerationStore(dir);
+  assert.equal(store.snapshot().totals.reports, MAX_REPORTS);
+  assert.equal(store.isReportQueueFull(), true);
+  const existingInput = { reporterName: 'Alice', reporterSessionId: 'a-session', targetName: 'Bob', targetSessionId: 'b-session', reason: 'chat', at: 5000 };
+  assert.equal(store.hasOpenReport(existingInput), true);
+  assert.equal(store.hasOpenReport({ ...existingInput, reason: 'griefing' }), false, 'different reason is not deduped');
+  assert.equal(store.hasOpenReport({ ...existingInput, reporterSessionId: 'someone-else' }), false, 'different reporter is not deduped');
+  const file = path.join(dir, 'moderation.json');
+  const inoBefore = fs.statSync(file).ino;
+  // Deduped repeat still returns the existing report, persisting nothing.
+  const deduped = store.addReport(existingInput);
+  assert.equal(deduped.id, 'r-0'); assert.equal(deduped.deduped, true);
+  assert.equal(fs.statSync(file).ino, inoBefore, 'deduped report keeps inode');
+  // A genuinely new report is refused; the oldest open evidence stays.
+  assert.throws(
+    () => store.addReport({ reporterName: 'Carol', reporterSessionId: 'c-session', targetName: 'Dave', targetSessionId: 'd-session', reason: 'chat', at: 6000 }),
+    e => e.code === 'REPORT_QUEUE_FULL' && e.status === 503);
+  assert.equal(fs.statSync(file).ino, inoBefore, 'queue-full refusal persists nothing');
+  assert.equal(store.snapshot().totals.reports, MAX_REPORTS);
+  assert.ok(store.snapshot(MAX_REPORTS).reports.some(r => r.id === 'r-0'), 'oldest open report not evicted');
+  // Closing one frees a slot (the closed record trims first) and the
+  // closed report no longer dedupes.
+  store.setReportStatus('r-0', 'resolved', 'reviewed', 7000);
+  assert.equal(store.isReportQueueFull(), false);
+  assert.equal(store.hasOpenReport(existingInput), false, 'closed report does not dedupe');
+  const added = store.addReport({ reporterName: 'Carol', reporterSessionId: 'c-session', targetName: 'Dave', targetSessionId: 'd-session', reason: 'chat', at: 8000 });
+  assert.ok(added.id);
+  assert.equal(store.snapshot().totals.reports, MAX_REPORTS);
+  assert.equal(store.snapshot(MAX_REPORTS).reports.filter(r => r.status === 'open').length, MAX_REPORTS);
+});
+
+test('§65 moderation store: single stringify per mutation, no-op keeps inode', t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'elah-mod-65-mutate-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const store = new ModerationStore(dir);
+  store.addReport({ reporterName: 'Alice', reporterSessionId: 'a', targetName: 'Bob', targetSessionId: 'b', reason: 'chat', at: 1000 });
+  store.setScoreFlag('score-1', true, 'check', 1500); // second persist creates the backup
+  const file = path.join(dir, 'moderation.json');
+  const inoBefore = fs.statSync(file).ino;
+  const bakInoBefore = fs.statSync(file + '.bak').ino;
+  store.setScoreFlag('missing-score', false, '', 2000); // unflagging nothing is a no-op
+  assert.equal(fs.statSync(file).ino, inoBefore, 'no-op keeps main inode');
+  assert.equal(fs.statSync(file + '.bak').ino, bakInoBefore, 'no-op keeps backup inode');
+  const realStringify = JSON.stringify;
+  let stringifyCalls = 0;
+  JSON.stringify = (...args) => { stringifyCalls++; return realStringify(...args); };
+  try { store.addAction({ action: 'mute', targetName: 'Bob', minutes: 5, at: 3000 }); }
+  finally { JSON.stringify = realStringify; }
+  assert.equal(stringifyCalls, 1, 'one stringify per _mutate');
+  assert.notEqual(fs.statSync(file).ino, inoBefore, 'real mutation persists via rename');
 });

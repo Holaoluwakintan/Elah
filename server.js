@@ -454,6 +454,43 @@ function createElahServer(options = {}) {
     sendError(req, res, 429, 'Too many requests', { 'Retry-After': String(r.retryAfterSec) });
     return true;
   }
+  // §65 global persist-causing mutation budgets. Per-IP limits alone let
+  // a distributed flood force unbounded whole-file store persists
+  // (fsync + rename each), so score submissions and player reports each
+  // get a separate fixed-window global bucket: 120/60s by default,
+  // overridable via config.globalScoreMutationLimit /
+  // globalScoreMutationWindowMs and config.globalReportMutationLimit /
+  // globalReportMutationWindowMs. Callers check only after validation
+  // and the replay/dedupe peek, immediately before the mutation, so
+  // invalid, replayed and deduped requests never consume budget and a
+  // refusal consumes nothing downstream (run token stays unspent).
+  // Admin routes never call this: they keep their own loopback/token
+  // bucket and stay able to moderate while a global budget is exhausted.
+  // Dedicated counters, not RateLimiter keys: a flood of per-IP keys
+  // must not evict the global bucket and reset it.
+  const globalMutationBuckets = {
+    score: { count: 0, resetAt: 0 },
+    report: { count: 0, resetAt: 0 },
+  };
+  function globalMutationBudget(kind) {
+    const limit = kind === 'score'
+      ? (config.globalScoreMutationLimit ?? 120)
+      : (config.globalReportMutationLimit ?? 120);
+    const windowMs = kind === 'score'
+      ? (config.globalScoreMutationWindowMs ?? 60_000)
+      : (config.globalReportMutationWindowMs ?? 60_000);
+    // Same fail-closed sanitising as RateLimiter.hit.
+    const cap = Number.isFinite(limit) ? Math.max(0, Math.floor(limit)) : 0;
+    const window = Number.isFinite(windowMs) && windowMs > 0 ? windowMs : 60_000;
+    const t = now();
+    const bucket = globalMutationBuckets[kind];
+    if (t >= bucket.resetAt) { bucket.count = 0; bucket.resetAt = t + window; }
+    bucket.count += 1;
+    return {
+      ok: bucket.count <= cap,
+      retryAfterSec: Math.max(1, Math.ceil((bucket.resetAt - t) / 1000)),
+    };
+  }
 
   // ------------------------------------------------------------ sessions
   function sessionFromRequest(req) {
@@ -704,6 +741,15 @@ function createElahServer(options = {}) {
         const implausible = scorePlausibility(input, run, now());
         if (implausible) return sendError(req, res, 403, 'Score verification failed');
         const nonceHash = crypto.createHash('sha256').update(run.nonce).digest('hex');
+        // Replay peek before the global budget (§65): a replay is a 409
+        // and spends no budget; a budget refusal is a 429 and leaves the
+        // run token unconsumed for a retry after the window rolls over.
+        if (store.hasUsedNonce(nonceHash)) return sendError(req, res, 409, 'Run token already used');
+        const scoreBudget = globalMutationBudget('score');
+        if (!scoreBudget.ok) {
+          return sendError(req, res, 429, 'Too many requests',
+            { 'Retry-After': String(scoreBudget.retryAfterSec) });
+        }
         const entry = {
           id: crypto.randomBytes(12).toString('base64url'),
           name: input.name, hero: input.hero, level: input.level,
@@ -1697,15 +1743,35 @@ function createElahServer(options = {}) {
         const target = typeof msg.targetId === 'string' ? room.players.get(msg.targetId) : null;
         if (!target || target.id === player.id || !['chat', 'name', 'griefing', 'cheating'].includes(msg.reason)) return wsError(client, 'Invalid report');
         const report = { reporterId: player.id, targetId: target.id, reason: msg.reason, at: now() };
-        room.reports.push(report);
-        if (room.reports.length > 50) room.reports.splice(0, room.reports.length - 50);
-        try {
-          moderation.addReport({
-            roomCode: room.code, reporterId: player.id, reporterName: player.name,
-            reporterSessionId: player.sessionId, targetId: target.id, targetName: target.name,
-            targetSessionId: target.sessionId, reason: msg.reason, at: report.at,
-          });
-        } catch (e) { log.error('Moderation report persist failed:', e && e.message); return wsError(client, 'Report could not be saved — please try again'); }
+        const reportInput = {
+          roomCode: room.code, reporterId: player.id, reporterName: player.name,
+          reporterSessionId: player.sessionId, targetId: target.id, targetName: target.name,
+          targetSessionId: target.sessionId, reason: msg.reason, at: report.at,
+        };
+        // Dedupe peek before the global budget (§65): a repeat of an
+        // already-open report is acked without persisting, spends no
+        // budget, and adds no duplicate in-room record.
+        if (moderation.hasOpenReport(reportInput)) return sendWS(client, { type: 'report_received' });
+        // A queue full of open reports refuses plainly (no strike, no
+        // budget spent) rather than evicting open evidence (§65).
+        if (moderation.isReportQueueFull()) {
+          return sendWS(client, { type: 'error', message: 'Report queue is full — please try again later' });
+        }
+        // Global budget refusal is not abuse: plain sendWS, never
+        // wsError, so it adds no strike toward disconnect (§65).
+        const reportBudget = globalMutationBudget('report');
+        if (!reportBudget.ok) {
+          return sendWS(client, { type: 'error', message: 'Report rate limit — please try again later' });
+        }
+        let saved;
+        try { saved = moderation.addReport(reportInput); }
+        catch (e) { log.error('Moderation report persist failed:', e && e.message); return wsError(client, 'Report could not be saved — please try again'); }
+        // In-room record only after the persist actually succeeded:
+        // refused/failed reports leave no room.reports entry (§65).
+        if (!saved.deduped) {
+          room.reports.push(report);
+          if (room.reports.length > 50) room.reports.splice(0, room.reports.length - 50);
+        }
         log.warn && log.warn(`ELAH report room=${room.code} target=${target.id} reason=${msg.reason}`);
         return sendWS(client, { type: 'report_received' });
       }

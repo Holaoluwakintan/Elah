@@ -24,7 +24,7 @@ speaker / pastor / hymn-Bible wording check. Watch diacritics (tone
 marks and underdots ẹ ọ ṣ change meaning), loanwords, and Bible/hymn
 phrasing delight wants echoed.
 
-## All 756 keys
+## All 759 keys
 
 | Key | English | Yorùbá (draft) | Delight decision |
 |---|---|---|---|
@@ -647,6 +647,9 @@ phrasing delight wants echoed.
 | `settings.restoreDone` | Save restored! Reloading… | A ti gba ìfipamọ́ padà! À ń tún gbé e wọlé… |  |
 | `settings.restoreFailed` | Restore failed — your current progress was kept unchanged. | Gbígbà padà kùnà — a pa ìtẹ̀síwájú rẹ lọ́wọ́lọ́wọ́ mọ́ láìyí padà. |  |
 | `settings.saveBackup` | Save Backup | Àfipamọ́ ìtẹ̀síwájú |  |
+| `settings.saveExportFuture` | Future-version save exported for safekeeping. This version cannot restore it. | A ti kó ìfipamọ́ ìtẹ̀jáde ọjọ́ iwájú jáde fún ìtọ́jú. Ìtẹ̀jáde yìí kò lè dá a padà. |  |
+| `settings.saveExportRaw` | Unreadable save exported as raw quarantine text. This version cannot restore it. | A ti kó ìfipamọ́ tí a kò lè kà jáde gẹ́gẹ́ bí ọ̀rọ̀ ìyàsọ́tọ̀. Ìtẹ̀jáde yìí kò lè dá a padà. |  |
+| `settings.saveExportUnavailable` | Save export failed: the stored save could not be read. | Kíkó ìfipamọ́ jáde kùnà: a kò lè ka ìfipamọ́ tí a pa mọ́. |  |
 | `settings.saveExported` | Save exported! Keep elah-warrior-save.txt safe. | A ti kó ìfipamọ́ náà jáde! Pa elah-warrior-save.txt mọ́ dáadáa. |  |
 | `settings.saveImported` | Save imported! Reloading… | A ti kó ìfipamọ́ náà wọlé! À ń tún gbé e wọlé… |  |
 | `settings.saveNote` | Export before updating, changing device or clearing browser data. Import replaces progress on this device only. | Kó o jáde ṣáájú àtúnṣe, kí o tó yí ẹ̀rọ padà tàbí pa dátà ẹ̀rọ aṣàwárí rẹ́. Kíkó wọlé ń rọ́pò ìtẹ̀síwájú lórí ẹ̀rọ yìí nìkan. |  |
@@ -789,7 +792,7 @@ phrasing delight wants echoed.
 
 - **Status: DRAFT — shipped as labelled draft, pending delight /
   native-speaker review. Not approved, not final.**
-- Coverage: all 756 dictionary keys listed above.
+- Coverage: all 759 dictionary keys listed above.
 - Next step: delight corrects/approves each row (or marks rows for a
   second native reviewer); approved wording lands in `js/core/i18n.js`
   in a separate reviewed change, then this sheet is regenerated.

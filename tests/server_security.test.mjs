@@ -912,3 +912,111 @@ test('§63 canonical IP, stale intents, budgetAt, proto flag lookups', () => {
   const ui = fs.readFileSync(new URL('../js/moderation-dev.js', import.meta.url), 'utf8');
   assert.match(ui, /Object\.hasOwn\(snapshot\.scoreFlags,s\.id\)/);
 });
+
+test('§65 global score mutation budget: two IPs exhaust it, invalid/replay spend none, token survives refusal', async t => {
+  const nowRef = { t: Date.now() };
+  const ADMIN = 'local-admin-token-at-least-32-characters';
+  const ctx = await startApp(t, {
+    trustProxy: true, publicOrigin: 'https://play.example',
+    moderationAdmin: true, adminToken: ADMIN,
+    globalScoreMutationLimit: 2, globalScoreMutationWindowMs: 60_000,
+  }, nowRef);
+  const origin = 'https://play.example';
+  const fromIp = ip => ({ origin, headers: { 'X-Forwarded-For': ip } });
+  const session = await api(ctx, 'POST', '/api/session', { body: {}, ...fromIp('203.0.113.1') });
+  assert.equal(session.res.status, 200);
+  const cookie = session.setCookie.split(';')[0];
+  const tokens = [];
+  for (let i = 0; i < 3; i++) {
+    const run = await api(ctx, 'POST', '/api/runs', { body: { level: 1 }, cookie, ...fromIp('203.0.113.1') });
+    assert.equal(run.res.status, 201);
+    tokens.push(run.json.token);
+  }
+  nowRef.t += 65_000; // plausible clear age for a 60s level-1 score
+  const score = token => ({ name: 'Delight', hero: 'david', level: 1, kills: 18, time: 60, token });
+  // Invalid submissions are refused before the budget check and spend
+  // none of it: both valid slots below are still available.
+  assert.equal((await api(ctx, 'POST', '/api/score',
+    { body: { ...score(tokens[0]), name: '<script>x</script>' }, cookie, ...fromIp('203.0.113.1') })).res.status, 400);
+  assert.equal((await api(ctx, 'POST', '/api/score',
+    { body: { ...score(tokens[0]), kills: 999 }, cookie, ...fromIp('203.0.113.1') })).res.status, 403);
+  // Two different IPs each spend one slot: the cap is global, not per-IP.
+  assert.equal((await api(ctx, 'POST', '/api/score',
+    { body: score(tokens[0]), cookie, ...fromIp('203.0.113.1') })).res.status, 201);
+  assert.equal((await api(ctx, 'POST', '/api/score',
+    { body: score(tokens[1]), cookie, ...fromIp('203.0.113.2') })).res.status, 201);
+  // Exhausted: a replay is still a 409 (peek before budget) and an
+  // invalid payload still a 400, neither masked as a 429.
+  assert.equal((await api(ctx, 'POST', '/api/score',
+    { body: score(tokens[0]), cookie, ...fromIp('203.0.113.3') })).res.status, 409, 'replay spends no budget');
+  assert.equal((await api(ctx, 'POST', '/api/score',
+    { body: { ...score(tokens[2]), name: '<script>x</script>' }, cookie, ...fromIp('203.0.113.3') })).res.status, 400);
+  // A fresh third IP is refused by the global bucket alone.
+  const refused = await api(ctx, 'POST', '/api/score',
+    { body: score(tokens[2]), cookie, ...fromIp('203.0.113.3') });
+  assert.equal(refused.res.status, 429);
+  assert.equal(refused.res.headers.get('retry-after'), '60');
+  // Admin moderation is exempt while the score budget is exhausted.
+  const mute = await fetch(ctx.base + '/api/admin/moderation/action', {
+    method: 'POST',
+    headers: { 'X-ELAH-Admin': ADMIN, Origin: origin, 'X-ELAH-Client': '1', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'mute', targetName: 'Mallory', minutes: 5, note: 'budget test' }),
+  });
+  assert.equal(mute.status, 201, 'admin succeeds while global score budget exhausted');
+  // The report bucket is separate: a player report still persists.
+  const cookieB = (await api(ctx, 'POST', '/api/session', { body: {}, ...fromIp('203.0.113.2') })).setCookie.split(';')[0];
+  const a = await wsConnect(ctx, { cookie, origin });
+  const b = await wsConnect(ctx, { cookie: cookieB, origin });
+  t.after(() => { a.destroy(); b.destroy(); });
+  a.send({ type: 'create_room', name: 'Alice', mode: 'coop', level: 1, hero: 'david', visibility: 'private' });
+  const joined = await a.waitFor(m => m.type === 'room_joined');
+  b.send({ type: 'join_room', code: joined.room.code, name: 'Bob', hero: 'benaiah' });
+  const joinedB = await b.waitFor(m => m.type === 'room_joined');
+  a.send({ type: 'report_player', targetId: joinedB.playerId, reason: 'chat' });
+  await a.waitFor(m => m.type === 'report_received');
+  // Fixed window: still refused at +59s, accepted at rollover with the
+  // same run token the 429 left unconsumed.
+  nowRef.t += 59_000;
+  const stillRefused = await api(ctx, 'POST', '/api/score',
+    { body: score(tokens[2]), cookie, ...fromIp('203.0.113.3') });
+  assert.equal(stillRefused.res.status, 429);
+  assert.equal(stillRefused.res.headers.get('retry-after'), '1');
+  nowRef.t += 1_000;
+  assert.equal((await api(ctx, 'POST', '/api/score',
+    { body: score(tokens[2]), cookie, ...fromIp('203.0.113.3') })).res.status, 201,
+    'same token succeeds after rollover: refusal did not consume it');
+  const board = await api(ctx, 'GET', '/api/leaderboard', { ...fromIp('203.0.113.1') });
+  assert.equal(board.json.scores.length, 3);
+});
+
+test('§65 store: hasUsedNonce peek, single stringify per mutation, no-op keeps inode', t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'elah-store-65-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const store = new LeaderboardStore(dir);
+  const entry = { id: 's65-1', name: 'A', hero: 'david', level: 1, kills: 5, time: 60, verified: false, plausible: true, date: '2026-12-25' };
+  assert.equal(store.hasUsedNonce('nonce-65'), false);
+  assert.equal(store.submitScore(entry, 'nonce-65', Date.now() + 60000, Date.now()), 1);
+  assert.equal(store.hasUsedNonce('nonce-65'), true, 'peek matches submitScore replay check');
+  assert.equal(store.hasUsedNonce('nonce-other'), false);
+  // Exactly one JSON.stringify of the mutated state, handed to _persist.
+  const realStringify = JSON.stringify;
+  let stringifyCalls = 0;
+  JSON.stringify = (...args) => { stringifyCalls++; return realStringify(...args); };
+  try { store.setScoreHidden('s65-1', true); } finally { JSON.stringify = realStringify; }
+  assert.equal(stringifyCalls, 1, 'one stringify per _mutate');
+  // No-op mutation persists nothing: same inode for main and backup.
+  const file = path.join(dir, 'leaderboard.json');
+  const inoBefore = fs.statSync(file).ino;
+  const bakInoBefore = fs.statSync(file + '.bak').ino;
+  store.setScoreHidden('s65-1', true); // already hidden
+  assert.equal(fs.statSync(file).ino, inoBefore, 'no-op keeps main inode');
+  assert.equal(fs.statSync(file + '.bak').ino, bakInoBefore, 'no-op keeps backup inode');
+  // Clone rollback: a throwing mutation leaves no partial state.
+  assert.throws(() => store._mutate(() => {
+    store.data.scores.push({ ...entry, id: 'phantom-65' });
+    store.data.usedNonces['nonce-phantom'] = Date.now() + 60000;
+    throw new Error('refused');
+  }), /refused/);
+  assert.ok(!store.data.scores.some(s => s.id === 'phantom-65'));
+  assert.equal(store.hasUsedNonce('nonce-phantom'), false);
+});

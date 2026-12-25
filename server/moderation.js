@@ -2,6 +2,7 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const { isDeepStrictEqual } = require('util');
 
 /*
  * Local/dev moderation foundation.
@@ -398,12 +399,12 @@ class ModerationStore {
     }
   }
   get healthy() { return !this.loadError; }
-  _persist() {
+  _persist(payload) {
     if (this.loadError) throw this.loadError;
     const tmp = `${this.file}.tmp-${process.pid}-${crypto.randomBytes(6).toString('hex')}`;
     try {
     const fd = fs.openSync(tmp, 'w', 0o600);
-    try { fs.writeFileSync(fd, JSON.stringify(this.data)); fs.fsyncSync(fd); }
+    try { fs.writeFileSync(fd, payload); fs.fsyncSync(fd); }
     finally { fs.closeSync(fd); }
     if (!this._recoveredFromBackup) {
       try { fs.copyFileSync(this.file, this.backup); fs.chmodSync(this.backup, 0o600); }
@@ -422,17 +423,20 @@ class ModerationStore {
       throw e;
     }
   }
+  // §65: clone + deep-equal for the snapshot/no-op check, so the mutated
+  // state is JSON.stringify'd exactly once and that payload is handed
+  // to _persist (previously stringified for compare and again to write).
   _mutate(fn) {
     if (this.loadError) throw this.loadError;
-    const before = JSON.stringify(this.data);
+    const before = structuredClone(this.data);
     let result;
     try { result = fn(); }
-    catch (e) { this.data = JSON.parse(before); throw e; } // refused mutations leave no partial state (§62)
+    catch (e) { this.data = before; throw e; } // refused mutations leave no partial state (§62)
     // Not-found / no-op mutations must not persist (or churn the backup):
     // callers return null / leave data untouched and nothing is written.
-    if (JSON.stringify(this.data) === before) return result;
-    try { this._persist(); }
-    catch (e) { this.data = JSON.parse(before); throw e; }
+    if (isDeepStrictEqual(this.data, before)) return result;
+    try { this._persist(JSON.stringify(this.data)); }
+    catch (e) { this.data = before; throw e; }
     return result;
   }
   // ---- admin mutation + audit atomicity ----
@@ -573,18 +577,49 @@ class ModerationStore {
     }
     return done;
   }
+  // Dedupe identity, shared by addReport and the hasOpenReport peek so
+  // the peek is exact (§65): same session hashing, same reason cleanup.
+  _reportKeys(report) {
+    return {
+      reporterSessionHash: report.reporterSessionId ? sessionHash(report.reporterSessionId) : '',
+      targetSessionHash: report.targetSessionId ? sessionHash(report.targetSessionId) : '',
+      reason: stripSpoof(report.reason).replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 24),
+    };
+  }
+  _openReport({ reporterSessionHash, targetSessionHash, reason }) {
+    if (!reporterSessionHash || !targetSessionHash) return null;
+    return this.data.reports.find(r => r.status === 'open' &&
+      r.reporterSessionHash === reporterSessionHash &&
+      r.targetSessionHash === targetSessionHash && r.reason === reason) || null;
+  }
+  // Exact dedupe peek: true iff addReport would return the existing
+  // open report without persisting, so the server can ack a repeat
+  // without spending any global mutation budget.
+  hasOpenReport(report) {
+    if (this.loadError) throw this.loadError;
+    return !!this._openReport(this._reportKeys(report));
+  }
+  // §65: a queue already holding MAX_REPORTS open reports refuses new
+  // ones instead of evicting the oldest open evidence to make room.
+  // Closed reports still trim first, so this is only true when every
+  // slot is open evidence awaiting a moderator.
+  isReportQueueFull() {
+    if (this.loadError) throw this.loadError;
+    let open = 0;
+    for (const r of this.data.reports) if (r.status === 'open' && ++open >= MAX_REPORTS) return true;
+    return false;
+  }
   addReport(report) {
-    const reporterSessionHash = report.reporterSessionId ? sessionHash(report.reporterSessionId) : '';
-    const targetSessionHash = report.targetSessionId ? sessionHash(report.targetSessionId) : '';
-    const reason = stripSpoof(report.reason).replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 24);
+    if (this.loadError) throw this.loadError;
+    const { reporterSessionHash, targetSessionHash, reason } = this._reportKeys(report);
     // One open report per reporter→target→reason: repeat taps (or a flood
     // from one guest) cannot evict other players' open reports from the
     // capped queue. A fresh report is allowed once the old one is closed.
-    if (reporterSessionHash && targetSessionHash) {
-      const existing = this.data && this.data.reports.find(r => r.status === 'open' &&
-        r.reporterSessionHash === reporterSessionHash &&
-        r.targetSessionHash === targetSessionHash && r.reason === reason);
-      if (existing) return { ...existing, deduped: true };
+    const existing = this._openReport({ reporterSessionHash, targetSessionHash, reason });
+    if (existing) return { ...existing, deduped: true };
+    if (this.isReportQueueFull()) {
+      throw Object.assign(new Error('moderation report queue is full'),
+        { code: 'REPORT_QUEUE_FULL', status: 503 });
     }
     const field = (v, max) => stripSpoof(v).replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, max);
     return this._mutate(() => {
