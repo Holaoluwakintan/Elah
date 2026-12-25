@@ -6,6 +6,22 @@ every store upload and never decreases. The service-worker cache name
 embeds the version so PWA updates cannot be trapped on a stale build.
 
 ## 2.0.0 — unreleased (roadmap Phases 0–10 + growth build, 2026-12-23)
+- Audit batch §69 (2026-12-25): boss phase transitions execute again
+  (a §64 line comment had swallowed the whole body, so phase
+  multipliers and boss-pattern triggers never fired and phase
+  presentation re-fired on every qualifying hit; burst still runs
+  phase 2 then 3 exactly once). Portrait/dialog inert systems agree,
+  so rotating back and resuming no longer leaves HUD/touch/menu inert;
+  a late successful boot removes the watchdog recovery bar; AQE never
+  supersamples past the display pixel ratio. Bundle --check (web and
+  mobile) validates manifest schema/caps before any read, rejects
+  extra/oversized actual files from lstat alone, streams hashes, and
+  verifies the SW cache from the verified manifest list only — a
+  tampered artifact cannot OOM the verifier or make mobile read
+  outside the bundle. Moderation dev manual sanctions work again
+  (sanctionMinutes hoisted); WS guest-session expiry is enforced per
+  message, not only on heartbeat; server bundle traversal is bounded.
+  Online remains hidden/disabled.
 - Audit batch §68 (2026-12-25): Jonah's zero-damage bow is now the
   Spirit button (no free shield-break/control shots); boss adds clamp
   inside enclosed worlds (den radial, temple clear of dais) and routed

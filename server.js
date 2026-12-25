@@ -275,14 +275,16 @@ function createElahServer(options = {}) {
       if (manifest.totalBytes !== undefined && manifest.totalBytes !== total) return null;
       if (total > MAX_SNAPSHOT_BYTES) return null;
       for (const rel of REQUIRED_SHELL_FILES) if (!expected.has(rel) || !(expected.get(rel).bytes > 0)) return null; // shell parity + non-empty (§62)
-      const actual = [];
-      const walk = (dir, base = '') => {
+      const actual = []; let walkedEntries = 0;
+      const walk = (dir, base = '', depth = 0) => {
+        if (depth > 32) throw new Error('public bundle tree too deep');
         for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+          if (++walkedEntries > 4000) throw new Error('public bundle tree too large'); // §69 bounded traversal
           const rel = base ? `${base}/${e.name}` : e.name;
           const full = path.join(dir, e.name);
           const st = fs.lstatSync(full);
           if (st.isSymbolicLink()) throw new Error('symlink in public bundle');
-          if (st.isDirectory()) walk(full, rel);
+          if (st.isDirectory()) walk(full, rel, depth + 1);
           else if (st.isFile()) {
             if (rel === 'build-manifest.json') continue;
             // Reject oversized/extra actual files from lstat alone,
@@ -1520,6 +1522,7 @@ function createElahServer(options = {}) {
 
   function handleWsMessage(client, msg) {
     if (client.closed) return;
+    if (now() >= client.sessionExp) return closeWS(client, 1008); // §69 expiry enforced per message, not only heartbeat
     if (!onlineReady()) return closeWS(client, 1013);
     if (!isPlainObject(msg) || typeof msg.type !== 'string') return wsError(client, 'Invalid message');
     const ip = client.ip;

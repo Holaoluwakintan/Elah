@@ -111,6 +111,7 @@ function forbiddenInBundle(rel, { includeRealismDev = false } = {}) {
 // excluded dir cannot crash or leak).
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 function planBundleSource({ root, rootFiles, dirs, isExcluded }) {
   const files = [];
   const fileSizes = new Map();
@@ -204,4 +205,115 @@ function discardTmpOut(tmp) {
   } catch { /* already gone */ }
 }
 
-module.exports = { REALISM_EXCLUDE_PREFIXES, REALISM_ONLY_PREFIXES, ALWAYS_EXCLUDE_PREFIXES, EXCLUDE_FILES, ALLOWED_EXTENSIONS, REQUIRED_SHELL_FILES, excluded, forbiddenInBundle, planBundleSource, prepareTmpOut, commitTmpOut, discardTmpOut };
+// §69 bounded --check verification. The manifest is untrusted input:
+// validate schema and caps before walking or reading the tree, reject
+// extra/oversized actual files from lstat alone, then stream hashes.
+// This mirrors server verifyPublicBundle so a bundle --check accepts is
+// one the server accepts, and verifying a tampered artifact cannot OOM
+// or read outside the bundle (mobile previously continued past unsafe
+// paths into the hash/QA loop).
+const MAX_BUNDLE_FILES = 2000;
+const MAX_BUNDLE_BYTES = 64 * 1024 * 1024;
+function validateBundleManifest(manifest, label = 'bundle') {
+  const fail = msg => { throw new Error(msg); };
+  if (!manifest || typeof manifest !== 'object' || Array.isArray(manifest)) fail(`${label} manifest is not an object`);
+  if (manifest.qaStripped !== true) fail(`${label} is not QA-stripped (dev-qa build?)`);
+  if (manifest.realismIncluded === true) fail(`${label} includes realism dev files`);
+  if (!Array.isArray(manifest.files) || !manifest.files.length || manifest.files.length > MAX_BUNDLE_FILES) {
+    fail(`bundle exceeds server snapshot caps (2000 files / 64 MiB)`);
+  }
+  const seen = new Set(), seenNorm = new Set();
+  let total = 0;
+  for (const entry of manifest.files) {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) fail('unsafe/duplicate manifest path: (invalid entry)');
+    const rel = entry.path;
+    const parts = typeof rel === 'string' ? rel.split('/') : [];
+    const normKey = typeof rel === 'string' ? rel.normalize('NFC').toLowerCase() : '';
+    if (typeof rel !== 'string' || !rel || rel.length > 200 || rel.startsWith('/') || rel.includes('\\') ||
+        parts.some(part => !part || part === '.' || part === '..' || part.startsWith('.') || /[. ]$/.test(part)) ||
+        seen.has(rel) || seenNorm.has(normKey)) {
+      fail(`unsafe/duplicate manifest path: ${rel}`);
+    }
+    if (!Number.isSafeInteger(entry.bytes) || entry.bytes < 0 || !/^[a-f0-9]{64}$/.test(entry.sha256 || '')) {
+      fail(`invalid manifest entry: ${rel}`);
+    }
+    if (forbiddenInBundle(rel)) fail(`forbidden file in bundle: ${rel}`);
+    seen.add(rel); seenNorm.add(normKey); total += entry.bytes;
+    if (total > MAX_BUNDLE_BYTES) fail('bundle exceeds server snapshot caps (2000 files / 64 MiB)');
+  }
+  if (manifest.totalBytes !== total) fail('manifest totalBytes mismatch');
+  const byPath = new Map(manifest.files.map(f => [f.path, f]));
+  for (const rel of REQUIRED_SHELL_FILES) {
+    if (!byPath.has(rel)) fail(`required shell file missing from bundle: ${rel}`);
+    if (!(byPath.get(rel).bytes > 0)) fail(`required shell file is empty: ${rel}`);
+  }
+  return { total, byPath };
+}
+function hashFileBounded(file, expectedBytes) {
+  const hash = crypto.createHash('sha256');
+  const fd = fs.openSync(file, 'r');
+  try {
+    const buf = Buffer.allocUnsafe(64 * 1024);
+    let readTotal = 0, n;
+    while ((n = fs.readSync(fd, buf, 0, buf.length, null)) > 0) {
+      readTotal += n;
+      if (readTotal > expectedBytes) return null; // grew after lstat: refuse, never unbounded
+      hash.update(buf.subarray(0, n));
+    }
+    return readTotal === expectedBytes ? hash.digest('hex') : null;
+  } finally { fs.closeSync(fd); }
+}
+function verifyBundleTree(out, manifest, { label = 'bundle', assertNoQa = null, verifySwCache = null } = {}) {
+  const { total, byPath } = validateBundleManifest(manifest, label);
+  const expected = [...byPath.keys()];
+  const expectedDirs = [...new Set(expected.flatMap(rel => {
+    const parts = rel.split('/').slice(0, -1);
+    return parts.map((_, i) => parts.slice(0, i + 1).join('/'));
+  }))].sort();
+  const actual = [], dirs = [];
+  let walked = 0;
+  const stack = [{ dir: out, base: '', depth: 0 }];
+  while (stack.length) {
+    const { dir, base, depth } = stack.pop();
+    if (depth > 32) throw new Error(`${label} tree too deep`);
+    const entries = fs.readdirSync(dir, { withFileTypes: true })
+      .sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
+    for (const e of entries) {
+      if (++walked > 4000) throw new Error(`${label} tree too large`);
+      const rel = base ? `${base}/${e.name}` : e.name;
+      const full = path.join(dir, e.name);
+      const st = fs.lstatSync(full);
+      if (st.isSymbolicLink() || (!st.isDirectory() && !st.isFile())) {
+        throw new Error(`not a regular file (symlink/special/missing): ${rel}`);
+      }
+      if (st.isDirectory()) { dirs.push(rel); stack.push({ dir: full, base: rel, depth: depth + 1 }); continue; }
+      if (rel === 'build-manifest.json') continue;
+      const entry = byPath.get(rel);
+      if (!entry) throw new Error(`${label} file list differs from manifest`);
+      if (st.size !== entry.bytes) throw new Error(`size mismatch: ${rel}`);
+      actual.push(rel);
+    }
+  }
+  if (JSON.stringify(actual.sort()) !== JSON.stringify([...expected].sort())) {
+    throw new Error(`${label} file list differs from manifest`);
+  }
+  if (JSON.stringify(dirs.sort()) !== JSON.stringify(expectedDirs)) {
+    throw new Error(`${label} directory list differs from manifest`);
+  }
+  for (const entry of manifest.files) {
+    const full = path.join(out, ...entry.path.split('/'));
+    if (hashFileBounded(full, entry.bytes) !== entry.sha256) throw new Error(`hash mismatch: ${entry.path}`);
+  }
+  if (assertNoQa) {
+    for (const entry of manifest.files) {
+      if (!entry.path.toLowerCase().endsWith('.js')) continue;
+      assertNoQa(entry.path, fs.readFileSync(path.join(out, ...entry.path.split('/')), 'utf8'));
+    }
+  }
+  if (verifySwCache && !verifySwCache(out, expected)) {
+    throw new Error('sw.js cache hash does not match bundle content');
+  }
+  return { total, files: manifest.files.length };
+}
+
+module.exports = { REALISM_EXCLUDE_PREFIXES, REALISM_ONLY_PREFIXES, ALWAYS_EXCLUDE_PREFIXES, EXCLUDE_FILES, ALLOWED_EXTENSIONS, REQUIRED_SHELL_FILES, excluded, forbiddenInBundle, planBundleSource, validateBundleManifest, verifyBundleTree, prepareTmpOut, commitTmpOut, discardTmpOut };

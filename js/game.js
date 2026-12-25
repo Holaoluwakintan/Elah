@@ -3013,7 +3013,8 @@ function bossPatternTrigger(e,phase){
   LOG('boss_pattern',{pattern:pattern.id,action,phase,level:LEVEL});
 }
 function bossPhase(e,phase,name){
-  if(!e||e._phaseShown>=phase)return; if(phase===3&&(e._phaseShown||1)<2)bossPhase(e,2,name); // burst cannot skip phase 2 pattern/multipliers (§64)e._phaseShown=phase;e.speed=(e.speed||3)*(phase===2?1.07:1.12);e.dmg=(e.dmg||10)*(phase===2?1.08:1.14);e._phaseSpeedMult=(e._phaseSpeedMult||1)*(phase===2?1.07:1.12);e._phaseDmgMult=(e._phaseDmgMult||1)*(phase===2?1.08:1.14);bossPatternTrigger(e,phase); // §66 generic bosses read multipliers in updateBoss
+  if(!e||e._phaseShown>=phase)return; if(phase===3&&(e._phaseShown||1)<2)bossPhase(e,2,name); // burst cannot skip phase 2 pattern/multipliers (§64)
+  e._phaseShown=phase;e.speed=(e.speed||3)*(phase===2?1.07:1.12);e.dmg=(e.dmg||10)*(phase===2?1.08:1.14);e._phaseSpeedMult=(e._phaseSpeedMult||1)*(phase===2?1.07:1.12);e._phaseDmgMult=(e._phaseDmgMult||1)*(phase===2?1.08:1.14);bossPatternTrigger(e,phase); // §66 generic bosses read multipliers in updateBoss
   SFX.horn&&SFX.horn();shake(reducedMotion()?.1:.4);flashAt(e.pos.clone().setY(e.pos.y+2.3),3.6,.55,phase===2?0xffd98a:0xff7a40);
   toast(`<b>${tx('boss.phase',(name||e.kind||'BOSS').toUpperCase()+' · PHASE '+phase,{name:(name||e.kind||'BOSS').toUpperCase(),phase})}</b><br><i>${phase===2?tx('boss.phase2Tell','He presses harder — watch the tell.'):tx('boss.phase3Tell','Final fury — dodge, parry, finish him.')}</i>`,3200);
   LOG('boss_phase',{kind:e.kind,phase}); announceSr('announce.bossPhase',{name:name||e.kind||'Boss',phase},true); soundCaption('caption.bossPhase',{name:name||e.kind||'Boss',phase}); soundCaption('caption.horn');
@@ -3696,10 +3697,10 @@ function focusFirstIn(root) {
 }
 // §67 modal inert: topmost dialog only; everything else top-level inert
 // (toast/sr live regions stay live). Restores prior inert on change.
-let _inertSaved=null;
+let _inertSaved=null,_portraitCoverReady=false;
 function syncDialogInert(){
   const top=typeof topDialogEl==='function'?topDialogEl():null;
-  if(_inertSaved){for(const [el,v] of _inertSaved)el.inert=v;_inertSaved=null;}
+  if(_inertSaved){for(const [el,v] of _inertSaved)el.inert=v;_inertSaved=null;if(_portraitCoverReady)syncPortraitCover();} // §69 portrait state, not stale saved inert, wins after restore
   if(!top)return;
   _inertSaved=new Map();
   for(const el of document.body.children){
@@ -6985,7 +6986,8 @@ const portraitCoverMq = matchMedia('(orientation: portrait) and (pointer: coarse
 function syncPortraitCover(){
   // §68 covered surfaces leave the tab order; RESUME explains itself.
   const covered=portraitCoverMq.matches;
-  for(const id of ['menu','title','hud','touch']){const el=$(id);if(el&&'inert' in el)el.inert=covered;}
+  const dialogOpen=typeof topDialogEl==='function'&&!!topDialogEl();
+  for(const id of ['menu','title','hud','touch']){const el=$(id);if(el&&'inert' in el)el.inert=covered||dialogOpen;} // §69 dialog inert survives rotation
   const resume=$('btn-resume');
   if(resume){resume.disabled=covered;resume.title=covered?tx('menu.rotate','Turn your phone sideways to play'):'';}
 }
@@ -7367,8 +7369,8 @@ const AQE = {
     } else if (!sun.castShadow && QP[QUALITY].shadow > 0) {
       sun.castShadow = true;
       LOG('aqe_upgrade', { step: 'shadows_on' });
-    } else if (DPR < QP[QUALITY].dpr - 0.01) {
-      DPR = Math.min(QP[QUALITY].dpr, DPR + 0.25);
+    } else if (DPR < Math.min(QP[QUALITY].dpr, window.devicePixelRatio || 1) - 0.01) { // §69 never supersample past the display
+      DPR = Math.min(QP[QUALITY].dpr, window.devicePixelRatio || 1, DPR + 0.25);
       renderer.setPixelRatio(DPR);
       onResize();
       LOG('aqe_upgrade', { step: 'dpr', dpr: DPR });
@@ -8173,7 +8175,7 @@ async function boot() {
   const tmp = [new Actor('phil'), new Actor('captain'), new Actor('goliath', 2.25), new Actor('archer'), new Actor('shield'), new Actor(LEVEL === 2 ? 'david' : 'samson'), new Actor('servant'), new Actor('phil', 1, 'e_phil'), new Actor('captive', 1, 'lot')].concat(LEVEL === 4 ? [new Actor('benaiah', 1), new Actor('goliath', 1.75, 'egypt'), new Actor('phil', 1, 'm_phil'), new Actor('captain', 1.2, 'lionman')] : LEVEL === 5 ? [new Actor('barak', 1), new Actor('phil', 1, 'k_phil'), new Actor('captain', 1, 'k_captain'), new Actor('servant', 1, 'isr_ally'), new Actor('moses', 1, 'deborah')] : LEVEL === 6 ? [new Actor('barak', 1.04, 'davidking'), new Actor('barak', 1, 'adino'), new Actor('servant', 1, 'eleazar'), new Actor('servant', 1, 'shammah'), new Actor('servant', 1, 'adino')] : []); tmp.forEach((a, i) => a.pos.set(i * 3, -50, 0));
   renderer.compile(scene, camera); renderer.render(scene, camera); tmp.forEach(a => a.remove());
   $('ltext').textContent = 'Ready';
-  show('loading', false); show((LQO || BOT) && !BOT_MENU ? 'title' : 'menu'); G.phase = 'title'; document.documentElement.dataset.elahBooted='1'; // §68 boot watchdog (js/pwa.js)
+  show('loading', false); show((LQO || BOT) && !BOT_MENU ? 'title' : 'menu'); G.phase = 'title'; document.documentElement.dataset.elahBooted='1';document.getElementById('elah-boot-recovery')?.remove(); // §69 late boot removes watchdog bar
   setLevelUI(); renderTitle(); renderMenu();
   maybeFlashWarning();
   requestAnimationFrame(frame);
@@ -8502,7 +8504,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) lifec
 // Rotating to portrait covers the game with the rotate prompt and
 // clicking into another window takes the keyboard: pause like hiding.
 const pauseForCover = () => { if (!BOT && (G.phase === 'play' || G.phase === 'adullam')) togglePause(true); };
-if (portraitCoverMq.addEventListener) portraitCoverMq.addEventListener('change', e => { syncPortraitCover(); if (e.matches) pauseForCover(); }); syncPortraitCover();
+if (portraitCoverMq.addEventListener) portraitCoverMq.addEventListener('change', e => { syncPortraitCover(); if (e.matches) pauseForCover(); }); syncPortraitCover();_portraitCoverReady=true;
 addEventListener('blur', pauseForCover);
 addEventListener('pagehide', lifecycleHide);
 addEventListener('pageshow', lifecycleShow); // bfcache restore resumes audio clock

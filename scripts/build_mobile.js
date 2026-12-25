@@ -42,7 +42,6 @@ const DIRS = ['js', 'audio', 'assets', 'vendor'];
 
 if (process.argv.includes('--check')) {
   const manifestPath = path.join(WWW, 'build-manifest.json');
-  let bad = 0;
   let manifest;
   try {
     const st = fs.lstatSync(manifestPath);
@@ -50,42 +49,9 @@ if (process.argv.includes('--check')) {
     if (st.size > 1024 * 1024) throw new Error('manifest exceeds the 1 MiB manifest cap');
     manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
   } catch (e) { console.error(`✗ www/build-manifest.json unusable: ${e.message}`); process.exit(1); }
-  if (manifest.qaStripped !== true) { console.error('✗ www is not QA-stripped (dev-qa build?)'); bad++; }
-  const expected = (manifest.files || []).map(f => f.path);
-  const seen = new Set(), seenNorm = new Set();
-  for (const rel of expected) {
-    const key = typeof rel === 'string' ? rel.normalize('NFC').toLowerCase() : '';
-    if (typeof rel !== 'string' || !rel || rel.startsWith('/') || rel.includes('\\') || rel.split('/').includes('..') || seen.has(rel) || seenNorm.has(key)) { console.error(`✗ unsafe/duplicate manifest path: ${rel}`); bad++; }
-    seen.add(rel); seenNorm.add(key);
-  }
-  for (const rel of bundleExclusions.REQUIRED_SHELL_FILES) if (!seen.has(rel)) { console.error(`✗ required shell file missing: ${rel}`); bad++; }
-  for (const f of manifest.files || []) if (bundleExclusions.REQUIRED_SHELL_FILES.includes(f.path) && !(f.bytes > 0)) { console.error(`✗ required shell file is empty: ${f.path}`); bad++; }
-  const actual = [], dirs = [];
-  (function walk(dir, base = '') {
-    for (const e of fs.readdirSync(dir, { withFileTypes: true }).sort((a,b)=>a.name<b.name?-1:a.name>b.name?1:0)) {
-      const rel = base ? `${base}/${e.name}` : e.name, full = path.join(dir, e.name), st = fs.lstatSync(full);
-      if (st.isSymbolicLink() || (!st.isDirectory() && !st.isFile())) { console.error(`✗ symlink/special in www: ${rel}`); bad++; continue; }
-      if (st.isDirectory()) { dirs.push(rel); walk(full, rel); }
-      else if (rel !== 'build-manifest.json') actual.push(rel);
-    }
-  })(WWW);
-  const expectedDirs = [...new Set(expected.flatMap(rel => rel.split('/').slice(0,-1).map((_,i)=>rel.split('/').slice(0,i+1).join('/'))))].sort();
-  if (JSON.stringify(actual.sort()) !== JSON.stringify([...expected].sort())) { console.error('✗ www file list differs from manifest'); bad++; }
-  if (JSON.stringify(dirs.sort()) !== JSON.stringify(expectedDirs)) { console.error('✗ www directory list differs from manifest'); bad++; }
-  let total = 0;
-  for (const f of manifest.files || []) {
-    total += f.bytes || 0;
-    const p = path.join(WWW, f.path); let st = null; try { st = fs.lstatSync(p); } catch {}
-    if (!st || st.isSymbolicLink() || !st.isFile()) { console.error(`✗ not a regular file: ${f.path}`); bad++; continue; }
-    if (bundleExclusions.forbiddenInBundle(f.path)) { console.error(`✗ forbidden file: ${f.path}`); bad++; }
-    if (st.size !== f.bytes) { console.error(`✗ size mismatch: ${f.path}`); bad++; continue; }
-    if (crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex') !== f.sha256) { console.error(`✗ hash mismatch: ${f.path}`); bad++; }
-    if (f.path.toLowerCase().replace(/[. ]+$/,'').endsWith('.js')) { try { assertNoQa(f.path, fs.readFileSync(p, 'utf8')); } catch (e) { console.error(`✗ ${e.message}`); bad++; } }
-  }
-  try { if (!verifySwCache(WWW)) { console.error('✗ sw.js cache hash does not match bundle content'); bad++; } } catch { bad++; }
-  if (manifest.totalBytes !== total) { console.error('✗ manifest totalBytes mismatch'); bad++; }
-  if ((manifest.files||[]).length > 2000 || total > 64*1024*1024) { console.error('✗ bundle exceeds server snapshot caps (2000 files / 64 MiB)'); bad++; } // §63
-  if (bad) process.exit(1);
+  try {
+    bundleExclusions.verifyBundleTree(WWW, manifest, { label: 'www', assertNoQa, verifySwCache });
+  } catch (e) { console.error(`✗ ${e.message}`); process.exit(1); }
   console.log(`✓ www verified: ${manifest.files.length} files, ${(manifest.totalBytes / 1048576).toFixed(2)} MiB, version ${manifest.version}`);
   process.exit(0);
 }

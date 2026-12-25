@@ -2009,3 +2009,34 @@ code, not a public-online launch.
   review, human/device/SR/balance, history, online launch. Online
   hidden/disabled; nothing merged, deployed, signed, submitted, spent or
   contacted. Evidence bot/headless/synthetic only.
+
+### §69 — audit batch: boss phases/portrait/watchdog/AQE, bundle --check caps (2026-12-25)
+- Gameplay: bossPhase body was comment-swallowed since §64 (multipliers
+  and bossPatternTrigger never executed, phase presentation re-fired
+  per hit); fixed with a behavioural extraction test (burst runs phase
+  2 then 3 exactly once, later hits fire neither).
+- Client/accessibility/PWA: portrait-cover and dialog inert systems
+  agree (restore re-applies portrait state; rotation under a dialog
+  keeps surfaces inert), so resume after rotating back no longer
+  leaves HUD/touch/menu permanently inert; late boot removes the
+  §68 watchdog recovery bar; AQE upgrade caps at device pixel ratio
+  (no supersampling heat/battery cost).
+- Hidden-online/builders: shared verifyBundleTree validates manifest
+  schema/caps (2000 files / 64 MiB / 200-char paths / safe bytes / SHA)
+  before walking or reading, bounded iterative tree walk, extra or
+  oversized actual files rejected from lstat, streamed hashing, SW
+  cache verified from the verified manifest list only; mobile no
+  longer reads outside the bundle on unsafe paths. Moderation dev
+  manual sanction buttons fixed (sanctionMinutes scope); WS session
+  expiry enforced per message; server bundle traversal bounded
+  (4000 entries / depth 32). Perf/asset ceilings measured +100B.
+- Deferred (named): remaining English gameplay toasts/dmgText and
+  settings/menu summaries in Yorùbá mode (native-reviewed draft
+  batch, not rushed), report-queue prioritisation, nonce-cap
+  exhaustion, subpath/hosting, Adullam arena override, static
+  compression precompute.
+- Still delight/human: hosting/multi-instance, character commission/
+  refs and Deborah interpretation, P0-6, Android/signing/store,
+  Yorùbá native review, human/device/SR/balance, history, online
+  launch. Online hidden/disabled; nothing merged, deployed, signed,
+  submitted, spent or contacted. Evidence bot/headless/synthetic only.

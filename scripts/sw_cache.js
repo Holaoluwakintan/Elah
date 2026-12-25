@@ -45,7 +45,7 @@ function stampSwCache(outDir) {
   return digest;
 }
 
-function verifySwCache(outDir) {
+function verifySwCache(outDir, manifestPaths = null) {
   const swPath = path.join(outDir, 'sw.js');
   const source = fs.readFileSync(swPath, 'utf8');
   const m = source.match(/elah-([a-f0-9]{12})/) || source.match(/CACHE[^=]*=\s*['"][^'"]*?([a-f0-9]{12})/);
@@ -53,14 +53,24 @@ function verifySwCache(outDir) {
   const unstamped = source.replaceAll(m[1], TOKEN);
   const hash = crypto.createHash('sha256');
   hash.update('sw.js').update('\0').update(unstamped).update('\0');
-  const walk = (dir, base = '') => {
-    for (const e of fs.readdirSync(dir, { withFileTypes: true }).sort((a,b)=>a.name<b.name?-1:a.name>b.name?1:0)) {
-      const rel = base ? `${base}/${e.name}` : e.name;
-      if (e.isDirectory()) walk(path.join(dir,e.name), rel);
-      else if (e.isFile() && rel !== 'sw.js' && rel !== 'build-manifest.json') hash.update(rel).update('\0').update(fs.readFileSync(path.join(dir,e.name))).update('\0');
+  if (Array.isArray(manifestPaths)) {
+    // §69 verified-manifest mode: read only listed files (sizes already
+    // cap-checked by the caller), never walk/read extra tree content.
+    const dfs=(x,y)=>{const a=x.split('/'),b=y.split('/');for(let i=0;i<Math.min(a.length,b.length);i++){if(a[i]!==b[i])return a[i]<b[i]?-1:1;}return a.length-b.length;};
+    for (const rel of [...manifestPaths].sort(dfs)) {
+      if (rel === 'sw.js' || rel === 'build-manifest.json') continue;
+      hash.update(rel).update('\0').update(fs.readFileSync(path.join(outDir, ...rel.split('/')))).update('\0');
     }
-  };
-  walk(outDir);
+  } else {
+    const walk = (dir, base = '') => {
+      for (const e of fs.readdirSync(dir, { withFileTypes: true }).sort((a,b)=>a.name<b.name?-1:a.name>b.name?1:0)) {
+        const rel = base ? `${base}/${e.name}` : e.name;
+        if (e.isDirectory()) walk(path.join(dir,e.name), rel);
+        else if (e.isFile() && rel !== 'sw.js' && rel !== 'build-manifest.json') hash.update(rel).update('\0').update(fs.readFileSync(path.join(dir,e.name))).update('\0');
+      }
+    };
+    walk(outDir);
+  }
   return hash.digest('hex').slice(0,12) === m[1];
 }
 module.exports = { TOKEN, precachePaths, stampSwCache, verifySwCache };

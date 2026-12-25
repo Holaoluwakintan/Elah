@@ -991,8 +991,8 @@ test('§53 Daniel non-combat, display levels, labels, teardown, endless', () => 
   assert.match(server, /ejectBlockedPlayers\(room\);/);
   assert.match(server, /function eraseOriginAllowed/);
   assert.match(server, /st\.size !== entry\.bytes/);
-  const buildWeb = fs.readFileSync(new URL('../scripts/build_web.js', import.meta.url), 'utf8');
-  assert.ok(buildWeb.indexOf('st.size !== f.bytes') < buildWeb.indexOf('sha256(p) !== f.sha256'), 'size checked before hash');
+  const bundleExclusions = fs.readFileSync(new URL('../scripts/bundle_exclusions.js', import.meta.url), 'utf8');
+  assert.ok(bundleExclusions.indexOf('st.size !== entry.bytes') < bundleExclusions.indexOf('hashFileBounded(full'), 'size checked before hash (§69 shared verifier)');
 });
 
 
@@ -1332,4 +1332,35 @@ test('§66 challenge canonicalisation, season count, shrine/boss/panel/recovery 
   assert.match(game, /alertdialog/); assert.match(game, /_covenantRender/);
   assert.match(game, /_relicRender/); assert.match(game, /_upgradeRender/);
   assert.match(game, /finishedChapterCount\(SAVE\.done/);
+});
+
+test('§69 boss phases execute once; portrait inert, watchdog, AQE DPR', () => {
+  const game = fs.readFileSync(new URL('../js/game.js', import.meta.url), 'utf8');
+  // Behavioural: extract bossPhase and drive it with stubs. The §64
+  // comment once swallowed the whole executable body on its line.
+  const start = game.indexOf('function bossPhase(e,phase,name){');
+  const end = game.indexOf('function bossIntro(e,name){', start);
+  assert.ok(start > 0 && end > start);
+  const patterns = [], logs = [];
+  const bossPhase = new Function('bossPatternTrigger','SFX','shake','reducedMotion','flashAt','toast','tx','LOG','announceSr','soundCaption',
+    game.slice(start, end) + '; return bossPhase;')(
+    (e, phase) => patterns.push(phase), {}, () => {}, () => true, () => {}, () => {},
+    (k, fallback) => fallback, (type, data) => logs.push([type, data.phase]), () => {}, () => {});
+  const boss = { kind: 'champion', speed: 3, dmg: 10, pos: { y: 0, clone() { return { setY() { return this; } }; } } };
+  bossPhase(boss, 3, 'Champion'); // burst: phase 2 then 3, exactly once each
+  assert.equal(boss._phaseShown, 3);
+  assert.deepEqual(patterns, [2, 3]);
+  assert.deepEqual(logs, [['boss_phase', 2], ['boss_phase', 3]]);
+  assert.ok(Math.abs(boss.speed - 3 * 1.07 * 1.12) < 1e-9);
+  assert.ok(Math.abs(boss.dmg - 10 * 1.08 * 1.14) < 1e-9);
+  assert.ok(Math.abs(boss._phaseSpeedMult - 1.07 * 1.12) < 1e-9);
+  bossPhase(boss, 3, 'Champion'); bossPhase(boss, 2, 'Champion'); // later hits: no re-fire
+  assert.deepEqual(patterns, [2, 3]); assert.equal(logs.length, 2);
+  // Portrait/dialog inert agreement + late-boot watchdog removal + AQE cap.
+  assert.match(game, /if\(_portraitCoverReady\)syncPortraitCover\(\);/);
+  assert.match(game, /el\.inert=covered\|\|dialogOpen/);
+  assert.match(game, /getElementById\('elah-boot-recovery'\)\?\.remove\(\)/);
+  assert.match(game, /DPR < Math\.min\(QP\[QUALITY\]\.dpr, window\.devicePixelRatio \|\| 1\) - 0\.01/);
+  const mod = fs.readFileSync(new URL('../js/moderation-dev.js', import.meta.url), 'utf8');
+  assert.ok(mod.indexOf('function sanctionMinutes') < mod.indexOf('function render()'), 'manual sanction handler can reach sanctionMinutes');
 });

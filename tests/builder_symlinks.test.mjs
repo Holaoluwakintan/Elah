@@ -441,3 +441,52 @@ test('§64 bundle path length cap matches server; manifest size asserted at buil
     assert.match(src, /manifestText[\s\S]*1024 \* 1024/, script);
   }
 });
+
+test('§69 bundle --check caps/schema before reads; no outside-bundle read', () => {
+  for (const script of ['build_web.js', 'build_mobile.js']) {
+    const fx = makeFixture();
+    try {
+      assert.equal(runBuilder(script, fx).status, 0, script);
+      const manifestPath = path.join(fx.out, 'build-manifest.json');
+      const good = fs.readFileSync(manifestPath, 'utf8');
+      const writeManifest = m => fs.writeFileSync(manifestPath, JSON.stringify(m));
+      // Extra sparse file not in manifest: refused from lstat/list alone,
+      // never read for the SW cache hash.
+      const extra = path.join(fx.out, 'extra.bin');
+      fs.writeFileSync(extra, ''); fs.truncateSync(extra, 512 * 1024 * 1024);
+      let check = runBuilder(script, fx, ['--check']);
+      assert.notEqual(check.status, 0, script);
+      assert.match(check.stderr + check.stdout, /file list differs from manifest/, script);
+      assert.doesNotMatch(check.stderr + check.stdout, /cache hash does not match/, script);
+      fs.rmSync(extra);
+      // Unsafe outside path: refused as unsafe, outside JS never scanned.
+      fs.writeFileSync(path.join(fx.outside, 'secret.js'), 'window.__elah = {};');
+      const escapeManifest = JSON.parse(good);
+      const crypto = createRequire(import.meta.url)('node:crypto');
+      const outsideBody = fs.readFileSync(path.join(fx.outside, 'secret.js'));
+      escapeManifest.files.push({ path: '../outside/secret.js', bytes: outsideBody.length,
+        sha256: crypto.createHash('sha256').update(outsideBody).digest('hex') });
+      escapeManifest.totalBytes += outsideBody.length;
+      writeManifest(escapeManifest);
+      check = runBuilder(script, fx, ['--check']);
+      assert.notEqual(check.status, 0, script);
+      assert.match(check.stderr + check.stdout, /unsafe\/duplicate manifest path/, script);
+      assert.doesNotMatch(check.stderr + check.stdout, /strip_qa|__elah/, script);
+      // Schema/cap refusals are clean, no stack traces.
+      for (const bad of [
+        { qaStripped: true, totalBytes: 0, files: [null] },
+        { qaStripped: true, totalBytes: 0, files: 'nope' },
+        { qaStripped: true, totalBytes: 1, files: [{ path: 'js/' + 'a'.repeat(210) + '.js', bytes: 1, sha256: '0'.repeat(64) }] },
+        { qaStripped: true, totalBytes: 64 * 1024 * 1024 + 1,
+          files: [{ path: 'index.html', bytes: 64 * 1024 * 1024 + 1, sha256: '0'.repeat(64) }] },
+      ]) {
+        writeManifest(bad);
+        check = runBuilder(script, fx, ['--check']);
+        assert.notEqual(check.status, 0, script);
+        assert.doesNotMatch(check.stderr + check.stdout, /TypeError|at Object|node:internal/, script);
+      }
+      fs.writeFileSync(manifestPath, good);
+      assert.equal(runBuilder(script, fx, ['--check']).status, 0, script);
+    } finally { cleanup(fx); }
+  }
+});

@@ -868,6 +868,7 @@ test('§58 nonce cap refuses instead of evicting; IPv6 /64 sub-limits; uppercase
   const server = fs.readFileSync(new URL('../server.js', import.meta.url), 'utf8');
   assert.match(server, /sessionExp: session\.exp/);
   assert.match(server, /t >= client\.sessionExp/);
+  assert.match(server, /function handleWsMessage[\s\S]*?now\(\) >= client\.sessionExp/, '§69 WS expiry per message');
   for (const route of ['session', 'board', 'runs', 'score']) {
     assert.ok(server.includes('`' + route + ':${abuseIpKey(ip)}`'), route);
   }
