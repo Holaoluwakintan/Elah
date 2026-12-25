@@ -64,12 +64,14 @@ const MIME = {
   '.ogg': 'audio/ogg',
   '.wav': 'audio/wav',
   '.woff2': 'font/woff2',
+  '.txt': 'text/plain; charset=utf-8', // §75 builder parity (credits.txt)
+  '.ico': 'image/x-icon', // §75 builder parity (favicon.ico)
 };
 // Only these root files and directories may ever be served.
 const STATIC_ROOT_FILES = new Set([
   'index.html', 'realism.html', 'credits.html', 'style.css', 'realism.css',
   'dev-arena.html', 'realism-replacement.html', 'moderation-dev.html', 'moderation-dev.css', 'character-compare.html',
-  'sw.js', 'manifest.webmanifest', 'icon.svg', 'og.jpg',
+  'sw.js', 'manifest.webmanifest', 'icon.svg', 'og.jpg', 'credits.txt', 'favicon.ico',
 ]);
 const STATIC_DIRS = new Set(['js', 'assets', 'audio', 'vendor']);
 // Required public shell, identical to REQUIRED_SHELL_FILES in
@@ -315,7 +317,7 @@ function createElahServer(options = {}) {
           if (/<base\b(?:[^>"']|"[^"]*"|'[^']*')*?\bhref\s*=\s*['"]?\s*[a-z][a-z0-9+.-]*:/i.test(htmlNorm)) return null;
           if (rel !== 'js/game.js' && rel !== 'js/features.js' && js.includes('URLSearchParams')) return null; // §66
           if (rel === 'js/game.js' && !["for (const k of ['q','challenge','nomusic','intro'])", 'const BOT = false;', 'const QA_SPEED = 1;', 'const BOT_MENU = false;', 'const QA_RENDER = 1;', 'const HD = 0;', 'const LQ = null,', 'const SHOT_X = 1;'].every(x => js.includes(x))) return null;
-          if (rel === 'js/features.js' && !['const params = new URLSearchParams();', 'const devOnline = false;', 'proceduralArena: false,', 'realismPreview: false,'].every(x => js.includes(x))) return null;
+          if (rel === 'js/features.js' && !['const params = new URLSearchParams();', 'const devOnline = false;', 'online: devOnline,', 'multiplayer: devOnline,', 'leaderboard: devOnline,', 'proceduralArena: false,', 'realismPreview: false,'].every(x => js.includes(x))) return null; // §75 field wiring parity
         }
         snapshot.set(rel, { data, sha256: entry.sha256 });
       }
@@ -898,7 +900,7 @@ function createElahServer(options = {}) {
         // end < start: invalid, ignore the header entirely
       } else {
         const suffix = parseInt(m[2], 10);
-        if (suffix > 0) range = { start: Math.max(0, size - suffix), end: size - 1 };
+        if (suffix > 0) range = size === 0 ? 'unsatisfiable' : { start: Math.max(0, size - suffix), end: size - 1 }; // §75 no bytes 0--1/0
         // suffix 0: invalid, ignore
       }
     }
@@ -2145,12 +2147,14 @@ function createElahServer(options = {}) {
     // frame in 1-byte chunks copied ~128MiB quadratically. Header peek
     // copies at most 10 bytes; a complete frame is concatenated once.
     let chunks = [];
+    let chunkHead = 0; // §75 head index: shift() per 1-byte chunk was quadratic again
     let bufferedBytes = 0;
     const peekBytes = (n) => {
       const out = Buffer.alloc(Math.min(n, bufferedBytes));
       let off = 0;
-      for (const c of chunks) {
+      for (let i = chunkHead; i < chunks.length; i++) {
         if (off >= out.length) break;
+        const c = chunks[i];
         const take = Math.min(c.length, out.length - off);
         c.copy(out, off, 0, take); off += take;
       }
@@ -2160,10 +2164,11 @@ function createElahServer(options = {}) {
       const parts = [];
       let need = n;
       while (need > 0) {
-        const c = chunks[0];
-        if (c.length <= need) { parts.push(c); chunks.shift(); bufferedBytes -= c.length; need -= c.length; }
-        else { parts.push(c.subarray(0, need)); chunks[0] = c.subarray(need); bufferedBytes -= need; need = 0; }
+        const c = chunks[chunkHead];
+        if (c.length <= need) { parts.push(c); chunkHead++; bufferedBytes -= c.length; need -= c.length; }
+        else { parts.push(c.subarray(0, need)); chunks[chunkHead] = c.subarray(need); bufferedBytes -= need; need = 0; }
       }
+      if (chunkHead > 1024 && chunkHead * 2 >= chunks.length) { chunks = chunks.slice(chunkHead); chunkHead = 0; }
       return parts.length === 1 ? parts[0] : Buffer.concat(parts, n);
     };
     let fragments = [];

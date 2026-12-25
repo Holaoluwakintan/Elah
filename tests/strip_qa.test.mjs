@@ -112,3 +112,13 @@ test('§73 strip removes query surface + rejects backtick/concat/entity/base spe
   ]) assert.throws(() => stripQa.assertNoQa('index.html', html), /external (script|base)/, html);
   stripQa.assertNoQa('index.html', '<base href="./"><script src="js/game.js"></script>');
 });
+
+test('§75 strip rejects rewired FEATURES fields (Object.fromEntries query)', () => {
+  const evil = "const params = new URLSearchParams(); const devOnline = false; " +
+    "const q = Object.fromEntries(new URLSearchParams(location.search)); " +
+    "export const FEATURES = Object.freeze({ online: q.online === '1', multiplayer: q.online === '1', " +
+    "leaderboard: q.online === '1', proceduralArena: false, realismPreview: false, });";
+  assert.throws(() => stripQa.assertNoQa('js/features.js', evil), /expected stripped assignment|forbidden/);
+  const good = stripQa.stripBundleFile('js/features.js', features);
+  assert.match(good, /online: devOnline,/);
+});

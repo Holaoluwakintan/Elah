@@ -251,7 +251,7 @@ body.post:not(.vision):not(.dark) #vignette{background:none}
 
 /* Multiplayer Realm Overlays & HUD */
 #mp-modal {
-  position: fixed; inset: 0; z-index: 100;
+  position: fixed; inset: 0; z-index: 49; /* §75 below #rotate (50) so portrait cover paints over it */
   display: flex; align-items: center; justify-content: center;
   background: radial-gradient(ellipse at center, rgba(30, 18, 6, 0.85), rgba(6, 3, 1, 0.96));
   backdrop-filter: blur(8px);
@@ -569,7 +569,7 @@ body.post:not(.vision):not(.dark) #vignette{background:none}
 
 
 /* ── Pillar 5: Season War Bonds Live-Ops Modal ── */
-#liveops-modal { background: rgba(8, 12, 18, 0.94); backdrop-filter: blur(16px); z-index: 120; display: none; align-items: center; justify-content: center; }
+#liveops-modal { background: rgba(8, 12, 18, 0.94); backdrop-filter: blur(16px); z-index: 49; /* §75 below #rotate (50): inert panel must not paint over the rotate prompt */ display: none; align-items: center; justify-content: center; }
 #liveops-modal.show { display: flex; }
 .lo-box { width: 92%; max-width: 620px; max-height: 88vh; overflow-y: auto; background: linear-gradient(180deg, #182230, #0c121a); border: 1px solid #3a526c; border-radius: 12px; padding: 24px; box-shadow: 0 16px 48px rgba(0,0,0,0.85); color: #e8eaec; font-family: inherit; }
 .lo-verse { font-style: italic; color: #a4b8cc; font-size: 0.85rem; line-height: 1.4; margin-bottom: 16px; border-left: 3px solid #ffd700; padding-left: 10px; }
@@ -1245,3 +1245,18 @@ body.subs-large #prompt{font-size:calc(clamp(16px,3.2vw,26px)*var(--text-scale)*
    and keep the dismiss target at 44px. */
 body.elah-banner-open #menu, body.elah-banner-open #title { padding-bottom: 96px; }
 .pwa-banner button { min-width: 44px; min-height: 44px; }
+
+/* §75 level-select cards at phone-landscape heights: cap the art and
+   shrink the text stack so LEVEL/name/place/lock stay inside the card
+   instead of clipping to art + arc chip (844x390, 640x360, banner up). */
+@media (max-height:520px){
+  #title .tsel{flex:0 1 auto;min-height:0}
+  .lvc{display:flex;flex-direction:column}
+  .lvc .art{flex:0 1 auto;min-height:28px;max-height:34%;margin-bottom:3px}
+  .lvc-arc{font-size:7.5px;margin-bottom:1px}
+  .lvc span{font-size:12px;line-height:1.15}
+  .lvc i{font-size:9.5px;line-height:1.15}
+  #title .ttl{font-size:clamp(15px,2.6vw,22px)}
+  #title .back{width:34px;height:34px}
+  #title #btn-start{margin:2px;padding:8px 26px}
+}

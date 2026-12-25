@@ -25,7 +25,7 @@ function makeBundle(t, { qaStripped = true, gameJs = "for (const k of ['q','chal
   const files = {
     'index.html': '<!doctype html><title>ELAH fixture</title>',
     'js/game.js': gameJs,
-    'js/features.js': 'const params = new URLSearchParams(); const devOnline = false; const F={proceduralArena: false, realismPreview: false,}; // stripped\n',
+    'js/features.js': 'const params = new URLSearchParams(); const devOnline = false; const F={online: devOnline, multiplayer: devOnline, leaderboard: devOnline, proceduralArena: false, realismPreview: false,}; // stripped\n',
     'sw.js': 'const CACHE_BASE = "elah-__ELAH_CACHE_HASH__-fixture";\nconst PRECACHE = [];\nconst PRECACHE_OPTIONAL = [];\n',
   };
   // Full required shell (parity with build_web --check): placeholders
@@ -1183,4 +1183,23 @@ test('§73 nonce cap covers sustained budget; server QA parity + preview atomici
   const previewDoc = fs.readFileSync(new URL('../docs/PREVIEW-PACKAGE.md', import.meta.url), 'utf8');
   for (const name of ['README-FIRST.md','BETA-INVITE-RECRUITMENT.md','BETA-FEEDBACK-TRIAGE.md','PLAY-LISTING-FINAL-DRAFT.md','ANDROID-VERSION-PACKAGE-DECISION.md'])
     assert.ok(previewDoc.includes(name), name);
+});
+
+test('§75 favicon/credits parity and empty-file range', async t => {
+  const ctx = await startApp(t, { staticDir: makeBundle(t, { extraFiles: {
+    'favicon.ico': 'ICO', 'credits.txt': 'credits', 'assets/empty.png': '',
+  } }) });
+  let r = await fetch(ctx.base + '/favicon.ico');
+  assert.equal(r.status, 200, 'favicon bundle verifies and serves');
+  assert.match(r.headers.get('content-type') || '', /image\/x-icon/);
+  await r.arrayBuffer();
+  r = await fetch(ctx.base + '/credits.txt');
+  assert.equal(r.status, 200);
+  assert.equal(await r.text(), 'credits');
+  for (const range of ['bytes=-5', 'bytes=0-']) {
+    r = await fetch(ctx.base + '/assets/empty.png', { headers: { Range: range } });
+    assert.equal(r.status, 416, range + ' on empty file is unsatisfiable');
+    assert.equal(r.headers.get('content-range'), 'bytes */0');
+    await r.arrayBuffer();
+  }
 });

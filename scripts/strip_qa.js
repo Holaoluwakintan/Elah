@@ -158,7 +158,10 @@ function assertNoQa(label, src) {
     }
   }
   if (rel === 'js/features.js') {
-    for (const exact of ['const params = new URLSearchParams();', 'const devOnline = false;', 'proceduralArena: false,', 'realismPreview: false,']) {
+    // §75 exact field wiring too: a second query read (e.g.
+    // Object.fromEntries(new URLSearchParams(location.search))) must not
+    // rewire online/multiplayer/leaderboard past the stripped devOnline.
+    for (const exact of ['const params = new URLSearchParams();', 'const devOnline = false;', 'online: devOnline,', 'multiplayer: devOnline,', 'leaderboard: devOnline,', 'proceduralArena: false,', 'realismPreview: false,']) {
       if (!src.includes(exact)) throw new Error(`strip_qa: expected stripped assignment ${exact} in ${label}`);
     }
   }

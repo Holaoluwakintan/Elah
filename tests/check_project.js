@@ -265,7 +265,7 @@ check('boss body cylinder ends below head (forehead stone can land)',
   /p\.y < e\.pos\.y \+ 1\.45 \* e\.scale/.test(gameJs));
 check('waveCleared cannot softlock on emptied enemy array (Mighty Men wave 2)',
   /G\.waveSpawned = w\.list\.length/.test(gameJs)
-  && /return \(G\.waveSpawned \|\| 0\) > 0 && G\.enemies\.every/.test(gameJs)
+  && /return \(G\.waveSpawned \|\| 0\) > 0 &&\s*G\.enemies\.every[\s\S]*?spoils\.every\(s => !s\.live \|\| s\.t > 6\) &&\s*captivesLeft\(\) === 0;/.test(gameJs) // §75 conditions not comment-swallowed
   && !/function waveCleared\(\) \{ return G\.enemies\.length > 0/.test(gameJs));
 // Strict locking (delight, 2026-12-22): finish a level to open the next.
 check('strict locking: no PLAY PREVIEW entry for locked levels',

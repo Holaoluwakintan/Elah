@@ -543,6 +543,8 @@ const en = {
   'leaderboard.empty': 'No warriors recorded yet. Be the first!',
   'leaderboard.unavailable': 'Chronicles unavailable — the server must be running locally.',
   'leaderboard.kills': '{count} kills',
+  'toast.dustFalls': 'Dust falls from the broken wall.',
+  'toast.reconnectingMp': 'Reconnecting multiplayer…',
 
   // ---- level cards (state words; {name}/{place} stay proper nouns) ----
   // Composed in game.js levelCardState() as
@@ -1322,6 +1324,8 @@ const yo = {
   'leaderboard.empty': 'Kò sí akíkanjú tí a kọ sílẹ̀ síbẹ̀. Jẹ́ ẹni àkọ́kọ́!',
   'leaderboard.unavailable': 'Ìtàn náà kò sí ní ìsinsìnyí — server náà gbọ́dọ̀ máa ṣiṣẹ́ níbí.',
   'leaderboard.kills': 'ọ̀tá {count} tí a ṣẹ́gun',
+  'toast.dustFalls': 'Erùpẹ̀ ń já bọ́ láti ògiri tí ó ti wó.',
+  'toast.reconnectingMp': 'A ń tún so pọ̀ mọ́ eré ẹgbẹ́…',
 
   // DRAFT Yorùbá level-card state words — delight / native-speaker
   // review required (see docs/YORUBA-REVIEW.md, level-card section).

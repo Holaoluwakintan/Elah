@@ -24,7 +24,7 @@ speaker / pastor / hymn-Bible wording check. Watch diacritics (tone
 marks and underdots ẹ ọ ṣ change meaning), loanwords, and Bible/hymn
 phrasing delight wants echoed.
 
-## All 778 keys
+## All 780 keys
 
 | Key | English | Yorùbá (draft) | Delight decision |
 |---|---|---|---|
@@ -740,6 +740,7 @@ phrasing delight wants echoed.
 | `toast.controllerDisconnectedPaused` | 🎮 CONTROLLER DISCONNECTED — PAUSED | 🎮 ÌDARÍ TI YÀ KÚRÒ — Ó DÚRÓ |  |
 | `toast.controllerReady` | 🎮 {name} READY | 🎮 {name} TI ṢETÁN |  |
 | `toast.difficulty` | Difficulty: {label} | Ìṣòro: {label} |  |
+| `toast.dustFalls` | Dust falls from the broken wall. | Erùpẹ̀ ń já bọ́ láti ògiri tí ó ti wó. |  |
 | `toast.escapeCaught` | They have you! <b>Roll</b> out of their hands, or <b>hide</b> beside a rock. | Wọ́n ti mú ọ! <b>Yípo</b> jáde nínú ọwọ́ wọn, tàbí <b>farapamọ́</b> lẹ́gbẹ̀ẹ́ òkúta. |  |
 | `toast.escapeRun` | <b>RUN!</b> Saul’s soldiers are behind you. Reach the cave of Adullam. | <b>SÁ!</b> Àwọn ọmọ-ogun Saul wà lẹ́yìn rẹ. Dé ihò Adullam. |  |
 | `toast.exportFailed` | Export failed: {error} | Ìkójáde kùnà: {error} |  |
@@ -761,6 +762,7 @@ phrasing delight wants echoed.
 | `toast.prayerRestored` | Prayer: composure restored, arrows turned aside. | Àdúrà: ìfarabalẹ̀ ti padà, a ti yí àwọn ọfà sẹ́gbẹ̀ẹ́. |  |
 | `toast.qualityBloomOff` | ⚡ Quality: bloom disabled for smooth play | ⚡ Dídára: a ti pa ìmọ́lẹ̀ bloom láti jẹ́ kí eré rọrùn |  |
 | `toast.rallied` | Rallied — your companion rises sooner. | Ó ti dìde — ẹlẹgbẹ́ rẹ yóò dìde kíákíá. |  |
+| `toast.reconnectingMp` | Reconnecting multiplayer… | A ń tún so pọ̀ mọ́ eré ẹgbẹ́… |  |
 | `toast.recordCardDownloaded` | Record card downloaded — share it on WhatsApp Status. | Káàdì ìkọsílẹ̀ ti gbà — pín in lórí WhatsApp Status. |  |
 | `toast.recordingClip` | 🎬 Recording 6 seconds of the Last Stand scene… | 🎬 Ń gba ìṣẹ́jú mẹ́fà ti ojú Last Stand sílẹ̀… |  |
 | `toast.samsonRage` | SAMSON RAGE — NEAR DEATH FURY! | ÌBÍNÚ SAMSON — ÌBÍNÚ NÍGBÀ TÍ IKÚ SÚNMỌ́! |  |
@@ -811,7 +813,7 @@ phrasing delight wants echoed.
 
 - **Status: DRAFT — shipped as labelled draft, pending delight /
   native-speaker review. Not approved, not final.**
-- Coverage: all 778 dictionary keys listed above.
+- Coverage: all 780 dictionary keys listed above.
 - Next step: delight corrects/approves each row (or marks rows for a
   second native reviewer); approved wording lands in `js/core/i18n.js`
   in a separate reviewed change, then this sheet is regenerated.

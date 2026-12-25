@@ -574,9 +574,13 @@ async function deletePreserved(entry) {
   try { localStorage.removeItem(entry.key);
     const m = preservedMeta(); delete m[entry.key]; localStorage.setItem(SAVE_PRESERVED_META_KEY, JSON.stringify(m));
   } catch (e) {}
+  let gone = false; try { gone = localStorage.getItem(entry.key) == null; } catch (e) {} // §75 verify before claiming success
   _recoverySig = ''; renderRecovery();
-  toastText(tx('settings.deletedCopy', 'Preserved copy deleted.'), 3000);
-  const next = document.querySelector('#save-recovery-list button') || document.getElementById('save-recovery-summary');
+  toastText(gone ? tx('settings.deletedCopy', 'Preserved copy deleted.') : tx('settings.restoreFailed', 'Restore failed — your current progress was kept unchanged.'), gone ? 3000 : 5000);
+  const summaryEl = document.getElementById('save-recovery-summary');
+  const next = document.querySelector('#save-recovery-list button') ||
+    (summaryEl && summaryEl.offsetParent !== null ? summaryEl : null) ||
+    document.querySelector('#settings button:not([disabled])');
   if (next && document.getElementById('settings')?.classList.contains('show')) next.focus({ preventScroll: true });
 }
 function importSave() {
@@ -3728,6 +3732,7 @@ function show(id, on = true) {
     const returning = DIALOG_IDS.some(d => { const de = $(d); return de && de.classList.contains('show') && _focusReturn[d] && el.contains(_focusReturn[d]); });
     if (!returning) { const play = $('btn-play'); if (play) play.focus({ preventScroll: true }); }
   }
+  if (on && !was && (id === 'title' || DIALOG_IDS.includes(id)) && typeof armBackSentinel === 'function') armBackSentinel(); // §75 menu Back must not strand the next dialog
   if (!DIALOG_IDS.includes(id)) return;
   if (on && !was) {
     if (!_dialogStack.includes(id)) _dialogStack.push(id);
@@ -3762,6 +3767,7 @@ function openHiddenDialog(id) {
   const el = $(id); if (!el) return;
   const was = !el.classList.contains('hidden');
   el.classList.remove('hidden');
+  if (!was && typeof armBackSentinel === 'function') armBackSentinel(); // §75
   if (!was) {
     if (!_dialogStack.includes(id)) _dialogStack.push(id);
     clearGameplayInput(); syncDialogInert(); if(_portraitCoverReady)syncPortraitCover(); // §72 covered dialog inert at once
@@ -5396,7 +5402,14 @@ function waveCleared() {
   // spoils are still ageing (t <= 6), and a length check then softlocks
   // the level forever with every enemy dead (Mighty Men wave 2, reproduced
   // 2026-12-22: 28 kills, 0 enemies, spoils collected, no wave_clear).
-  return (G.waveSpawned || 0) > 0 && G.enemies.every(e => e.routed || (!e.alive && (e.state !== 'dead' || e.dropped || e.escaped || e.gone))) // §72 routed host is broken; visual rout need not delay the next wave && spoils.every(s => !s.live || s.t > 6) && captivesLeft() === 0; // §67 wait undropped corpses
+  // §72 routed host is broken; visual rout need not delay the next wave.
+  // §67 wait for undropped corpses, ageing spoils and freed captives.
+  // (§75: a mid-expression // comment here swallowed the last two
+  // conditions, so Level 3 captives could be left bound.)
+  return (G.waveSpawned || 0) > 0 &&
+    G.enemies.every(e => e.routed || (!e.alive && (e.state !== 'dead' || e.dropped || e.escaped || e.gone))) &&
+    spoils.every(s => !s.live || s.t > 6) &&
+    captivesLeft() === 0;
 }
 async function flow() {
   G.t0 = now(); G.phase = 'cine'; G.seq = 0;
@@ -5531,7 +5544,10 @@ function renderWinSummary(){
   const w=_winSummary;if(!w)return;
   $('wstats').innerHTML = `<span>${tx('win.time','Time')} <b>${Math.floor(w.t / 60)}:${String(w.t % 60).padStart(2, '0')}</b></span><span>${w.level >= 3 ? tx('win.enemies','Enemies') : tx('win.philistines','Philistines')} <b>${w.kills}</b></span>${w.captives !== null ? `<span>${tx('win.captivesFreed','Captives freed')} <b>${w.captives}</b></span>` : ''}${w.caught !== null ? `<span>${tx('win.caught','Caught')} <b>${w.caught}×</b></span>` : ''}<span>${tx('win.upgrades','Upgrades')} <b>${w.ups}</b></span><span>${tx('win.mastery','Mastery')} <b>${'★'.repeat(w.stars)}${'☆'.repeat(3-w.stars)}</b></span>`;
   const B2=growthChapter(w.level); const base = WIN_TXT[w.level] || (B2?{h2:B2.name+' — the LORD gave victory',verse:B2.verse+'<span>'+B2.ref+'</span>',bridge:B2.objective}:WIN_TXT[12]); const W_ = {...base}; const NX=w.nx; W_.tag = tx('menu.levelComplete',`LEVEL ${NUM(w.level)} COMPLETE`,{level:NUM(w.level)}); W_.next = (W_.bridge ? `<div class="wbridge">${W_.bridge}</div>` : '') + (NX ? tx('menu.nextUnlocked',`NEXT: ${ORD(NX).name.toUpperCase()} · Level ${NUM(NX)} is unlocked`,{name:ORD(NX).name.toUpperCase(),level:NUM(NX)}).replace(ORD(NX).name.toUpperCase(),`<b>${ORD(NX).name.toUpperCase()}</b>`) : 'MORE OF THE STORY IS COMING'); W_.btn = NX ? tx('menu.nextLevel',`PLAY LEVEL ${NUM(NX)}`,{level:NUM(NX)}) : tx('menu.levelSelect','LEVEL SELECT'); $('wtag').textContent = W_.tag; $('wh2').textContent = W_.h2; $('wverse').innerHTML = W_.verse; $('wnext').innerHTML = W_.next; $('btn-next').textContent = W_.btn;
-  if (w.adullamCave) { const bAdullam = $('btn-win-adullam'); if (bAdullam) bAdullam.textContent = '🏛️ ' + tx('menu.enterAdullam','ENTER CAVE OF ADULLAM'); }
+  { const bAdullam = $('btn-win-adullam'); if (bAdullam) { // §75 later wins restore ghost/RETURN so focus stays on Next
+    if (w.adullamCave) { bAdullam.classList.remove('ghost'); bAdullam.classList.add('gold'); bAdullam.textContent = '🏛️ ' + tx('menu.enterAdullam','ENTER CAVE OF ADULLAM'); }
+    else { bAdullam.classList.remove('gold'); bAdullam.classList.add('ghost'); bAdullam.textContent = tx('menu.returnAdullam','RETURN TO ADULLAM'); }
+  } }
 }
 function winGame() {
   if (P && P.state==='dead') return;
@@ -7706,7 +7722,7 @@ async function startEndlessHorde(mode='laststand',seed=null,challenge=null,varia
     G.weeklyBossKind=wk?wk.kind:null;G.weeklyModifier=wk?wk.modifier:null;G.weeklyBossName=wk?wk.name:null; }
   G.hordeWave=1;G._skirmishCount=0;window._skirmishT=0;$('boss-wrap').classList.add('hidden');G.kills=0;G.parries=0;G.deaths=0;G.relics=[];G.covenant=G.shrineCovenant||null;G.shrineCovenant=null;G.blessings=[];G.blessingMods={dmg:1,spirit:1,cd:1,parry:0,maxHp:0};G.extracted=false;G.endlessT0=now();G.endlessActive=0;G.t0=now();G.phase='cine';G.spirit=0;G.angelUsed=false;syncAngelIcon();G.angel=null;if(typeof ANGEL!=='undefined'&&ANGEL)ANGEL.obj.visible=false;if(typeof FX!=='undefined'&&FX.pillar){FX.pillar.visible=false;if(FX.pillar.material)FX.pillar.material.opacity=0;}G.slow=1;G.slowT=0;G.hitstop=0;G.boss=null;G.growthBossRef=null;clearDead();clearCaptives();for(const b of (G.extraBosses||[])){b.remove();if(b.marker)scene.remove(b.marker);}G.extraBosses=[];for(const x of spoils){x.live=false;x.count=0;x.m.visible=false;}for(const x of arrows){x.life=0;x.m.visible=false;}for(const x of stones){x.life=0;x.m.visible=false;}prompt('');
   if(!SAVE.growth)SAVE=normalizeSave(SAVE);SAVE.growth.runs++;SESSION.endless++;trackGrowth('endless_start',{mode,seed:G.endlessSeed});
-  G.dailyKey=mode==='daily'?((String(G.endlessSeed).match(/\d{4}-\d{2}-\d{2}/)||[])[0]||dateKey()):null;clearBiomeOverlay();buildWorld(variant.world,true);makeHero();if(P.look!==variant.hero){P.remove();P=new Actor(variant.hero,1.02,variant.hero);P.pos.set(0,0,10);ground(P);P.yaw=Math.PI;P.play('Idle_Loop');}setLevelUI();$('who-name').textContent=mode==='daily'?`DAILY · ${variant.short}`:mode==='weekly'?'WEEKLY BOSS':variant.short;updateHeroArmorVisuals();P.hp=STATS().maxHp;P.state='idle';P.bound=false;P._rage=false;P._rageFx=false;P.parryWindow=0.24;spawnAllies(variant.allies);toast(`<b>${variantName(variant).toUpperCase()}</b><br>${tx('endless.variant.'+variant.id+'.objective',variant.objective)}<br><i>${tx('endless.variant.'+variant.id+'.hazard',variant.hazard)}</i>`,4200);announceSr('announce.objective',{objective:tx('endless.variant.'+variant.id+'.objective',variant.objective)});
+  G.dailyKey=mode==='daily'?((String(G.endlessSeed).match(/\d{4}-\d{2}-\d{2}/)||[])[0]||dateKey()):null;clearBiomeOverlay();buildWorld(variant.world,true);makeHero();if(P.look!==variant.hero){P.remove();P=new Actor(variant.hero,1.02,variant.hero);P.pos.set(0,0,10);ground(P);P.yaw=Math.PI;P.play('Idle_Loop');}setLevelUI();$('who-name').textContent=mode==='daily'?`DAILY · ${variant.short}`:mode==='weekly'?'WEEKLY BOSS':variant.short;updateHeroArmorVisuals();P.hp=STATS().maxHp;P.state='idle';P.bound=false;P._rage=false;P._rageFx=false;P.parryWindow=0.24;P.counterCrit=null; // §75 dummy parry must not farm endlessspawnAllies(variant.allies);toast(`<b>${variantName(variant).toUpperCase()}</b><br>${tx('endless.variant.'+variant.id+'.objective',variant.objective)}<br><i>${tx('endless.variant.'+variant.id+'.hazard',variant.hazard)}</i>`,4200);announceSr('announce.objective',{objective:tx('endless.variant.'+variant.id+'.objective',variant.objective)});
   $('hud').classList.remove('hidden');if(isTouch||BOT)$('touch').classList.remove('hidden');
   if(G.challengeTarget)toastText(tx('toast.friendChallenge',`Friend challenge: beat ${G.challengeTarget.score.toLocaleString()} by ${G.challengeTarget.name}`,{score:G.challengeTarget.score.toLocaleString(),name:G.challengeTarget.name}),4200);
   await covenantPanel();unlockFeat('covenant_vow');runEndlessLoop();
@@ -7715,7 +7731,7 @@ async function runEndlessLoop(){
   while(G.isEndless&&G.phase!=='lost'){
     const plan=endlessWavePlan(G.endlessSeed,G.hordeWave,G.weeklyBossKind,G.endlessMode==='weekly'?G.weeklyModifier:null,G.endlessVariant);G.waveModifier=plan.modifier;G.wave=G.hordeWave;G.phase='play';cvOnWaveStart();
     const rank=getHordeRank(G.kills);
-    const variant=endlessVariant(G.endlessVariant);$('wave').textContent=`${G.endlessMode==='daily'?tx('endless.dailyTag','DAILY')+' · '+variant.short:G.endlessMode==='weekly'?tx('endless.weeklyBossTag','WEEKLY BOSS'):variant.short} · ${tx('endless.wave','Wave '+G.hordeWave,{wave:G.hordeWave}).toUpperCase()}${plan.boss?' · '+tx('endless.championTag','CHAMPION'):plan.elite?' · '+tx('endless.eliteTag','ELITE'):''} · ${plan.modifier.toUpperCase()} · ${tx('endless.score','Score').toUpperCase()} ${endlessScore().toLocaleString()}`;announceSr('announce.wave',{wave:G.hordeWave});soundCaption('caption.horn');if(plan.boss)announceSrText(tx('endless.championWave','A champion comes — hold your ground!'),true); if(variant.id==='dagon'){shake(.35);toastText(tx('toast.pillarsTremble','The pillars tremble — keep moving!'),1800);} if(variant.id==='jericho')toastText('Dust falls from the broken wall.',1600);
+    const variant=endlessVariant(G.endlessVariant);$('wave').textContent=`${G.endlessMode==='daily'?tx('endless.dailyTag','DAILY')+' · '+variant.short:G.endlessMode==='weekly'?tx('endless.weeklyBossTag','WEEKLY BOSS'):variant.short} · ${tx('endless.wave','Wave '+G.hordeWave,{wave:G.hordeWave}).toUpperCase()}${plan.boss?' · '+tx('endless.championTag','CHAMPION'):plan.elite?' · '+tx('endless.eliteTag','ELITE'):''} · ${plan.modifier.toUpperCase()} · ${tx('endless.score','Score').toUpperCase()} ${endlessScore().toLocaleString()}`;announceSr('announce.wave',{wave:G.hordeWave});soundCaption('caption.horn');if(plan.boss)announceSrText(tx('endless.championWave','A champion comes — hold your ground!'),true); if(variant.id==='dagon'){shake(.35);toastText(tx('toast.pillarsTremble','The pillars tremble — keep moving!'),1800);} if(variant.id==='jericho')toastText(tx('toast.dustFalls','Dust falls from the broken wall.'),1600);
     toast(`<b>${plan.name}</b><br>${plan.modifier} · Rank: <i>${rank.title}</i>`,2800);SFX.horn();
     G.waveSpawned=plan.list.length;
     plan.list.forEach(([k0,x,z],j)=>{const k=variant.bias&&j%3===1&&!plan.boss?variant.bias:k0;const e=spawnEnemy(k,x,z,j*.45);if(e){let scale=1+(G.hordeWave-1)*.08;if(plan.modifier==='Armoured host')scale*=1.25;e.hp=e.maxHp=Math.round(e.maxHp*scale);e.dmg=Math.round((e.dmg||14)*(1+(G.hordeWave-1)*.04)*(plan.modifier==='Champion’s pride'?((plan.boss&&j===0)||(plan.elite&&j===0)?1.35:1.1):1));if(plan.modifier==='Swift host')e.speed*=1.18;if(plan.modifier==='Dust storm')e.speed*=.9;if(plan.boss&&j===0){const profile=BOSS_PROFILES[k]||BOSS_PROFILES.captain;e.growthBoss=profile;e.bossPattern=bossPatternFor({run:13+G.hordeWave,objectiveType:'assault'});e.bossName=G.endlessMode==='weekly'&&G.weeklyBossName?G.weeklyBossName:tx('endless.championOfWave','Champion of Wave '+G.hordeWave,{wave:G.hordeWave});G.growthBossRef=e;e.hp=e.maxHp=Math.round(Math.max(e.maxHp,420)*profile.hp/3.2);e.dmg*=profile.dmg;e.speed*=profile.speed;e.obj.scale.multiplyScalar(profile.scale);bossIntro(e,e.bossName);}}});
@@ -10518,7 +10534,7 @@ async function initMultiplayerUI() {
     LOG('net_load_failed', { message: String(e && e.message || e) });
     if (btnMp) {
       btnMp.classList.remove('hidden');
-      btnMp.onclick = () => { toastText('Reconnecting multiplayer…', 2000); initMultiplayerUI(); };
+      btnMp.onclick = () => { toastText(tx('toast.reconnectingMp','Reconnecting multiplayer…'), 2000); initMultiplayerUI(); };
     }
     return;
   }

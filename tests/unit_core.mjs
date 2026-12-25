@@ -1540,3 +1540,29 @@ test('§74 dummy training, iOS guidance, cross-tab panels, invite ack', () => {
   assert.match(net, /serverRefusal: true/);
   assert.match(net, /Online acknowledgement timed out/);
 });
+
+test('§75 waveCleared conditions, counterCrit, win/back/delete, ack alias, card/rotate CSS', () => {
+  const game = fs.readFileSync(new URL('../js/game.js', import.meta.url), 'utf8');
+  const net = fs.readFileSync(new URL('../js/net.js', import.meta.url), 'utf8');
+  const css = fs.readFileSync(new URL('../style.css', import.meta.url), 'utf8');
+  const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  // Behavioural extraction of the real waveCleared body.
+  const m = game.match(/function waveCleared\(\) \{[\s\S]*?\n\}/);
+  assert.ok(m, 'waveCleared found');
+  const make = (G, spoils, captives) => new Function('G', 'spoils', 'captivesLeft', m[0] + '; return waveCleared();')(G, spoils, () => captives);
+  const dead = [{ alive: false, state: 'dead', dropped: true }];
+  assert.equal(make({ waveSpawned: 3, enemies: dead }, [], 3), false, 'bound captives block wave clear');
+  assert.equal(make({ waveSpawned: 3, enemies: dead }, [{ live: true, t: 1 }], 0), false, 'fresh spoils block');
+  assert.equal(make({ waveSpawned: 3, enemies: dead }, [{ live: true, t: 7 }], 0), true, 'aged spoils clear');
+  assert.equal(make({ waveSpawned: 3, enemies: [{ alive: true, routed: true }] }, [], 0), true, 'routed host does not block');
+  assert.equal(make({ waveSpawned: 0, enemies: [] }, [], 0), false, 'unspawned wave never clears');
+  assert.match(game, /P\.parryWindow=0\.24;P\.counterCrit=null; \/\/ §75 dummy parry/);
+  assert.match(game, /later wins restore ghost\/RETURN so focus stays on Next/);
+  assert.match(game, /menu Back must not strand the next dialog/);
+  assert.match(game, /verify before claiming success/);
+  assert.match(net, /server aliases join\/resume/);
+  assert.match(css, /§75 level-select cards at phone-landscape heights/);
+  assert.match(css, /#liveops-modal \{[^}]*z-index: 49/);
+  assert.match(css, /#mp-modal \{\s*position: fixed; inset: 0; z-index: 49;/);
+  assert.match(html, /id="lb-modal"[^>]*z-index:49;/);
+});

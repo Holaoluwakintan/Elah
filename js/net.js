@@ -265,7 +265,11 @@ class NetworkClient {
     if (!this._pendingAcks.length) return;
     const keep = [];
     for (const w of this._pendingAcks) {
-      if (err || w.type === type) { clearTimeout(w.timer); if (err) w.reject(err); else w.resolve(value); }
+      // §75 server aliases join/resume: a held slot answers room_resumed
+      // to join_room and a fresh slot room_joined to resume_room.
+      const roomAck = (w.type === 'room_joined' || w.type === 'room_resumed') &&
+        (type === 'room_joined' || type === 'room_resumed');
+      if (err || w.type === type || roomAck) { clearTimeout(w.timer); if (err) w.reject(err); else w.resolve(value); }
       else keep.push(w);
     }
     this._pendingAcks = keep;

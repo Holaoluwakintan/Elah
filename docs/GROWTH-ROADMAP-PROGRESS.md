@@ -2241,3 +2241,48 @@ code, not a public-online launch.
   hidden/disabled; nothing merged, deployed, signed, submitted, spent
   on, contacted about or enabled publicly. Evidence bot/headless/
   synthetic only; not premium, 10/10 or launch-ready.
+
+### §75 — audit batch: wave-clear/cards/rotate/back, QA wiring, WS head index (2026-12-25)
+
+- Gameplay: waveCleared spoils and captives conditions restored. A
+  §72 mid-expression line comment had swallowed them, so the Level 3
+  captives wave could advance with all three captives still bound
+  and fresh spoils froze behind the upgrade panel. Routed hosts
+  still do not delay the next wave. Dummy parry counter-crit is
+  cleared when endless starts, closing the training-farm leak §74
+  closed for Spirit.
+- Client/accessibility/save: level-select cards cap art and shrink
+  the text stack at short landscape heights so LEVEL, hero name,
+  place and lock requirement stay inside the card at 844x390 and
+  640x360 instead of clipping to art plus arc chip. LiveOps,
+  multiplayer and leaderboard dialogs paint below the portrait
+  rotate prompt they are inert under. The Back sentinel re-arms
+  when a dialog or the title opens, so a menu Back cannot strand
+  the next dialog into exiting the installed app. The win-screen
+  Adullam button restores ghost and RETURN TO ADULLAM on later
+  wins, so initial focus lands on Next. Preserved-copy deletion
+  verifies removal before the success toast and falls back to a
+  visible settings control for focus. Two English toasts localised
+  (780 keys, Yorùbá DRAFT native review pending).
+- Hidden-online server/builders: QA-strip and server bundle
+  verification assert the exact FEATURES field wiring
+  (online/multiplayer/leaderboard: devOnline), so a second query
+  read such as Object.fromEntries over location.search cannot
+  rewire the hidden-online gate in a public bundle. WebSocket
+  chunk consumption uses a head index instead of Array.shift(),
+  closing the remaining quadratic trickle cost. Join/resume
+  acknowledgements settle on either room_joined or room_resumed,
+  matching the server alias. favicon.ico and credits.txt have
+  builder/server parity (MIME plus root-file allowlist) instead
+  of passing --check while the server refused the whole bundle.
+  A valid range on an empty file is 416 with bytes */0.
+  Perf/asset ceilings moved to measured +100B, code only.
+- Deferred (named): per-chapter leaderboard UI, remaining English
+  toasts/damage text/settings summaries in Yorùbá mode as a
+  native-reviewed draft batch, subpath/hosting model, static
+  compression precompute, Adullam Defence arena override and
+  Goliath periodic throws. Still delight/human gates unchanged.
+  Online hidden/disabled; nothing merged, deployed, signed,
+  submitted, spent on, contacted about or enabled publicly.
+  Evidence bot/headless/synthetic only; not premium, 10/10 or
+  launch-ready.
