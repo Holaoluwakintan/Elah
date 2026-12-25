@@ -39,7 +39,7 @@ const CONFUSABLES = {
   '\u1d00':'a','\u0299':'b','\u1d04':'c','\u1d05':'d','\u1d07':'e','\ua730':'f','\u0262':'g','\u029c':'h','\u026a':'i','\u1d0a':'j','\u1d0b':'k','\u029f':'l','\u1d0d':'m','\u0274':'n','\u1d0f':'o','\u1d18':'p','\ua7af':'q','\u0280':'r','\ua731':'s','\u1d1b':'t','\u1d1c':'u','\u1d20':'v','\u1d21':'w','\u02e3':'x','\u028f':'y','\u1d22':'z',
   '\u0131':'i','\u0251':'a','\u0192':'f','\u00f8':'o','\u0142':'l','\u00e6':'ae','\u0153':'oe','\u00df':'ss','\u00fe':'th','\u0283':'sh','\u00f0':'d','\u0111':'d','\u0127':'h','\u014b':'n','\u0167':'t',
   '\u0430':'a','\u0435':'e','\u043e':'o','\u0440':'p','\u0441':'c','\u0445':'x','\u0443':'y','\u0456':'i','\u0458':'j','\u0455':'s','\u04bb':'h','\u043a':'k','\u043c':'m','\u043d':'h','\u0442':'t','\u0432':'b',
-  '\u03b1':'a','\u03b5':'e','\u03bf':'o','\u03c1':'p','\u03c4':'t','\u03c7':'x','\u03ba':'k','\u03bd':'v','\u03bc':'u','\u03b9':'i',
+  '\u03b1':'a','\u03b5':'e','\u03bf':'o','\u03c1':'p','\u03c4':'t','\u03c7':'x','\u03ba':'k','\u03bd':'v','\u03bc':'u','\u03b9':'i','\u03c5':'u', // §76 upsilon was the one Greek lookalike missing (fυck passed)
   '\u0561':'a','\u0565':'e','\u0585':'o','\u0578':'n','\u057d':'s','\u057f':'t','\u0570':'h','\u0571':'j',
 };
 function _splitCamel(value) {
@@ -82,11 +82,22 @@ function containsBlockedTerm(value) {
     else { tokens.push(token); joiningSingles = token.length === 1; }
     if (token.length !== 1) joiningSingles = false;
   }
-  const variants = (token) => new Set([
-    token,
-    token.replace(/(.)\1{2,}/g, '$1$1'),
-    token.replace(/(.)\1+/g, '$1'),
-  ]);
+  const variants = (token) => {
+    const out = new Set([
+      token,
+      token.replace(/(.)\1{2,}/g, '$1$1'),
+      token.replace(/(.)\1+/g, '$1'),
+    ]);
+    // §76 inflection stripping: fucks/fucked/fuckers/shits/bastards/
+    // pussies/niggers passed while curated forms were blocked. Whole-token
+    // only, so ordinary words (classes, glass, retardant) stay allowed.
+    for (const v of [...out]) {
+      if (v.endsWith('ies') && v.length > 4) out.add(v.slice(0, -3) + 'y');
+      const stripped = v.replace(/(ers|er|ed|es|s|ing)$/, '');
+      if (stripped.length >= 3 && stripped !== v) out.add(stripped);
+    }
+    return out;
+  };
   const tokenVariants = tokens.map(variants);
   const joined = ` ${tokens.join(' ')} `;
   // Split-chunk evasion ("Fu Ck", "f uck", "kill your self"): bounded
@@ -121,8 +132,19 @@ function isReservedName(value) {
   // Camel-case compounds (AdminTeam, OfficialElah) and simple plurals
   // (Admins, Moderators) are impersonation too (§62); Modupe/Model/
   // Modern/Supporter stay allowed because tokens must match whole.
-  return normalizeForFilter(cleaned).split(' ').some(tok =>
-    RESERVED_COMPACT.has(tok) || (tok.endsWith('s') && RESERVED_COMPACT.has(tok.slice(0, -1))));
+  if (normalizeForFilter(cleaned).split(' ').some(tok =>
+    RESERVED_COMPACT.has(tok) || (tok.endsWith('s') && RESERVED_COMPACT.has(tok.slice(0, -1))))) return true;
+  // §76 lowercase compounds (adminteam/officialelah/sysadmin/theadmin)
+  // passed because only camelCase was segmented. Reserved word + a small
+  // impersonation affix, either order; Modupe/Model/Modern/Supporter stay
+  // allowed because the remainder must be a whole affix.
+  const AFFIX = new Set(['team', 'real', 'the', 'sys', ...RESERVED_COMPACT]);
+  for (const r of RESERVED_COMPACT) {
+    if (compact.length <= r.length) continue;
+    if (compact.startsWith(r) && AFFIX.has(compact.slice(r.length))) return true;
+    if (compact.endsWith(r) && AFFIX.has(compact.slice(0, -r.length))) return true;
+  }
+  return false;
 }
 function sessionHash(sessionId) {
   return crypto.createHash('sha256').update(String(sessionId || '')).digest('hex');

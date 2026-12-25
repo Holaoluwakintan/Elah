@@ -70,7 +70,7 @@ try {
   for (const rel of plan.files) {
     const dest = path.join(TMP, rel);
     fs.mkdirSync(path.dirname(dest), { recursive: true });
-    fs.copyFileSync(path.join(ROOT, rel), dest); files++; bytes += fs.statSync(dest).size;
+    bundleExclusions.copyPlannedFile(path.join(ROOT, rel), dest, plan.fileSizes.get(rel), rel); files++; bytes += plan.fileSizes.get(rel); // §76 no plan->copy race
   }
   if (!DEV_QA) {
     for (const rel of ['js/game.js', 'js/features.js']) {

@@ -24,7 +24,7 @@ speaker / pastor / hymn-Bible wording check. Watch diacritics (tone
 marks and underdots ẹ ọ ṣ change meaning), loanwords, and Bible/hymn
 phrasing delight wants echoed.
 
-## All 780 keys
+## All 784 keys
 
 | Key | English | Yorùbá (draft) | Delight decision |
 |---|---|---|---|
@@ -186,6 +186,8 @@ phrasing delight wants echoed.
 | `covenant.sub` | Choose a holy vow to bless your crusade across this realm. | Yan ẹ̀jẹ́ mímọ́ kan láti bùkún ìjà rẹ ní ilẹ̀ yìí. |  |
 | `covenant.title` | DIVINE COVENANTS | ÀWỌN MÁJẸ̀MÚ ỌLỌ́RUN |  |
 | `dialog.cancel` | Cancel | Fagilé |  |
+| `dmg.vulnerable` | VULNERABLE · EXECUTE | Ó ṢEÉ KỌLÙ · PARÍ ÌJÀ |  |
+| `dmg.vulnerableExecute` | VULNERABLE · [{key}] EXECUTE | Ó ṢEÉ KỌLÙ · [{key}] PARÍ ÌJÀ |  |
 | `endless.blessingSub` | One blessing for the next stand. | Ìbùkún kan fún ìdúró tó kàn. |  |
 | `endless.challengeBeaten` | ✓ CHALLENGE BEATEN | ✓ A TI ṢẸ́GUN ÌPÈNÍJÀ |  |
 | `endless.challengeStands` | Challenge stands | Ìpèníjà ṣì dúró |  |
@@ -509,9 +511,11 @@ phrasing delight wants echoed.
 | `prompt.holdRingReturn` | {name}: hold the ring {percent}% or rout the host · return to the ring · {stage} | {name}: mú ìyípo náà dúró {percent}% tàbí lé ogun náà · padà sí ìyípo náà · {stage} |  |
 | `prompt.holdsStone` | HE HOLDS THE STONE — DODGE OR STRIKE WITH YOUR STAFF! | Ó MÚ ÒKÚTA NÁÀ — YẸ̀ TÀBÍ KỌLÙ PẸ̀LÚ Ọ̀PÁ RẸ! |  |
 | `prompt.lionsEndure` | Lions’ Den: endure {seconds}s · no weapons | Ihò Kìnìún: fara dà á fún ìṣẹ́jú {seconds} · kò sí ohun ìjà |  |
+| `prompt.pressAnyKeySkip` | PRESS ANY KEY TO SKIP | TẸ BỌ́TÌNÌ KÍKÍ LÁTI KỌJÁ |  |
 | `prompt.pressSpiritBreakCords` | PRESS {key} — BREAK THE CORDS | TẸ {key} — FỌ́ ÀWỌN ÒKÙN NÁÀ |  |
 | `prompt.protectCompanions` | {name}: protect companions {standing}/{total} standing · {stage} | {name}: dáàbò bo àwọn ẹlẹgbẹ́ {standing}/{total} tí ó dúró · {stage} |  |
 | `prompt.protectRally` | {name}: protect companions {standing}/{total} standing · stand by the fallen to rally {percent}% · {stage} | {name}: dáàbò bo àwọn ẹlẹgbẹ́ {standing}/{total} tí ó dúró · dúró lẹ́gbẹ̀ẹ́ ẹni tó ṣubú láti gbé e dìde {percent}% · {stage} |  |
+| `prompt.skipIntro` | Skip introduction | Kọjá ìṣàfihàn |  |
 | `prompt.slingForehead` | HE STUMBLES — SLING HIS FOREHEAD! | Ó Ń TÀSẸ̀ — TA ÒKÚTA SÍ IWÁJÚ ORÍ RẸ̀! |  |
 | `prompt.slingForeheadNow` | NOW — SLING HIS FOREHEAD! | NÍSINSÌNYÍ — TA ÒKÚTA SÍ IWÁJÚ RẸ̀! |  |
 | `prompt.standBarley` | STAND IN THE BARLEY | DÚRÓ NÍNÚ ỌKÀ BÁLÌ NÁÀ |  |
@@ -813,7 +817,7 @@ phrasing delight wants echoed.
 
 - **Status: DRAFT — shipped as labelled draft, pending delight /
   native-speaker review. Not approved, not final.**
-- Coverage: all 780 dictionary keys listed above.
+- Coverage: all 784 dictionary keys listed above.
 - Next step: delight corrects/approves each row (or marks rows for a
   second native reviewer); approved wording lands in `js/core/i18n.js`
   in a separate reviewed change, then this sheet is regenerated.

@@ -290,6 +290,10 @@ test('growth2: 36 bespoke biomes, unique card art, motifs, i18n, next goal', () 
 
 
 import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+const require = createRequire(import.meta.url);
 import crypto from 'node:crypto';
 import { ACTOR_PRESETS, ANIMATION_CLIPS, JOINTS, sampleClip, blendPoses, additiveLife, actorSpec } from '../js/core/procedural-actor.js';
 test('procedural actor presets, animation library, blending and GLB manifest', () => {
@@ -1556,7 +1560,7 @@ test('§75 waveCleared conditions, counterCrit, win/back/delete, ack alias, card
   assert.equal(make({ waveSpawned: 3, enemies: dead }, [{ live: true, t: 7 }], 0), true, 'aged spoils clear');
   assert.equal(make({ waveSpawned: 3, enemies: [{ alive: true, routed: true }] }, [], 0), true, 'routed host does not block');
   assert.equal(make({ waveSpawned: 0, enemies: [] }, [], 0), false, 'unspawned wave never clears');
-  assert.match(game, /P\.parryWindow=0\.24;P\.counterCrit=null; \/\/ §75 dummy parry/);
+  assert.match(game, /P\.parryWindow=0\.24;P\.counterCrit=null;\/\* §76 dummy parry/); // §76: §75 // comment swallowed spawnAllies/toast/announceSr
   assert.match(game, /later wins restore ghost\/RETURN so focus stays on Next/);
   assert.match(game, /menu Back must not strand the next dialog/);
   assert.match(game, /verify before claiming success/);
@@ -1565,4 +1569,39 @@ test('§75 waveCleared conditions, counterCrit, win/back/delete, ack alias, card
   assert.match(css, /#liveops-modal \{[^}]*z-index: 49/);
   assert.match(css, /#mp-modal \{\s*position: fixed; inset: 0; z-index: 49;/);
   assert.match(html, /id="lb-modal"[^>]*z-index:49;/);
+});
+
+test('§76 endless allies executable, cinema/rotate, erase inert, execute label, copy race, SW parser', () => {
+  const game = fs.readFileSync(new URL('../js/game.js', import.meta.url), 'utf8');
+  const css = fs.readFileSync(new URL('../style.css', import.meta.url), 'utf8');
+  // Endless start: spawnAllies/toast/announceSr must be executable code,
+  // not behind a // comment on the same physical line (third instance).
+  const line = game.split('\n').find(l => l.includes('spawnAllies(variant.allies)'));
+  assert.ok(line, 'endless spawnAllies line found');
+  const codeOnly = line.replace(/\/\*[\s\S]*?\*\//g, '');
+  assert.ok(!codeOnly.includes('//'), 'no // comment swallowing endless start calls');
+  assert.match(codeOnly, /spawnAllies\(variant\.allies\);toast\(/);
+  assert.match(codeOnly, /announceSr\('announce\.objective'/);
+  assert.match(css, /\.cinema-overlay \{[\s\S]*?z-index: 49; \/\* §76 below #rotate/);
+  assert.match(game, /prompt\.pressAnyKeySkip/);
+  assert.match(game, /document\.body\.inert=true;document\.body\.setAttribute\('aria-busy','true'\);\/\* §76 whole UI inert during async erase/);
+  assert.match(game, /dmg\.vulnerableExecute/);
+  assert.ok(!game.includes("'VULNERABLE · [X] EXECUTE'"), 'no hard-coded [X] execute prompt');
+  // Builder copy race + SW precache parser, behavioural.
+  const be = require('../scripts/bundle_exclusions.js');
+  const { precachePaths } = require('../scripts/sw_cache.js');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'elah76-'));
+  try {
+    const src = path.join(dir, 'src.js'); fs.writeFileSync(src, 'hello');
+    const dest = path.join(dir, 'dest.js');
+    be.copyPlannedFile(src, dest, 5, 'src.js');
+    assert.equal(fs.readFileSync(dest, 'utf8'), 'hello');
+    assert.throws(() => be.copyPlannedFile(src, path.join(dir, 'd2.js'), 4, 'src.js'), /changed since planning/);
+    const outside = path.join(dir, 'outside.txt'); fs.writeFileSync(outside, 'SECRET');
+    const link = path.join(dir, 'link.js'); fs.symlinkSync(outside, link);
+    assert.throws(() => be.copyPlannedFile(link, path.join(dir, 'd3.js'), 6, 'link.js'), /changed since planning/);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  assert.deepEqual(precachePaths('const PRECACHE = ["./a.js", \'./b.js\', `./c.js`]; const PRECACHE_OPTIONAL = [];'), ['a.js', 'b.js', 'c.js']);
+  assert.throws(() => precachePaths('const PRECACHE = ["https://evil.example/x.js"]; const PRECACHE_OPTIONAL = [];'), /not a \.\/ path/);
+  assert.throws(() => precachePaths('const PRECACHE = [SOME_VAR]; const PRECACHE_OPTIONAL = [];'), /unparseable/);
 });

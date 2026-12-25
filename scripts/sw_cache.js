@@ -12,7 +12,16 @@ function precachePaths(swSource) {
   for (const name of ['PRECACHE', 'PRECACHE_OPTIONAL']) {
     const m = swSource.match(new RegExp(`const ${name} = \\[([\\s\\S]*?)\\];`));
     if (!m) throw new Error(`sw.js: ${name} list not found`);
-    for (const p of m[1].matchAll(/'\.\/([^']+)'/g)) paths.push(p[1]);
+    // §76 accept any quote style and refuse anything unparseable: a
+    // double-quoted entry used to be silently skipped, so a missing/
+    // excluded precache file built clean and broke SW install at runtime.
+    for (const lit of m[1].matchAll(/'([^']*)'|"([^"]*)"|`([^`]*)`/g)) {
+      const v = lit[1] ?? lit[2] ?? lit[3];
+      if (!v.startsWith('./') || v.length <= 2) throw new Error(`sw.js: ${name} entry is not a ./ path: ${JSON.stringify(v)}`);
+      paths.push(v.slice(2));
+    }
+    const rest = m[1].replace(/'[^']*'|"[^"]*"|`[^`]*`/g, '').replace(/\/\/[^\n]*/g, '');
+    if (/[^\s,]/.test(rest)) throw new Error(`sw.js: ${name} list contains an unparseable entry`);
   }
   return [...new Set(paths)];
 }

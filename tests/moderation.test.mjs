@@ -29,6 +29,10 @@ test('moderation filters catch separator/leet/reserved variants without blocking
   assert.equal(cleanDisplayName('Admin1'), null);
   assert.equal(cleanDisplayName('Olaoluwa'), 'Olaoluwa');
   for (const ok of ['Modupe', 'Model', 'Modern', 'Supporter', 'Elahi', 'Modupeola', 'Gideon']) assert.equal(isReservedName(ok), false, ok);
+  // §76 lowercase reserved compounds, inflections, upsilon homoglyph.
+  for (const n of ['adminteam','officialelah','officialteam','modteam','staffteam','supportteam','elahteam','blossomteam','teamadmin','theadmin','realadmin','sysadmin','devteam']) assert.equal(isReservedName(n), true, n);
+  for (const t of ['fucks','fucked','fuckers','shits','bastards','pussies','niggers','faggots','retards','motherfuckers','f\u03c5ck']) assert.equal(containsBlockedTerm(t), true, t);
+  for (const t of ['classes','glass','retardant','hello friend']) assert.equal(containsBlockedTerm(t), false, t);
   for (const bad of ['admin', 'mod', 'official', 'admin team', 'mod_ola', 'support123']) assert.equal(isReservedName(bad), true, bad);
   assert.equal(cleanChatText('hello warrior'), 'hello warrior');
   assert.equal(cleanChatText('f.u.c.k'), null);

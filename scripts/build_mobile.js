@@ -71,7 +71,7 @@ try {
   for (const rel of plan.files) {
     const dest = path.join(TMP, rel);
     fs.mkdirSync(path.dirname(dest), { recursive: true });
-    fs.copyFileSync(path.join(ROOT, rel), dest);
+    bundleExclusions.copyPlannedFile(path.join(ROOT, rel), dest, plan.fileSizes.get(rel), rel); // §76 no plan->copy race
     copiedFiles++; copiedBytes += fs.statSync(dest).size;
   }
   for (const f of ROOT_FILES) console.log(`✓ Copied ${f}`);

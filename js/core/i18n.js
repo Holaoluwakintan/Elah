@@ -250,6 +250,10 @@ const en = {
   'prompt.takeJawbone': 'TAKE UP THE JAWBONE',
   'prompt.betweenPillars': 'GO BETWEEN THE PILLARS · HOLD PUSH',
   'prompt.tapToSkip': 'TAP TO SKIP ▸',
+  'prompt.pressAnyKeySkip': 'PRESS ANY KEY TO SKIP',
+  'prompt.skipIntro': 'Skip introduction',
+  'dmg.vulnerableExecute': 'VULNERABLE · [{key}] EXECUTE',
+  'dmg.vulnerable': 'VULNERABLE · EXECUTE',
   'prompt.checkpoint': 'CHECKPOINT · {name}',
 
   // ---- HUD / actions (also the aria-labels for touch buttons) ----
@@ -1037,6 +1041,10 @@ const yo = {
   'prompt.takeJawbone': 'GBÉ EGBUN Ẹ̀RẸ̀KẸ́ NÁÀ',
   'prompt.betweenPillars': 'LỌ LÁÀRÍN ÀWỌN Ọ̀PỌ̀ NÁÀ · DÌ Í MÚ KÍ O TÌ Í',
   'prompt.tapToSkip': 'TẸ̀ LÁTI KỌJÁ ▸',
+  'prompt.pressAnyKeySkip': 'TẸ BỌ́TÌNÌ KÍKÍ LÁTI KỌJÁ',
+  'prompt.skipIntro': 'Kọjá ìṣàfihàn',
+  'dmg.vulnerableExecute': 'Ó ṢEÉ KỌLÙ · [{key}] PARÍ ÌJÀ',
+  'dmg.vulnerable': 'Ó ṢEÉ KỌLÙ · PARÍ ÌJÀ',
   'prompt.checkpoint': 'IBI ÌDÚRÓ · {name}',
 
   'action.forward': 'Rìn síwájú',

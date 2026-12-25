@@ -2286,3 +2286,36 @@ code, not a public-online launch.
   submitted, spent on, contacted about or enabled publicly.
   Evidence bot/headless/synthetic only; not premium, 10/10 or
   launch-ready.
+
+## §76 audit (2026-12-25)
+- Endless allies spawn again: §75's `P.counterCrit=null; // ...` comment
+  had swallowed `spawnAllies(variant.allies)`, the objective toast and
+  the SR announcement on the same physical line, so laststand/adullam/
+  valley/jericho started with zero allies. Block comment now, plus a
+  regression test asserting the endless-start line carries no `//`
+  before those calls (third instance of this pattern).
+- Cinema overlay z-index 2000 -> 49, below the portrait rotate prompt
+  (50) it freezes under; skip button text/aria localised. Erase-all
+  makes the whole UI inert during the async erase so mid-erase
+  imports/settings cannot appear to succeed then vanish. Execute
+  prompt label follows remap/input kind instead of hard-coded [X]
+  (dictionary 784 keys, Yorùbá DRAFT).
+- Moderation: lowercase reserved compounds (adminteam, officialelah,
+  sysadmin, theadmin...), profanity inflections (fucks/fucked/shits/
+  pussies...) and Greek upsilon homoglyph blocked; Modupe/Model/
+  Modern/Supporter/classes/glass stay allowed.
+- Builders: plan->copy race closed with shared copyPlannedFile
+  (O_NOFOLLOW, regular/single-link/exact planned size, bounded copy)
+  in web and mobile. SW precache parser accepts single/double/backtick
+  entries and refuses unparseable or non-./ entries instead of
+  silently skipping them.
+- Deferred (named): per-chapter leaderboard UI, remaining English
+  toasts/damage text/settings summaries in Yorùbá mode as a
+  native-reviewed draft batch, cross-tab confirm identity guards,
+  beta draft storage-failure surfacing, duplicate live regions,
+  subpath/hosting model, static compression precompute, Adullam
+  Defence arena override and Goliath periodic throws. Still
+  delight/human gates unchanged. Online hidden/disabled; nothing
+  merged, deployed, signed, submitted, spent on, contacted about or
+  enabled publicly. Evidence bot/headless/synthetic only; not
+  premium, 10/10 or launch-ready.

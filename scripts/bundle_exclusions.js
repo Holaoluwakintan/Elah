@@ -188,6 +188,33 @@ function planBundleSource({ root, rootFiles, dirs, isExcluded }) {
   if (totalBytes > 64*1024*1024) throw new Error(`bundle size ${totalBytes} exceeds 64 MiB cap`);
   return { files, fileSizes, excludedFiles, excludedBytes };
 }
+// §76 plan->copy race: copyFileSync follows whatever the source path has
+// become since planning (symlink swap = outside content in the bundle,
+// larger file = over the size cap). Open no-follow, re-verify the planned
+// identity (regular, single-link, exact planned size), copy bounded.
+function copyPlannedFile(src, dest, expectedSize, rel) {
+  const nofollow = fs.constants.O_NOFOLLOW || 0;
+  let fd;
+  try { fd = fs.openSync(src, fs.constants.O_RDONLY | nofollow); }
+  catch (e) { throw new Error(`bundle source changed since planning (refusing): ${rel}`); }
+  try {
+    const st = fs.fstatSync(fd);
+    if (!st.isFile() || st.nlink > 1 || st.size !== expectedSize)
+      throw new Error(`bundle source changed since planning (refusing): ${rel}`);
+    const out = fs.openSync(dest, fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_EXCL, 0o644);
+    try {
+      const buf = Buffer.allocUnsafe(65536);
+      let done = 0;
+      while (done < expectedSize) {
+        const n = fs.readSync(fd, buf, 0, Math.min(buf.length, expectedSize - done), done);
+        if (n <= 0) throw new Error(`bundle source shrank during copy (refusing): ${rel}`);
+        fs.writeSync(out, buf, 0, n); done += n;
+      }
+      if (fs.readSync(fd, buf, 0, 1, expectedSize) !== 0)
+        throw new Error(`bundle source grew during copy (refusing): ${rel}`);
+    } finally { fs.closeSync(out); }
+  } finally { fs.closeSync(fd); }
+}
 // Atomic output: build into a sibling temp dir, swap into place only on
 // success — a failed build never destroys the previous good bundle.
 function prepareTmpOut(out) {
@@ -336,4 +363,4 @@ function verifyBundleTree(out, manifest, { label = 'bundle', assertNoQa = null, 
   return { total, files: manifest.files.length };
 }
 
-module.exports = { REALISM_EXCLUDE_PREFIXES, REALISM_ONLY_PREFIXES, ALWAYS_EXCLUDE_PREFIXES, EXCLUDE_FILES, ALLOWED_EXTENSIONS, REQUIRED_SHELL_FILES, excluded, forbiddenInBundle, unsafeBundlePath, planBundleSource, validateBundleManifest, verifyBundleTree, prepareTmpOut, commitTmpOut, discardTmpOut };
+module.exports = { REALISM_EXCLUDE_PREFIXES, REALISM_ONLY_PREFIXES, ALWAYS_EXCLUDE_PREFIXES, EXCLUDE_FILES, ALLOWED_EXTENSIONS, REQUIRED_SHELL_FILES, excluded, forbiddenInBundle, unsafeBundlePath, planBundleSource, copyPlannedFile, validateBundleManifest, verifyBundleTree, prepareTmpOut, commitTmpOut, discardTmpOut };
