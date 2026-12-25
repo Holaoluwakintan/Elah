@@ -33,14 +33,14 @@ const GAME_JS = [
 const FEATURES_JS = [
   "const params = new URLSearchParams(location.search);",
   "const devOnline = params.get('online') === '1';",
-  'export const FEATURES = {',
+  'export const FEATURES = Object.freeze({',
   '  online: devOnline,',
   '  multiplayer: devOnline,',
   '  leaderboard: devOnline,',
   "  proceduralArena: params.get('dev') === '1',",
   "  realismPreview: params.get('realism') === '1' &&",
   '    !(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()),',
-  '};',
+  '});',
   '',
 ].join('\n');
 const SW_JS = [
@@ -492,4 +492,43 @@ test('§69 bundle --check caps/schema before reads; no outside-bundle read', () 
       assert.equal(runBuilder(script, fx, ['--check']).status, 0, script);
     } finally { cleanup(fx); }
   }
+});
+
+test('§79 builder temp paths are unpredictable and pre-planted PID symlinks are never followed', () => {
+  const bx = createRequire(import.meta.url)('../scripts/bundle_exclusions.js');
+  const fx = makeFixture();
+  try {
+    fs.writeFileSync(path.join(fx.outside, 'keep.txt'), 'keep-me');
+    // Predictable names from the old scheme, pre-planted as symlinks.
+    fs.symlinkSync(fx.outside, `${fx.out}.tmp-${process.pid}`, 'dir');
+    fs.symlinkSync(fx.outside, `${fx.out}.old-${process.pid}`, 'dir');
+    const tmp1 = bx.prepareTmpOut(fx.out);
+    const tmp2 = bx.prepareTmpOut(fx.out);
+    assert.notEqual(tmp1, tmp2, 'each build gets a fresh temp dir');
+    assert.ok(!tmp1.includes(String(process.pid)), 'temp name carries no PID');
+    assert.equal(fs.lstatSync(tmp1).isSymbolicLink(), false);
+    fs.writeFileSync(path.join(tmp1, 'index.html'), 'new-bundle');
+    assert.equal(fs.existsSync(path.join(fx.outside, 'index.html')), false,
+      'builder writes never land through the pre-planted symlink');
+    bx.discardTmpOut(tmp2);
+    // Commit over an existing bundle: the old tree goes to an
+    // unpredictable aside path, not the pre-planted predictable symlink.
+    fs.mkdirSync(fx.out, { recursive: true });
+    fs.writeFileSync(path.join(fx.out, 'previous.txt'), 'old-bundle');
+    bx.commitTmpOut(tmp1, fx.out);
+    assert.equal(fs.readFileSync(path.join(fx.out, 'index.html'), 'utf8'), 'new-bundle');
+    assert.equal(fs.readFileSync(path.join(fx.outside, 'keep.txt'), 'utf8'), 'keep-me',
+      'victim tree untouched by commit cleanup');
+    assert.equal(fs.lstatSync(`${fx.out}.old-${process.pid}`).isSymbolicLink(), true,
+      'pre-planted predictable path left alone');
+    // Preview packaging stages in an mktemp dir, not a PID path.
+    const preview = fs.readFileSync(new URL('../scripts/package_preview.sh', import.meta.url), 'utf8');
+    assert.match(preview, /mktemp -d "\$OUT_DIR\/\.elah-preview-stage\.XXXXXX"/);
+    assert.doesNotMatch(preview, /\$\$/);
+    // Inner swap: a symlink inside the temp tree refuses final verify.
+    const inner = bx.prepareTmpOut(fx.out);
+    fs.symlinkSync(path.join(fx.outside, 'keep.txt'), path.join(inner, 'evil.js'));
+    assert.throws(() => bx.assertRegularTree(inner), /not regular/);
+    bx.discardTmpOut(inner);
+  } finally { cleanup(fx); }
 });

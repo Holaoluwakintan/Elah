@@ -26,7 +26,7 @@ function hasOnlyKeys(obj, allowed) {
 function cleanDisplayName(value, fallback = 'Warrior') {
   if (value === undefined || value === null || value === '') return fallback;
   if (typeof value !== 'string') return null;
-  const name = value.normalize('NFC').trim().replace(/\s+/g, ' ');
+  const name = stripSpoof(value.normalize('NFC')).trim().replace(/\s+/g, ' '); // §79 invisible filler cannot mint a lookalike name
   if (name.length < 2 || name.length > 20) return null;
   // Display names are data, never markup. Reject controls and HTML metacharacters
   // at the boundary; clients also render with textContent (defence in depth).

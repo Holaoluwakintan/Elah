@@ -152,3 +152,13 @@ test('§78 duplicate properties and block comments cannot enable gates', () => {
   assert.throws(() => stripQa.assertNoQa('js/game.js',
     gameGood.replace('const BOT = false;', '/* const BOT = false; */ let BOT = true;')), /expected stripped|exactly once/);
 });
+
+test('§79 computed/spread/quoted FEATURES duplicates cannot enable gates', () => {
+  const good = stripQa.stripBundleFile('js/features.js', features);
+  for (const evil of [
+    good.replace('online: devOnline,', "online: devOnline, ['online']: true,"),
+    good.replace('online: devOnline,', "online: devOnline, ...{ online: true },"),
+    good.replace('online: devOnline,', "online: devOnline, 'online': true,"),
+    good.replace('Object.freeze({', '{').replace('});', '};'),
+  ]) assert.throws(() => stripQa.assertNoQa('js/features.js', evil), /exact frozen gate shape|exactly once/, evil);
+});

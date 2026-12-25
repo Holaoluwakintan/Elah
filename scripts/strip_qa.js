@@ -206,6 +206,12 @@ function assertNoQa(label, src) {
         /\b(?:proceduralArena|realismPreview)\s*:(?!\s*false\b)/.test(code)) {
       throw new Error(`strip_qa: gate wired to a non-stripped value in ${label}`);
     }
+    // §79 exact frozen shape: a computed/spread/quoted duplicate
+    // (['online']: true) is invisible to the literal-key counts above
+    // and wins by duplicate-property semantics.
+    if (!/export\s+const\s+FEATURES\s*=\s*Object\.freeze\(\{\s*online:\s*devOnline,\s*multiplayer:\s*devOnline,\s*leaderboard:\s*devOnline,\s*proceduralArena:\s*false,\s*realismPreview:\s*false,?\s*\}\);/.test(code)) {
+      throw new Error(`strip_qa: FEATURES must keep the exact frozen gate shape in ${label}`);
+    }
   }
 }
 

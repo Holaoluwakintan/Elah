@@ -244,7 +244,21 @@ function createElahServer(options = {}) {
       const manifestPath = path.join(staticRoot, 'build-manifest.json');
       const manifestStat = fs.lstatSync(manifestPath);
       if (manifestStat.isSymbolicLink() || !manifestStat.isFile() || manifestStat.size > 1024 * 1024) return null; // bounded regular manifest; a FIFO/symlink must fail closed, never hang startup (§59)
-      const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+      // §79 verified reads race swaps: open no-follow/nonblock, fstat the
+      // opened file, read exactly the verified size.
+      const readVerified = (file, bytes) => {
+        const fd = fs.openSync(file, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0) | (fs.constants.O_NONBLOCK || 0));
+        try {
+          const st = fs.fstatSync(fd);
+          if (!st.isFile() || st.size !== bytes) return null;
+          const buf = Buffer.alloc(bytes); let done = 0;
+          while (done < bytes) { const n = fs.readSync(fd, buf, done, bytes - done, done); if (n <= 0) return null; done += n; }
+          return fs.readSync(fd, Buffer.alloc(1), 0, 1, bytes) === 0 ? buf : null;
+        } finally { fs.closeSync(fd); }
+      };
+      const manifestBytes = readVerified(manifestPath, manifestStat.size);
+      if (manifestBytes === null) return null;
+      const manifest = JSON.parse(manifestBytes.toString('utf8'));
       if (manifest.qaStripped !== true || manifest.realismIncluded === true) return null;
       if (!Array.isArray(manifest.files) || !manifest.files.length || manifest.files.length > 2000) return null;
       const expected = new Map(); const seenNorm = new Set();
@@ -280,7 +294,10 @@ function createElahServer(options = {}) {
       const actual = []; let walkedEntries = 0;
       const walk = (dir, base = '', depth = 0) => {
         if (depth > 32) throw new Error('public bundle tree too deep');
-        for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+        const handle = fs.opendirSync(dir); // §79 cap during enumeration, never load a whole huge directory
+        try {
+        let e;
+        while ((e = handle.readSync()) !== null) {
           if (++walkedEntries > 4000) throw new Error('public bundle tree too large'); // §69 bounded traversal
           const rel = base ? `${base}/${e.name}` : e.name;
           const full = path.join(dir, e.name);
@@ -297,14 +314,15 @@ function createElahServer(options = {}) {
           }
           else throw new Error('special file in public bundle');
         }
+        } finally { handle.closeSync(); }
       };
       walk(staticRoot);
       actual.sort(); const wanted = [...expected.keys()].sort();
       if (JSON.stringify(actual) !== JSON.stringify(wanted)) return null;
       const snapshot = new Map();
       for (const [rel, entry] of expected) {
-        const data = fs.readFileSync(path.join(staticRoot, ...rel.split('/')));
-        if (data.length !== entry.bytes) return null;
+        const data = readVerified(path.join(staticRoot, ...rel.split('/')), entry.bytes);
+        if (data === null) return null;
         if (crypto.createHash('sha256').update(data).digest('hex') !== entry.sha256) return null;
         if (rel === 'sw.js' && data.toString('utf8').includes('__ELAH_CACHE_HASH__')) return null;
         if (/\.(?:js|html?)$/i.test(rel)) { // §71 HTML scanned too
@@ -327,7 +345,7 @@ function createElahServer(options = {}) {
           const codeHas = (exact) => code.includes(exact);
           const count = (re) => (code.match(re) || []).length;
           if (rel === 'js/game.js' && (!["for (const k of ['q','challenge','nomusic','intro'])", 'const BOT = false;', 'const QA_SPEED = 1;', 'const BOT_MENU = false;', 'const QA_RENDER = 1;', 'const HD = 0;', 'const LQ = null,', 'const SHOT_X = 1;'].every(codeHas) || ['BOT', 'BOT_MENU', 'QA_SPEED', 'QA_RENDER', 'HD', 'SHOT_X'].some(name => count(new RegExp('\\b' + name + '\\s*=(?!=)', 'g')) !== 1))) return null;
-          if (rel === 'js/features.js' && (!['const params = new URLSearchParams();', 'const devOnline = false;', 'online: devOnline,', 'multiplayer: devOnline,', 'leaderboard: devOnline,', 'proceduralArena: false,', 'realismPreview: false,'].every(codeHas) || ['online', 'multiplayer', 'leaderboard', 'proceduralArena', 'realismPreview'].some(key => count(new RegExp('\\b' + key + '\\s*:', 'g')) !== 1) || count(/\bdevOnline\s*=(?!=)/g) !== 1 || count(/\bparams\s*=(?!=)/g) !== 1 || /\b(?:online|multiplayer|leaderboard)\s*:(?!\s*devOnline\b)/.test(code) || /\b(?:proceduralArena|realismPreview)\s*:(?!\s*false\b)/.test(code))) return null; // §75/§78 field wiring parity
+          if (rel === 'js/features.js' && (!['const params = new URLSearchParams();', 'const devOnline = false;', 'online: devOnline,', 'multiplayer: devOnline,', 'leaderboard: devOnline,', 'proceduralArena: false,', 'realismPreview: false,'].every(codeHas) || ['online', 'multiplayer', 'leaderboard', 'proceduralArena', 'realismPreview'].some(key => count(new RegExp('\\b' + key + '\\s*:', 'g')) !== 1) || count(/\bdevOnline\s*=(?!=)/g) !== 1 || count(/\bparams\s*=(?!=)/g) !== 1 || /\b(?:online|multiplayer|leaderboard)\s*:(?!\s*devOnline\b)/.test(code) || /\b(?:proceduralArena|realismPreview)\s*:(?!\s*false\b)/.test(code) || !/export\s+const\s+FEATURES\s*=\s*Object\.freeze\(\{\s*online:\s*devOnline,\s*multiplayer:\s*devOnline,\s*leaderboard:\s*devOnline,\s*proceduralArena:\s*false,\s*realismPreview:\s*false,?\s*\}\);/.test(code))) return null; // §75/§78/§79 exact frozen gate shape parity (computed/spread duplicates refused)
         }
         snapshot.set(rel, { data, sha256: entry.sha256 });
       }

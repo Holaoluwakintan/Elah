@@ -2,6 +2,7 @@
 // Run: node --test tests/i18n_accessibility.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import {
   STRINGS, SUPPORTED_LOCALES, LOCALE_META, DEFAULT_LOCALE,
   normalizeLocale, translate, createTranslator, missingKeys, coverage, formatNumber,
@@ -775,7 +776,7 @@ test('beta partly-shipped close-out: HUD size, gamepad remap/invert/left-stick, 
   // and touch controls stay gesture-free.
   assert.ok(css.includes('input,textarea,select,[contenteditable]{touch-action:auto;user-select:text;-webkit-user-select:text}'), 'fields exempt');
   assert.ok(css.includes('.screen *:not(input):not(textarea):not(select):not([contenteditable]){touch-action:pan-y}'), 'settings descendants pan-y');
-  assert.ok(css.includes('.screen,.setbox,.cardbox,.lo-box,.fgrid{touch-action:auto;overscroll-behavior:contain}'), 'scroll containers auto');
+  assert.ok(css.includes('.screen,.setbox,.cardbox,.lo-box,.fgrid,.mp-box,.mp-rooms-list,#lb-modal>div{touch-action:auto;overscroll-behavior:contain}'), 'scroll containers auto');
   assert.ok(css.includes('canvas#c,#touch,#touch button,#stick-zone{touch-action:none}'), 'canvas/touch pinned none');
 
   // Narrator: no recordings ship (manifest empty), toggle disabled N/A with
@@ -1123,4 +1124,26 @@ test('§55 audit: language/save/settings/liveops/HUD/pad/beta client guards', as
   assert.match(game, /function markBetaExported\(snapshot\)/); // §77 export identity snapshot
   assert.match(game, /markBetaExported\(snap\); toastText\(tx\('toast\.betaCopied'/);
   assert.match(game, /betaReportId\(true\)/);
+});
+
+test('§79 share fallback, portrait pause note/skip gates, beta tombstone, modal scroll', () => {
+  const game = readFileSync(new URL('../js/game.js', import.meta.url), 'utf8');
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const css = readFileSync(new URL('../style.css', import.meta.url), 'utf8');
+  // Share rejection downloads instead of discarding; AbortError cancels.
+  assert.match(game, /async function shareFileOrDownload/);
+  assert.match(game, /catch\(e\)\{if\(e&&e\.name==='AbortError'\)return 'aborted';\}/);
+  assert.match(game, /shareFileOrDownload\(file,\{files:\[file\],title:'ELAH Mighty Men: Last Stand',text:tx\('share\.clipText'/);
+  // Portrait pause explains disabled RESUME inside the pause screen.
+  assert.match(html, /id="pause-rotate-note"/);
+  assert.match(html, /aria-describedby="pause-objective pause-controls pause-rotate-note"/);
+  assert.match(game, /pause-rotate-note/);
+  // Story/cinema cannot be skipped unseen under the rotate cover.
+  assert.ok((game.match(/G\.skipStory && !portraitCoverMq\.matches/g) || []).length >= 4);
+  assert.match(game, /portrait-covered cinema cannot be skipped unseen/);
+  // Beta tombstone while editing: export does not republish cleared fields.
+  assert.match(game, /_betaClearedWhileEditing=true/);
+  assert.match(game, /clearedWhileEditing:_betaClearedWhileEditing/);
+  // MP/leaderboard boxes touch-scroll at short landscape.
+  assert.match(css, /\.mp-box,\.mp-rooms-list,#lb-modal>div\{touch-action:auto/);
 });

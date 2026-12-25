@@ -1164,7 +1164,8 @@ button.gold:focus-visible,a.ghost:focus-visible{outline-color:#fff;box-shadow:0 
 input,textarea,select,[contenteditable]{touch-action:auto;user-select:text;-webkit-user-select:text}
 .screen *:not(input):not(textarea):not(select):not([contenteditable]){touch-action:pan-y}
 /* Scroll containers stay auto so they cannot cap a field back to pan-y. */
-.screen,.setbox,.cardbox,.lo-box,.fgrid{touch-action:auto;overscroll-behavior:contain}
+.screen,.setbox,.cardbox,.lo-box,.fgrid,.mp-box,.mp-rooms-list,#lb-modal>div{touch-action:auto;overscroll-behavior:contain} /* §79 mp/lb boxes touch-scroll at short landscape */
+.mp-box *,.mp-rooms-list *,#lb-modal>div *{touch-action:pan-y}
 #beta-diagnostics{touch-action:pan-y;user-select:text;-webkit-user-select:text}
 #title .tsel,#title .tsel *{touch-action:pan-x}
 canvas#c,#touch,#touch button,#stick-zone{touch-action:none}

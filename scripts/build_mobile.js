@@ -93,6 +93,7 @@ try {
   }
   // Deterministic hash manifest (sorted, no timestamps): the same commit
   // rebuilds byte-identically and www/ can be verified before cap sync.
+  bundleExclusions.assertRegularTree(TMP); // §79 inner symlink swap refuses before manifest scan
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
   const manifestFiles = [];
   (function walk(dir, base) {
@@ -110,7 +111,10 @@ try {
     if (bundleExclusions.forbiddenInBundle(rel)) throw new Error(`forbidden file in mobile bundle: ${rel}`);
   }
   if (fs.readFileSync(path.join(TMP, 'sw.js'), 'utf8').includes('__ELAH_CACHE_HASH__')) throw new Error('sw.js cache hash was not stamped');
-  { const manifestText = JSON.stringify({ name: pkg.name, version: pkg.version, totalBytes: copiedBytes, qaStripped: !DEV_QA, files: manifestFiles }, null, 2) + '\n'; if (Buffer.byteLength(manifestText) > 1024 * 1024) throw new Error('build manifest exceeds the 1 MiB cap'); fs.writeFileSync(path.join(TMP, 'build-manifest.json'), manifestText); }
+  const manifest = { name: pkg.name, version: pkg.version, totalBytes: copiedBytes, qaStripped: !DEV_QA, files: manifestFiles };
+  { const manifestText = JSON.stringify(manifest, null, 2) + '\n'; if (Buffer.byteLength(manifestText) > 1024 * 1024) throw new Error('build manifest exceeds the 1 MiB cap'); fs.writeFileSync(path.join(TMP, 'build-manifest.json'), manifestText); }
+  bundleExclusions.assertRegularTree(TMP);
+  if (!DEV_QA) bundleExclusions.verifyBundleTree(TMP, manifest, { label: 'www', assertNoQa, verifySwCache }); // §79 final-verify before commit
   bundleExclusions.commitTmpOut(TMP, WWW); // previous bundle survives any failure above
   var builtPkg = pkg;
 } catch (e) {

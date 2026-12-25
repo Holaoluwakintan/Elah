@@ -2388,3 +2388,45 @@ code, not a public-online launch.
   submitted, spent on, contacted about or enabled publicly.
   Evidence bot/headless/synthetic only; not premium, 10/10 or
   launch-ready.
+
+## §79 audit (2026-12-25)
+- Gameplay: startLevel restores campaign hero/UPG/HUD after endless
+  or Adullam Jael (Continue no longer runs Abram with Samson's actor,
+  jawbone labels and UPG2); enterAdullam relabels the hub; Lions' Den
+  Daniel uses Daniel stats (spiritGain 1.2, staff 18, no sling) and
+  UPG9 Prayer of Daniel instead of David/UPG1; waveCleared spoil age
+  threshold moves past the 7s magnet so aged spoils collect before
+  panels freeze them, and winGame banks fresh live spoils instead of
+  stranding them when the phase leaves play.
+- Client: record clip/card share rejection (expired transient
+  activation, NotAllowedError) downloads the file instead of
+  discarding it; only AbortError cancels. Portrait pause shows the
+  rotate instruction inside the pause screen (visible + describedby)
+  instead of only a tooltip on disabled RESUME. Story/cinema skip
+  paths (keyboard, gamepad, pointer, synthetic click) are gated on
+  the portrait cover. Beta export from a tab editing during another
+  tab's clear tombstone no longer republishes the cleared fields.
+  Multiplayer/leaderboard scroll boxes join the touch pan-y
+  exemption for short landscape.
+- Builders/server/moderation: temporary bundle output and preview
+  staging use unpredictable exclusive mkdtemp directories, so a
+  pre-planted predictable PID symlink is never followed; commit
+  refuses symlinked temp trees and uses a random aside path;
+  assertRegularTree refuses inner symlinks/special files; public
+  web/mobile builds final-verify the temp tree before commit;
+  FEATURES must keep the exact frozen gate shape in strip_qa and
+  server verification (computed/spread/quoted duplicates and
+  unfrozen gates refused); directory enumeration caps during the
+  walk and verified reads are no-follow, nonblocking, exact-size;
+  moderation folds Cherokee/Tai Le/Canadian lookalikes, corrects
+  Armenian ս to u, and strips invisible Hangul fillers from filter,
+  identity and display names without false positives.
+- Deferred (named): per-chapter leaderboard UI, remaining English
+  toasts/damage text/settings summaries in Yorùbá mode as a
+  native-reviewed draft batch, subpath/hosting model, static
+  compression precompute, Adullam Defence arena override, Goliath
+  periodic throws and growth-chapter Spirit redesign. Still
+  delight/human gates unchanged. Online hidden/disabled; nothing
+  merged, deployed, signed, submitted, spent on, contacted about or
+  enabled publicly. Evidence bot/headless/synthetic only; not
+  premium, 10/10 or launch-ready.

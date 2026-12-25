@@ -25,7 +25,7 @@ function makeBundle(t, { qaStripped = true, gameJs = "for (const k of ['q','chal
   const files = {
     'index.html': '<!doctype html><title>ELAH fixture</title>',
     'js/game.js': gameJs,
-    'js/features.js': 'const params = new URLSearchParams(); const devOnline = false; const F={online: devOnline, multiplayer: devOnline, leaderboard: devOnline, proceduralArena: false, realismPreview: false,}; // stripped\n',
+    'js/features.js': 'const params = new URLSearchParams(); const devOnline = false; export const FEATURES = Object.freeze({online: devOnline, multiplayer: devOnline, leaderboard: devOnline, proceduralArena: false, realismPreview: false,}); // stripped\n',
     'sw.js': 'const CACHE_BASE = "elah-__ELAH_CACHE_HASH__-fixture";\nconst PRECACHE = [];\nconst PRECACHE_OPTIONAL = [];\n',
   };
   // Full required shell (parity with build_web --check): placeholders
@@ -496,6 +496,12 @@ test('public bundle verification is exact: tamper, extra and symlink fail closed
   fs.symlinkSync(path.join(linkDir, 'js/game.js'), path.join(linkDir, 'sw.js'));
   const linked = await startApp(t, { staticDir: linkDir });
   assert.equal(linked.app.staticReady, false, 'same-content symlink replacement must not pass');
+
+  // §79 computed duplicate wins in JS but must fail bundle verification.
+  const computed = await startApp(t, { staticDir: makeBundle(t, { extraFiles: {
+    'js/features.js': "const params = new URLSearchParams(); const devOnline = false; export const FEATURES = Object.freeze({online: devOnline, ['online']: true, multiplayer: devOnline, leaderboard: devOnline, proceduralArena: false, realismPreview: false,});\n",
+  } }) });
+  assert.equal(computed.app.staticReady, false, 'computed FEATURES duplicate must not pass');
 });
 
 test('post-start static swap cannot change served bytes (verified snapshot)', async t => {

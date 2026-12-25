@@ -120,6 +120,21 @@ function forbiddenInBundle(rel, { includeRealismDev = false } = {}) {
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+// §79 caps during enumeration: readdirSync loads a whole directory
+// before any cap can fire, so a huge source/bundle directory forced
+// unbounded memory/time. Iterate and refuse past the cap.
+function readDirBounded(dir, cap, label) {
+  const entries = [];
+  const handle = fs.opendirSync(dir);
+  try {
+    let e;
+    while ((e = handle.readSync()) !== null) {
+      entries.push(e);
+      if (entries.length > cap) throw new Error(`${label} too large (refusing)`);
+    }
+  } finally { handle.closeSync(); }
+  return entries;
+}
 function planBundleSource({ root, rootFiles, dirs, isExcluded }) {
   const files = [];
   const fileSizes = new Map();
@@ -134,8 +149,14 @@ function planBundleSource({ root, rootFiles, dirs, isExcluded }) {
       if (++seen > 20000 || depth > 64) continue;
       let st; try { st = fs.lstatSync(cur); } catch { continue; }
       if (st.isDirectory()) {
-        let names; try { names = fs.readdirSync(cur); } catch { continue; }
-        for (const n of names) stack.push({ p: path.join(cur, n), depth: depth + 1 });
+        let handle; try { handle = fs.opendirSync(cur); } catch { continue; }
+        try {
+          let e;
+          while ((e = handle.readSync()) !== null) {
+            if (seen + stack.length > 20000) break; // §79 cap during enumeration
+            stack.push({ p: path.join(cur, e.name), depth: depth + 1 });
+          }
+        } catch { /* best-effort counting */ } finally { try { handle.closeSync(); } catch {} }
       } else if (st.isFile()) { excludedFiles++; excludedBytes += st.size; }
     }
   };
@@ -148,9 +169,17 @@ function planBundleSource({ root, rootFiles, dirs, isExcluded }) {
     if (st.nlink > 1) throw new Error(`hardlinked file in bundle source (refusing outside content): ${f}`); // §67
     files.push(f); fileSizes.set(f, st.size);
   }
+  let plannedBytes = [...fileSizes.values()].reduce((a, b) => a + b, 0), walkedEntries = 0;
+  const addPlanned = (rel, size) => {
+    files.push(rel); fileSizes.set(rel, size); plannedBytes += size;
+    if (files.length > 2000) throw new Error('bundle file count exceeds 2000 cap');
+    if (plannedBytes > 64 * 1024 * 1024) throw new Error('bundle size exceeds 64 MiB cap');
+  };
   const walk = (dirAbs, relBase, depth = 0) => {
     if (depth > 32) throw new Error(`bundle source tree too deep (refusing): ${relBase}`); // §70 clean refusal, not stack exhaustion
-    for (const e of fs.readdirSync(dirAbs, { withFileTypes: true }).sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0)) {
+    const entries = readDirBounded(dirAbs, 20000 - walkedEntries, 'bundle source tree');
+    walkedEntries += entries.length;
+    for (const e of entries.sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0)) {
       const rel = `${relBase}/${e.name}`;
       if (unsafeBundlePath(rel)) throw new Error(`unsafe bundle source path (backslash/control/reserved/trailing dot/space, refusing): ${rel}`); // §63/§70
       const src = path.join(dirAbs, e.name);
@@ -161,7 +190,7 @@ function planBundleSource({ root, rootFiles, dirs, isExcluded }) {
       if (isExcluded(rel) || isExcluded(rel + '/')) { countExcluded(src); continue; }
       if (e.isDirectory()) walk(src, rel, depth + 1);
       else if (!e.isFile()) throw new Error(`special file in bundle source: ${rel}`);
-      else { const st2=fs.lstatSync(src); if (st2.nlink > 1) throw new Error(`hardlinked file in bundle source (refusing outside content): ${rel}`); files.push(rel); fileSizes.set(rel, st2.size); } // §67
+      else { const st2=fs.lstatSync(src); if (st2.nlink > 1) throw new Error(`hardlinked file in bundle source (refusing outside content): ${rel}`); addPlanned(rel, st2.size); } // §67/§79 caps during walk
     }
   };
   for (const d of dirs) {
@@ -218,18 +247,27 @@ function copyPlannedFile(src, dest, expectedSize, rel) {
 // Atomic output: build into a sibling temp dir, swap into place only on
 // success — a failed build never destroys the previous good bundle.
 function prepareTmpOut(out) {
-  const tmp = `${out}.tmp-${process.pid}`;
-  const clear = (p) => {
-    let st; try { st = fs.lstatSync(p); } catch { return; }
-    if (st.isSymbolicLink() || !st.isDirectory()) fs.unlinkSync(p);
-    else fs.rmSync(p, { recursive: true, force: true });
-  };
-  clear(tmp); clear(`${out}.old-${process.pid}`);
-  fs.mkdirSync(tmp, { recursive: true });
-  return tmp;
+  // §79: never build in a predictable sibling path. The old
+  // `${out}.tmp-${pid}` name could be pre-planted (or swapped in after
+  // the clear) as a symlink, and mkdir recursive + builder writes would
+  // follow it outside the output tree. mkdtemp creates an unpredictable
+  // directory exclusively; a pre-planted predictable name is untouched.
+  const resolved = path.resolve(out);
+  const parent = path.dirname(resolved);
+  fs.mkdirSync(parent, { recursive: true });
+  return fs.mkdtempSync(path.join(parent, `.${path.basename(resolved)}.tmp-`));
 }
 function commitTmpOut(tmp, out) {
-  const old = `${out}.old-${process.pid}`;
+  const tmpStat = fs.lstatSync(tmp);
+  if (tmpStat.isSymbolicLink() || !tmpStat.isDirectory())
+    throw new Error('bundle temp output is not a real directory (refusing)');
+  // Unpredictable aside path too: a pre-planted `${out}.old-${pid}`
+  // symlink/empty dir must not be the rename target for the old bundle.
+  let old;
+  for (;;) {
+    old = `${out}.old-${crypto.randomBytes(16).toString('hex')}`;
+    try { fs.lstatSync(old); } catch (e) { if (e.code === 'ENOENT') break; throw e; }
+  }
   let movedOld = false;
   try {
     try { fs.lstatSync(out); fs.renameSync(out, old); movedOld = true; } catch (e) { if (e.code !== 'ENOENT') throw e; }
@@ -242,6 +280,26 @@ function commitTmpOut(tmp, out) {
     const st = fs.lstatSync(old);
     if (st.isSymbolicLink() || !st.isDirectory()) fs.unlinkSync(old);
     else fs.rmSync(old, { recursive: true, force: true });
+  }
+}
+// §79 inner-swap guard: a copied file inside TMP replaced by a symlink
+// before the manifest scan/commit must refuse, never ship or be followed
+// for size/hash/QA. Bounded walk, lstat only.
+function assertRegularTree(root) {
+  let walked = 0;
+  const stack = [{ dir: root, base: '', depth: 0 }];
+  while (stack.length) {
+    const { dir, base, depth } = stack.pop();
+    if (depth > 32) throw new Error('bundle temp tree too deep (refusing)');
+    const entries = readDirBounded(dir, 4000 - walked, 'bundle temp tree');
+    walked += entries.length;
+    for (const e of entries) {
+      const rel = base ? `${base}/${e.name}` : e.name;
+      const st = fs.lstatSync(path.join(dir, e.name));
+      if (st.isSymbolicLink() || (!st.isDirectory() && !st.isFile()))
+        throw new Error(`bundle temp tree is not regular (symlink/special): ${rel}`);
+      if (st.isDirectory()) stack.push({ dir: path.join(dir, e.name), base: rel, depth: depth + 1 });
+    }
   }
 }
 function discardTmpOut(tmp) {
@@ -296,9 +354,34 @@ function validateBundleManifest(manifest, label = 'bundle') {
   }
   return { total, byPath };
 }
+function openRegularBounded(file, expectedBytes) {
+  // §79 verified reads race swaps: no-follow + nonblock + fstat, so a
+  // post-lstat swap to a symlink/FIFO/huge file refuses instead of
+  // hanging or being read whole.
+  const fd = fs.openSync(file, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0) | (fs.constants.O_NONBLOCK || 0));
+  const st = fs.fstatSync(fd);
+  if (!st.isFile() || st.size !== expectedBytes) { fs.closeSync(fd); return null; }
+  return fd;
+}
+function readFileBounded(file, expectedBytes) {
+  let fd; try { fd = openRegularBounded(file, expectedBytes); } catch { return null; }
+  if (fd === null) return null;
+  try {
+    const buf = Buffer.alloc(expectedBytes);
+    let done = 0;
+    while (done < expectedBytes) {
+      const n = fs.readSync(fd, buf, done, expectedBytes - done, done);
+      if (n <= 0) return null;
+      done += n;
+    }
+    const extra = Buffer.alloc(1);
+    return fs.readSync(fd, extra, 0, 1, expectedBytes) === 0 ? buf : null;
+  } finally { fs.closeSync(fd); }
+}
 function hashFileBounded(file, expectedBytes) {
   const hash = crypto.createHash('sha256');
-  const fd = fs.openSync(file, 'r');
+  let fd; try { fd = openRegularBounded(file, expectedBytes); } catch { return null; }
+  if (fd === null) return null;
   try {
     const buf = Buffer.allocUnsafe(64 * 1024);
     let readTotal = 0, n;
@@ -323,10 +406,10 @@ function verifyBundleTree(out, manifest, { label = 'bundle', assertNoQa = null, 
   while (stack.length) {
     const { dir, base, depth } = stack.pop();
     if (depth > 32) throw new Error(`${label} tree too deep`);
-    const entries = fs.readdirSync(dir, { withFileTypes: true })
+    const entries = readDirBounded(dir, 4000 - walked, `${label} tree`)
       .sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
+    walked += entries.length;
     for (const e of entries) {
-      if (++walked > 4000) throw new Error(`${label} tree too large`);
       const rel = base ? `${base}/${e.name}` : e.name;
       const full = path.join(dir, e.name);
       const st = fs.lstatSync(full);
@@ -354,7 +437,9 @@ function verifyBundleTree(out, manifest, { label = 'bundle', assertNoQa = null, 
   if (assertNoQa) {
     for (const entry of manifest.files) {
       if (!/\.(?:js|html?)$/i.test(entry.path)) continue; // §71 HTML too
-      assertNoQa(entry.path, fs.readFileSync(path.join(out, ...entry.path.split('/')), 'utf8'));
+      const data = readFileBounded(path.join(out, ...entry.path.split('/')), entry.bytes);
+      if (data === null) throw new Error(`hash mismatch: ${entry.path}`);
+      assertNoQa(entry.path, data.toString('utf8'));
     }
   }
   if (verifySwCache && !verifySwCache(out, expected)) {
@@ -363,4 +448,4 @@ function verifyBundleTree(out, manifest, { label = 'bundle', assertNoQa = null, 
   return { total, files: manifest.files.length };
 }
 
-module.exports = { REALISM_EXCLUDE_PREFIXES, REALISM_ONLY_PREFIXES, ALWAYS_EXCLUDE_PREFIXES, EXCLUDE_FILES, ALLOWED_EXTENSIONS, REQUIRED_SHELL_FILES, excluded, forbiddenInBundle, unsafeBundlePath, planBundleSource, copyPlannedFile, validateBundleManifest, verifyBundleTree, prepareTmpOut, commitTmpOut, discardTmpOut };
+module.exports = { REALISM_EXCLUDE_PREFIXES, REALISM_ONLY_PREFIXES, ALWAYS_EXCLUDE_PREFIXES, EXCLUDE_FILES, ALLOWED_EXTENSIONS, REQUIRED_SHELL_FILES, excluded, forbiddenInBundle, unsafeBundlePath, planBundleSource, copyPlannedFile, validateBundleManifest, verifyBundleTree, prepareTmpOut, commitTmpOut, discardTmpOut, assertRegularTree };

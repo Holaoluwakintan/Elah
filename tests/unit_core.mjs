@@ -1485,7 +1485,7 @@ test('§73 routed sequences, Brook segments, boss scaling + client guards', () =
   assert.match(html, /id="dmg-layer" aria-hidden="true"/);
   // Downloads use an in-document anchor; beta exported only after success.
   assert.match(game, /function downloadBlob\(blob,filename,revokeMs=2000\)\{[^}]*document\.body\.appendChild\(a\);try\{a\.click\(\);\}finally\{a\.remove\(\);/);
-  assert.ok((game.match(/downloadBlob\(/g) || []).length >= 4, 'record card, beta report and clip share the helper');
+  assert.ok((game.match(/downloadBlob\(/g) || []).length >= 3, 'record card, beta report and clip share the helper'); // §79 card/clip via shareFileOrDownload
   assert.match(game, /downloadBlob\(new Blob\(\[betaDiagnostics\(\)\][\s\S]*?markBetaExported\(\); \/\/ §73 only after/);
   assert.match(game, /toast\.betaDownloadBlocked/);
   // Level carousel: one Tab stop, arrows move focus only.
@@ -1557,7 +1557,8 @@ test('§75 waveCleared conditions, counterCrit, win/back/delete, ack alias, card
   const dead = [{ alive: false, state: 'dead', dropped: true }];
   assert.equal(make({ waveSpawned: 3, enemies: dead }, [], 3), false, 'bound captives block wave clear');
   assert.equal(make({ waveSpawned: 3, enemies: dead }, [{ live: true, t: 1 }], 0), false, 'fresh spoils block');
-  assert.equal(make({ waveSpawned: 3, enemies: dead }, [{ live: true, t: 7 }], 0), true, 'aged spoils clear');
+  assert.equal(make({ waveSpawned: 3, enemies: dead }, [{ live: true, t: 7 }], 0), false, '§79 magnet window: 7s spoil still collecting');
+  assert.equal(make({ waveSpawned: 3, enemies: dead }, [{ live: true, t: 9 }], 0), true, 'aged spoils clear');
   assert.equal(make({ waveSpawned: 3, enemies: [{ alive: true, routed: true }] }, [], 0), true, 'routed host does not block');
   assert.equal(make({ waveSpawned: 0, enemies: [] }, [], 0), false, 'unspawned wave never clears');
   assert.match(game, /P\.parryWindow=0\.24;P\.counterCrit=null;\/\* §76 dummy parry/); // §76: §75 // comment swallowed spawnAllies/toast/announceSr
@@ -1622,4 +1623,19 @@ test('§78 endless hero loadouts and panel scroll guards', () => {
   const css = fs.readFileSync(new URL('../style.css', import.meta.url), 'utf8');
   assert.match(css, /\.screen\{[^}]*overflow-y:auto/);
   assert.match(css, /justify-content:safe center/);
+});
+
+test('§79 Continue hero restore, Lions Daniel loadout, spoil banking', () => {
+  const fs = require('node:fs');
+  const game = fs.readFileSync(new URL('../js/game.js', import.meta.url), 'utf8');
+  // Continue after endless/Adullam Jael restores campaign hero/table/HUD.
+  assert.match(game, /exitEndless\(\); makeHero\(\); setLevelUI\(\); \/\/ §79 Continue/);
+  assert.match(game, /makeHero\(\); setLevelUI\(\); \/\/ §79 hub labels/);
+  // Lions' Den Daniel: own stats and UPG9, not David/UPG1.
+  assert.match(game, /const lionsDaniel = /);
+  assert.match(game, /lionsDaniel\(\)\n  \? \(\{ maxHp: 100 \+ 30 \* G\.up\.bronze, staff: 18, sling: 0, slingCd: 1, spiritGain: 1\.2, wave: 35 \}\)/);
+  assert.match(game, /lionsDaniel\(\) \? UPG9/);
+  // Aged spoils get a magnet collect window; win banks fresh spoils.
+  assert.match(game, /spoils\.every\(s => !s\.live \|\| s\.t > 8\)/);
+  assert.match(game, /§79 fresh spoils from adds killed beside the boss are banked/);
 });

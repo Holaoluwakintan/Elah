@@ -1013,3 +1013,15 @@ test('§77 post-NFKD confusable fold: micro-sign and Cherokee evasions blocked',
   assert.equal(isReservedName('Modupe'), false);
   assert.equal(containsBlockedTerm('stand firm, brother'), false);
 });
+
+test('§79 confusable and invisible-filler evasions blocked, ordinary names pass', () => {
+  assert.equal(isReservedName('ad\u13b7in'), true);
+  assert.equal(isReservedName('m\u1946d'), true);
+  assert.equal(containsBlockedTerm('f\u057dck'), true);
+  assert.equal(containsBlockedTerm('\u15b4uck'), true);
+  assert.equal(identityNameKey('Ade\u3164'), identityNameKey('Ade'));
+  assert.equal(cleanDisplayName('Ade\u3164'), 'Ade');
+  assert.equal(cleanDisplayName('Modupe'), 'Modupe');
+  assert.equal(cleanDisplayName('Olaoluwa'), 'Olaoluwa');
+  assert.equal(containsBlockedTerm('stand firm, brother'), false);
+});

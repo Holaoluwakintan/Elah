@@ -40,13 +40,17 @@ const CONFUSABLES = {
   '\u0131':'i','\u0251':'a','\u0192':'f','\u00f8':'o','\u0142':'l','\u00e6':'ae','\u0153':'oe','\u00df':'ss','\u00fe':'th','\u0283':'sh','\u00f0':'d','\u0111':'d','\u0127':'h','\u014b':'n','\u0167':'t',
   '\u0430':'a','\u0435':'e','\u043e':'o','\u0440':'p','\u0441':'c','\u0445':'x','\u0443':'y','\u0456':'i','\u0458':'j','\u0455':'s','\u04bb':'h','\u043a':'k','\u043c':'m','\u043d':'h','\u0442':'t','\u0432':'b',
   '\u03b1':'a','\u03b5':'e','\u03bf':'o','\u03c1':'p','\u03c4':'t','\u03c7':'x','\u03ba':'k','\u03bd':'v','\u03bc':'u','\u03b9':'i','\u03c5':'u','\u13aa':'a','\uab7a':'a', // §76 upsilon; §77 Cherokee Ꭺ (Ꭺdmin passed as reserved-name evasion)
-  '\u0561':'a','\u0565':'e','\u0585':'o','\u0578':'n','\u057d':'s','\u057f':'t','\u0570':'h','\u0571':'j',
+  '\u0561':'a','\u0565':'e','\u0585':'o','\u0578':'n','\u057d':'u','\u057f':'t','\u0570':'h','\u0571':'j',
+  '\u13b7':'m','\uab87':'m','\u1946':'o','\u15b4':'f', // §79 Cherokee/Tai Le/Canadian lookalikes (adᎷin, m᥆d, ᖴuck)
 };
+// Invisible filler letters render as blank but are \p{L}: Ade+U+3164
+// looked identical to Ade with a different identity key (§79).
+const FILLER_RE = /[\u115f\u1160\u3164\uffa0]/g;
 function _splitCamel(value) {
   return String(value || '').replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2');
 }
 function normalizeForFilter(value) {
-  return _splitCamel(value)
+  return _splitCamel(String(value || '').replace(FILLER_RE, ''))
     .split('').map(ch => CONFUSABLES[ch.toLowerCase()] || ch).join('')
     .normalize('NFKD')
     .split('').map(ch => CONFUSABLES[ch.toLowerCase()] || ch).join('') // §77 µ only becomes μ during NFKD: fold again after
@@ -67,7 +71,7 @@ function compactForFilter(value) {
 // name-only block on 李雷 never matched and a李 sanctioned a雷. Keep
 // Unicode letters/numbers (confusables/leet folded as in the filter).
 function identityNameKey(value) {
-  return String(value || '')
+  return String(value || '').replace(FILLER_RE, '')
     .split('').map(ch => CONFUSABLES[ch.toLowerCase()] || ch).join('')
     .normalize('NFKD').split('').map(ch => CONFUSABLES[ch.toLowerCase()] || ch).join('') // §77 post-NFKD fold parity
     .replace(/[\u0300-\u036f]/g, '').toLowerCase()
@@ -161,7 +165,7 @@ function sessionHash(sessionId) {
 // Zero-width / bidi-control characters: display-spoofing vectors in chat,
 // notes and report fields. Stripped (not rejected) so legitimate text and
 // emoji survive; they can never reorder or hide what a moderator reads.
-const SPOOF_RE = /[\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb\u{e0001}\u{e0020}-\u{e007f}]/gu; // §64 Arabic mark/Mongolian vowel sep/deprecated formats/interlinear annotation/tag chars
+const SPOOF_RE = /[\u061c\u115f\u1160\u180e\u3164\uffa0\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb\u{e0001}\u{e0020}-\u{e007f}]/gu; // §64 Arabic mark/Mongolian vowel sep/deprecated formats/interlinear annotation/tag chars
 function stripSpoof(value) { return String(value || '').replace(SPOOF_RE, ''); }
 function cleanNote(value) {
   if (value === undefined || value === null) return '';

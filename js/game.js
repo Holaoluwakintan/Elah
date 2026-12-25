@@ -23,7 +23,7 @@ import { stripTags, narrId } from './core/text.js';
 import { isTypingTarget, createPressQueue, nextSprintLatch, sprintLatchAfterTick, gyroYawRate, selectActiveGamepad } from './core/input.js';
 import { createFlowTimers, createSerialQueue } from './core/timers.js';
 import { QP, PITH, PITD, ARENA_BY, MUSIC_CFG } from './data/config.js';
-import { UPG1, UPG2, UPG7, WAVES6, upgradeTableForRun, wavesForRun } from './data/tables.js';
+import { UPG1, UPG2, UPG7, UPG9, WAVES6, upgradeTableForRun, wavesForRun } from './data/tables.js';
 import { BIOMES, biomeFor, chapterCardArt, motifFor, STRINGS, t as tr, nextGoal, masteryTitle } from './core/growth2.js';
 let I18N=null,I18N_LOAD=null;
 let _covenantRender=null,_relicRender=null,_upgradeRender=null,_recoveryRender=null,_graphicsLost=false,_recoverySpec=null,_hordeSummary=null,_winSummary=null; // §74 summary specs for cross-tab/language rerender
@@ -3187,10 +3187,13 @@ let P, MOSES, ANGEL, MELCH;
 const CAM = { yaw: 0, pitch: 0.33, pitchOff: 0, dist: 6.9, tgt: new THREE.Vector3(), lastDrag: -10, pos: new THREE.Vector3(0, 6, 14) };
 const dagonSamson = () => !!(G.isEndless && G.endlessVariant === 'dagon'); // §78 endless hero loadouts, not David's (LEVEL is forced to 1 in endless)
 const jerichoJoshua = () => !!(G.isEndless && G.endlessVariant === 'jericho');
+const lionsDaniel = () => !!(G.isEndless && G.endlessVariant === 'lions'); // §79 Daniel loadout, not David's
 let STATS = () => dagonSamson()
   ? ({ maxHp: 120 + 30 * G.up.bronze, staff: 30 * (1 + 0.3 * (G.up.jaw || 0)), sling: 0, slingCd: 1, spiritGain: 1 + 0.3 * (G.up.spirit || 0), wave: 48 * (1 + 0.3 * (G.up.spirit || 0)) })
   : jerichoJoshua()
   ? ({ maxHp: 135 + 30 * G.up.bronze, staff: 29 * (1 + 0.3 * (G.up.sword || 0)), sling: 26 * (1 + 0.4 * (G.up.bow || 0)), slingCd: Math.max(0.4, 0.85 - 0.14 * (G.up.bow || 0)), spiritGain: 0.8, wave: 44, ally: 13 * (1 + 0.3 * (G.up.men || 0)), allyHp: 120 * (1 + 0.3 * (G.up.men || 0)) })
+  : lionsDaniel()
+  ? ({ maxHp: 100 + 30 * G.up.bronze, staff: 18, sling: 0, slingCd: 1, spiritGain: 1.2, wave: 35 })
   : LEVEL === 11
   ? ({ maxHp: 150 + 30 * G.up.bronze, staff: 32 * (1 + 0.3 * (G.up.sword || 0)), sling: 28 * (1 + 0.4 * (G.up.bow || 0)), slingCd: Math.max(0.4, 0.75 - 0.1 * (G.up.bow || 0)), spiritGain: 1.15, wave: 55, ally: 16 * (1 + 0.3 * (G.up.men || 0)), allyHp: 160 * (1 + 0.3 * (G.up.men || 0)) })
   : LEVEL === 12
@@ -3300,8 +3303,8 @@ function setupInput() {
   for (const [id, k] of [['b-attack', 'attack'], ['b-sling', 'sling'], ['b-dodge', 'dodge'], ['b-parry', 'parry'], ['b-exec', 'execute']])
     holdBtn(id, (fingers) => { press(k); if (id === 'b-attack' && fingers === 1) flipSprintLatch(); }, id === 'b-attack' ? (v) => { IN.sprintBtn = v; IN.attackTouch = v; } : null);
   const bLock = $('b-lock'); if (bLock) { bLock.addEventListener('pointerdown', (e) => { if(e.pointerType==='mouse')return; toggleLockOn(); e.preventDefault(); e.stopPropagation(); }); bLock.addEventListener('click', (e) => { if (e.detail !== 0) return; toggleLockOn(); e.preventDefault(); e.stopPropagation(); }); }
-  $('story').addEventListener('pointerdown', (e) => { if (G.skipStory) G.skipStory(); e.preventDefault(); });
-  $('story').addEventListener('click', (e) => { if (e.detail === 0 && G.skipStory) G.skipStory(); }); // keyboard Enter/Space on the skip button
+  $('story').addEventListener('pointerdown', (e) => { if (G.skipStory && !portraitCoverMq.matches) G.skipStory(); e.preventDefault(); }); // §79
+  $('story').addEventListener('click', (e) => { if (e.detail === 0 && G.skipStory && !portraitCoverMq.matches) G.skipStory(); }); // keyboard Enter/Space on the skip button; §79 portrait gate
   holdBtn('b-push', (fingers) => { audioInit(); if (fingers === 1) flipPushLatch(); }, (v) => { IN.push = v; });
   // Camera drag (touch on empty screen / mouse on canvas): the first
   // canvas finger owns it until release/cancel; a second finger, the
@@ -3321,7 +3324,7 @@ function setupInput() {
   addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey) { IN.keys[e.code]=false; return; } // §67 browser shortcuts are not gameplay
     if (isTypingTarget(e)) return; // typing a name/chat/room code must not attack/dodge/pause
-    if (!_graphicsLost && G.skipStory && (e.code === 'Space' || e.code === 'Enter' || e.code === 'Escape') && !(typeof anyDialogOpen === 'function' && anyDialogOpen())) { _suppressedKeys.add(e.code); G.skipStory(); e.preventDefault(); return; }
+    if (!_graphicsLost && G.skipStory && !portraitCoverMq.matches && (e.code === 'Space' || e.code === 'Enter' || e.code === 'Escape') && !(typeof anyDialogOpen === 'function' && anyDialogOpen())) { _suppressedKeys.add(e.code); G.skipStory(); e.preventDefault(); return; } // §79 never skip unseen under rotate cover
     // Dialog owns keyboard: Enter/Space activate buttons, never attack.
     if (!e.repeat && G.paused && e.code === SETTINGS.remap.pause && typeof topDialogEl === 'function' && topDialogEl() && topDialogEl().id === 'paused') { _suppressedKeys.add(e.code); e.preventDefault(); togglePause(false); return; }
     // Focused HUD buttons (pause/mute) keep native Enter/Space
@@ -3521,11 +3524,11 @@ function pollGamepad(dt = 1 / 60) {
     if (root.id === 'paused' && SETTINGS.padRemap.pause !== 0 && SETTINGS.padRemap.pause !== 1 && uiPressed[SETTINGS.padRemap.pause]) { togglePause(false); return; }
     if (uiPressed[0]) {
       audioInit();
-      if (!_graphicsLost && G.skipStory) G.skipStory();
+      if (!_graphicsLost && G.skipStory && !portraitCoverMq.matches) G.skipStory(); // §79 portrait-covered story cannot be skipped unseen
       else { const cur = items.includes(document.activeElement) ? document.activeElement : null; if (cur) cur.click(); else if (ui) focusFirstIn(root); }
     }
     if (uiPressed[1]) {
-      if (!_graphicsLost && G.skipStory) { G.skipStory(); return; }
+      if (!_graphicsLost && G.skipStory && !portraitCoverMq.matches) { G.skipStory(); return; } // §79 portrait-covered story cannot be skipped unseen
       const banner = document.activeElement?.closest?.('.pwa-banner:not(.hidden)');
       if (banner && items.includes(document.activeElement)) { banner.querySelector('[id$="-dismiss-btn"]')?.click(); return; } // §73 B dismisses the banner, not the screen behind it
       const back = { settings: (typeof settingsSetup !== 'undefined' && settingsSetup) ? null : 'set-done', 'feats-modal': 'feats-close', 'liveops-modal': 'lo-close', paused: 'btn-resume', title: 'btn-back', 'confirm-dialog': 'confirm-cancel', card: null, 'lb-modal': 'lb-close', 'mp-modal': 'mp-btn-close' }[root.id];
@@ -5422,7 +5425,7 @@ function waveCleared() {
   // conditions, so Level 3 captives could be left bound.)
   return (G.waveSpawned || 0) > 0 &&
     G.enemies.every(e => e.routed || (!e.alive && (e.state !== 'dead' || e.dropped || e.escaped || e.gone))) &&
-    spoils.every(s => !s.live || s.t > 6) &&
+    spoils.every(s => !s.live || s.t > 8) && // §79 magnet starts at 7s: aged spoils get a collect window before panels freeze them
     captivesLeft() === 0;
 }
 async function flow() {
@@ -5566,6 +5569,9 @@ function renderWinSummary(){
 function winGame() {
   if (P && P.state==='dead') return;
   if (G._winFlow === (G.flowId || 0)) return; G._winFlow = G.flowId || 0;
+  // §79 fresh spoils from adds killed beside the boss are banked, not
+  // stranded uncollected when the phase leaves play (Jericho/Gideon).
+  for (const s of spoils) { if (!s.live) continue; const n = Math.max(1, s.count || 1); if (s.type === 'coin') G.coins += n; else G.armour += n; s.live = false; s.count = 0; s.m.visible = false; }
   haptic && haptic('win');
   G.phase = 'won'; $('boss-wrap').classList.add('hidden'); SFX.win(); if(P&&P.alive)P.play('Dance_Loop',{ts:0.85}); for(const a of ALLIES)if(!a.down)a.play('Dance_Loop',{ts:0.8}); LOG('win', { level: LEVEL }); SESSION.won.add(LEVEL);
   const FEAT_BY_RUN = { 1:'goliath', 4:'lion_snow', 5:'kishon_flood', 6:'barley_stand', 7:'jericho_shofar', 8:'gideon_torch', 9:'daniel_den', 10:'carmel_fire', 11:'hezekiah_angel', 12:'jonah_deep' };
@@ -7076,6 +7082,10 @@ function syncPortraitCover(){
   }
   const resume=$('btn-resume');
   if(resume){resume.disabled=covered;resume.title=covered?tx('menu.rotate','Turn your phone sideways to play'):'';}
+  // §79 #paused paints above #rotate: explain the disabled RESUME inside
+  // the pause screen itself (visible + describedby), not only a tooltip.
+  const note=$('pause-rotate-note');
+  if(note){note.textContent=covered?tx('menu.rotate','Turn your phone sideways to play'):'';note.classList.toggle('hidden',!covered);}
 }
 function togglePause(force) {
   if (_graphicsLost && force !== true) return; // §66 recovery cannot be resumed underneath
@@ -7809,15 +7819,25 @@ function makeRecordCard(){
   return c;
 }
 function downloadBlob(blob,filename,revokeMs=2000){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=filename;document.body.appendChild(a);try{a.click();}finally{a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),revokeMs);}} // §73 in-document anchor; throws instead of false success
+// §79 share-sheet rejection (expired transient activation after the 6s
+// recording / async toBlob, NotAllowedError) must not discard the file:
+// only a user AbortError cancels; anything else downloads instead.
+async function shareFileOrDownload(file,shareData,blob,downloadedToast,revokeMs){
+  if(navigator.canShare&&navigator.canShare({files:[file]})){
+    try{await navigator.share(shareData);return 'shared';}
+    catch(e){if(e&&e.name==='AbortError')return 'aborted';}
+  }
+  downloadBlob(blob,file.name,revokeMs);toastText(downloadedToast,3500);return 'downloaded';
+}
 async function shareRecordCard(){
   const canvas=makeRecordCard();const blob=await new Promise(r=>canvas.toBlob(r,'image/png'));const file=new File([blob],'elah-last-stand-record.png',{type:'image/png'});
   trackGrowth('share_record',{score:endlessScore(!!G.extracted)});
-  if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:'ELAH Mighty Men: Last Stand',text:tx('share.text',`I scored ${endlessScore(!!G.extracted).toLocaleString()} in ${endlessVariant(G.endlessVariant).name}. Can you stand longer? ${challengeLink()}`,{score:endlessScore(!!G.extracted).toLocaleString(),variant:variantName(endlessVariant(G.endlessVariant)),link:challengeLink()})});return;}
-  downloadBlob(blob,file.name);toastText(tx('toast.recordCardDownloaded','Record card downloaded — share it on WhatsApp Status.'),3500);
+  await shareFileOrDownload(file,{files:[file],title:'ELAH Mighty Men: Last Stand',text:tx('share.text',`I scored ${endlessScore(!!G.extracted).toLocaleString()} in ${endlessVariant(G.endlessVariant).name}. Can you stand longer? ${challengeLink()}`,{score:endlessScore(!!G.extracted).toLocaleString(),variant:variantName(endlessVariant(G.endlessVariant)),link:challengeLink()})},blob,tx('toast.recordCardDownloaded','Record card downloaded — share it on WhatsApp Status.'));
 }
 async function copyChallenge(){const text=tx('share.challengeText',`ELAH challenge: beat my ${endlessScore(!!G.extracted).toLocaleString()} in ${endlessVariant(G.endlessVariant).name}. ${challengeLink()}`,{score:endlessScore(!!G.extracted).toLocaleString(),variant:variantName(endlessVariant(G.endlessVariant)),link:challengeLink()});trackGrowth('copy_challenge',{score:endlessScore(!!G.extracted)});try{await navigator.clipboard.writeText(text);toastText(tx('toast.challengeCopied','Challenge link copied.'),3000);}catch{toastText(tx('toast.challengeCopyManual','Copy blocked — open Live-Ops and paste a friend challenge there, or try COPY CHALLENGE again.'),4200);}}
 let _betaReportId=null;
 let _betaExportedHash=null; // hash of the draft fields last exported under _betaReportId
+let _betaClearedWhileEditing=false; // §79 tombstone arrived while focused: export must not republish cleared fields
 const BETA_DRAFT_IDS=['beta-category','beta-severity','beta-frequency','beta-feedback'];
 const BETA_REPORT_ID_RE=/^\d{8}-\d{4}-[A-Z0-9]{4}$/;
 function betaDraftStored(){try{const d=JSON.parse(localStorage.getItem('elah-beta-draft')||'null');return d&&typeof d==='object'&&!Array.isArray(d)?d:null;}catch(e){return null;}}
@@ -7858,11 +7878,19 @@ function markBetaExported(snapshot){
   if(betaDraftHash()!==hash||betaReportId()!==reportId)return false;
   _betaExportedHash=hash;
   const stored=betaDraftStored()||{};
+  if(_betaClearedWhileEditing||(snapshot&&snapshot.clearedWhileEditing)){
+    // §79 cleared in another tab while editing here: the export left the
+    // device, but writing the focused fields back would resurrect the
+    // cleared draft in every tab. Keep the tombstone fields empty.
+    for(const id of BETA_DRAFT_IDS)stored[id]='';
+    persistBetaDraft({...stored,reportId,exportedHash:_betaExportedHash,...(_betaClearedAt?{clearedAt:_betaClearedAt}:{})});
+    return true;
+  }
   for(const id of BETA_DRAFT_IDS){const el=$(id);if(el)stored[id]=el.value;}
   persistBetaDraft({...stored,reportId,exportedHash:_betaExportedHash});
   return true;
 }
-function betaExportSnapshot(){return {hash:betaDraftHash(),reportId:betaReportId()};}
+function betaExportSnapshot(){return {hash:betaDraftHash(),reportId:betaReportId(),clearedWhileEditing:_betaClearedWhileEditing};}
 function betaDiagnostics(){
   const nav = performance.getEntriesByType ? performance.getEntriesByType('navigation')[0] : null;
   const doneList = Object.keys(SAVE.done || {}).filter(k => SAVE.done[k] && /^(?:[1-9]|[12]\d|3[0-6])$/.test(k)).map(Number).sort((a,b)=>a-b);
@@ -7967,6 +7995,7 @@ function initBetaDraft(){
   }
   for(const id of BETA_DRAFT_IDS){const el=$(id);if(!el)continue;
     const save=()=>{
+      _betaClearedWhileEditing=false; // §79 new typing after a tombstone is a fresh draft
       // First edit after an export is a new report: rotate the ID.
       const rotate=!!(_betaExportedHash&&betaDraftHash()!==_betaExportedHash);
       if(rotate)_betaExportedHash=null;
@@ -7991,7 +8020,7 @@ function adoptBetaDraft(newValue){
   if(d&&typeof d.clearedAt==='number'&&d.clearedAt>_betaClearedAt){
     _betaClearedAt=d.clearedAt; _betaExportedHash=null;
     _betaReportId=typeof d.reportId==='string'&&BETA_REPORT_ID_RE.test(d.reportId)?d.reportId:null;
-    if(editing){const msg=tx('settings.draftClearedElsewhere','This draft was cleared in another tab. New typing starts a fresh report.');toastText(msg,4200);}
+    if(editing){_betaClearedWhileEditing=true;const msg=tx('settings.draftClearedElsewhere','This draft was cleared in another tab. New typing starts a fresh report.');toastText(msg,4200);}
   }
   if(editing&&d&&d.reportId&&d.reportId===_betaReportId&&typeof d.exportedHash==='string'&&!_betaExportedHash)_betaExportedHash=d.exportedHash; // §72 export in another tab: next edit here must rotate the ID, not reuse an exported one
   for(const id of BETA_DRAFT_IDS){
@@ -8151,9 +8180,7 @@ async function recordClip(){
     if(capHit||!chunks.length||bytes===0)throw new Error('clip too large or empty');
     const blob=new Blob(chunks,{type:rec.mimeType||'video/webm'});const ext=(rec.mimeType||'').includes('mp4')?'mp4':'webm';
     const file=new File([blob],'elah-last-stand.'+ext,{type:blob.type});trackGrowth('record_clip',{bytes:blob.size});
-    if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:'ELAH Mighty Men: Last Stand',text:tx('share.clipText','Can you stand longer in ELAH?')});return;}
-    downloadBlob(blob,file.name,3000);
-    toastText(tx('toast.clipDownloaded','Clip downloaded — share it on WhatsApp Status.'),3400);
+    await shareFileOrDownload(file,{files:[file],title:'ELAH Mighty Men: Last Stand',text:tx('share.clipText','Can you stand longer in ELAH?')},blob,tx('toast.clipDownloaded','Clip downloaded — share it on WhatsApp Status.'),3000);
   }catch(e){toastText(tx('toast.clipCancelled','Clip recording was cancelled or unavailable.'),3000);}
   finally{_clipRecording=false;try{if(rec&&rec.state!=='inactive')rec.stop();}catch(e){}if(stream)stream.getTracks().forEach(t=>t.stop());}
 }
@@ -8365,7 +8392,7 @@ async function cinemaIntro() {
   `;
   document.body.appendChild(overlay);
 
-  const skipHandler = (e) => { if (e && isTypingTarget(e)) return; _cinemaSkipped = true; };
+  const skipHandler = (e) => { if (e && isTypingTarget(e)) return; if (typeof portraitCoverMq !== 'undefined' && portraitCoverMq.matches) return; _cinemaSkipped = true; }; // §79 portrait-covered cinema cannot be skipped unseen
   document.addEventListener('keydown', skipHandler, { once: false });
   overlay.addEventListener('pointerdown', skipHandler, { once: false });
 
@@ -8578,7 +8605,8 @@ function startLevel() {
   bumpFlow(); armBackSentinel(); hideRunDialogs(); startEndlessHorde._urlChallengeUsed=true; try{const u=new URL(location.href);if(u.searchParams.has('challenge')){u.searchParams.delete('challenge');history.replaceState(null,'',u);}}catch(e){} // friend link expires once campaign starts
   requestRunToken();
   show('title', false); show('win', false); $('hud').classList.remove('hidden'); if (isTouch || BOT) $('touch').classList.remove('hidden');
-  SAVE.level = LEVEL; writeSave(); G.cine = null; if(LEVEL===1&&!Object.keys(SAVE.done||{}).length&&!BOT)after(900,()=>toast(`<b>${tx('objective.firstFight','Your first fight: move, strike, dodge. David stands with you.')}</b>`,4200));
+  SAVE.level = LEVEL; writeSave(); G.cine = null;
+  exitEndless(); makeHero(); setLevelUI(); // §79 Continue after endless/Adullam Jael must restore campaign hero, UPG table and HUD, not the previous mode's if(LEVEL===1&&!Object.keys(SAVE.done||{}).length&&!BOT)after(900,()=>toast(`<b>${tx('objective.firstFight','Your first fight: move, strike, dodge. David stands with you.')}</b>`,4200));
   resetRun(true,true); snapshotEconomy(`L${LEVEL}:chapter`,true); if(LEVEL<=12)book1Dressing(); MOSES.play('Idle_Loop'); MOSES.obj.visible = true; SESSION.tried.add(LEVEL); SESSION.attempts++; LOG('level_start', { level: LEVEL });
   if (LEVEL === 2 && BOT && Q.get('dev') === 'temple') { resetRun(false); finale(true); } else if (LEVEL === 3 && BOT && Q.get('dev') === 'king') { G.t0 = now(); kingFight(); } else if (LEVEL === 3 && BOT && Q.get('dev') === 'end') { G.t0 = now(); endingL3(); } else if (LEVEL === 3) flow3(); else if (LEVEL === 4 && BOT && Q.get('dev') === 'pit') { G.t0 = now(); pitFight(); } else if (LEVEL === 4 && BOT && Q.get('dev') === 'egypt') { G.t0 = now(); egyptFight(); } else if (LEVEL === 4) flow4(); else if (LEVEL === 5 && BOT && Q.get('dev') === 'chariots') { G.t0 = now(); chariotSeq(); } else if (LEVEL === 5 && BOT && Q.get('dev') === 'river') { G.t0 = now(); riverSeq(); } else if (LEVEL === 5 && BOT && Q.get('dev') === 'pursue') { G.t0 = now(); pursueSisera(); } else if (LEVEL === 5) flow5(); else if (LEVEL === 6 && BOT && Q.get('dev') === 'barley') { G.t0 = now(); barleySeq(); } else if (LEVEL === 6 && BOT && Q.get('dev') === 'lentil') { G.t0 = now(); lentilSeq(); } else if (LEVEL === 6 && BOT && Q.get('dev') === 'well') { G.t0 = now(); wellSeq(); } else if (LEVEL === 6) flow6(); else if (LEVEL>=13) flowGrowthChapter(); else if (LEVEL === 7) flow7(); else if (LEVEL === 11) flow11(); else if (LEVEL === 12) flow12(); else if (LEVEL === 10) flow10(); else if (LEVEL === 9) flow9(); else if (LEVEL === 8) flow8(); else if (LEVEL === 2) flow2(); else if (BOT && Q.get('dev') === 'escape') { G.t0 = now(); runEscape(false); } else if (BOT && Q.get('dev') === 'jub') { G.t0 = now(); afterGoliath(); } else { cinemaIntro().then(() => flow()); }
 }
@@ -8739,9 +8767,9 @@ function syncCombatLabels() {
   ariaTx('b-push', actionLabelKey('push'), ACTION_LABEL_EN[actionLabelKey('push')]);
 }
 function setLevelUI() {
-  UPG = dagonSamson() ? UPG2 : jerichoJoshua() ? UPG7 : upgradeTableForRun(LEVEL); stoneLook(); // §78 endless upgrade tables follow the hero
-  $('who-name').textContent = LEVEL === 11 ? 'HEZEKIAH' : LEVEL === 12 ? 'JONAH' : LEVEL === 10 ? 'ELIJAH' : LEVEL === 9 ? 'DANIEL' : LEVEL === 8 ? 'GIDEON' : LEVEL === 7 ? 'JOSHUA' : LEVEL === 6 ? 'DAVID' : LEVEL === 5 ? 'BARAK' : LEVEL === 4 ? 'BENAIAH' : LEVEL === 3 ? 'ABRAM' : LEVEL === 2 ? 'SAMSON' : 'DAVID';
-  const B2UI=growthChapter(LEVEL); if(B2UI){$('who-name').textContent=B2UI.name.toUpperCase();$('bname').textContent=B2UI.bossName.toUpperCase();} const ARMS = jerichoJoshua() || ((LEVEL === 3 || LEVEL >= 5) && LEVEL !== 12 && !G.isEndless); const SAMSON = LEVEL === 2 || dagonSamson(); $('b-attack').innerHTML = ARMS ? ICONS.sword : SAMSON ? ICONS.jaw : ICONS.staff; $('b-sling').innerHTML = ARMS ? ICONS.bow : (SAMSON || LEVEL === 12) ? ICONS.spirit : ICONS.sling; hud.cd = $('sling-cd');
+  UPG = dagonSamson() ? UPG2 : jerichoJoshua() ? UPG7 : lionsDaniel() ? UPG9 : upgradeTableForRun(LEVEL); stoneLook(); // §78 endless upgrade tables follow the hero
+  $('who-name').textContent = lionsDaniel() ? 'DANIEL' : LEVEL === 11 ? 'HEZEKIAH' : LEVEL === 12 ? 'JONAH' : LEVEL === 10 ? 'ELIJAH' : LEVEL === 9 ? 'DANIEL' : LEVEL === 8 ? 'GIDEON' : LEVEL === 7 ? 'JOSHUA' : LEVEL === 6 ? 'DAVID' : LEVEL === 5 ? 'BARAK' : LEVEL === 4 ? 'BENAIAH' : LEVEL === 3 ? 'ABRAM' : LEVEL === 2 ? 'SAMSON' : 'DAVID';
+  const B2UI=growthChapter(LEVEL); if(B2UI){$('who-name').textContent=B2UI.name.toUpperCase();$('bname').textContent=B2UI.bossName.toUpperCase();} const ARMS = jerichoJoshua() || ((LEVEL === 3 || LEVEL >= 5) && LEVEL !== 12 && !G.isEndless); const SAMSON = LEVEL === 2 || dagonSamson(); $('b-attack').innerHTML = ARMS ? ICONS.sword : SAMSON ? ICONS.jaw : ICONS.staff; $('b-sling').innerHTML = ARMS ? ICONS.bow : (SAMSON || LEVEL === 12 || lionsDaniel()) ? ICONS.spirit : ICONS.sling; hud.cd = $('sling-cd');
   $('sp-wrap').classList.remove('hidden'); if(!B2UI)$('bname').textContent = LEVEL === 11 ? 'RABSHAKEH & ASSYRIAN HOST' : LEVEL === 12 ? 'CARNIVOROUS FISH SWARM' : LEVEL === 10 ? 'PROPHETS OF BAAL' : LEVEL === 9 ? 'THE LIONS' : LEVEL === 8 ? 'ZEBAH & ZALMUNNA' : LEVEL === 7 ? 'KING OF JERICHO' : LEVEL === 6 ? 'THE HOST' : LEVEL === 5 ? 'SISERA' : LEVEL === 4 ? 'THE LION' : LEVEL === 3 ? 'CHEDORLAOMER' : 'GOLIATH OF GATH'; $('boss-wrap').classList.remove('house');
   if (P && P.look === 'jael') {
     $('who-name').textContent = 'JAEL';
@@ -12561,7 +12589,7 @@ async function enterAdullam(fromWin = false) {
   LEVEL = 1;
   UPG = UPG1; if (!fromWin && (G.phase==='title'||G.phase==='menu'||(G.coins === 0 && G.armour === 0 && !Object.values(G.up).some(v => v > 0)))) { G.coins = SAVE.coins; G.armour = SAVE.armour; G.up = Object.assign(UP0(), SAVE.up); }
   buildWorld('adullam', true);
-  makeHero();
+  makeHero(); setLevelUI(); // §79 hub labels follow David, not the previous mode/Jael
   P.pos.set(0, 0, 4);
   ground(P);
   P.yaw = Math.PI;
