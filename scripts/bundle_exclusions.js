@@ -110,6 +110,7 @@ const fs = require('fs');
 const path = require('path');
 function planBundleSource({ root, rootFiles, dirs, isExcluded }) {
   const files = [];
+  const fileSizes = new Map();
   let excludedFiles = 0, excludedBytes = 0;
   const countExcluded = (p) => {
     let st; try { st = fs.lstatSync(p); } catch { return; }
@@ -121,7 +122,7 @@ function planBundleSource({ root, rootFiles, dirs, isExcluded }) {
     let st; try { st = fs.lstatSync(src); } catch { throw new Error(`required bundle file missing: ${f}`); }
     if (st.isSymbolicLink()) throw new Error(`symlink in bundle source (refusing to follow): ${f}`);
     if (!st.isFile()) throw new Error(`special file in bundle source: ${f}`);
-    files.push(f);
+    files.push(f); fileSizes.set(f, st.size);
   }
   const walk = (dirAbs, relBase) => {
     for (const e of fs.readdirSync(dirAbs, { withFileTypes: true }).sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0)) {
@@ -134,7 +135,7 @@ function planBundleSource({ root, rootFiles, dirs, isExcluded }) {
       if (isExcluded(rel) || isExcluded(rel + '/')) { countExcluded(src); continue; }
       if (e.isDirectory()) walk(src, rel);
       else if (!e.isFile()) throw new Error(`special file in bundle source: ${rel}`);
-      else files.push(rel);
+      else { files.push(rel); fileSizes.set(rel, fs.lstatSync(src).size); }
     }
   };
   for (const d of dirs) {
@@ -150,7 +151,10 @@ function planBundleSource({ root, rootFiles, dirs, isExcluded }) {
     if (seen.has(key)) throw new Error(`case/unicode-colliding bundle paths: ${seen.get(key)} and ${rel}`);
     seen.set(key, rel);
   }
-  return { files, excludedFiles, excludedBytes };
+  for (const rel of REQUIRED_SHELL_FILES) {
+    if (fileSizes.has(rel) && fileSizes.get(rel) <= 0) throw new Error(`required shell file is empty: ${rel}`);
+  }
+  return { files, fileSizes, excludedFiles, excludedBytes };
 }
 // Atomic output: build into a sibling temp dir, swap into place only on
 // success — a failed build never destroys the previous good bundle.

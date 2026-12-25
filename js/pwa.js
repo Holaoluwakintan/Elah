@@ -104,6 +104,8 @@
   var updateDismiss = document.getElementById('update-dismiss-btn');
   var waitingWorker = null;
   var dismissedWorker = null;
+  var appliedUpdate = false;
+  var appliedReofferTimer = null;
   var reloading = false;
   var hadController = !!navigator.serviceWorker.controller;
   var updateInitiated = false;
@@ -124,6 +126,7 @@
     if (!hadController) { hadController = true; return; }
     waitingWorker = null;
     dismissedWorker = null;
+    appliedUpdate = true; // new worker already controls this page (§62)
     showWhenSafe(updateBanner);
   });
   if (updateBtn) updateBtn.addEventListener('click', function () {
@@ -133,11 +136,23 @@
     setTimeout(function () { if (!reloading) { reloading = true; location.reload(); } }, 3000);
   });
   if (updateDismiss) updateDismiss.addEventListener('click', function () {
-    // Dismissing keeps playing this version; the update applies on the
-    // next full restart (all tabs closed), never mid-battle.
+    // Dismissing a waiting worker keeps playing this version; it applies
+    // on the next full restart (all tabs closed), never mid-battle. If
+    // another tab already applied it underneath this page, dismissal can
+    // only snooze: re-offer so old JS is not mixed with new assets for
+    // the whole session (§62).
     dismissedWorker = waitingWorker; cancelBanner(updateBanner);
+    if (appliedUpdate && !appliedReofferTimer) {
+      appliedReofferTimer = setTimeout(function () {
+        appliedReofferTimer = null;
+        if (appliedUpdate) showWhenSafe(updateBanner);
+      }, 60000);
+    }
   });
   var registration = null;
+  var registering = false;
+  var registerRetryTimer = null;
+  var updateInterval = null;
   var registerAttempts = 0;
   var lastUpdateCheck = 0;
   function watchInstalling(worker) {
@@ -152,19 +167,28 @@
     var t = Date.now();
     if (t - lastUpdateCheck < 60000) return;
     lastUpdateCheck = t;
-    registration.update().catch(function () {});
+    registration.update().catch(function () { lastUpdateCheck = 0; }); // offline failure must not throttle the online retry
   }
   function register() {
+    if (registration || registering) return; // online + stale retry must not double-register (§62)
+    registering = true;
+    if (registerRetryTimer) { clearTimeout(registerRetryTimer); registerRetryTimer = null; }
     navigator.serviceWorker.register('./sw.js').then(function (reg) {
+      registering = false;
+      if (registration) return;
       registration = reg;
       registerAttempts = 0;
       if (reg.waiting && navigator.serviceWorker.controller) offerUpdate(reg.waiting);
       watchInstalling(reg.installing);
       reg.addEventListener('updatefound', function () { watchInstalling(reg.installing); });
-      setInterval(checkForUpdate, 60 * 60 * 1000);
+      if (!updateInterval) updateInterval = setInterval(checkForUpdate, 60 * 60 * 1000);
     }).catch(function () {
+      registering = false;
       registerAttempts += 1;
-      if (registerAttempts <= 5) setTimeout(register, Math.min(60000, 2000 * Math.pow(2, registerAttempts - 1)));
+      if (registerAttempts <= 5 && !registerRetryTimer) {
+        registerRetryTimer = setTimeout(function () { registerRetryTimer = null; register(); },
+          Math.min(60000, 2000 * Math.pow(2, registerAttempts - 1)));
+      }
     });
   }
   window.addEventListener('online', function () { if (!registration) register(); else checkForUpdate(); });

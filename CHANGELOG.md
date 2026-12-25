@@ -6,6 +6,20 @@ every store upload and never decreases. The service-worker cache name
 embeds the version so PWA updates cannot be trapped on a stale build.
 
 ## 2.0.0 — unreleased (roadmap Phases 0–10 + growth build, 2026-12-23)
+- Audit batch §62 (2026-12-25): growth/endless champions can no longer
+  be posture-broken, executed, slept or routed at full HP; the Level 1
+  scout no longer leaks into seeded endless waves; boss HUD clears on
+  endless finish/Fight Again. Locked cards restore keyboard focus; open
+  confirm/card/blessing/prompt re-localize on cross-tab language change;
+  removed future settings fields no longer resurrect and corrupt-settings
+  notices are truthful. PWA registration is single-flight and an
+  already-applied update re-offers after dismissal; beta triage runs from
+  spaced paths with a total input cap. Moderation cap fails closed,
+  restored stores normalize to bounded fields, compound profanity and
+  staff impersonation are blocked, `/report` toast is fixed, sequence
+  caps align, and empty required shell files fail every bundle gate.
+  Four i18n keys added (755 total, Yorùbá still DRAFT). Online remains
+  hidden/disabled.
 - Audit batch §61 (2026-12-25): angel rescue pillar/actor and slow
   motion no longer survive extraction into the next endless run;
   Abram rally stun actually stops chasing enemies; Samson cannot

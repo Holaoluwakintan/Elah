@@ -24,7 +24,7 @@ speaker / pastor / hymn-Bible wording check. Watch diacritics (tone
 marks and underdots ẹ ọ ṣ change meaning), loanwords, and Bible/hymn
 phrasing delight wants echoed.
 
-## All 751 keys
+## All 755 keys
 
 | Key | English | Yorùbá (draft) | Delight decision |
 |---|---|---|---|
@@ -454,6 +454,7 @@ phrasing delight wants echoed.
 | `menu.returnAdullam` | RETURN TO ADULLAM | PADÀ SÍ ADULLAM |  |
 | `menu.rotate` | Turn your phone sideways to play | Yí fóònù rẹ sí ẹ̀gbẹ́ láti ṣeré |  |
 | `menu.settings` | SETTINGS | ÈTÒ |  |
+| `menu.skip` | SKIP | FÒ KỌJÁ |  |
 | `menu.tapToBegin` | TAP TO BEGIN | TẸ̀ LÁTI BẸ̀RẸ̀ |  |
 | `menu.unlocked` | Unlocked | Ó ti ṣí |  |
 | `menu.update` | UPDATE | ṢE ÀTÚNṢE |  |
@@ -650,7 +651,10 @@ phrasing delight wants echoed.
 | `settings.saveImported` | Save imported! Reloading… | A ti kó ìfipamọ́ náà wọlé! À ń tún gbé e wọlé… |  |
 | `settings.saveNote` | Export before updating, changing device or clearing browser data. Import replaces progress on this device only. | Kó o jáde ṣáájú àtúnṣe, kí o tó yí ẹ̀rọ padà tàbí pa dátà ẹ̀rọ aṣàwárí rẹ́. Kíkó wọlé ń rọ́pò ìtẹ̀síwájú lórí ẹ̀rọ yìí nìkan. |  |
 | `settings.sessionSummary` | Progress: {done}/36 chapters · Last Stand best {score} · Wave {wave} | Ìtẹ̀síwájú: {done}/36 ìpele · Àmì Last Stand tó dára jùlọ {score} · Ìgbì {wave} |  |
+| `settings.settingsCrossTabNotice` | Another tab wrote settings that could not be read. A copy was preserved and your current settings are still in use. | Tábù mìíràn kọ ètò tí a kò lè kà. A pa ẹ̀dà kan mọ́, ètò rẹ lọ́wọ́lọ́wọ́ sì ṣì wà ní lílò. |  |
+| `settings.settingsCrossTabUnpreservedNotice` | Another tab wrote settings that could not be read, and a copy could not be preserved. Your current settings are still in use. | Tábù mìíràn kọ ètò tí a kò lè kà, a kò sì lè pa ẹ̀dà kan mọ́. Ètò rẹ lọ́wọ́lọ́wọ́ ṣì wà ní lílò. |  |
 | `settings.settingsPreservedNotice` | Your saved settings could not be read, so a copy was preserved and safe defaults are in use. Check Settings before playing. | A kò lè ka ètò rẹ tí a pa mọ́, nítorí náà a pa ẹ̀dà kan mọ́ a sì ń lo ètò ààbò. Ṣàyẹ̀wò Ètò ṣáájú kí o tó ṣeré. |  |
+| `settings.settingsUnpreservedNotice` | Your saved settings could not be read and a copy could not be preserved, so safe defaults are in use. The unreadable copy remains until you change Settings. | A kò lè ka ètò rẹ tí a pa mọ́, a kò sì lè pa ẹ̀dà kan mọ́, nítorí náà a ń lo ètò ààbò. Ẹ̀dà tí a kò lè kà yóò wà títí tí o fi yí Ètò padà. |  |
 | `settings.setupBanner` | Welcome — choose language, difficulty, text size and controls. You can change everything later in Settings. | Káàbọ̀ — yan èdè, ìṣòro, ìwọ̀n ọ̀rọ̀ àti ìdarí. O lè yí gbogbo rẹ̀ padà lẹ́yìn náà nínú Ètò. |  |
 | `settings.shareReport` | SHARE REPORT | PÍN ÌRÒYÌN |  |
 | `settings.sound` | Sound | Ohùn |  |
@@ -784,7 +788,7 @@ phrasing delight wants echoed.
 
 - **Status: DRAFT — shipped as labelled draft, pending delight /
   native-speaker review. Not approved, not final.**
-- Coverage: all 751 dictionary keys listed above.
+- Coverage: all 755 dictionary keys listed above.
 - Next step: delight corrects/approves each row (or marks rows for a
   second native reviewer); approved wording lands in `js/core/i18n.js`
   in a separate reviewed change, then this sheet is regenerated.

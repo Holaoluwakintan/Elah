@@ -76,6 +76,7 @@ if (process.argv.includes('--check')) {
   for (const rel of bundleExclusions.REQUIRED_SHELL_FILES) {
     if (!seenPaths.has(rel)) { console.error(`✗ required shell file missing from bundle: ${rel}`); bad++; }
   }
+  for (const f of manifest.files || []) if (bundleExclusions.REQUIRED_SHELL_FILES.includes(f.path) && !(f.bytes > 0)) { console.error(`✗ required shell file is empty: ${f.path}`); bad++; }
   if (JSON.stringify(listDirs(OUT)) !== JSON.stringify(expectedDirs)) { console.error('✗ dist-web directory list differs from manifest'); bad++; }
   let total = 0;
   for (const f of manifest.files || []) {

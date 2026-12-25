@@ -1743,3 +1743,40 @@ code, not a public-online launch.
   refs, P0-6, Android/signing/store, Yorùbá native review, human/
   device/SR/balance, history, online launch. Online hidden/disabled;
   nothing merged, deployed, signed, submitted, spent or contacted.
+
+### §62 — audit batch: champions/scout/focus/relocalize, PWA/triage, moderation/store/bundle (2026-12-25)
+- Gameplay: growth/endless champions are boss-like for perfect-parry
+  poise, posture break, execution, Jael sleep and Abraham rout, so a
+  full-HP champion can no longer be executed or routed without the
+  champion kill teardown; Level 1 Vanguard scout no longer leaks into
+  seeded endless waves; boss HUD/reference clear on endless finish and
+  Fight Again.
+- Client/accessibility/i18n: locked and coming-soon cards restore focus
+  to the same card; open confirm, card framing, blessing/extraction and
+  keyed prompt re-localize on cross-tab language change without
+  re-announcing the prompt; cross-tab settings adoption deletes removed
+  future fields; corrupt-settings notices tell the truth about current
+  settings and quarantine failure, and boot auto-quality never overwrites
+  an unpreserved corrupt blob. 755 i18n keys, Yorùbá DRAFT.
+- PWA/beta: service-worker registration is single-flight with retry
+  timer cleared and one hourly interval; dismissing an already-applied
+  update snoozes and re-offers instead of mixing old JS with new assets
+  all session; failed update check does not throttle online retry. Beta
+  triage CLI runs from paths with spaces and its 10 MiB cap is shared
+  across all files and stdin.
+- Hidden-online server/moderation/builders: moderation action cap fails
+  closed with 503 instead of silently discarding a new or unrelated
+  active sanction, with mutation rollback on refusal; restored
+  moderation and leaderboard records normalize to bounded known fields;
+  `__proto__` score flags persist as own keys; compound profanity and
+  camel-case/plural staff impersonation are blocked without blocking
+  Modupe/Model/Modern/Supporter; quick-chat `/report` no longer toasts
+  `undefined`; sequence caps align with headroom; empty required shell
+  files fail source plan, both builder checks and server verification.
+- Deferred (named): subpath API/WS/cookie deployment model (hosting
+  decision), Adullam Defence arena override (design/balance), static
+  compression precompute (measured not worthwhile).
+- Still delight/human: hosting/multi-instance, character commission/
+  refs, P0-6, Android/signing/store, Yorùbá native review, human/
+  device/SR/balance, history, online launch. Online hidden/disabled;
+  nothing merged, deployed, signed, submitted, spent or contacted.

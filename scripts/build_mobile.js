@@ -59,6 +59,7 @@ if (process.argv.includes('--check')) {
     seen.add(rel); seenNorm.add(key);
   }
   for (const rel of bundleExclusions.REQUIRED_SHELL_FILES) if (!seen.has(rel)) { console.error(`✗ required shell file missing: ${rel}`); bad++; }
+  for (const f of manifest.files || []) if (bundleExclusions.REQUIRED_SHELL_FILES.includes(f.path) && !(f.bytes > 0)) { console.error(`✗ required shell file is empty: ${f.path}`); bad++; }
   const actual = [], dirs = [];
   (function walk(dir, base = '') {
     for (const e of fs.readdirSync(dir, { withFileTypes: true }).sort((a,b)=>a.name<b.name?-1:a.name>b.name?1:0)) {

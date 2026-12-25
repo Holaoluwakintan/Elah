@@ -27,6 +27,7 @@ function mapIdempotencyError(e) {
   if (e && e.code === 'IDEMPOTENCY_CONFLICT') throw adminError(409, 'Idempotency key reused with a different request');
   if (e && e.code === 'BAD_IDEMPOTENCY_KEY') throw adminError(400, 'Invalid idempotency key');
   if (e && e.code === 'ADMIN_INTENTS_FULL') throw adminError(503, 'Too many pending admin intents');
+  if (e && e.code === 'MODERATION_CAPACITY') throw adminError(503, 'Moderation action store at capacity');
   throw e;
 }
 

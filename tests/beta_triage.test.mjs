@@ -485,3 +485,21 @@ test('§59 ui stack parses into triage; CLI input is bounded while reading', t =
   assert.equal(stdin.status, 2);
   assert.match(stdin.stderr, /Report input too large/);
 });
+
+test('§62 triage CLI runs from a path with spaces; bundle cap is total', t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'elah triage 62-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const script = path.join(dir, 'beta triage.js');
+  fs.copyFileSync(new URL('../scripts/beta_triage.js', import.meta.url), script);
+  const report = path.join(dir, 'report.txt');
+  fs.writeFileSync(report, 'ELAH WARRIOR beta report\nfeedback: stuck\n');
+  const ok = spawnSync(process.execPath, [script, report], { encoding: 'utf8' });
+  assert.equal(ok.status, 0, ok.stderr);
+  assert.match(ok.stdout, /stuck/);
+  const a = path.join(dir, 'a.txt'), b = path.join(dir, 'b.txt');
+  fs.writeFileSync(a, Buffer.alloc(6 * 1024 * 1024, 97));
+  fs.writeFileSync(b, Buffer.alloc(6 * 1024 * 1024, 98));
+  const big = spawnSync(process.execPath, [script, a, b], { encoding: 'utf8' });
+  assert.equal(big.status, 2);
+  assert.match(big.stderr, /Report input too large/);
+});

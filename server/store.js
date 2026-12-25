@@ -68,15 +68,24 @@ class LeaderboardStore {
       throw new Error('leaderboard store has unexpected shape');
     }
     const seenIds = new Set();
-    data.scores = retainScores(data.scores.filter(s => {
+    // Known fields only, bounded like creation (§62): a restored row must
+    // not carry a megabyte hero/date object into the public board.
+    data.scores = retainScores(data.scores.flatMap(s => {
       if (!s || typeof s !== 'object' || typeof s.id !== 'string' || !s.id || s.id.length > 64 ||
+        /[\u0000-\u001f\u007f]/.test(s.id) ||
         typeof s.name !== 'string' || !s.name || s.name.length > 40 ||
+        typeof s.hero !== 'string' || !/^[a-z]{1,24}$/.test(s.hero) ||
         !Number.isInteger(s.level) || s.level < 1 || s.level > 36 ||
         !Number.isInteger(s.kills) || s.kills < 0 || s.kills > 1000 ||
-        !Number.isInteger(s.time) || s.time < 0 || s.time > 7200) return false;
-      if (seenIds.has(s.id)) return false; // duplicate ids corrupt rank/hide lookups
+        !Number.isInteger(s.time) || s.time < 0 || s.time > 7200 ||
+        typeof s.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(s.date) ||
+        Number.isNaN(Date.parse(s.date + 'T00:00:00Z')) ||
+        (s.hidden !== undefined && typeof s.hidden !== 'boolean')) return [];
+      if (seenIds.has(s.id)) return []; // duplicate ids corrupt rank/hide lookups
       seenIds.add(s.id);
-      return true;
+      return [{ id: s.id, name: s.name, hero: s.hero, level: s.level, kills: s.kills,
+        time: s.time, verified: false, plausible: true, date: s.date,
+        ...(s.hidden ? { hidden: true } : {}) }];
     }));
     // Nonces: only unexpired keys survive a reload. More unexpired
     // nonces than the cap means a legacy/tampered store: fail closed
@@ -114,7 +123,9 @@ class LeaderboardStore {
   _mutate(fn) {
     if (this.loadError) throw this.loadError;
     const before = JSON.stringify(this.data);
-    const result = fn();
+    let result;
+    try { result = fn(); }
+    catch (e) { this.data = JSON.parse(before); throw e; }
     // No-op mutations (e.g. hiding an already-hidden score during
     // pending-intent reconcile) must not persist or churn the backup.
     if (JSON.stringify(this.data) === before) return result;

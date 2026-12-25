@@ -89,9 +89,9 @@ function detectQuality() {
   } catch (e) { return 'med'; }
 }
 const _prefersReduced = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-let SETTINGS_BOOT_NOTICE=false; let _pendingAdoptedLevel=null;
+let SETTINGS_BOOT_NOTICE=false; let SETTINGS_BOOT_UNPRESERVED=false; let _pendingAdoptedLevel=null;
 function quarantineSettings(raw){try{if(!raw)return false;for(let i=1;i<=10;i++){const k='elah-settings-quarantine'+(i>1?'-'+i:'');const ex=localStorage.getItem(k);if(ex===raw)return true;if(!ex){localStorage.setItem(k,raw);return true;}}}catch(e){}return false;}
-const _settingsBoot=(()=>{let raw=null;try{raw=localStorage.getItem(SET_KEY);}catch(e){}const c=classifySettingsRaw(raw);if(c.kind==='corrupt'){quarantineSettings(raw);SETTINGS_BOOT_NOTICE=true;return {};}return c.data||{};})();
+const _settingsBoot=(()=>{let raw=null;try{raw=localStorage.getItem(SET_KEY);}catch(e){}const c=classifySettingsRaw(raw);if(c.kind==='corrupt'){SETTINGS_BOOT_UNPRESERVED=!quarantineSettings(raw);SETTINGS_BOOT_NOTICE=true;return {};}return c.data||{};})();
 const SETTINGS = normalizeSettings(_settingsBoot,
   { shake: !_prefersReduced, reducedMotion: _prefersReduced });
 function applyAccessibilitySettings(){if(!document.body)return;document.body.classList.toggle('subs-off',!SETTINGS.subs);document.body.classList.toggle('subs-large',SETTINGS.subtitleSize==='large');document.body.classList.toggle('subs-xlarge',SETTINGS.subtitleSize==='xlarge');document.body.classList.toggle('high-contrast',!!SETTINGS.highContrast);document.body.classList.toggle('reduced-motion',SETTINGS.reducedMotion);document.body.classList.toggle('flash-reduction',!!SETTINGS.flashReduction);document.documentElement.style.setProperty('--hud-scale',String(SETTINGS.hudScale||1));document.documentElement.style.setProperty('--text-scale',String(SETTINGS.textScale||1));document.querySelectorAll('[data-build-version]').forEach(el=>el.textContent='ELAH WARRIOR v'+BUILD_VERSION);}
@@ -104,7 +104,7 @@ function applyReducedMotion() {
 }
 let _storageWarned=false;function storageFailed(kind,err){captureLocalError(kind,err);if(_storageWarned)return;_storageWarned=true;const msg=()=>{try{const v=i18n(SETTINGS.lang||'en','storage.failed');return v==='storage.failed'?'This browser could not save progress. Export your save from Settings before closing.':v}catch(e){return 'This browser could not save progress. Export your save from Settings before closing.'}};toastText(msg(),6000);}
 function saveSettings() { try { localStorage.setItem(SET_KEY, JSON.stringify(SETTINGS)); _storageWarned=false; return true; } catch (e) { storageFailed('settings-storage',e); return false; } }
-if (!SETTINGS.auto) { SETTINGS.auto = detectQuality(); saveSettings(); }
+if (!SETTINGS.auto) { SETTINGS.auto = detectQuality(); if(!SETTINGS_BOOT_UNPRESERVED)saveSettings(); } // never overwrite an unpreserved corrupt blob just to persist auto quality (§62)
 const QQ = Q.get('q');
 let QUALITY = ['low', 'med', 'high'].includes(QQ) ? QQ : SETTINGS.q !== 'auto' ? SETTINGS.q : SETTINGS.auto;
 const LOWQ = QUALITY === 'low';
@@ -253,10 +253,10 @@ addEventListener('storage',e=>{try{
   else if(e.key==='elah-mute'){ if(typeof adoptMuteSetting==='function')adoptMuteSetting(e.newValue); }
   else if(e.key==='elah-beta-draft'){ if(typeof adoptBetaDraft==='function')adoptBetaDraft(e.newValue); }
   else if(e.key===SET_KEY){
-    const cls=classifySettingsRaw(e.newValue);if(cls.kind==='corrupt'){quarantineSettings(e.newValue);const msg=tx('settings.settingsPreservedNotice','Your saved settings could not be read, so a copy was preserved and safe defaults are in use. Check Settings before playing.');toastText(msg,6000);announceSrText(msg,true);return;}
+    const cls=classifySettingsRaw(e.newValue);if(cls.kind==='corrupt'){const kept=quarantineSettings(e.newValue);const msg=kept?tx('settings.settingsCrossTabNotice','Another tab wrote settings that could not be read. A copy was preserved and your current settings are still in use.'):tx('settings.settingsCrossTabUnpreservedNotice','Another tab wrote settings that could not be read, and a copy could not be preserved. Your current settings are still in use.');toastText(msg,6000);announceSrText(msg,true);return;}
     const parsed=cls.data||{};
     const prev={...SETTINGS};
-    Object.assign(SETTINGS,normalizeSettings(parsed,{shake:!_prefersReduced,reducedMotion:_prefersReduced}));
+    {const next=normalizeSettings(parsed,{shake:!_prefersReduced,reducedMotion:_prefersReduced});for(const k of Object.keys(SETTINGS))if(!Object.hasOwn(next,k))delete SETTINGS[k];Object.assign(SETTINGS,next);} // removed future fields must not resurrect (§62)
     applyAccessibilitySettings();
     // Language first and guarded: if boot failed partway (WebGL), later
     // consts are still in TDZ and their side effects must not stop the
@@ -1518,7 +1518,7 @@ function updateWorld(dt) {
   if (LEHI_HORDE) updateLehi(dt);
   if (ADULLAM) updateAdullam(dt);
   // Pillar 3: Dynamic Skirmish & Vanguard Patrol AI
-  if (WORLD === 'elah' && LEVEL === 1 && G.phase === 'play' && G.stage !== 'escape' && !G.boss && G.wave >= 1 && G.wave <= 3 && (G._skirmishCount || 0) < 2) {
+  if (!G.isEndless && WORLD === 'elah' && LEVEL === 1 && G.phase === 'play' && G.stage !== 'escape' && !G.boss && G.wave >= 1 && G.wave <= 3 && (G._skirmishCount || 0) < 2) {
     if (!window._skirmishT) window._skirmishT = 0;
     window._skirmishT += dt;
     // Every 8-12 seconds, check if active enemies are low; dispatch a skirmish flanking scout
@@ -3539,9 +3539,9 @@ function soundCaption(key,params={},ms=2200){if(!SETTINGS.soundCaptions)return;i
 // Templated prompt/objective keys (promptKey + tx) replace the old
 // word-swap localization, which mangled Yorùbá word order; prompts
 // without a dictionary key stay English rather than half-translated.
-let promptWant = '', promptHeld = false;
-let _lastAnnouncedPrompt='',_lastPromptAnnounceAt=0;function prompt(text,urgent=false) { promptWant = text || ''; const norm=text?text.replace(/[0-9]+(?:\.[0-9]+)?%?/g,'#'):''; if(text&&urgent){_lastAnnouncedPrompt=norm;_lastPromptAnnounceAt=Date.now();announceSrText(text,true);}else if(text&&norm!==_lastAnnouncedPrompt&&Date.now()-_lastPromptAnnounceAt>4000){_lastAnnouncedPrompt=norm;_lastPromptAnnounceAt=Date.now();announceSr('announce.objective',{objective:text});} if(!text)_lastAnnouncedPrompt=''; const p = $('prompt'); if (text && G.seqOn) { promptHeld = true; p.classList.remove('on'); return; } promptHeld = false; if (text) { p.textContent = text; p.classList.add('on'); } else p.classList.remove('on'); }
-function promptKey(key,params={},fallback='',urgent=false){const text=tx(key,fallback,params);prompt(text,urgent);if(!I18N)ensureI18n().then(()=>{if(I18N&&promptWant===text)prompt(tx(key,fallback,params),urgent);});}
+let promptWant = '', promptHeld = false, _promptSpec = null;
+let _lastAnnouncedPrompt='',_lastPromptAnnounceAt=0;function prompt(text,urgent=false,silent=false,keepSpec=false) { if(!keepSpec)_promptSpec=null; promptWant = text || ''; const norm=text?text.replace(/[0-9]+(?:\.[0-9]+)?%?/g,'#'):''; if(text&&urgent&&!silent){_lastAnnouncedPrompt=norm;_lastPromptAnnounceAt=Date.now();announceSrText(text,true);}else if(text&&!silent&&norm!==_lastAnnouncedPrompt&&Date.now()-_lastPromptAnnounceAt>4000){_lastAnnouncedPrompt=norm;_lastPromptAnnounceAt=Date.now();announceSr('announce.objective',{objective:text});} if(!text)_lastAnnouncedPrompt=''; const p = $('prompt'); if (text && G.seqOn) { promptHeld = true; p.classList.remove('on'); return; } promptHeld = false; if (text) { p.textContent = text; p.classList.add('on'); } else p.classList.remove('on'); }
+function promptKey(key,params={},fallback='',urgent=false){const spec={key,params,fallback,urgent};_promptSpec=spec;const text=tx(key,fallback,params);prompt(text,urgent,false,true);if(!I18N)ensureI18n().then(()=>{if(I18N&&_promptSpec===spec)prompt(tx(key,fallback,params),urgent,true,true);});}
 function seqBannerDone() { if (!G.seqOn) return; G.seqOn = false; $('seq')?.classList.remove('on'); clearTimeout(G.seqT); if (promptHeld && promptWant) prompt(promptWant); promptHeld = false; }
 // Dialog semantics + focus management: modal screens trap Tab, take
 // focus on open and restore it on close. Menu/title are navigation
@@ -3672,15 +3672,15 @@ function closeHiddenDialog(id, restore = true) {
 // show(). The safe choice (cancel/continue) takes initial focus, never
 // the destructive one. Shows immediately with English fallback copy,
 // then re-localizes in place if the dictionary was still loading.
-let _confirmResolve=null, _confirmToken=null;
+let _confirmResolve=null, _confirmToken=null, _confirmRender=null;
 function confirmDialog({titleKey,titleFallback,titleParams,textKey,textFallback,textParams,okKey,okFallback,okParams,cancelKey='dialog.cancel',cancelFallback='Cancel'}){
   if(_confirmResolve)return Promise.resolve(false);
   const token={}; _confirmToken=token; try{remapListening=null;}catch(e){} try{padRemapListening=null;}catch(e){} try{if(typeof renderRemap==='function')renderRemap();if(typeof renderPadRemap==='function')renderPadRemap();}catch(e){}
   const render=()=>{const t=$('confirm-title'),x=$('confirm-text'),ok=$('confirm-ok'),ca=$('confirm-cancel');if(t)t.textContent=tx(titleKey,titleFallback,titleParams);if(x)x.textContent=tx(textKey,textFallback,textParams);if(ok)ok.textContent=tx(okKey,okFallback,okParams);if(ca)ca.textContent=tx(cancelKey,cancelFallback);};
-  render();show('confirm-dialog',true);
+  _confirmRender=render;render();show('confirm-dialog',true);
   const cancelBtn=$('confirm-cancel');if(cancelBtn)focusVisible(cancelBtn);
   if(!I18N)ensureI18n().then(()=>{if(_confirmToken===token)render();});
-  return new Promise(res=>{_confirmResolve=res;const finish=v=>{if(_confirmToken!==token)return;_confirmToken=null;_confirmResolve=null;const ok=$('confirm-ok'),ca=$('confirm-cancel');if(ok)ok.onclick=null;if(ca)ca.onclick=null;show('confirm-dialog',false);res(v);};$('confirm-ok').onclick=()=>finish(true);$('confirm-cancel').onclick=()=>finish(false);});
+  return new Promise(res=>{_confirmResolve=res;const finish=v=>{if(_confirmToken!==token)return;_confirmToken=null;_confirmResolve=null;_confirmRender=null;const ok=$('confirm-ok'),ca=$('confirm-cancel');if(ok)ok.onclick=null;if(ca)ca.onclick=null;show('confirm-dialog',false);res(v);};$('confirm-ok').onclick=()=>finish(true);$('confirm-cancel').onclick=()=>finish(false);});
 }
 // First-run flashing-lights warning: shown once, persisted in settings
 // (flashWarningSeen), offers Reduce Flashes before any gameplay flash.
@@ -3697,7 +3697,7 @@ async function maybeFlashWarning(){
   // First-run setup reuses Settings (language/difficulty/text/controls);
   // DONE marks it complete. Existing users default setupDone=true.
   if(!SETTINGS.setupDone && typeof openSettings==='function') openSettings('menu',true);
-  if(SETTINGS_BOOT_NOTICE){SETTINGS_BOOT_NOTICE=false;const msg=tx('settings.settingsPreservedNotice','Your saved settings could not be read, so a copy was preserved and safe defaults are in use. Check Settings before playing.');toastText(msg,7000);announceSrText(msg,true);} if(SAVE_BOOT_NOTICE){SAVE_BOOT_NOTICE=false;const msg=tx('settings.recoveryNotice','A preserved save copy needs attention — open Settings, then Recover Preserved Saves.');toastText(msg,7000);announceSrText(msg,true);if(!I18N)ensureI18n().then(()=>announceSr('settings.recoveryNotice',{},true));}
+  if(SETTINGS_BOOT_NOTICE){SETTINGS_BOOT_NOTICE=false;const msg=SETTINGS_BOOT_UNPRESERVED?tx('settings.settingsUnpreservedNotice','Your saved settings could not be read and a copy could not be preserved, so safe defaults are in use. The unreadable copy remains until you change Settings.'):tx('settings.settingsPreservedNotice','Your saved settings could not be read, so a copy was preserved and safe defaults are in use. Check Settings before playing.');toastText(msg,7000);announceSrText(msg,true);} if(SAVE_BOOT_NOTICE){SAVE_BOOT_NOTICE=false;const msg=tx('settings.recoveryNotice','A preserved save copy needs attention — open Settings, then Recover Preserved Saves.');toastText(msg,7000);announceSrText(msg,true);if(!I18N)ensureI18n().then(()=>announceSr('settings.recoveryNotice',{},true));}
 }
 document.addEventListener('keydown', (e) => {
   const top = topDialogEl();
@@ -3990,7 +3990,7 @@ function tryJaelMilk() {
   toast('“He asked water, and she gave him milk; she brought forth butter in a lordly dish.”<br><i>JUDGES 5:25 (KJV) · MILK OF SLEEP</i>', 4200);
 
   // Put nearby enemies into deep slumber / posture break
-  const foes = targets().filter(e => e.alive && e.pos.distanceTo(P.pos) < 14);
+  const foes = targets().filter(e => e.alive && !e.isBoss && !e.growthBoss && e.pos.distanceTo(P.pos) < 14);
   for (const e of foes) {
     triggerPostureBreak(e);
     dmgText(e.headPos(new THREE.Vector3()), 'ASLEEP · VULNERABLE', 'heal');
@@ -4881,14 +4881,15 @@ function narrPlay(who, text, verse) {
   // No synthetic-voice fallback: credits promise recorded narration only.
   // Cards without a recording are silent until Michael records them.
 }
+let _cardRender=null;
 function card({ who, text = '', verse = '', ref = '', tips = '', btn = 'CONTINUE', btn2 = '' }) {
   const flow = G.flowId || 0;
   return new Promise((res) => {
-    $('card-who').textContent = who; $('card-text').innerHTML = text; $('card-verse').innerHTML = verse; $('card-ref').textContent = ref ? tx('story.verseRef',ref,{ref}) : ''; $('card-tips').innerHTML = tips;
+    $('card-who').textContent = who; $('card-text').innerHTML = text; $('card-verse').innerHTML = verse; $('card-tips').innerHTML = tips;
     $('card-verse').style.display = verse ? '' : 'none'; $('card-ref').style.display = ref ? '' : 'none';
-    $('card-btn').textContent = btn==='CONTINUE' ? tx('menu.continue','CONTINUE') : btn; show('card'); const b2 = $('card-btn2'); b2.style.display = btn2 ? '' : 'none'; b2.textContent = btn2 || '';
+    const render=()=>{$('card-ref').textContent = ref ? tx('story.verseRef',ref,{ref}) : ''; $('card-btn').textContent = btn==='CONTINUE' ? tx('menu.continue','CONTINUE') : btn==='BACK' ? tx('level.back','BACK') : btn; const b2=$('card-btn2'); if(b2&&btn2)b2.textContent = btn2==='SKIP' ? tx('menu.skip','SKIP') : btn2;}; _cardRender=render; render(); show('card'); const b2 = $('card-btn2'); b2.style.display = btn2 ? '' : 'none'; if(!btn2)b2.textContent='';
     const story = !/^(COMING SOON|LEVEL |ÌPELE )/.test(who); if (story) narrPlay(who, text, verse);
-    const done = (v = true) => { if ((G.flowId || 0) !== flow) return; show('card', false); $('card-btn').onclick = null; b2.onclick = null; try { if (story) narrStop(); } finally { res(v); } };
+    const done = (v = true) => { if ((G.flowId || 0) !== flow) return; _cardRender=null; show('card', false); $('card-btn').onclick = null; b2.onclick = null; try { if (story) narrStop(); } finally { res(v); } };
     $('card-btn').onclick = () => { audioInit(); done(true); }; b2.onclick = () => done(false);
     if (BOT) after(900, done);
   });
@@ -4903,7 +4904,7 @@ const COVENANTS = [
     ref: 'Genesis 22:17 (KJV)',
     desc: 'Faith strikes true. Sling +50% dmg. Enemies below 20% HP sometimes flee in terror.',
     apply(S) { S.sling = Math.round(S.sling * 1.5); },
-    onKill() { if (Math.random() < 0.25) { for (const e of G.enemies) if (e.alive && e.hp / e.maxHp < 0.20 && e.state !== 'flee') { e.fleeing = true; e.state = 'flee'; e.fleeX = e.pos.x; releaseAttackToken(e); } } },
+    onKill() { if (Math.random() < 0.25) { for (const e of G.enemies) if (e.alive && !e.isBoss && !e.growthBoss && e.hp / e.maxHp < 0.20 && e.state !== 'flee') { e.fleeing = true; e.state = 'flee'; e.fleeX = e.pos.x; releaseAttackToken(e); } } },
   },
   {
     id: 'elijah', ic: '🌪️', name: 'MANTLE OF ELIJAH',
@@ -7457,23 +7458,22 @@ function applyBlessing(b){
   else if(b.id==='endure'){P.hp=Math.min(STATS().maxHp,P.hp+STATS().maxHp*.18);G.spirit=Math.min(100,G.spirit+40);}
   toast(`<b>${b.icon} ${b.name}</b><br>${tx('blessing.'+b.id+'.desc',b.desc)}`,2600);soundCaption('caption.blessing',{name:b.name});announceSr('announce.blessing',{name:b.name});SFX.buy();trackGrowth('blessing_choice',{id:b.id,wave:G.hordeWave});
 }
+let _blessingRender=null;
 function blessingPanel(){
   const flow=G.flowId||0;return new Promise(res=>{
     const picks=blessingChoices(G.endlessSeed,G.hordeWave,G.blessings||[],!!G.nonCombat);
-    $('blessing-title').textContent=tx('endless.chooseBlessing','CHOOSE A BLESSING');
-    $('blessing-sub').textContent=tx('blessing.clearedSub',`${tx('endless.wave','Wave '+G.hordeWave,{wave:G.hordeWave})} cleared · ${tx('endless.score','Score')} ${endlessScore().toLocaleString()} · Choose 1 of 3`,{wave:tx('endless.wave','Wave '+G.hordeWave,{wave:G.hordeWave}),score:tx('endless.score','Score'),scoreValue:endlessScore().toLocaleString()});
     $('extract-row').style.display='none';const box=$('blessing-cards');box.innerHTML='';
-    picks.forEach(b=>{const btn=document.createElement('button');btn.className='cvc';btn.innerHTML=`<div class="cvc-ic">${b.icon}</div><div class="cvc-nm">${b.name}</div><div class="cvc-verse">${b.ref}</div><div class="cvc-ds">${tx('blessing.'+b.id+'.desc',b.desc)}</div>`;btn.onclick=()=>{if((G.flowId||0)!==flow)return;show('blessing-screen',false);applyBlessing(b);res(b)};box.appendChild(btn)});
+    picks.forEach(b=>{const btn=document.createElement('button');btn.className='cvc';btn.dataset.blessing=b.id;btn.innerHTML=`<div class="cvc-ic">${b.icon}</div><div class="cvc-nm">${b.name}</div><div class="cvc-verse">${b.ref}</div><div class="cvc-ds"></div>`;btn.onclick=()=>{if((G.flowId||0)!==flow)return;_blessingRender=null;show('blessing-screen',false);applyBlessing(b);res(b)};box.appendChild(btn)});
+    const render=()=>{$('blessing-title').textContent=tx('endless.chooseBlessing','CHOOSE A BLESSING');$('blessing-sub').textContent=tx('blessing.clearedSub',`${tx('endless.wave','Wave '+G.hordeWave,{wave:G.hordeWave})} cleared · ${tx('endless.score','Score')} ${endlessScore().toLocaleString()} · Choose 1 of 3`,{wave:tx('endless.wave','Wave '+G.hordeWave,{wave:G.hordeWave}),score:tx('endless.score','Score'),scoreValue:endlessScore().toLocaleString()});box.querySelectorAll('[data-blessing]').forEach(btn=>{const b=picks.find(x=>x.id===btn.dataset.blessing);const ds=btn.querySelector('.cvc-ds');if(b&&ds)ds.textContent=tx('blessing.'+b.id+'.desc',b.desc);});};_blessingRender=render;render();
     show('blessing-screen');if(BOT)after(700,()=>box.firstChild&&box.firstChild.click());
   });
 }
 function extractionPanel(){
   const flow=G.flowId||0;return new Promise(res=>{
-    $('blessing-title').textContent=tx('endless.extractTitle','EXTRACT OR STAND?');
-    $('blessing-sub').textContent=tx('endless.extractSub',`Champion wave cleared. Extract now for +${(1500+G.hordeWave*250).toLocaleString()} honour, or risk the run for a greater record.`,{bonus:(1500+G.hordeWave*250).toLocaleString()});
-    $('blessing-cards').innerHTML='';$('extract-row').style.display='flex';$('extract-row').setAttribute('aria-label',tx('endless.extractPrompt','Extract now with honour, or stand and risk it for greater glory?'));announceSrText(tx('endless.extractPrompt','Extract now with honour, or stand and risk it for greater glory?'));show('blessing-screen');
-    $('btn-extract').onclick=()=>{if((G.flowId||0)!==flow)return;show('blessing-screen',false);res(true)};
-    $('btn-stand').onclick=()=>{if((G.flowId||0)!==flow)return;show('blessing-screen',false);res(false)};
+    $('blessing-cards').innerHTML='';$('extract-row').style.display='flex';
+    const render=()=>{$('blessing-title').textContent=tx('endless.extractTitle','EXTRACT OR STAND?');$('blessing-sub').textContent=tx('endless.extractSub',`Champion wave cleared. Extract now for +${(1500+G.hordeWave*250).toLocaleString()} honour, or risk the run for a greater record.`,{bonus:(1500+G.hordeWave*250).toLocaleString()});$('extract-row').setAttribute('aria-label',tx('endless.extractPrompt','Extract now with honour, or stand and risk it for greater glory?'));};_blessingRender=render;render();announceSrText(tx('endless.extractPrompt','Extract now with honour, or stand and risk it for greater glory?'));show('blessing-screen');
+    $('btn-extract').onclick=()=>{if((G.flowId||0)!==flow)return;_blessingRender=null;show('blessing-screen',false);res(true)};
+    $('btn-stand').onclick=()=>{if((G.flowId||0)!==flow)return;_blessingRender=null;show('blessing-screen',false);res(false)};
     if(BOT)after(700,()=>$('btn-stand').click());
   });
 }
@@ -7491,7 +7491,7 @@ async function startEndlessHorde(mode='laststand',seed=null,challenge=null,varia
   G.isEndless=true;G.endlessMode=mode;G.endlessSeed=seed||(mode==='daily'?dailySeed():mode==='weekly'?weeklyBoss().seed:`laststand-${Date.now()}`);
   { const wk=mode==='weekly'?weeklyBossForWeek(Number((String(G.endlessSeed).match(/elah-week-(-?\d+)/)||[])[1]??weeklyBoss().week)):null;
     G.weeklyBossKind=wk?wk.kind:null;G.weeklyModifier=wk?wk.modifier:null;G.weeklyBossName=wk?wk.name:null; }
-  G.hordeWave=1;G.kills=0;G.parries=0;G.deaths=0;G.relics=[];G.covenant=null;G.blessings=[];G.blessingMods={dmg:1,spirit:1,cd:1,parry:0,maxHp:0};G.extracted=false;G.endlessT0=now();G.endlessActive=0;G.t0=now();G.phase='cine';G.spirit=0;G.angelUsed=false;syncAngelIcon();G.angel=null;if(typeof ANGEL!=='undefined'&&ANGEL)ANGEL.obj.visible=false;if(typeof FX!=='undefined'&&FX.pillar){FX.pillar.visible=false;if(FX.pillar.material)FX.pillar.material.opacity=0;}G.slow=1;G.slowT=0;G.hitstop=0;G.boss=null;G.growthBossRef=null;clearDead();clearCaptives();for(const b of (G.extraBosses||[])){b.remove();if(b.marker)scene.remove(b.marker);}G.extraBosses=[];for(const x of spoils){x.live=false;x.count=0;x.m.visible=false;}for(const x of arrows){x.life=0;x.m.visible=false;}for(const x of stones){x.life=0;x.m.visible=false;}prompt('');
+  G.hordeWave=1;G._skirmishCount=0;window._skirmishT=0;$('boss-wrap').classList.add('hidden');G.kills=0;G.parries=0;G.deaths=0;G.relics=[];G.covenant=null;G.blessings=[];G.blessingMods={dmg:1,spirit:1,cd:1,parry:0,maxHp:0};G.extracted=false;G.endlessT0=now();G.endlessActive=0;G.t0=now();G.phase='cine';G.spirit=0;G.angelUsed=false;syncAngelIcon();G.angel=null;if(typeof ANGEL!=='undefined'&&ANGEL)ANGEL.obj.visible=false;if(typeof FX!=='undefined'&&FX.pillar){FX.pillar.visible=false;if(FX.pillar.material)FX.pillar.material.opacity=0;}G.slow=1;G.slowT=0;G.hitstop=0;G.boss=null;G.growthBossRef=null;clearDead();clearCaptives();for(const b of (G.extraBosses||[])){b.remove();if(b.marker)scene.remove(b.marker);}G.extraBosses=[];for(const x of spoils){x.live=false;x.count=0;x.m.visible=false;}for(const x of arrows){x.life=0;x.m.visible=false;}for(const x of stones){x.life=0;x.m.visible=false;}prompt('');
   if(!SAVE.growth)SAVE=normalizeSave(SAVE);SAVE.growth.runs++;SESSION.endless++;trackGrowth('endless_start',{mode,seed:G.endlessSeed});
   G.dailyKey=mode==='daily'?((String(G.endlessSeed).match(/\d{4}-\d{2}-\d{2}/)||[])[0]||dateKey()):null;clearBiomeOverlay();buildWorld(variant.world,true);makeHero();if(P.look!==variant.hero){P.remove();P=new Actor(variant.hero,1.02,variant.hero);P.pos.set(0,0,10);ground(P);P.yaw=Math.PI;P.play('Idle_Loop');}setLevelUI();$('who-name').textContent=mode==='daily'?`DAILY · ${variant.short}`:mode==='weekly'?'WEEKLY BOSS':variant.short;updateHeroArmorVisuals();P.hp=STATS().maxHp;P.state='idle';P.bound=false;P._rage=false;P._rageFx=false;P.parryWindow=0.24;spawnAllies(variant.allies);toast(`<b>${variantName(variant).toUpperCase()}</b><br>${tx('endless.variant.'+variant.id+'.objective',variant.objective)}<br><i>${tx('endless.variant.'+variant.id+'.hazard',variant.hazard)}</i>`,4200);announceSr('announce.objective',{objective:tx('endless.variant.'+variant.id+'.objective',variant.objective)});
   $('hud').classList.remove('hidden');if(isTouch||BOT)$('touch').classList.remove('hidden');
@@ -7539,7 +7539,7 @@ function exitEndless(){
   if(typeof stones!=='undefined')for(const s of stones){s.life=0;s.hostile=false;s.m.visible=false;s.netSeq=s.netProjectileId=s.netOwnerId=null;}
 }
 function finishEndless(extracted){
-  if(!G.isEndless||G._endlessFlow===(G.flowId||0))return;G._endlessFlow=G.flowId||0;G.isEndless=false;G.phase=extracted?'won':'lost';expireJoshuaBonus();
+  if(!G.isEndless||G._endlessFlow===(G.flowId||0))return;G._endlessFlow=G.flowId||0;G.isEndless=false;G.growthBossRef=null;$('boss-wrap').classList.add('hidden');G.phase=extracted?'won':'lost';expireJoshuaBonus();
   const prevBest=SAVE.growth?SAVE.growth.bestScore||0:0;const score=recordEndlessBest(extracted);if(extracted){SAVE.growth.extractions++;writeSave();}
   const name=SAVE.growth.playerName||SAVE.growth.groupName||'You';const prev=(SAVE.growth.groupScores||[]).find(r=>r.name===name);SAVE.growth.groupScores=sortGroupScores([...(SAVE.growth.groupScores||[]).filter(r=>r.name!==name),(prev&&prev.score>=score?prev:{name,score,wave:G.hordeWave})]);writeSave();
   trackGrowth(extracted?'endless_extract':'endless_death',{mode:G.endlessMode,wave:G.hordeWave,kills:G.kills,score,seconds:endlessSeconds(),parries:G.parries||0});
@@ -7802,6 +7802,10 @@ function applyLanguage(){
   // remapped controls) and the menu (Continue, growth summary, next
   // goal). renderMenu re-enters applyLanguage via renderGrowthSummary,
   // so the guard keeps that to one dynamic pass.
+  safe(()=>{if(_confirmRender)_confirmRender();});
+  safe(()=>{if(_cardRender&&$('card').classList.contains('show'))_cardRender();});
+  safe(()=>{if(_blessingRender&&$('blessing-screen').classList.contains('show'))_blessingRender();});
+  safe(()=>{if(_promptSpec&&promptWant)prompt(tx(_promptSpec.key,_promptSpec.fallback,_promptSpec.params),_promptSpec.urgent,true,true);});
   if(!_applyLangDynamic){
     _applyLangDynamic=true;
     try{
@@ -8515,7 +8519,7 @@ function switchLevel(l) {
       b.onclick = async () => {
         audioInit(); show('title', false);
         await card({ who: o.arc || 'COMING SOON', text: `<b>${o.name}</b> · ${o.place}<br><i>${o.sub}</i><br><br>This part of the story is being authored next.`, btn: 'BACK' });
-        show('title');
+        show('title'); b.focus({preventScroll:true});
       };
     } else {
       const prev = PREV(o.run); b.dataset.l = o.run;
@@ -8532,7 +8536,7 @@ function switchLevel(l) {
                 text: i18n(lang, 'level.lockedText', { level: NUM(l), name: `<b>${prev.name}</b>`, prev: NUM(prev.run) }),
                 btn: i18n(lang, 'level.back') }
             : { who: `LEVEL ${NUM(l)} · LOCKED`, text: `Level ${NUM(l)} unlocks when you finish <b>${prev.name}</b> (Level ${NUM(prev.run)}).`, btn: 'BACK' });
-          show('title'); return;
+          show('title'); b.focus({preventScroll:true}); return;
         }
         switchLevel(l);
       };
@@ -11244,7 +11248,7 @@ document.addEventListener('keydown', e => {
         else if (target.id === NET.playerId) toastText(`You cannot ${verb} yourself.`, 2500);
         else {
           const done = verb === 'report' ? (NET.reportPlayer(target.id, 'chat'), true) : NET[verb + 'Player'](target.id);
-          const said = { block: `Blocked ${target.name}. Their chat is hidden on this device.`, unblock: `Unblocked ${target.name}.`, mute: `Muted ${target.name} on this device.`, unmute: `Unmuted ${target.name}.` }[verb];
+          const said = { report: `Report sent for ${target.name}.`, block: `Blocked ${target.name}. Their chat is hidden on this device.`, unblock: `Unblocked ${target.name}.`, mute: `Muted ${target.name} on this device.`, unmute: `Unmuted ${target.name}.` }[verb];
           toastText(done ? said : `Could not ${verb} ${target.name} yet — try again in a moment.`, 3000);
         }
       } else NET.sendChat(text);
@@ -11601,7 +11605,7 @@ function handlePerfectParry(from) { G.parries=(G.parries||0)+1; cvOnParry();
   gainSpirit(22); // rewarding deflect
 
   // Find attacking enemy in radius and shatter their poise!
-  const attacker = targets().filter(e => e.alive && !e.isBoss && e.pos.distanceTo(P.pos) < 3.5).sort((a, b) => a.pos.distanceTo(P.pos) - b.pos.distanceTo(P.pos))[0];
+  const attacker = targets().filter(e => e.alive && !e.isBoss && !e.growthBoss && e.pos.distanceTo(P.pos) < 3.5).sort((a, b) => a.pos.distanceTo(P.pos) - b.pos.distanceTo(P.pos))[0];
   if (attacker) {
     attacker.poise = Math.max(0, (attacker.poise ?? attacker.maxPoise) - 55);
     const pushDir = attacker.pos.clone().sub(P.pos).setY(0).normalize();
@@ -11621,7 +11625,7 @@ function handlePerfectParry(from) { G.parries=(G.parries||0)+1; cvOnParry();
   P.state = 'idle'; // instant recovery for immediate counter-attack
 }
 
-function triggerPostureBreak(e) { if (!e || e.isBoss) return; bloomPulse(0.9, 0.5); godRayPulse(0.08);
+function triggerPostureBreak(e) { if (!e || e.isBoss || e.growthBoss) return; bloomPulse(0.9, 0.5); godRayPulse(0.08);
   releaseAttackToken(e);
   e.poise = 0;
   e.vulnerable = true;
@@ -11639,7 +11643,7 @@ function triggerPostureBreak(e) { if (!e || e.isBoss) return; bloomPulse(0.9, 0.
 
 function tryExecute() {
   if (G.nonCombat) return false;
-  const vulnEnemy = targets().find(e => e.alive && !e.isBoss && e.vulnerable && e.pos.distanceTo(P.pos) < 3.4);
+  const vulnEnemy = targets().find(e => e.alive && !e.isBoss && !e.growthBoss && e.vulnerable && e.pos.distanceTo(P.pos) < 3.4);
   if (vulnEnemy) {
     triggerExecution(vulnEnemy);
     return true;

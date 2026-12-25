@@ -305,3 +305,13 @@ test('§61 PWA installing-at-register, retry/resume, banner queue',()=>{
   assert.match(pwa,/waitingWorker\.state === 'redundant'/);
   assert.doesNotMatch(pwa,/paused.*classList\.contains\('show'\)\)\)/);
 });
+
+test('§62 PWA single registration and applied-update snooze', () => {
+  const pwa = fs.readFileSync(new URL('../js/pwa.js', import.meta.url), 'utf8');
+  assert.match(pwa, /if \(registration \|\| registering\) return;/);
+  assert.match(pwa, /clearTimeout\(registerRetryTimer\)/);
+  assert.match(pwa, /if \(!updateInterval\) updateInterval = setInterval/);
+  assert.match(pwa, /appliedUpdate = true/);
+  assert.match(pwa, /appliedReofferTimer = setTimeout/);
+  assert.match(pwa, /registration\.update\(\)\.catch\(function \(\) \{ lastUpdateCheck = 0; \}\)/);
+});

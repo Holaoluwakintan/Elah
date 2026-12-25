@@ -948,7 +948,7 @@ test('§52 enclosed endless spawns, Stephen alone, urgent prompts, visible focus
   const css = fs.readFileSync(new URL('../style.css', import.meta.url), 'utf8');
   assert.match(game, /LEVEL>=13&&!growthChapter\(LEVEL\)\?\.nonCombat\) spawnAllies\(3\)/);
   assert.match(game, /endlessWavePlan\([^)]*G\.endlessVariant\)/);
-  assert.match(game, /function prompt\(text,urgent=false\)/);
+  assert.match(game, /function prompt\(text,urgent=false,silent=false,keepSpec=false\)/);
   assert.match(game, /announceSrText\(text,true\)/);
   for (const key of ['prompt.heCharges', 'prompt.slingForehead', 'prompt.dodgeNow']) {
     assert.ok(game.includes(`promptKey('${key}'`) && game.includes(`,true)`), `${key} urgent`);
@@ -1203,4 +1203,28 @@ test('§61 angel/sling/rally/relic teardown, gamepad steal, future settings, ui 
   assert.equal(selectActiveGamepad([pad([0]),pad()],1,{0:[false]}).index,0);
   const future=normalizeSettings({_v:2,futureMode:'x',futureBlob:'y'.repeat(5000)},{});
   assert.equal(future._v,2); assert.equal(future.futureBlob.length,5000);
+});
+
+test('§62 champions, scout, focus, relocalize, settings adoption, report toast', () => {
+  const game = fs.readFileSync(new URL('../js/game.js', import.meta.url), 'utf8');
+  assert.match(game, /!e\.isBoss && !e\.growthBoss && e\.pos\.distanceTo\(P\.pos\) < 3\.5/);
+  assert.match(game, /function triggerPostureBreak\(e\) \{ if \(!e \|\| e\.isBoss \|\| e\.growthBoss\) return;/);
+  assert.match(game, /!e\.isBoss && !e\.growthBoss && e\.vulnerable/);
+  assert.match(game, /!e\.isBoss && !e\.growthBoss && e\.hp \/ e\.maxHp < 0\.20/);
+  assert.match(game, /!G\.isEndless && WORLD === 'elah' && LEVEL === 1/);
+  assert.match(game, /G\._skirmishCount=0;window\._skirmishT=0;\$\('boss-wrap'\)\.classList\.add\('hidden'\)/);
+  assert.match(game, /G\.growthBossRef=null;\$\('boss-wrap'\)\.classList\.add\('hidden'\);/);
+  assert.equal((game.match(/show\('title'\); b\.focus\(\{preventScroll:true\}\)/g) || []).length, 2);
+  assert.match(game, /_confirmRender=render/);
+  assert.match(game, /_cardRender=render/);
+  assert.match(game, /_blessingRender=render/);
+  assert.match(game, /_promptSpec=spec/);
+  assert.match(game, /prompt\(tx\(_promptSpec\.key,_promptSpec\.fallback,_promptSpec\.params\),_promptSpec\.urgent,true,true\)/);
+  assert.match(game, /for\(const k of Object\.keys\(SETTINGS\)\)if\(!Object\.hasOwn\(next,k\)\)delete SETTINGS\[k\]/);
+  assert.match(game, /settingsCrossTabNotice/);
+  assert.match(game, /SETTINGS_BOOT_UNPRESERVED/);
+  assert.match(game, /report: `Report sent for \$\{target\.name\}\.`/);
+  for (const k of ['menu.skip','settings.settingsUnpreservedNotice','settings.settingsCrossTabNotice','settings.settingsCrossTabUnpreservedNotice']) {
+    assert.ok(I18N_STRINGS.en[k], k); assert.ok(I18N_STRINGS.yo[k], k);
+  }
 });

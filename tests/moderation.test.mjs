@@ -9,7 +9,7 @@ import { promisify } from 'node:util';
 import { startApp, guestCookie, wsConnect, sleep } from './ws_test_client.mjs';
 
 const require = createRequire(import.meta.url);
-const { containsBlockedTerm, identityNameKey, isReservedName, ModerationStore, trimReports, trimActions, trimScoreFlags, cleanNote } = require('../server/moderation.js');
+const { containsBlockedTerm, identityNameKey, isReservedName, ModerationStore, trimReports, trimActions, trimScoreFlags, cleanNote, MAX_ACTIONS } = require('../server/moderation.js');
 const { cleanDisplayName, cleanChatText, parseCookies, RateLimiter } = require('../server/security.js');
 const { LeaderboardStore } = require('../server/store.js');
 const { executeAdminAction } = require('../server/admin_actions.js');
@@ -181,7 +181,7 @@ test('report/action caps evict closed/inert records before open reports or activ
   assert.deepEqual(trimActions(actions, 3, now).map(a => a.id), ['block', 'mute', 'unmute-live']);
   const flags = Object.fromEntries(Array.from({ length: 5 }, (_, i) => [`s${i}`, { flaggedAt: i }]));
   assert.deepEqual(Object.keys(trimScoreFlags(flags, 2)), ['s3', 's4']);
-  assert.deepEqual(trimScoreFlags({ 'bad\nid': { flaggedAt: 1 }, ok: { flaggedAt: 2 } }), { ok: { flaggedAt: 2 } });
+  assert.deepEqual(trimScoreFlags({ 'bad\nid': { flaggedAt: 1 }, ok: { flaggedAt: 2 } }), { ok: { flaggedAt: 2, note: '' } });
 });
 
 test('duplicate open reports dedupe; spoofing characters are stripped; snapshot limit clamps', t => {
@@ -642,4 +642,54 @@ test('§61 exact-session sanctions, channel un-actions, trim identity sets', t =
   assert.match(ui,/Mute exact session/); assert.match(ui,/targetSessionHash:b\.dataset\.hash/);
   const cli=fs.readFileSync(new URL('../scripts/moderation_admin.js',import.meta.url),'utf8');
   assert.match(cli,/mute-session/);
+});
+
+test('§62 cap fail-closed, restored bounds, proto flag, filter compounds', t => {
+  const crypto = require('node:crypto');
+  const hash = i => crypto.createHash('sha256').update('cap-' + i).digest('hex');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'elah-mod62-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const actions = Array.from({ length: MAX_ACTIONS }, (_, i) => ({
+    id: 'a' + i, action: 'block', targetName: '', targetSessionHash: hash(i),
+    minutes: 0, note: '', actor: 'x', at: 1, expiresAt: null,
+  }));
+  fs.writeFileSync(path.join(dir, 'moderation.json'), JSON.stringify({
+    version: 1,
+    reports: [{ id: 'r1', status: 'open', at: 1, targetName: 'x'.repeat(100000), reason: { bad: 1 } }],
+    actions, scoreFlags: {},
+    audit: [{ action: 'x'.repeat(1000), at: 1, detail: 'y'.repeat(100000) }],
+    adminIntents: [], idempotency: {},
+  }));
+  fs.writeFileSync(path.join(dir, 'leaderboard.json'), JSON.stringify({
+    version: 1,
+    scores: [
+      { id: 'ok', name: 'A', hero: 'david', level: 1, kills: 1, time: 1, date: '2026-12-25', extra: 'x'.repeat(10000) },
+      { id: 'bad', name: 'B', hero: 'x'.repeat(100000), level: 1, kills: 2, time: 1, date: { x: 1 } },
+    ],
+    usedNonces: {},
+  }));
+  const moderation = new ModerationStore(dir);
+  const store = new LeaderboardStore(dir);
+  assert.equal(moderation.data.reports[0].targetName.length, 40);
+  assert.equal(moderation.data.reports[0].reason, '');
+  assert.equal(moderation.data.audit[0].detail.length, 160);
+  assert.deepEqual(store.listScores().map(r => r.hero), ['david']);
+  assert.equal('extra' in store.adminListScores()[0], false);
+  assert.throws(
+    () => executeAdminAction({ moderation, store, action: 'mute', targetName: 'NewOffender', minutes: 5, at: Date.now(), idempotencyKey: 'cap-mute-62' }),
+    e => e.status === 503);
+  assert.equal(moderation.data.actions.length, MAX_ACTIONS);
+  assert.equal(moderation.isMuted({ name: 'NewOffender' }), false);
+  assert.equal(moderation.data.audit.length, 1, 'refused action adds no audit entry');
+  const flag = moderation.setScoreFlag('__proto__', true, 'x', Date.now());
+  assert.equal(flag.flagged, true);
+  assert.equal(Object.hasOwn(moderation.data.scoreFlags, '__proto__'), true);
+  for (const w of ['FuckYou', 'motherfucker', 'bullshit', 'shithead', 'assholes', 'bitches']) {
+    assert.equal(containsBlockedTerm(w), true, w);
+  }
+  for (const w of ['Kyson', 'retardant']) assert.equal(containsBlockedTerm(w), false, w);
+  for (const w of ['AdminTeam', 'OfficialElah', 'ModeratorTeam', 'SystemAdmin', 'Admins', 'Moderators', 'SupportTeam']) {
+    assert.equal(isReservedName(w), true, w);
+  }
+  for (const w of ['Modupe', 'Model', 'Modern', 'Supporter']) assert.equal(isReservedName(w), false, w);
 });

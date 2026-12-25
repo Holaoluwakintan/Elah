@@ -29,7 +29,7 @@ class NetworkClient {
     // reconnect/resume cannot replay already-applied actions. Bounded:
     // a corrupt '1e999' would otherwise pin seq at Infinity (JSON null).
     const storedSeq = Number(read(sessionStorage, 'elah_mp_seq') || 0);
-    this.seq = Number.isFinite(storedSeq) && storedSeq > 0 ? Math.min(Math.floor(storedSeq), 1e9) : 0;
+    this.seq = Number.isFinite(storedSeq) && storedSeq > 0 ? Math.min(Math.floor(storedSeq), 1999000000) : 0;
     // Block/mute store pairwise HMAC keys (peer_block_keys), never
     // ephemeral playerIds; legacy playerId lists are pruned on upgrade.
     const keySet = (key, legacyKey) => {
@@ -50,10 +50,10 @@ class NetworkClient {
 
   _persistSeq() { try { sessionStorage.setItem('elah_mp_seq', String(this.seq)); } catch { /* private mode */ } }
   adoptSeq(lastSeq) { // resume: raise only, replay stays duplicate
-    if (Number.isInteger(lastSeq) && lastSeq > this.seq) { this.seq = Math.min(lastSeq, 1e9); this._persistSeq(); }
+    if (Number.isInteger(lastSeq) && lastSeq > this.seq) { this.seq = Math.min(lastSeq, 1999000000); this._persistSeq(); }
   }
   adoptFreshSeq(lastSeq) { // fresh slot: exact baseline, nothing applied yet
-    if (Number.isInteger(lastSeq) && lastSeq >= -1) { this.seq = Math.min(Math.max(0, lastSeq), 1e9); this._persistSeq(); }
+    if (Number.isInteger(lastSeq) && lastSeq >= -1) { this.seq = Math.min(Math.max(0, lastSeq), 1999000000); this._persistSeq(); }
   }
   nextSeq() { this.seq += 1; this._persistSeq(); return this.seq; }
 

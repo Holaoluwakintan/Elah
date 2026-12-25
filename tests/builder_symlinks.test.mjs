@@ -381,3 +381,29 @@ test('§59 builder --check refuses oversized manifest before reading it whole', 
     } finally { cleanup(fx); }
   }
 });
+
+test('§62 empty required shell file fails build and --check', () => {
+  for (const script of ['build_web.js', 'build_mobile.js']) {
+    const fx = makeFixture();
+    try {
+      fs.writeFileSync(path.join(fx.root, 'index.html'), '');
+      const r = runBuilder(script, fx);
+      assert.notEqual(r.status, 0, script);
+      assert.match(r.stderr + r.stdout, /required shell file is empty: index\.html/, script);
+    } finally { cleanup(fx); }
+    const fx2 = makeFixture();
+    try {
+      assert.equal(runBuilder(script, fx2).status, 0, script);
+      const manifestPath = path.join(fx2.out, 'build-manifest.json');
+      const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+      const entry = manifest.files.find(f => f.path === 'index.html');
+      manifest.totalBytes -= entry.bytes; entry.bytes = 0;
+      entry.sha256 = createRequire(import.meta.url)('node:crypto').createHash('sha256').update('').digest('hex');
+      fs.writeFileSync(path.join(fx2.out, 'index.html'), '');
+      fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + '\n');
+      const check = runBuilder(script, fx2, ['--check']);
+      assert.notEqual(check.status, 0, `${script} --check empty shell`);
+      assert.match(check.stderr + check.stdout, /required shell file is empty: index\.html/, script);
+    } finally { cleanup(fx2); }
+  }
+});

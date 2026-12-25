@@ -19,6 +19,9 @@ const LEET = { '0': 'o', '1': 'i', '!': 'i', '3': 'e', '4': 'a', '@': 'a', '5': 
 const BLOCKED_TERMS = [
   'fuck', 'shit', 'bitch', 'bastard', 'asshole', 'dickhead', 'pussy',
   'nigger', 'nigga', 'faggot', 'retard', 'kill yourself', 'kys',
+  // Curated compounds (§62): whole-token only, never substring matching
+  // inside ordinary words.
+  'motherfucker', 'bullshit', 'shithead', 'assholes', 'bitches',
 ];
 const RESERVED_COMPACT = new Set([
   'admin', 'administrator', 'moderator', 'mod', 'system', 'official',
@@ -30,8 +33,11 @@ const CONFUSABLES = {
   '\u03b1':'a','\u03b5':'e','\u03bf':'o','\u03c1':'p','\u03c4':'t','\u03c7':'x','\u03ba':'k','\u03bd':'v','\u03bc':'u','\u03b9':'i',
   '\u0561':'a','\u0565':'e','\u0585':'o','\u0578':'n','\u057d':'s','\u057f':'t','\u0570':'h','\u0571':'j',
 };
+function _splitCamel(value) {
+  return String(value || '').replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2');
+}
 function normalizeForFilter(value) {
-  return String(value || '')
+  return _splitCamel(value)
     .split('').map(ch => CONFUSABLES[ch.toLowerCase()] || ch).join('')
     .normalize('NFKD')
     .replace(/[\u0300-\u036f]/g, '')
@@ -105,7 +111,11 @@ function isReservedName(value) {
   const cleaned = String(value || '').replace(/([a-zA-Z])[0-9]+(?=$|[^a-zA-Z0-9])/g, '$1');
   const compact = compactForFilter(cleaned);
   if (RESERVED_COMPACT.has(compact)) return true;
-  return normalizeForFilter(cleaned).split(' ').some(tok => RESERVED_COMPACT.has(tok));
+  // Camel-case compounds (AdminTeam, OfficialElah) and simple plurals
+  // (Admins, Moderators) are impersonation too (§62); Modupe/Model/
+  // Modern/Supporter stay allowed because tokens must match whole.
+  return normalizeForFilter(cleaned).split(' ').some(tok =>
+    RESERVED_COMPACT.has(tok) || (tok.endsWith('s') && RESERVED_COMPACT.has(tok.slice(0, -1))));
 }
 function sessionHash(sessionId) {
   return crypto.createHash('sha256').update(String(sessionId || '')).digest('hex');
@@ -232,8 +242,9 @@ function trimScoreFlags(flags, cap = MAX_SCORE_FLAGS) {
   const entries = Object.entries(flags)
     .filter(([id, f]) => id.length >= 1 && id.length <= 64 && !/[\u0000-\u001f\u007f]/.test(id) &&
       f && typeof f === 'object' && Number.isFinite(f.flaggedAt))
+    .map(([id, f]) => [id, { flaggedAt: f.flaggedAt, note: stripSpoof(f.note).slice(0, 240) }])
     .sort((a, b) => a[1].flaggedAt - b[1].flaggedAt);
-  return Object.fromEntries(entries.slice(-cap));
+  return Object.fromEntries(entries.slice(-cap)); // fromEntries keeps __proto__ an own key
 }
 
 function _hashKey(value) {
@@ -247,15 +258,76 @@ function _pruneIdempotency(map, now = Date.now()) {
   const entries = Object.entries(map || {})
     .filter(([k, v]) => /^[a-f0-9]{64}$/.test(k) && v && typeof v === 'object' &&
       /^[a-f0-9]{64}$/.test(v.fingerprint || '') && Number.isFinite(v.at) &&
-      v.at + IDEMPOTENCY_TTL_MS > now && Number.isInteger(v.status))
+      v.at <= now && v.at + IDEMPOTENCY_TTL_MS > now &&
+      Number.isInteger(v.status) && v.status >= 100 && v.status <= 599 &&
+      (v.result === null || (typeof v.result === 'object' && !Array.isArray(v.result))) &&
+      JSON.stringify(v.result ?? null).length <= 16384)
+    .map(([k, v]) => [k, { fingerprint: v.fingerprint, status: v.status, at: v.at, result: v.result ?? null }])
     .sort((a, b) => a[1].at - b[1].at);
   return Object.fromEntries(entries.slice(-MAX_IDEMPOTENCY));
 }
 function _validIntent(a) {
-  return a && typeof a.id === 'string' && a.id.length <= 64 &&
+  return a && typeof a.id === 'string' && a.id.length >= 1 && a.id.length <= 64 &&
     (a.action === 'hide_score' || a.action === 'restore_score') &&
     typeof a.scoreId === 'string' && a.scoreId.length >= 1 && a.scoreId.length <= 64 &&
-    typeof a.hidden === 'boolean' && Number.isFinite(a.at);
+    typeof a.hidden === 'boolean' && Number.isFinite(a.at) &&
+    (a.fingerprint === undefined || a.fingerprint === '' || /^[a-f0-9]{64}$/.test(a.fingerprint || '')) &&
+    (a.idempotencyKeyHash === undefined || a.idempotencyKeyHash === '' || /^[a-f0-9]{64}$/.test(a.idempotencyKeyHash || ''));
+}
+function _normalizeIntent(a) {
+  return { id: a.id, action: a.action, scoreId: a.scoreId, hidden: a.hidden,
+    actor: stripSpoof(a.actor).slice(0, 40) || 'local-admin', at: a.at,
+    fingerprint: a.fingerprint || '', idempotencyKeyHash: a.idempotencyKeyHash || '' };
+}
+// Restored-store normalization (§62): a tampered/backup record must not
+// carry unbounded or wrongly-typed fields into admin snapshots, replay
+// results or sanction checks. Known fields only, bounded like creation.
+const _boundedField = (v, max) => (typeof v === 'string' ? stripSpoof(v).replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, max) : '');
+const _hashOrEmpty = v => (typeof v === 'string' && /^[a-f0-9]{64}$/.test(v) ? v : '');
+function _normalizeReport(r) {
+  if (!r || typeof r.id !== 'string' || !r.id || r.id.length > 64 ||
+      !['open', 'resolved', 'dismissed'].includes(r.status) || !Number.isFinite(r.at)) return null;
+  return { id: r.id, status: r.status, roomCode: _boundedField(r.roomCode, 16),
+    reporterId: _boundedField(r.reporterId, 64), reporterName: _boundedField(r.reporterName, 40),
+    reporterSessionHash: _hashOrEmpty(r.reporterSessionHash),
+    targetId: _boundedField(r.targetId, 64), targetName: _boundedField(r.targetName, 40),
+    targetSessionHash: _hashOrEmpty(r.targetSessionHash), reason: _boundedField(r.reason, 24),
+    at: r.at, resolvedAt: Number.isFinite(r.resolvedAt) ? r.resolvedAt : null,
+    resolution: _boundedField(r.resolution, 240) };
+}
+function _normalizeAction(a) {
+  if (!a || typeof a.id !== 'string' || !a.id || a.id.length > 64 ||
+      !['mute', 'unmute', 'block', 'unblock'].includes(a.action) || !Number.isFinite(a.at)) return null;
+  const targetName = typeof a.targetName === 'string' ? stripSpoof(a.targetName).slice(0, 40) : '';
+  const storedKey = typeof a.targetNameKey === 'string' && a.targetNameKey.length <= 80 &&
+    !/[\u0000-\u001f\u007f]/.test(a.targetNameKey) ? a.targetNameKey : '';
+  const targetNameKey = targetName ? identityNameKey(targetName) : storedKey;
+  const targetSessionHash = _hashOrEmpty(a.targetSessionHash);
+  if (!targetNameKey && !targetSessionHash) return null;
+  const minutes = (a.action === 'unmute' || a.action === 'unblock') ? 0
+    : Math.max(0, Math.min(525600, Math.floor(a.minutes) || 0));
+  return { id: a.id, action: a.action, targetName, targetNameKey, targetSessionHash,
+    minutes, note: typeof a.note === 'string' ? stripSpoof(a.note).slice(0, 240) : '',
+    actor: (typeof a.actor === 'string' ? stripSpoof(a.actor).slice(0, 40) : '') || 'local-admin', at: a.at,
+    expiresAt: minutes > 0 && Number.isFinite(a.expiresAt) ? a.expiresAt : (minutes > 0 ? a.at + minutes * 60000 : null) };
+}
+function _normalizeAudit(a) {
+  if (!a || typeof a.action !== 'string' || !Number.isFinite(a.at)) return null;
+  return { id: typeof a.id === 'string' ? a.id.slice(0, 64) : '',
+    action: a.action.slice(0, 40), actor: stripSpoof(a.actor).slice(0, 40) || 'local-admin',
+    detail: String(a.detail || '').replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, 160), at: a.at };
+}
+function _activeSanctionState(actions, at) {
+  const state = new Map();
+  for (const a of actions) {
+    const kind = a.action === 'unmute' || a.action === 'mute' ? 'mute'
+      : a.action === 'unblock' || a.action === 'block' ? 'block' : null;
+    if (!kind) continue;
+    const active = a.action === kind && (!a.expiresAt || a.expiresAt > at);
+    if (a.targetNameKey) state.set(kind + '|n:' + a.targetNameKey, active);
+    if (a.targetSessionHash) state.set(kind + '|h:' + a.targetSessionHash, active);
+  }
+  return state;
 }
 
 class ModerationStore {
@@ -274,18 +346,18 @@ class ModerationStore {
         !data.scoreFlags || typeof data.scoreFlags !== 'object' || Array.isArray(data.scoreFlags)) {
       throw new Error('moderation store has unexpected shape');
     }
-    data.reports = trimReports(data.reports.filter(r => r && typeof r.id === 'string' && typeof r.status === 'string'));
-    data.actions = trimActions(data.actions.filter(a => a && typeof a.id === 'string' && typeof a.action === 'string'));
+    data.reports = trimReports(data.reports.map(_normalizeReport).filter(Boolean));
+    data.actions = trimActions(data.actions.map(_normalizeAction).filter(Boolean));
     data.scoreFlags = trimScoreFlags(data.scoreFlags);
     // Audit trail added after v1 shipped: older stores have no audit key.
     data.audit = (Array.isArray(data.audit) ? data.audit : [])
-      .filter(a => a && typeof a.action === 'string' && Number.isFinite(a.at)).slice(-MAX_AUDIT);
+      .map(_normalizeAudit).filter(Boolean).slice(-MAX_AUDIT);
     // Pending cross-store intents + idempotency records (added after v1
     // shipped; older stores have neither key). Pending intents are never
     // evicted by the cap on load: a store with more than the cap is
     // corrupt/hostile and must fail closed rather than silently drop an
     // unreconciled hide/restore decision.
-    data.adminIntents = Array.isArray(data.adminIntents) ? data.adminIntents.filter(_validIntent) : [];
+    data.adminIntents = Array.isArray(data.adminIntents) ? data.adminIntents.filter(_validIntent).map(_normalizeIntent) : [];
     if (data.adminIntents.length > MAX_ADMIN_INTENTS) throw new Error('moderation store has too many pending admin intents');
     data.idempotency = _pruneIdempotency(
       data.idempotency && typeof data.idempotency === 'object' && !Array.isArray(data.idempotency)
@@ -340,7 +412,9 @@ class ModerationStore {
   _mutate(fn) {
     if (this.loadError) throw this.loadError;
     const before = JSON.stringify(this.data);
-    const result = fn();
+    let result;
+    try { result = fn(); }
+    catch (e) { this.data = JSON.parse(before); throw e; } // refused mutations leave no partial state (§62)
     // Not-found / no-op mutations must not persist (or churn the backup):
     // callers return null / leave data untouched and nothing is written.
     if (JSON.stringify(this.data) === before) return result;
@@ -554,8 +628,20 @@ class ModerationStore {
       at,
       expiresAt: entryMinutes > 0 ? at + entryMinutes * 60000 : null,
     };
-    this.data.actions.push(entry);
-    this.data.actions = trimActions(this.data.actions, MAX_ACTIONS, at);
+    const candidate = [...this.data.actions, entry];
+    const trimmed = trimActions(candidate, MAX_ACTIONS, at);
+    if (trimmed.length < candidate.length) {
+      // At capacity, trimming must never silently discard the new
+      // sanction or lift an unrelated one while reporting success (§62).
+      const want = _activeSanctionState(candidate, at);
+      const got = _activeSanctionState(trimmed, at);
+      for (const [k, v] of want) {
+        if ((got.get(k) || false) !== v) {
+          throw Object.assign(new Error('moderation action store at capacity'), { code: 'MODERATION_CAPACITY', status: 503 });
+        }
+      }
+    }
+    this.data.actions = trimmed;
     return entry;
   }
   addAction(args) {
@@ -589,10 +675,13 @@ class ModerationStore {
   isBlocked(identity, at) { return this.healthy && this._active('block', identity, at); }
   _applyScoreFlag(scoreId, flagged, note, at) {
     if (flagged) {
-      this.data.scoreFlags[scoreId] = { flaggedAt: at, note: note || '' };
-      this.data.scoreFlags = trimScoreFlags(this.data.scoreFlags); // bounded; oldest flags evict first
+      // __proto__ must be an own flag key, not a prototype assignment (§62).
+      this.data.scoreFlags = trimScoreFlags(Object.fromEntries([
+        ...Object.entries(this.data.scoreFlags),
+        [scoreId, { flaggedAt: at, note: note || '' }],
+      ])); // bounded; oldest flags evict first
     } else delete this.data.scoreFlags[scoreId];
-    return { scoreId, flagged: flagged ? !!this.data.scoreFlags[scoreId] : false };
+    return { scoreId, flagged: flagged ? Object.hasOwn(this.data.scoreFlags, scoreId) : false };
   }
   setScoreFlag(scoreId, flagged, note, at) {
     return this._mutate(() => this._applyScoreFlag(scoreId, flagged, note, at));

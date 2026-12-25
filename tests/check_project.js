@@ -318,8 +318,8 @@ check('lock-on target is preferred by pickTarget',
   /isLockable\(LOCKED_TARGET\) && LOCKED_TARGET\.pos\.distanceTo\(P\.pos\) <= maxD && visible\(LOCKED_TARGET\)\) return LOCKED_TARGET/.test(gameJs));
 check('execution kills through killEnemy and cannot target bosses',
   /killEnemy\(e\);/.test(gameJs.split('async function triggerExecution')[1].split('function updateCombatOverhaul')[0] || '')
-  && /!e\.isBoss && e\.vulnerable/.test(gameJs)
-  && /function triggerPostureBreak\(e\) \{ if \(!e \|\| e\.isBoss\) return;/.test(gameJs));
+  && /!e\.isBoss && !e\.growthBoss && e\.vulnerable/.test(gameJs)
+  && /function triggerPostureBreak\(e\) \{ if \(!e \|\| e\.isBoss \|\| e\.growthBoss\) return;/.test(gameJs));
 check('Mantle of Elijah spirit discount is real (85 cost, central spend)',
   /function spiritCost\(\) \{ return G\.covenant === 'elijah' \? 85 : 100; \}/.test(gameJs)
   && !/G\.spirit = 0; LOG\('spirit'/.test(gameJs));

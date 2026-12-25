@@ -708,7 +708,7 @@ test('level-card state words localized EN/Yoruba-draft; strict locking intact', 
   assert.match(game, /i18n\(lang, 'level\.lockedTitle', \{ level: NUM\(l\) \}\)/);
   assert.match(game, /i18n\(lang, 'level\.lockedText', \{ level: NUM\(l\), name: `<b>\$\{prev\.name\}<\/b>`, prev: NUM\(prev\.run\) \}\)/);
   assert.match(game, /btn: i18n\(lang, 'level\.back'\)/);
-  assert.match(game, /show\('title'\); return;\s*\n\s*\}\s*\n\s*switchLevel\(l\);/);
+  assert.match(game, /show\('title'\); b\.focus\(\{preventScroll:true\}\); return;\s*\n\s*\}\s*\n\s*switchLevel\(l\);/);
 });
 
 test('beta partly-shipped close-out: HUD size, gamepad remap/invert/left-stick, touch-action, narrator gate', async () => {
@@ -854,7 +854,7 @@ test('§41 instruction i18n + hold/auto-lock + setup + text scale + one-hand+lar
   const css = fs.readFileSync(new URL('../style.css', import.meta.url), 'utf8');
   const groups = ['prompt.', 'toast.', 'liveops.', 'feats.', 'feat.', 'upgrade.'];
   for (const g of groups) assert.ok(Object.keys(STRINGS.en).some(k => k.startsWith(g)), g);
-  assert.equal(Object.keys(STRINGS.en).length, 751); // 742 before §59 + 6 reset/upgrade keys
+  assert.equal(Object.keys(STRINGS.en).length, 755); // 751 before §62 + skip/settings notices
   assert.deepEqual(Object.keys(STRINGS.yo).sort(), Object.keys(STRINGS.en).sort());
   for (const k of ['settings.play','settings.controls','settings.graphicsSound','settings.setupBanner','settings.textScale','settings.holdAttack','settings.autoLock','settings.touchOneRightLarge','settings.touchOneLeftLarge','liveops.title','feats.title','upgrade.title','toast.lockOff','prompt.slingForeheadNow']) {
     assert.ok(STRINGS.en[k] && STRINGS.yo[k] && STRINGS.yo[k] !== STRINGS.en[k], k);

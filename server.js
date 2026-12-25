@@ -264,7 +264,7 @@ function createElahServer(options = {}) {
       }
       if (manifest.totalBytes !== undefined && manifest.totalBytes !== total) return null;
       if (total > MAX_SNAPSHOT_BYTES) return null;
-      for (const rel of REQUIRED_SHELL_FILES) if (!expected.has(rel)) return null; // shell parity with build_web --check
+      for (const rel of REQUIRED_SHELL_FILES) if (!expected.has(rel) || !(expected.get(rel).bytes > 0)) return null; // shell parity + non-empty (§62)
       const actual = [];
       const walk = (dir, base = '') => {
         for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -1468,7 +1468,7 @@ function createElahServer(options = {}) {
     // intent from a persisted high seq. Only ever applied to a brand
     // new player slot; resume keeps the slot's own lastSeq.
     const seqBaseline = msg.seq === undefined ? -1
-      : (Number.isInteger(msg.seq) && msg.seq >= 0 && msg.seq <= 2_000_000_000 ? msg.seq : null);
+      : (Number.isInteger(msg.seq) && msg.seq >= 0 && msg.seq <= 1_900_000_000 ? msg.seq : null);
     if (msg.type === 'create_room') {
       if (!hasOnlyKeys(msg, ['type', 'name', 'mode', 'level', 'hero', 'visibility', 'seq']) || limited('room', 10, 60_000) || ipLimited('room-create', 20, 60_000)) return wsError(client, 'Invalid room request');
       if (seqBaseline === null) return wsError(client, 'Invalid room request');

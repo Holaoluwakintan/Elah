@@ -8,17 +8,18 @@
 // fingerprints for dedupe, and prints a log table ready to paste.
 import { openSync, readSync, closeSync } from 'node:fs';
 import { createHash } from 'node:crypto';
+import { pathToFileURL } from 'node:url';
 
 const MAX_REPORT_CHARS = 200_000; // paste-bomb guard; real reports are ~1-2k
 const MAX_TOTAL_INPUT_BYTES = 10 * 1024 * 1024; // whole bundle cap, enforced while reading (§59)
-function readBounded(fd) {
-  const chunks = []; let total = 0;
+function readBounded(fd, budget = { total: 0 }) {
+  const chunks = [];
   const buf = Buffer.alloc(64 * 1024);
   for (;;) {
     const n = readSync(fd, buf, 0, buf.length, null);
     if (!n) break;
-    total += n;
-    if (total > MAX_TOTAL_INPUT_BYTES) throw Object.assign(new Error(`report input exceeds the ${MAX_TOTAL_INPUT_BYTES / 1048576} MiB bundle limit`), { code: 'ELAH_INPUT_TOO_LARGE' });
+    budget.total += n; // one shared cap across every file + stdin (§62)
+    if (budget.total > MAX_TOTAL_INPUT_BYTES) throw Object.assign(new Error(`report input exceeds the ${MAX_TOTAL_INPUT_BYTES / 1048576} MiB bundle limit`), { code: 'ELAH_INPUT_TOO_LARGE' });
     chunks.push(Buffer.from(buf.subarray(0, n)));
   }
   return Buffer.concat(chunks).toString('utf8');
@@ -422,7 +423,7 @@ export function formatRows(rows, format = 'md') {
   return [head, sep, ...body].join('\n');
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const args = process.argv.slice(2);
   const opt = (name, dflt) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : dflt; };
   const KNOWN = ['--wave', '--start', '--format', '--summary', '--stdin'];
@@ -438,8 +439,9 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const files = args.filter((a, i) => !a.startsWith('--') && !['--wave', '--start', '--format'].includes(args[i - 1]));
   let reports;
   try {
-    reports = files.map((f) => { const fd = openSync(f, 'r'); try { return readBounded(fd); } finally { closeSync(fd); } });
-    if (args.includes('--stdin') || !reports.length) reports = [readBounded(0)];
+    const budget = { total: 0 };
+    reports = files.map((f) => { const fd = openSync(f, 'r'); try { return readBounded(fd, budget); } finally { closeSync(fd); } });
+    if (args.includes('--stdin') || !reports.length) reports = [...reports, readBounded(0, budget)];
   } catch (err) {
     if (err.code === 'ELAH_INPUT_TOO_LARGE') console.error(`Report input too large: ${err.message}. Split the bundle and triage in parts.`);
     else console.error(`Cannot read report file: ${err.path || ''} (${err.code || err.message})`);
