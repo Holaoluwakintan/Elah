@@ -10,7 +10,7 @@ Summary: **17 pass, 4 warnings, 1 blocker**.
 | `workflow-trigger` | pass | Manual dispatch + push to main only; no pull_request_target or other triggers. |
 | `workflow-permissions` | pass | Least-privilege contents: read; no write permission or persisted checkout credentials. |
 | `java-node-android` | pass | Java 21, Android SDK and Node setup steps present. |
-| `install-test-bundle` | pass | Clean install, full test gate and mobile bundle precede Gradle (anchored run steps, in order). |
+| `install-test-bundle` | pass | Clean install, full test gate and mobile bundle precede Gradle (anchored, enabled run steps, in order). |
 | `gradle-build` | pass | Debug APK + unsigned release AAB build command present. |
 | `artifacts` | pass | APK/AAB artifact paths are explicit and missing files fail the job. |
 | `ci-bundle-gate` | pass | Main CI verifies reproducible public bundle and realism exclusion. |
@@ -19,7 +19,7 @@ Summary: **17 pass, 4 warnings, 1 blocker**.
 | `version-code` | warning | versionCode is still 1; bump before every Play upload. This is expected before first submission, not a CI blocker. |
 | `package-id` | warning | Package id is consistent, but delight must confirm it before first Play publication because it becomes permanent. |
 | `signing-absent` | warning | No signing config/keystore in repo. CI can only produce debug APK + unsigned AAB until delight provides signing through a secure route. |
-| `android-hardening` | pass | Backup/cleartext/mixed-content/WebView debugging are off; network config forbids cleartext/user trust; no remote Capacitor server. |
+| `android-hardening` | pass | Backup/cleartext/mixed-content/WebView debugging are off; only MainActivity exported; release minified and not debuggable; no remote Capacitor server. |
 | `permissions-minimal` | pass | Only INTERNET and VIBRATE Android permissions. |
 | `mobile-bundle-exclusions` | pass | Mobile bundle excludes realism and procedural-prototype assets (shared exclusions module). |
 | `launcher-splash-branding` | pass | Android launcher and splash use the ELAH gold diamond on the dark app background, not Capacitor template branding. |

@@ -73,28 +73,39 @@ function audit() {
   // §90 comment-stripped views: a permission/step named only in a comment
   // must not satisfy the audit (false passes reproduced by mutation).
   const workflowCode = workflow.split('\n').filter(l => !/^\s*#/.test(l)).join('\n');
+  const ciCode = ci.split('\n').filter(l => !/^\s*#/.test(l)).join('\n'); // §91 stripped views for every check
+  const gradleCode = gradle.split('\n').filter(l => !/^\s*\/\//.test(l)).join('\n');
   const manifestCode = manifest.replace(/<!--[\s\S]*?-->/g, '');
   const add = (id, ok, detail, severity = ok ? 'pass' : 'blocker') => checks.push({ id, status: ok ? 'pass' : severity, detail });
 
   add('workflow-file', exists('.github/workflows/build-apk.yml'), 'Build Android APK workflow exists.');
-  add('workflow-trigger', /workflow_dispatch:/.test(workflow) && /branches: \[ main \]/.test(workflow) &&
-    !/pull_request_target\s*:|pull_request\s*:|schedule\s*:|release\s*:/.test(workflow),
+  add('workflow-trigger', /workflow_dispatch:/.test(workflowCode) && /branches: \[ main \]/.test(workflowCode) &&
+    !/pull_request_target\s*:|pull_request\s*:|schedule\s*:|release\s*:/.test(workflowCode),
     'Manual dispatch + push to main only; no pull_request_target or other triggers.'); /* §89 presence regex gave false passes */
   add('workflow-permissions', /permissions:\s*\n\s+contents: read/.test(workflowCode) && !/:\s*write\b/.test(workflowCode) &&
-    /persist-credentials:\s*false/.test(workflowCode) && !/persist-credentials:\s*true/.test(workflowCode), /* §90 checkout persists by default: absence fails */
+    (workflowCode.match(/uses:\s*actions\/checkout@/g) || []).length > 0 &&
+    (workflowCode.match(/uses:\s*actions\/checkout@/g) || []).length ===
+      (workflowCode.match(/persist-credentials:\s*false/g) || []).length &&
+    !/persist-credentials:\s*true/.test(workflowCode), /* §91 every checkout, not just one */
     'Least-privilege contents: read; no write permission or persisted checkout credentials.');
-  add('java-node-android', /setup-java@v4/.test(workflow) && /java-version: '21'/.test(workflow) &&
-    /setup-android@v3/.test(workflow) && /setup-node@v4/.test(workflow),
+  add('java-node-android', /setup-java@v4/.test(workflowCode) && /java-version: '21'/.test(workflowCode) &&
+    /setup-android@v3/.test(workflowCode) && /setup-node@v4/.test(workflowCode),
     'Java 21, Android SDK and Node setup steps present.');
   { const at = (re) => { const m = re.exec(workflowCode); return m ? m.index : -1; };
     const iCi = at(/^\s*run:\s*npm ci\s*$/m), iTest = at(/^\s*run:\s*npm test\s*$/m),
       iBundle = at(/^\s*run:\s*npm run build:mobile\s*$/m), iGradle = at(/\.\/gradlew assembleDebug bundleRelease/);
-    add('install-test-bundle', iCi >= 0 && iCi < iTest && iTest < iBundle && iBundle < iGradle,
-      'Clean install, full test gate and mobile bundle precede Gradle (anchored run steps, in order).'); } /* §90 echo npm ci no longer passes */
+    const stepDisabled = (idx) => { if (idx < 0) return true;
+      const start = workflowCode.lastIndexOf('\n      - ', idx);
+      const next = workflowCode.indexOf('\n      - ', idx);
+      const block = workflowCode.slice(start < 0 ? 0 : start, next < 0 ? undefined : next);
+      return /^\s*(?:if|continue-on-error)\s*:/m.test(block); }; /* §91 disabled gate step must not pass */
+    add('install-test-bundle', iCi >= 0 && iCi < iTest && iTest < iBundle && iBundle < iGradle &&
+      ![iCi, iTest, iBundle, iGradle].some(stepDisabled),
+      'Clean install, full test gate and mobile bundle precede Gradle (anchored, enabled run steps, in order).'); } /* §90 echo npm ci no longer passes */
   add('gradle-build', /^\s*\.\/gradlew assembleDebug bundleRelease\b/m.test(workflowCode), 'Debug APK + unsigned release AAB build command present.');
-  add('artifacts', /app-debug\.apk/.test(workflow) && /app-release\.aab/.test(workflow) && /if-no-files-found: error/.test(workflow),
+  add('artifacts', /app-debug\.apk/.test(workflowCode) && /app-release\.aab/.test(workflowCode) && /if-no-files-found: error/.test(workflowCode),
     'APK/AAB artifact paths are explicit and missing files fail the job.');
-  add('ci-bundle-gate', /build_web\.js --check/.test(ci) && /dist-web\/realism\.html/.test(ci),
+  add('ci-bundle-gate', /build_web\.js --check/.test(ciCode) && /dist-web\/realism\.html/.test(ciCode),
     'Main CI verifies reproducible public bundle and realism exclusion.');
   add('sdk-levels', /minSdkVersion = 24/.test(variables) && /compileSdkVersion = 36/.test(variables) && /targetSdkVersion = 36/.test(variables),
     'minSdk 24, compile/target SDK 36.');
@@ -116,11 +127,14 @@ function audit() {
     try { const net = read('android/app/src/main/res/xml/network_security_config.xml');
       netOk = /cleartextTrafficPermitted="false"/.test(net) && !/cleartextTrafficPermitted="true"/.test(net) && !/certificates\s+src="user"/.test(net);
     } catch { netOk = false; }
-    add('android-hardening', /allowBackup="false"/.test(manifest) && /usesCleartextTraffic="false"/.test(manifest) && netOk &&
+    add('android-hardening', /allowBackup="false"/.test(manifestCode) && !/allowBackup="true"/.test(manifestCode) && /usesCleartextTraffic="false"/.test(manifestCode) && netOk &&
       cap.server.cleartext === false && !cap.server.url && !(cap.server.allowNavigation || []).length &&
       cap.android.allowMixedContent === false && cap.android.webContentsDebuggingEnabled === false &&
-      /<activity[\s\S]*?android:name="\.MainActivity"[\s\S]*?android:screenOrientation="sensorLandscape"[\s\S]*?android:exported="true"/.test(manifestCode), /* §90 launcher activity identity */
-      'Backup/cleartext/mixed-content/WebView debugging are off; network config forbids cleartext/user trust; no remote Capacitor server.'); } /* §89 content, not presence */
+      /<activity[\s\S]*?android:name="\.MainActivity"[\s\S]*?android:screenOrientation="sensorLandscape"[\s\S]*?android:exported="true"/.test(manifestCode) && /* §90 launcher activity identity */
+      JSON.stringify([...manifestCode.matchAll(/<(?:activity|activity-alias|service|receiver|provider)\b[^>]*?android:name="([^"]+)"[^>]*?android:exported="true"/g)].map(m => m[1])) === '[".MainActivity"]' && /* §91 exact exported set */
+      (() => { const rel = (gradleCode.match(/release\s*\{([^}]*)\}/) || [])[1] || '';
+        return /minifyEnabled\s+true/.test(rel) && !/debuggable\s+true/.test(rel); })(), /* §91 release not debuggable, minified */
+      'Backup/cleartext/mixed-content/WebView debugging are off; only MainActivity exported; release minified and not debuggable; no remote Capacitor server.'); } /* §89 content, not presence */
   add('permissions-minimal', JSON.stringify([...manifestCode.matchAll(/<uses-permission\s+android:name="([^"]+)"/g)].map(m => m[1]).sort()) ===
     JSON.stringify(['android.permission.INTERNET', 'android.permission.VIBRATE']), /* §90 exact permission set, comments stripped */
     'Only INTERNET and VIBRATE Android permissions.');

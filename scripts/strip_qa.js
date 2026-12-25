@@ -58,6 +58,16 @@ function normalizeGateScan(src) {
     .replace(/\\u([0-9a-fA-F]{4})/g, (_, h) => String.fromCharCode(parseInt(h, 16)))
     .replace(/\\x([0-9a-fA-F]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16)));
   out = out.replace(/\[\s*['"`]([A-Za-z_$][A-Za-z0-9_$]*)['"`]\s*\]/g, '.$1');
+  // §91 ordinary spellings the §90 scan missed: optional chaining,
+  // parenthesised receiver, template-interpolated member, href alias.
+  out = out.replace(/\?\./g, '.')
+    .replace(/\(\s*((?:window|document|self|top|parent|globalThis)\s*\.\s*location|location)\s*\)/g, '$1')
+    .replace(/\[\s*`([A-Za-z_$][A-Za-z0-9_$]*)?\$\{\s*['"`]([A-Za-z0-9_$]*)['"`]\s*\}([A-Za-z0-9_$]*)`\s*\]/g,
+      (_, a, b, c) => '.' + (a || '') + b + (c || ''));
+  // Exact shipped href uses stay allowed; any other href read is an
+  // aliasable raw-query probe (const h = location.href; h.split('?')).
+  out = out.replace(/new URL\(\s*(?:'\.'\s*,\s*)?location\.href\s*\)(?!\s*\.\s*(?:search|searchParams)\b)/g, 'new URL()')
+    .replace(/\blocation\.href\s*=(?!=)/g, 'location.assign=');
   return out;
 }
 const EXTRA_FORBIDDEN = [
@@ -68,6 +78,8 @@ const EXTRA_FORBIDDEN = [
   /\{[^}]{0,256}\bsearchParams\b[^}]{0,256}\}\s*=\s*new\s+URL\b/,
   /\.(?:get|has)\s*\.\s*(?:call|apply)\s*\(/,
   /getEntries(?:ByType)?\s*\([^)]{0,128}\)\s*(?:\[[^\]]{0,32}\]\s*)?\.\s*name\b/,
+  /\blocation\s*\.\s*href\b/, // §91 bare href read outside exact shipped constructions
+  /\blocation\s*\[\s*`[^`]*\$\{/, // §91 template member on location that did not fold
 ];
 // §87 destructured-location gate as a linear brace-segment scan: the
 // regex backtracked quadratically on '{search search search…' with no

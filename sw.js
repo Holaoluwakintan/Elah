@@ -19,6 +19,7 @@ const CACHE_BASE = 'elah-__ELAH_CACHE_HASH__-2.0.0';
 const CACHE_SCOPE = (() => { try { const p = new URL(self.registration.scope).pathname; return 's' + [...p].map(ch => ch.codePointAt(0).toString(16).padStart(6, '0')).join(''); } catch (e) { return 's00002f'; } })();
 const ownScopeCache = k => { const m = /^elah-.+-(s[0-9a-f]+)$/.exec(k); return !!m && m[1] === CACHE_SCOPE; }; // any version segment (§59): a version bump must still clean its own scope
 const CACHE = CACHE_BASE + '-' + CACHE_SCOPE;
+const SCOPE_PATH = (() => { try { return new URL(self.registration.scope).pathname; } catch (e) { return '/'; } })(); // §91 anchored scope checks
 const MAX_RUNTIME_ENTRIES = 140;
 // Critical shell: install fails (and the old worker keeps serving) if any
 // of these cannot be fetched, rather than activating a half-broken build.
@@ -74,11 +75,25 @@ Object.freeze(PRECACHE); Object.freeze(PRECACHE_OPTIONAL); // §86 literal lists
 self.addEventListener('install', e => {
   e.waitUntil((async () => {
     const cache = await caches.open(CACHE);
-    // cache:'reload' bypasses the HTTP cache: static JS is served with
-    // max-age + stale-while-revalidate, and precaching a stale (e.g.
-    // pre-strip) game.js would defeat the cache-name bump above.
-    await cache.addAll(PRECACHE.map(path => new Request(path, { cache: 'reload' })));
-    await Promise.all(PRECACHE_OPTIONAL.map(path => cache.add(new Request(path, { cache: 'reload' })).catch(() => {})));
+    // §91 cache:'no-cache' revalidates (ETag/304 for unchanged files)
+    // instead of 'reload' re-downloading the whole shell on every
+    // install/update; stale pre-strip JS still cannot be precached
+    // because revalidation reaches the server. Runtime entries (music)
+    // are copied from the old own-scope cache so an update does not
+    // wipe them and force metered re-downloads.
+    await cache.addAll(PRECACHE.map(path => new Request(path, { cache: 'no-cache' })));
+    await Promise.all(PRECACHE_OPTIONAL.map(path => cache.add(new Request(path, { cache: 'no-cache' })).catch(() => {})));
+    for (const k of await caches.keys()) {
+      if (k === CACHE || !ownScopeCache(k)) continue;
+      const old = await caches.open(k);
+      for (const req of await old.keys()) {
+        if (isPinned(new URL(req.url))) continue;
+        if (!(await cache.match(req, { ignoreSearch: true }))) {
+          const hit = await old.match(req, { ignoreSearch: true });
+          if (hit) await cache.put(req, hit).catch(() => {});
+        }
+      }
+    }
   })());
   // No skipWaiting here: see the update contract above. First install
   // still activates immediately because there is no previous worker.
@@ -90,14 +105,14 @@ async function repopulatePrecache() {
   // worker with an empty shell: precache only happens on install, so
   // deleting CACHE would break offline play until the SW script changed.
   for (const req of await cache.keys()) {
-    if (!pinned.some(path => new URL(req.url).pathname.endsWith(path.replace('./', '/')))) await cache.delete(req);
+    if (!isPinned(new URL(req.url))) await cache.delete(req); // §91 anchored
   }
   // §68 add only missing entries: re-downloading the whole shell on
   // metered data usually timed out mid-repopulate.
   const missing = [];
   for (const path of PRECACHE) if (!(await cache.match(path, { ignoreSearch: true }))) missing.push(path);
-  if (missing.length) await cache.addAll(missing.map(path => new Request(path, { cache: 'reload' })));
-  await Promise.all(PRECACHE_OPTIONAL.map(async path => { if (!(await cache.match(path, { ignoreSearch: true }))) await cache.add(new Request(path, { cache: 'reload' })).catch(() => {}); }));
+  if (missing.length) await cache.addAll(missing.map(path => new Request(path, { cache: 'no-cache' })));
+  await Promise.all(PRECACHE_OPTIONAL.map(async path => { if (!(await cache.match(path, { ignoreSearch: true }))) await cache.add(new Request(path, { cache: 'no-cache' })).catch(() => {}); }));
 }
 // §68 precache self-heal: browser storage eviction can drop pinned
 // entries; a pinned miss was network-only forever and offline boot
@@ -110,7 +125,7 @@ async function healPrecache() {
   for (const path of [...PRECACHE, ...PRECACHE_OPTIONAL]) {
     if (!(await cache.match(path, { ignoreSearch: true }))) missing.push(path);
   }
-  await Promise.all(missing.map(path => cache.add(new Request(path, { cache: 'reload' })).catch(() => {})));
+  await Promise.all(missing.map(path => cache.add(new Request(path, { cache: 'no-cache' })).catch(() => {})));
   return missing.length;
 }
 self.addEventListener('message', e => {
@@ -138,7 +153,7 @@ self.addEventListener('activate', e => {
 async function trimRuntimeCache(cache) {
   const keys = await cache.keys();
   const pinned = [...PRECACHE, ...PRECACHE_OPTIONAL];
-  const runtime = keys.filter(req => !pinned.some(path => new URL(req.url).pathname.endsWith(path.replace('./', '/'))));
+  const runtime = keys.filter(req => !isPinned(new URL(req.url))); // §91 anchored
   for (const req of runtime.slice(0, Math.max(0, runtime.length - MAX_RUNTIME_ENTRIES))) await cache.delete(req);
 }
 // Cache keys are canonical (query/hash stripped): a cache-busted shell or
@@ -146,7 +161,7 @@ async function trimRuntimeCache(cache) {
 // on an exact-URL match while also being refused runtime-put as "pinned".
 const canonical = url => { const u = new URL(url); u.search = ''; u.hash = ''; return u.href; };
 const isPinned = url => [...PRECACHE, ...PRECACHE_OPTIONAL]
-  .some(path => url.pathname.endsWith(path.replace('./', '/')));
+  .some(path => url.pathname === SCOPE_PATH + path.slice(2)); // §91 exact scope path, not suffix
 // Media elements range-request recorded music; a 206 must never be cached
 // and a cached full 200 must be sliced into a proper 206 (Safari seeking).
 async function rangeResponse(cached, rangeHeader) {
@@ -172,8 +187,9 @@ self.addEventListener('fetch', e => {
   // Never cache API/online responses or the health probe: a cached
   // /healthz would report a dead/stale server as healthy (and the
   // runtime cache would serve it offline as if it were live).
-  if (url.origin !== self.location.origin || url.pathname.includes('/api/') ||
-      url.pathname.endsWith('/healthz')) return;
+  if (url.origin !== self.location.origin || url.pathname.startsWith('/api/') ||
+      url.pathname.startsWith(SCOPE_PATH + 'api/') ||
+      url.pathname === '/healthz' || url.pathname === SCOPE_PATH + 'healthz') return; // §91 anchored: /api/ scope keeps offline shell
   if (/elah-repair-probe/.test(url.href)) return; // §90 repair probe must reach network, never this cache
   if (e.request.mode === 'navigate') {
     // Shell navigation is cache-first: the update contract (no swap
@@ -182,10 +198,8 @@ self.addEventListener('fetch', e => {
     // overwrote the content-hashed precache. Network only on cache
     // miss (first visit / non-shell page like credits.html), and the
     // network response is never written into the versioned cache.
-    let scopePath = '/';
-    try { scopePath = new URL(self.registration.scope).pathname; } catch (err) { /* dev */ }
-    const shell = url.pathname.endsWith('/index.html') || url.pathname.endsWith('/') ||
-      url.pathname === scopePath.replace(/\/$/, '');
+    const shell = url.pathname === SCOPE_PATH || url.pathname === SCOPE_PATH + 'index.html' ||
+      url.pathname === SCOPE_PATH.replace(/\/$/, ''); // §91 subpath pages are not the shell
     e.respondWith((async () => {
       const cache = await caches.open(CACHE);
       const hit = await cache.match(shell ? './index.html' : canonical(url), { ignoreSearch: true });

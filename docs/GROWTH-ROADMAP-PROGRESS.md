@@ -2813,3 +2813,20 @@ code, not a public-online launch.
   merged, deployed, signed, submitted, spent on, contacted about
   or enabled publicly. Evidence bot/headless/synthetic only; not
   premium, 10/10 or launch-ready.
+
+- §91 audit (2026-12-25, delight chose to keep audits going):
+  completed-runs season counter (abandon farming closed),
+  non-combat Daniel prayer never damages the champion, horde_100
+  on death, muted/music-0 players never stream recorded tracks,
+  native duplicate download-report button hidden. Gate scan folds
+  optional chaining, parenthesised receiver and template members
+  and refuses bare href alias reads (builder/server parity). SW
+  precache revalidates (no-cache) instead of full reload download,
+  runtime music survives updates, scope checks anchored. Android
+  audit: stripped views everywhere, disabled gate steps fail,
+  every checkout credential-free, exact exported set, release
+  debuggable/minify checked. Deferred and delight/human gates
+  unchanged. Online hidden/disabled; nothing merged, deployed,
+  signed, submitted, spent on, contacted about or enabled
+  publicly. Evidence bot/headless/synthetic only; not premium,
+  10/10 or launch-ready.

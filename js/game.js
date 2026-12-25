@@ -2982,6 +2982,7 @@ const TRACK = { el: null, g: null, cur: '', failed: {} };
 function trackTick() {
   if (Q.has('nosong')) return false;
   const MUSIC_BY_RUN = { 1:'l1', 2:'l2', 3:'l3', 4:'l4', 5:'l5', 6:'l6', 7:'l1', 8:'l2', 9:'l4', 10:'l3', 11:'l6', 12:'l5', 13:'l3', 14:'l5', 15:'l3', 16:'l1', 17:'l2', 18:'l6', 19:'l4', 20:'l2', 21:'l1', 22:'l6', 23:'l2', 24:'l5', 25:'l4', 26:'l6', 27:'l1', 28:'l3', 29:'l5', 30:'l2', 31:'l4', 32:'l5', 33:'l2', 34:'l6', 35:'l3', 36:'l6' }; const c = AU.ctx, want = (G.phase === 'title' || G.phase === 'loading') ? 'menu' : (MUSIC_BY_RUN[LEVEL] || 'l1');
+  if (!AU.on || !(SETTINGS.music > 0)) { if (TRACK.el && !TRACK.el.paused) TRACK.el.pause(); return false; } // §91 muted players must not stream/download tracks
   if (TRACK.failed[want]) { if (TRACK.g) TRACK.g.gain.setTargetAtTime(0, c.currentTime, 0.3); MUSIC.bus.gain.setTargetAtTime(AU.on ? 0.58 : 0, c.currentTime, 0.4); return false; }
   if (TRACK.cur !== want) {
     if (TRACK.el) { const oel = TRACK.el, og = TRACK.g; oel.dataset.dead = '1'; og.gain.setTargetAtTime(0, c.currentTime, 0.45); setTimeout(() => { try { oel.pause(); oel.removeAttribute('src'); oel.load(); } catch (e) { } }, 2500); }
@@ -4353,7 +4354,7 @@ function spiritDanielPrayer() {
   const R = 10;
   for (const e of targets()) {
     if (!e.alive || !e.obj.visible) continue; const dx = e.pos.x - P.pos.x, dz = e.pos.z - P.pos.z, d = Math.hypot(dx, dz); if (d > R) continue;
-    if(e.isBoss||e.growthBoss){hurtEnemy(e,STATS().staff*0.6,new THREE.Vector3(dx,0,dz).normalize(),'spirit',true);continue;} e.stun = 4.5; const dir = new THREE.Vector3(dx, 0, dz).normalize(); e.vel.addScaledVector(dir, 14 * (1 - d / R * 0.3));
+    if((e.isBoss||e.growthBoss)&&!G.nonCombat){hurtEnemy(e,STATS().staff*0.6,new THREE.Vector3(dx,0,dz).normalize(),'spirit',true);continue;} e.stun = 4.5; // §91 non-combat prayer stuns, never damages const dir = new THREE.Vector3(dx, 0, dz).normalize(); e.vel.addScaledVector(dir, 14 * (1 - d / R * 0.3));
     if (e.alive) { releaseAttackToken(e); e.state = 'hit'; e.st = 0; }
   }
   const st = STATS(); P.hp = Math.min(st.maxHp, P.hp + st.maxHp * 0.3); dmgText(P.pos.clone().setY(P.pos.y + 0.5), '+HEAL', 'heal');
@@ -7833,7 +7834,7 @@ function renderHordeSummary(){
 }
 function finishEndless(extracted){
   if(!G.isEndless||G._endlessFlow===(G.flowId||0))return;G._endlessFlow=G.flowId||0;G.isEndless=false;G.growthBossRef=null;$('boss-wrap').classList.add('hidden');G.phase=extracted?'won':'lost';expireJoshuaBonus();
-  const prevBest=SAVE.growth?SAVE.growth.bestScore||0:0;const score=recordEndlessBest(extracted);if(extracted){SAVE.growth.extractions++;writeSave();}
+  const prevBest=SAVE.growth?SAVE.growth.bestScore||0:0;const score=recordEndlessBest(extracted);SAVE.growth.completedRuns=(SAVE.growth.completedRuns||0)+1;if(G.kills>=100)unlockFeat('horde_100');if(extracted)SAVE.growth.extractions++;writeSave(); // §91 completed (not started) runs; feat even when death ends the wave
   const name=SAVE.growth.playerName||SAVE.growth.groupName||'You';const prev=(SAVE.growth.groupScores||[]).find(r=>r.name===name);SAVE.growth.groupScores=sortGroupScores([...(SAVE.growth.groupScores||[]).filter(r=>r.name!==name),(prev&&prev.score>=score?prev:{name,score,wave:G.hordeWave})]);writeSave();
   trackGrowth(extracted?'endless_extract':'endless_death',{mode:G.endlessMode,wave:G.hordeWave,kills:G.kills,score,seconds:endlessSeconds(),parries:G.parries||0});
   $('hud').classList.add('hidden');$('touch').classList.add('hidden');
@@ -8344,7 +8345,7 @@ function renderSocialPanel(){
   const weekly=document.createElement('button');weekly.id='lo-weekly';weekly.textContent=tx('liveops.fightWeekly',`FIGHT WEEKLY BOSS · ${wb.name.toUpperCase()} · ${endlessVariant(wb.variant).short}`,{name:wb.name.toUpperCase(),variant:curLang()==='yo'&&I18N?i18n('yo','endless.variant.'+wb.variant+'.name'):endlessVariant(wb.variant).short})+' · '+wb.modifier+' · WAVE 5';weekly.onclick=()=>{requestPlayDisplay();show('liveops-modal',false);const fresh=weeklyBoss();startEndlessHorde('weekly',fresh.seed,null,fresh.variant)};row.appendChild(weekly); /* §86 render-captured weekly boss must not go stale across rollover */
   const board=document.createElement('div');board.id='lo-board';const rows=sortGroupScores(g.groupScores||[]);board.textContent=rows.length?tx('liveops.boardTitle','Local leaderboard: '+rows.slice(0,10).map((r,i)=>`${i+1}. ${r.name} — ${r.score.toLocaleString()} (wave ${r.wave})`).join(' · '),{rows:rows.slice(0,10).map((r,i)=>tx('liveops.boardRow',`${i+1}. ${r.name} — ${r.score.toLocaleString()} (wave ${r.wave})`,{rank:i+1,name:r.name,score:r.score.toLocaleString(),wave:r.wave})).join(' · ')}):tx('liveops.boardEmpty','Local leaderboard: finish a Last Stand run to place your first record.');box.appendChild(board);
   const best=document.createElement('div');{const time=`${Math.floor(g.bestSeconds/60)}:${String(g.bestSeconds%60).padStart(2,'0')}`;best.textContent=tx('liveops.personalBestLine',`Personal best ${g.bestScore.toLocaleString()} · longest ${time} · perfect parries ${g.bestParries} · runs ${g.runs} · extractions ${g.extractions} · local analytics events ${g.analytics.length} (never sent automatically).`,{score:g.bestScore.toLocaleString(),time,parries:g.bestParries,runs:g.runs,extractions:g.extractions,events:g.analytics.length});}box.appendChild(best);
-  const funnel=analyticsFunnel(g.analytics||[]);const stats={chapters:finishedChapterCount(SAVE.done||{}),runs:g.runs,bestScore:g.bestScore,bestParries:g.bestParries,extractions:g.extractions,shares:funnel.shares};
+  const funnel=analyticsFunnel(g.analytics||[]);const stats={chapters:finishedChapterCount(SAVE.done||{}),runs:g.completedRuns||0,bestScore:g.bestScore,bestParries:g.bestParries,extractions:g.extractions,shares:funnel.shares};
   const seasonBox=document.createElement('div');seasonBox.id='lo-season-objectives';{const objectives=seasonObjectives(stats).map(o=>`${o.done?'✓':'○'} ${o.name} (${o.progress.toLocaleString()}/${o.target.toLocaleString()}) → ${o.title}`).join(' · ');seasonBox.textContent=tx('liveops.cosmeticObjectives',`Cosmetic title: ${cosmeticTitle(stats)} · Season objectives: ${objectives}`,{title:cosmeticTitle(stats),objectives});}box.appendChild(seasonBox);
   const funnelBox=document.createElement('div');funnelBox.id='lo-funnel';funnelBox.textContent=tx('liveops.funnelLine',`Local funnel (this device only): chapter clears ${funnel.chapterClears} · endless starts ${funnel.endlessStarts} · finishes ${funnel.endlessFinishes} (${funnel.finishRate}%) · extractions ${funnel.extractions} · shares/challenges ${funnel.shares} (${funnel.shareRate}% of finishes) · challenge imports ${funnel.challengeImports} · group saves ${funnel.groupSaves}.`,{clears:funnel.chapterClears,starts:funnel.endlessStarts,finishes:funnel.endlessFinishes,finishRate:funnel.finishRate,extractions:funnel.extractions,shares:funnel.shares,shareRate:funnel.shareRate,imports:funnel.challengeImports,groupSaves:funnel.groupSaves});box.appendChild(funnelBox);
   const groupData=mk(tx('liveops.groupDataLabel','Group export / import code'),encodeGroup(g),'ELAHG1.…','lo-group-data');groupData.id='lo-group-data';groupData.maxLength=16384;
@@ -9106,7 +9107,8 @@ document.querySelectorAll('#set-touch-layout button').forEach(b => b.onclick = (
   applyTouchLayout();
   renderSettings();
 });
-initBetaDraft(); if($('beta-copy'))$('beta-copy').onclick=copyBetaReport; if($('beta-share'))$('beta-share').onclick=shareBetaReport; if($('beta-download'))$('beta-download').onclick=downloadBetaReport; if($('beta-refresh'))$('beta-refresh').onclick=renderDiagnostics; if($('beta-clear'))$('beta-clear').onclick=clearBetaDraft; renderDiagnostics();
+initBetaDraft(); if(isNativeShell()&&$('beta-download'))$('beta-download').hidden=true; // §91 native download button only copies; hide the duplicate
+if($('beta-copy'))$('beta-copy').onclick=copyBetaReport; if($('beta-share'))$('beta-share').onclick=shareBetaReport; if($('beta-download'))$('beta-download').onclick=downloadBetaReport; if($('beta-refresh'))$('beta-refresh').onclick=renderDiagnostics; if($('beta-clear'))$('beta-clear').onclick=clearBetaDraft; renderDiagnostics();
 const bExport = $('set-export-save'); if (bExport) bExport.onclick = exportSave;
 const bImport = $('set-import-save'); if (bImport) bImport.onclick = importSave;
 const bImportPaste = $('set-import-paste'); if (bImportPaste) bImportPaste.onclick = () => importSaveText(($('save-paste') && $('save-paste').value) || '');

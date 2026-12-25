@@ -28,7 +28,7 @@ test('public features.js keeps online/realism/dev hidden', () => {
 test('§66 alternate query-gate spellings fail verification', () => {
   assert.throws(() => stripQa.assertNoQa('js/extra.js', "const q=new URLSearchParams(location.search); if(q.get(`online`)==='1'){}"), /forbidden QA pattern|URLSearchParams/);
   assert.throws(() => stripQa.assertNoQa('js/extra.js', "if(location.search.includes('bot')){}"), /forbidden QA pattern/);
-  assert.throws(() => stripQa.assertNoQa('js/extra.js', "const q=new URLSearchParams(location.href);"), /URLSearchParams/);
+  assert.throws(() => stripQa.assertNoQa('js/extra.js', "const q=new URLSearchParams(location.href);"), /forbidden QA pattern|URLSearchParams/);
   assert.throws(() => stripQa.assertNoQa('js/features.js', 'const devOnline = true; proceduralArena: false, realismPreview: false,'), /expected stripped assignment/);
 });
 
@@ -294,4 +294,18 @@ test('§90 normalised gate scan rejects equivalent query spellings', () => {
     "const {searchParams: sp} = new URL(location.href); const y = sp.toString();",
   ]) assert.throws(() => stripQa.assertNoQa('js/other.js', src), /forbidden/, src);
   stripQa.assertNoQa('js/other.js', "location.href = location.pathname; const u = new URL(location.href); const ok = uri.search(/x/);");
+});
+
+test('§91 optional-chaining/parenthesised/template/href-alias gate spellings refused', () => {
+  for (const src of [
+    "const s = (location).search;", "const s = location?.search;",
+    "const s = window?.location?.search;", "const h = location?.href;",
+    "const h = location.href; if (h.split('?')[1]) enable();",
+    "const s = location[`sea${'rch'}`];",
+    "if (location?.search === '?online' + '=1') enable();",
+    "const s = (window.location)?.search;",
+  ]) assert.throws(() => stripQa.assertNoQa('js/other.js', src), /forbidden/, src);
+  // Exact shipped href constructions stay allowed.
+  stripQa.assertNoQa('js/other.js',
+    "const u = new URL(location.href); const v = new URL('.', location.href); location.href = location.pathname; const ok = a?.b;");
 });

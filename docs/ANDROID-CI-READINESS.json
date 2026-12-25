@@ -31,7 +31,7 @@
     {
       "id": "install-test-bundle",
       "status": "pass",
-      "detail": "Clean install, full test gate and mobile bundle precede Gradle (anchored run steps, in order)."
+      "detail": "Clean install, full test gate and mobile bundle precede Gradle (anchored, enabled run steps, in order)."
     },
     {
       "id": "gradle-build",
@@ -76,7 +76,7 @@
     {
       "id": "android-hardening",
       "status": "pass",
-      "detail": "Backup/cleartext/mixed-content/WebView debugging are off; network config forbids cleartext/user trust; no remote Capacitor server."
+      "detail": "Backup/cleartext/mixed-content/WebView debugging are off; only MainActivity exported; release minified and not debuggable; no remote Capacitor server."
     },
     {
       "id": "permissions-minimal",

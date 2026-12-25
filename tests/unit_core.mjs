@@ -1919,3 +1919,34 @@ test('§90 touch keyboard, hub focus, chase count, save cap, backup honesty, AQE
   assert.match(perf, /'js\/pwa\.js', 'js\/core\/i18n\.js'/);
   assert.match(perf, /CanvasTexture\|DataTexture/);
 });
+
+test('§91 completed runs, non-combat prayer, horde feat, muted track, SW/Android honesty', () => {
+  const fs = require('node:fs');
+  const game = fs.readFileSync(new URL('../js/game.js', import.meta.url), 'utf8');
+  assert.equal(normalizeSave({ growth: { runs: 10, completedRuns: 3 } }).growth.completedRuns, 3);
+  assert.match(game, /SAVE\.growth\.completedRuns=\(SAVE\.growth\.completedRuns\|\|0\)\+1/);
+  assert.match(game, /runs:g\.completedRuns\|\|0/);
+  assert.equal(seasonObjectives({ runs: 10 })[1].done, true, 'objective reads the completed counter fed to it');
+  const prayer = game.slice(game.indexOf('function spiritDanielPrayer'), game.indexOf('function breakBonds'));
+  assert.match(prayer, /\(e\.isBoss\|\|e\.growthBoss\)&&!G\.nonCombat/);
+  const finish = game.slice(game.indexOf('function finishEndless'), game.indexOf('function handleEndlessDefeat'));
+  assert.match(finish, /if\(G\.kills>=100\)unlockFeat\('horde_100'\)/);
+  const track = game.slice(game.indexOf('function trackTick'), game.indexOf('// ---- recorded hit sounds'));
+  assert.ok(track.indexOf('SETTINGS.music > 0') < track.indexOf('new Audio()'), 'muted/music-0 never creates a track element');
+  assert.match(game, /beta-download'\)\)\$\('beta-download'\)\.hidden=true/);
+  const sw = fs.readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(sw, /cache: 'reload'/);
+  assert.match(sw, /cache: 'no-cache'/);
+  assert.match(sw, /url\.pathname === SCOPE_PATH \+ path\.slice\(2\)/);
+  assert.match(sw, /SCOPE_PATH \+ 'api\/'/);
+  const auditSrc = fs.readFileSync(new URL('../scripts/audit_android_ci.js', import.meta.url), 'utf8');
+  assert.match(auditSrc, /stepDisabled/);
+  assert.match(auditSrc, /exact exported set/);
+  assert.match(auditSrc, /debuggable\\s\+true/);
+  assert.match(auditSrc, /ciCode/);
+  const { audit } = require('../scripts/audit_android_ci.js');
+  const checks = Object.fromEntries(audit().checks.map(c => [c.id, c.status]));
+  assert.equal(checks['install-test-bundle'], 'pass');
+  assert.equal(checks['workflow-permissions'], 'pass');
+  assert.equal(checks['android-hardening'], 'pass');
+});

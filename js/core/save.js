@@ -138,7 +138,7 @@ export function normalizeSave(raw) {
   const growthSrc=(src.growth&&typeof src.growth==='object'&&!Array.isArray(src.growth))?src.growth:{};
   const scoreMap=(v,keyOk=()=>true,max=100000000,sortDesc=false)=>{const out={};if(v&&typeof v==='object'&&!Array.isArray(v))for(const [k,val] of (sortDesc?Object.entries(v).sort((a,b)=>b[0]<a[0]?-1:1):Object.entries(v))){if(Object.keys(out).length>=90)break;if(/^[a-z0-9_-]{1,32}$/i.test(k)&&keyOk(k))out[k]=int(val,0,0,max)}return out};
   const growth={
-    bestScore:int(growthSrc.bestScore,0,0,100000000),bestSeconds:int(growthSrc.bestSeconds,0,0,1000000),bestParries:int(growthSrc.bestParries,0,0,1000000),runs:int(growthSrc.runs,0,0,1000000),extractions:int(growthSrc.extractions,0,0,1000000),
+    bestScore:int(growthSrc.bestScore,0,0,100000000),bestSeconds:int(growthSrc.bestSeconds,0,0,1000000),bestParries:int(growthSrc.bestParries,0,0,1000000),runs:int(growthSrc.runs,0,0,1000000),completedRuns:int(growthSrc.completedRuns,0,0,1000000),extractions:int(growthSrc.extractions,0,0,1000000),
     dailyBest:scoreMap(growthSrc.dailyBest,k=>{const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(k);if(!m)return false;const d=new Date(Date.UTC(+m[1],+m[2]-1,+m[3]));return d.getUTCFullYear()===+m[1]&&d.getUTCMonth()===+m[2]-1&&d.getUTCDate()===+m[3]},100000000,true), // real calendar dates only; newest 90 kept
     variantBest:scoreMap(growthSrc.variantBest,k=>['laststand','adullam','valley','lions','jericho','dagon'].includes(k)),
     mastery:scoreMap(growthSrc.mastery,k=>k==='laststand'||(/^(?:[1-9]|[12]\d|3[0-6])$/.test(k)),3), // stars are 0-3 per chapter
