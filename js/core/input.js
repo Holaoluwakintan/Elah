@@ -41,3 +41,35 @@ export function gyroYawRate({ beta = 0, gamma = 0, baseBeta = 0, baseGamma = 0, 
   const excess = Math.max(0, Math.min(20, Math.abs(raw) - 2.5));
   return Math.sign(raw) * excess * 0.12;
 }
+
+// Active gamepad selection: first-connected is often an idle/virtual pad.
+// Switch only on fresh activity (button edge or strong axis), prefer the
+// standard mapping, and report switches so callers can seed button state
+// (a held button on the new pad must not refire as a fresh press).
+export function padActivity(pad, prevButtons = []) {
+  if (!pad || !pad.connected) return 0;
+  let score = 0;
+  (pad.buttons || []).forEach((b, i) => {
+    const down = !!(b && (typeof b === 'object' ? b.pressed : b > 0.5));
+    if (down && !prevButtons[i]) score += 2;
+    else if (down) score += 0.25;
+  });
+  for (const a of pad.axes || []) if (Math.abs(a || 0) > 0.55) score += 1;
+  return score;
+}
+export function selectActiveGamepad(pads, activeIndex = -1, prevByIndex = {}) {
+  const list = [...(pads || [])].map((pad, index) => ({ pad, index })).filter(x => x.pad && x.pad.connected);
+  if (!list.length) return { pad: null, index: -1, switched: activeIndex !== -1 };
+  const current = list.find(x => x.index === activeIndex);
+  let best = null;
+  for (const x of list) {
+    const score = padActivity(x.pad, prevByIndex[x.index] || []) + (x.pad.mapping === 'standard' ? 0.1 : 0);
+    if (!best || score > best.score) best = { ...x, score };
+  }
+  // Fresh activity on another pad wins; otherwise keep the current pad
+  // (held buttons/axes alone never steal), else best/first standard.
+  if (best && best.index !== activeIndex && best.score >= 1) return { pad: best.pad, index: best.index, switched: true };
+  if (current) return { pad: current.pad, index: current.index, switched: false };
+  const pick = list.find(x => x.pad.mapping === 'standard') || list[0];
+  return { pad: pick.pad, index: pick.index, switched: true };
+}

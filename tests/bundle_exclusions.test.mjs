@@ -40,6 +40,9 @@ test('include-realism-dev opt-in is web-local and never ships internals', () => 
   assert.equal(excluded('audio/narration/narrator_script.txt', dev), true);
   assert.equal(forbiddenInBundle('audio/narration/narrator_script.txt', dev), true);
   assert.equal(forbiddenInBundle('.env', dev), true);
+  for (const rel of ['js/moderation-dev.js','js/dev-arena.js','js/character-compare.js','assets/procedural/x.glb','assets/cc0-prototypes/x.glb','moderation-dev.html']) {
+    assert.equal(excluded(rel, dev), true, rel); assert.equal(forbiddenInBundle(rel, dev), true, rel);
+  }
 });
 
 test('final scan catches server/secret/hidden files however they got in', () => {

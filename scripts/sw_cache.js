@@ -45,4 +45,22 @@ function stampSwCache(outDir) {
   return digest;
 }
 
-module.exports = { TOKEN, precachePaths, stampSwCache };
+function verifySwCache(outDir) {
+  const swPath = path.join(outDir, 'sw.js');
+  const source = fs.readFileSync(swPath, 'utf8');
+  const m = source.match(/elah-([a-f0-9]{12})/) || source.match(/CACHE[^=]*=\s*['"][^'"]*?([a-f0-9]{12})/);
+  if (!m || source.includes(TOKEN)) return false;
+  const unstamped = source.replaceAll(m[1], TOKEN);
+  const hash = crypto.createHash('sha256');
+  hash.update('sw.js').update('\0').update(unstamped).update('\0');
+  const walk = (dir, base = '') => {
+    for (const e of fs.readdirSync(dir, { withFileTypes: true }).sort((a,b)=>a.name<b.name?-1:a.name>b.name?1:0)) {
+      const rel = base ? `${base}/${e.name}` : e.name;
+      if (e.isDirectory()) walk(path.join(dir,e.name), rel);
+      else if (e.isFile() && rel !== 'sw.js' && rel !== 'build-manifest.json') hash.update(rel).update('\0').update(fs.readFileSync(path.join(dir,e.name))).update('\0');
+    }
+  };
+  walk(outDir);
+  return hash.digest('hex').slice(0,12) === m[1];
+}
+module.exports = { TOKEN, precachePaths, stampSwCache, verifySwCache };

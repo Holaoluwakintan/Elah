@@ -12,16 +12,16 @@ export function buildBiomeKit(THREE, ch, opts = {}) {
   // Dense collider rows for walls/bars/rails: sparse circles let the
   // single-pass collide() push an actor out of one circle into the next
   // and exit on the far side, so bodies walked through solid rows.
-  const rowColliders = (x0, z0, x1, z1, step, r) => { if (!colliders || dressingOnly) return; const d = Math.hypot(x1 - x0, z1 - z0), n = Math.max(1, Math.ceil(d / step)); for (let i = 0; i <= n; i++) pushCollider({ x: x0 + (x1 - x0) * i / n, z: z0 + (z1 - z0) * i / n, r }); };
+  const rowColliders = (x0, z0, x1, z1, step, r, top) => { if (!colliders || dressingOnly) return; const d = Math.hypot(x1 - x0, z1 - z0), n = Math.max(1, Math.ceil(d / step)); for (let i = 0; i <= n; i++) { const x=x0+(x1-x0)*i/n,z=z0+(z1-z0)*i/n; pushCollider({ x, z, r, ...(top!==undefined?{top:hgt(x,z)+top}:{}) }); } };
   const g = new THREE.Group(); g.name = 'biome-' + b.family;
   const animated = { water: [], flames: [], spin: [], bob: [], pts: null, hazard: b.hazard, family: b.family, terrain: b.terrain, hazardZones: [], crowd: null, crowdBase: [] };
   const mat = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: o.rough ?? 0.92, metalness: o.metal ?? 0.02, flatShading: true, transparent: !!o.alpha, opacity: o.alpha ?? 1, emissive: o.emissive ?? 0x000000, emissiveIntensity: o.ei ?? 0, side: o.double ? THREE.DoubleSide : THREE.FrontSide });
   const M = { ground: mat(b.ground), accent: mat(b.accent, { rough: 0.6 }), deep: mat(b.deep), stone: mat(0x9a8f7c), wood: mat(0x6b4a2a), cloth: mat(b.accent, { rough: 1, double: true }), water: mat(b.accent, { rough: 0.25, alpha: 0.72, emissive: b.accent, ei: 0.12, double: true }), glow: mat(b.accent, { emissive: b.accent, ei: 1.6, rough: 0.4 }), gold: mat(0xd8b050, { metal: 0.85, rough: 0.35 }), bone: mat(0xe8e0cc), crystal: mat(b.accent, { alpha: 0.66, emissive: b.accent, ei: 0.7, rough: 0.2 }) };
-  const add = (mesh, x, z, y = 0, collide = 0) => { mesh.position.set(x, hgt(x, z) + y, z); mesh.castShadow = !low; mesh.receiveShadow = true; g.add(mesh); if (collide && colliders) pushCollider({ x, z, r: collide }); return mesh; };
-  const inst = (geo, material, list, collide = 0) => {
+  const add = (mesh, x, z, y = 0, collide = 0, top) => { mesh.position.set(x, hgt(x, z) + y, z); mesh.castShadow = !low; mesh.receiveShadow = true; g.add(mesh); if (collide && colliders && !dressingOnly) pushCollider({ x, z, r: collide, ...(top!==undefined?{top:hgt(x,z)+top}:{}) }); return mesh; };
+  const inst = (geo, material, list, collide = 0, top) => {
     const im = new THREE.InstancedMesh(geo, material, list.length);
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
-    list.forEach((p, i) => { e.set(p.rx || 0, p.ry || 0, p.rz || 0); q.setFromEuler(e); m4.compose(new THREE.Vector3(p.x, hgt(p.x, p.z) + (p.y || 0), p.z), q, new THREE.Vector3(p.sx || p.s || 1, p.sy || p.s || 1, p.sz || p.s || 1)); im.setMatrixAt(i, m4); if (collide && colliders) pushCollider({ x: p.x, z: p.z, r: collide }); });
+    list.forEach((p, i) => { e.set(p.rx || 0, p.ry || 0, p.rz || 0); q.setFromEuler(e); m4.compose(new THREE.Vector3(p.x, hgt(p.x, p.z) + (p.y || 0), p.z), q, new THREE.Vector3(p.sx || p.s || 1, p.sy || p.s || 1, p.sz || p.s || 1)); im.setMatrixAt(i, m4); if (collide && colliders && !dressingOnly) pushCollider({ x: p.x, z: p.z, r: collide, ...(top!==undefined?{top:hgt(p.x,p.z)+top*(p.sy||p.s||1)}:{}) }); });
     im.instanceMatrix.needsUpdate = true; im.castShadow = !low; im.receiveShadow = true; g.add(im); return im;
   };
   const ring = (n, rad, zc, jitter = 3) => Array.from({ length: n }, (_, i) => { const a = (i / n) * Math.PI * 1.7 - Math.PI * 0.85; return { x: Math.sin(a) * rad + (r() - 0.5) * jitter, z: zc - Math.cos(a) * rad * 0.55 + (r() - 0.5) * jitter, ry: r() * 6.28, s: 0.8 + r() * 0.7 }; });
@@ -72,13 +72,13 @@ export function buildBiomeKit(THREE, ch, opts = {}) {
   }
   if (terrain === 'wall') {
     inst(new THREE.BoxGeometry(3.1, 1.15, 1.1), slabMat, Array.from({ length: cnt(13) }, (_, i) => ({ x: -19 + i * 3.2, z: -24.5, y: 0.58, sy: i % 4 === 2 ? 0.55 : 1 })));
-    rowColliders(-20.5, -24.5, 20.5, -24.5, 1.6, 1.3);
+    rowColliders(-20.5, -24.5, 20.5, -24.5, 1.6, 1.3, 1.15);
     flat(new THREE.PlaneGeometry(34, 3.4).rotateX(-Math.PI / 2), mat(0x8a7a5c, { alpha: 0.55 }), 0, -21.5, 0.06);
   }
   if (terrain === 'prison' || terrain === 'den') {
     inst(new THREE.BoxGeometry(0.16, 4.6, 0.16), mat(0x3c4048, { metal: 0.7, rough: 0.45 }),
       [...sides(cnt(30), 13.5, 11, 1.5), ...Array.from({ length: cnt(16) }, (_, i) => ({ x: -12 + i * 1.6, z: -24, ry: 0 }))].map(p => ({ ...p, y: 2.3 })));
-    rowColliders(-12.8, -24, 12.8, -24, 0.8, 0.35);
+    rowColliders(-12.8, -24, 12.8, -24, 0.8, 0.35, 4.6); rowColliders(-14, 12, -14, -24, 0.8, 0.35, 4.6); rowColliders(14, 12, 14, -24, 0.8, 0.35, 4.6);
     const rim = flat(new THREE.TorusGeometry(10.5, 0.42, 7, low ? 28 : 44).rotateX(Math.PI / 2), darkMat, 0, -6, 0.28);
     rim.scale.z = 0.82;
   }
@@ -86,7 +86,7 @@ export function buildBiomeKit(THREE, ch, opts = {}) {
     inst(new THREE.BoxGeometry(19, 0.14, 1.55), M.wood, Array.from({ length: cnt(22) }, (_, i) => ({ x: 0, z: 12 - i * 1.72, y: 0.08 })));
     for (const side of [-1, 1]) {
       inst(new THREE.BoxGeometry(0.24, 1.05, 1.8), M.wood, Array.from({ length: cnt(16) }, (_, i) => ({ x: side * 10.4, z: 11 - i * 2.5, y: 0.55 })));
-      rowColliders(side * 10.4, 11.8, side * 10.4, -27.3, 1.25, 0.55);
+      rowColliders(side * 10.4, 11.8, side * 10.4, -27.3, 1.25, 0.55, 1.05);
       if (!dressingOnly) animated.hazardZones.push({ x: side * 14.5, z: -7, hw: 4.6, hl: 23, type: 'water' });
     }
     const sea = flat(new THREE.PlaneGeometry(64, 58).rotateX(-Math.PI / 2), M.water, 0, -7, 0.015); animated.water.push(sea);
@@ -148,16 +148,16 @@ export function buildBiomeKit(THREE, ch, opts = {}) {
     oaks: () => { inst(new THREE.CylinderGeometry(0.3, 0.45, 3.6, 6), M.wood, sides(cnt(12), 14, 12, 4.2).map(p => ({ ...p, y: 1.8 })), 0.5); inst(new THREE.SphereGeometry(1.9, 8, 6), mat(0x3e6e2e), sides(cnt(12), 14, 12, 4.2).map(p => ({ ...p, y: 4.4 }))); },
     terraces: () => inst(new THREE.BoxGeometry(7, 0.8, 2.2), mat(0x8a9a5c), sides(cnt(12), 16, 10, 3.8).map(p => ({ ...p, y: 0.4 + (Math.abs(p.z) % 3) * 0.5 }))),
     watchtower: () => { add(new THREE.Mesh(new THREE.CylinderGeometry(1.7, 2.1, 7.5, 8), M.stone), -15, -22, 3.7, 2); add(new THREE.Mesh(new THREE.ConeGeometry(2.3, 1.8, 8), M.deep), -15, -22, 8.4); },
-    cliffs: () => { for (const s of [-1, 1]) add(new THREE.Mesh(new THREE.BoxGeometry(7, 15, 44), mat(0x7c7462)), s * 20, -8, 6.5, 3); },
+    cliffs: () => { for (const s of [-1, 1]) { add(new THREE.Mesh(new THREE.BoxGeometry(7, 15, 44), mat(0x7c7462)), s * 20, -8, 6.5); rowColliders(s*20, 13, s*20, -29, 2.2, 3.5, 15); } },
     pass: () => inst(new THREE.DodecahedronGeometry(1.1, 0), M.stone, sides(cnt(18), 10, 12, 2.6).map(p => ({ ...p, y: 0.6 })), 0.8),
     outpost: () => { add(new THREE.Mesh(new THREE.BoxGeometry(8, 4.6, 3.4), mat(0x8a7a5c)), 0, -27, 2.3, 2.6); P.banners(); },
     scrub: () => inst(new THREE.ConeGeometry(0.7, 1.2, 6), mat(0x5c7a3c), sides(cnt(34), 9, 13, 1.6).map(p => ({ ...p, y: 0.55 }))),
-    cave: () => { add(new THREE.Mesh(new THREE.SphereGeometry(9, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.62), M.deep), 0, -31, 1.5); add(new THREE.Mesh(new THREE.CircleGeometry(3.6, 20), mat(0x0c0804)), 0, -24.5, 3.2); },
+    cave: () => { add(new THREE.Mesh(new THREE.SphereGeometry(9, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.62), M.deep), 0, -31, 1.5); add(new THREE.Mesh(new THREE.CircleGeometry(3.6, 20), mat(0x0c0804)), 0, -24.5, 3.2); rowColliders(-7,-26.5,7,-26.5,1.4,1.2,7); },
     fires: () => { for (const [x, z] of [[-9, 4], [9, 2], [-11, -12], [11, -14]]) { const f = add(new THREE.Mesh(new THREE.ConeGeometry(0.65, 1.7, 7), mat(0xff8a2a, { emissive: 0xff6a12, ei: 1.8, alpha: 0.9 })), x, z, 0.95); animated.flames.push(f); } },
     barrels: () => inst(new THREE.CylinderGeometry(0.55, 0.55, 1.1, 9), M.wood, sides(cnt(16), 11, 10, 3).map(p => ({ ...p, y: 0.55 })), 0.6),
     town: () => inst(new THREE.BoxGeometry(3.4, 3, 3), mat(0xc4a878), sides(cnt(14), 16, 10, 4.4).map(p => ({ ...p, y: 1.5, sy: 0.8 + r() * 0.9 })), 1.7),
     threshing: () => { const t = add(new THREE.Mesh(new THREE.CircleGeometry(5.5, 28).rotateX(-Math.PI / 2), mat(0xd8bc7c)), 0, -16, 0.06); animated.spin.push(t); },
-    gate: () => { for (const s of [-1, 1]) add(new THREE.Mesh(new THREE.BoxGeometry(2.4, 7, 2.4), M.stone), s * 4.4, -26, 3.5, 1.6); add(new THREE.Mesh(new THREE.BoxGeometry(11.5, 1.8, 2.6), M.stone), 0, -26, 7.6); },
+    gate: () => { for (const s of [-1, 1]) add(new THREE.Mesh(new THREE.BoxGeometry(2.4, 7, 2.4), M.stone), s * 4.4, -26, 3.5, 1.6, 7); add(new THREE.Mesh(new THREE.BoxGeometry(11.5, 1.8, 2.6), M.stone), 0, -26, 7.6); },
     wheat: () => inst(new THREE.ConeGeometry(0.3, 1.9, 5), mat(0xe0bc62), sides(cnt(52), 10, 13, 1.1).map(p => ({ ...p, y: 0.95 }))),
     'burnt-tents': () => inst(new THREE.ConeGeometry(2, 2.2, 6), mat(0x2c2018), sides(cnt(14), 14, 12, 4).map(p => ({ ...p, y: 1.0, rz: (r() - 0.5) * 0.5 })), 1.4),
     embers: () => { for (const [x, z] of [[-8, -2], [8, -6], [0, -18]]) { const f = add(new THREE.Mesh(new THREE.ConeGeometry(0.9, 2.4, 7), mat(0xff6a1e, { emissive: 0xff4a08, ei: 2, alpha: 0.88 })), x, z, 1.25); animated.flames.push(f); } },
@@ -169,15 +169,15 @@ export function buildBiomeKit(THREE, ch, opts = {}) {
     lightrays: () => { for (let i = 0; i < cnt(6); i++) { const ray = add(new THREE.Mesh(new THREE.ConeGeometry(1.6, 17, 6, 1, true), mat(b.accent, { alpha: 0.13, emissive: b.accent, ei: 0.8, double: true })), -12 + i * 4.8, -22, 8); ray.rotation.z = 0.24; animated.bob.push(ray); } },
     hill: () => add(new THREE.Mesh(new THREE.SphereGeometry(15, 14, 8), mat(0x4c5e42)), 0, -34, -6),
     'fire-chariots': () => { for (let i = 0; i < cnt(7); i++) { const a = -0.9 + i * 0.3, c = new THREE.Group(); const cab = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.8, 1), mat(0xffa03a, { emissive: 0xff7a12, ei: 1.7 })); cab.position.y = 0.8; c.add(cab); for (const w of [-1, 1]) { const wheel = new THREE.Mesh(new THREE.TorusGeometry(0.55, 0.08, 6, 14), M.glow); wheel.position.set(w * 0.9, 0.55, 0); c.add(wheel); } add(c, Math.sin(a) * 24, -14 - Math.cos(a) * 13, 2.6 + (i % 3)); animated.bob.push(c); } },
-    columns: () => inst(new THREE.CylinderGeometry(0.55, 0.68, 8.6, 10), mat(0xe6dcc4), sides(cnt(14), 13, 12, 3.8).map(p => ({ ...p, y: 4.3 })), 0.8),
+    columns: () => inst(new THREE.CylinderGeometry(0.55, 0.68, 8.6, 10), mat(0xe6dcc4), sides(cnt(14), 13, 12, 3.8).map(p => ({ ...p, y: 4.3 })), 0.8, 8.6),
     throne: () => { add(new THREE.Mesh(new THREE.BoxGeometry(3.4, 1.1, 2.2), M.gold), 0, -25, 1.7, 1.8); add(new THREE.Mesh(new THREE.BoxGeometry(3.4, 4.6, 0.5), M.cloth), 0, -26.4, 4.2); inst(new THREE.BoxGeometry(5.4, 0.45, 3.4), M.stone, [{ x: 0, z: -24.4, y: 0.22 }, { x: 0, z: -24.9, y: 0.68, sx: 0.85 }]); },
     curtains: () => inst(new THREE.PlaneGeometry(2.6, 7.4), mat(0x8a244e, { double: true, rough: 1 }), sides(cnt(10), 15.5, 8, 5).map(p => ({ ...p, y: 3.9, ry: Math.PI / 2 }))),
     lamps: () => { inst(new THREE.CylinderGeometry(0.09, 0.14, 2.5, 6), M.gold, sides(cnt(12), 10.5, 10, 3.6).map(p => ({ ...p, y: 1.25 })), 0.3); inst(new THREE.SphereGeometry(0.3, 8, 6), M.glow, sides(cnt(12), 10.5, 10, 3.6).map(p => ({ ...p, y: 2.75 }))); },
     garden: () => inst(new THREE.SphereGeometry(0.9, 8, 6), mat(0x3e7a44), sides(cnt(20), 12, 12, 2.6).map(p => ({ ...p, y: 0.75 }))),
-    wall: () => { inst(new THREE.BoxGeometry(3.2, 5.6, 1.6), mat(0xb49a6e), Array.from({ length: cnt(11) }, (_, i) => ({ x: -17 + i * 3.4, z: -27, y: 2.8, sy: i % 4 === 2 ? 0.55 : 1 }))); rowColliders(-18.6, -27, 18.6, -27, 1.7, 1.4); },
+    wall: () => { inst(new THREE.BoxGeometry(3.2, 5.6, 1.6), mat(0xb49a6e), Array.from({ length: cnt(11) }, (_, i) => ({ x: -17 + i * 3.4, z: -27, y: 2.8, sy: i % 4 === 2 ? 0.55 : 1 }))); rowColliders(-18.6, -27, 18.6, -27, 1.7, 1.4, 5.6); },
     scaffold: () => inst(new THREE.BoxGeometry(0.18, 5.4, 0.18), M.wood, sides(cnt(18), 12, 4, 2.4).map(p => ({ ...p, y: 2.7, rz: (r() - 0.5) * 0.3 }))),
     tower: () => { add(new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.7, 9.5, 9), M.stone), 16, -25, 4.7, 2.4); add(new THREE.Mesh(new THREE.ConeGeometry(2.8, 2, 9), M.deep), 16, -25, 10.4); },
-    furnace: () => { add(new THREE.Mesh(new THREE.CylinderGeometry(3.4, 4.4, 8.5, 10), mat(0x7a3c22, { emissive: 0xff5a12, ei: 0.5 })), 0, -29, 4.2, 3.4); const mouth = add(new THREE.Mesh(new THREE.CircleGeometry(2.1, 20), mat(0xffa03a, { emissive: 0xff6a08, ei: 2.4 })), 0, -24.4, 2.8); animated.flames.push(mouth); add(new THREE.PointLight(0xff7a26, low ? 18 : 40, 44, 1.6), 0, -21, 4); },
+    furnace: () => { add(new THREE.Mesh(new THREE.CylinderGeometry(3.4, 4.4, 8.5, 10), mat(0x7a3c22, { emissive: 0xff5a12, ei: 0.5 })), 0, -29, 4.2, 4.4, 8.5); const mouth = add(new THREE.Mesh(new THREE.CircleGeometry(2.1, 20), mat(0xffa03a, { emissive: 0xff6a08, ei: 2.4 })), 0, -24.4, 2.8); animated.flames.push(mouth); add(new THREE.PointLight(0xff7a26, low ? 18 : 40, 44, 1.6), 0, -21, 4); },
     ziggurat: () => inst(new THREE.BoxGeometry(9, 2.2, 7), mat(0xa87c50), [{ x: -19, z: -30, y: 1.1 }, { x: -19, z: -30, y: 3.3, sx: 0.78 }, { x: -19, z: -30, y: 5.5, sx: 0.56 }, { x: -19, z: -30, y: 7.7, sx: 0.36 }]),
     canals: () => { for (const s of [-1, 1]) { const w = add(new THREE.Mesh(new THREE.PlaneGeometry(5.5, 50).rotateX(-Math.PI / 2), M.water), s * 15.5, -8, 0.1); animated.water.push(w); } },
     bones: () => inst(new THREE.CylinderGeometry(0.09, 0.13, 1.7, 6), M.bone, sides(cnt(44), 7, 13, 1.25).map(p => ({ ...p, y: 0.18, rx: Math.PI / 2, ry: r() * 3 }))),
@@ -188,7 +188,7 @@ export function buildBiomeKit(THREE, ch, opts = {}) {
     walls: () => P.wall(),
     ship: () => { const hull = add(new THREE.Mesh(new THREE.CylinderGeometry(2.2, 1.1, 8.5, 8, 1, false, 0, Math.PI), M.wood), -15, -18, 1.4, 2); hull.rotation.z = Math.PI / 2; add(new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.16, 7.5, 6), M.wood), -15, -18, 5); const sail = add(new THREE.Mesh(new THREE.PlaneGeometry(4.4, 4.8), mat(0xe8dcc0, { double: true })), -15, -17.7, 5.6); animated.bob.push(sail); },
     rain: () => {},
-    cells: () => inst(new THREE.BoxGeometry(0.14, 4.4, 0.14), mat(0x3c4048, { metal: 0.7, rough: 0.45 }), sides(cnt(36), 13, 10, 1.15).map(p => ({ ...p, y: 2.2 }))),
+    cells: () => { inst(new THREE.BoxGeometry(0.14, 4.4, 0.14), mat(0x3c4048, { metal: 0.7, rough: 0.45 }), sides(cnt(36), 13, 10, 1.15).map(p => ({ ...p, y: 2.2 }))); rowColliders(-14,11,-14,-24,0.8,0.35,4.4); rowColliders(14,11,14,-24,0.8,0.35,4.4); },
     chains: () => inst(new THREE.TorusGeometry(0.34, 0.07, 5, 10), mat(0x565c66, { metal: 0.8, rough: 0.4 }), sides(cnt(20), 10, 10, 2.2).map(p => ({ ...p, y: 3.6 + r() }))),
     torches: () => { inst(new THREE.CylinderGeometry(0.07, 0.1, 1.5, 5), M.wood, sides(cnt(12), 11.5, 10, 3.8).map(p => ({ ...p, y: 2.2 }))); for (const p of sides(cnt(8), 11.5, 10, 5.4)) { const f = add(new THREE.Mesh(new THREE.ConeGeometry(0.3, 0.95, 7), mat(0xffa03a, { emissive: 0xff7a12, ei: 1.9, alpha: 0.92 })), p.x, p.z, 3.35); animated.flames.push(f); } },
     stairs: () => inst(new THREE.BoxGeometry(4.6, 0.42, 1.1), M.stone, Array.from({ length: cnt(8) }, (_, i) => ({ x: 14, z: -8 - i * 1.05, y: 0.25 + i * 0.42 }))),

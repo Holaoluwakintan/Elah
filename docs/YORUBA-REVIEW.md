@@ -24,7 +24,7 @@ speaker / pastor / hymn-Bible wording check. Watch diacritics (tone
 marks and underdots ẹ ọ ṣ change meaning), loanwords, and Bible/hymn
 phrasing delight wants echoed.
 
-## All 748 keys
+## All 751 keys
 
 | Key | English | Yorùbá (draft) | Delight decision |
 |---|---|---|---|
@@ -592,9 +592,11 @@ phrasing delight wants echoed.
 | `settings.holdToggleNote` | Hold keeps push/sprint on while pressed. Toggle push: press once to start, again to stop. Toggle sprint (escape only): tap Attack while moving to start; tap again, stop, hide or tire to end it. | Dì mú ń pa ìtì/sísá mọ́ nígbà tí o bá tẹ̀ ẹ́. Ìtì tẹ̀-láti-yí-padà: tẹ̀ lẹ́ẹ̀kan láti bẹ̀rẹ̀, tún tẹ̀ láti dá dúró. Sísá tẹ̀-láti-yí-padà (ní sísá kúrò nìkan): tẹ̀ Ìkọlù nígbà tí o bá ń rìn láti bẹ̀rẹ̀; tún tẹ̀, dúró, farapamọ́ tàbí rẹ̀ láti parí rẹ̀. |  |
 | `settings.hudScale` | HUD Size | Ìtóbi HUD |  |
 | `settings.importCancelled` | Import cancelled — progress unchanged | A fagilé kíkó wọlé — ìtẹ̀síwájú kò yí padà |  |
-| `settings.importConfirm` | Importing replaces your current progress on this device. Continue? | Kíkó wọlé yóò rọ́pò ìtẹ̀síwájú rẹ lórí ẹ̀rọ yìí. Ṣé kí a tẹ̀síwájú? |  |
+| `settings.importDowngradeWarning` |  Warning: the imported save has less progress than your current save. |  Ìkìlọ̀: ìfipamọ́ tí a kó wọlé ní ìtẹ̀síwájú díẹ̀ ju ìfipamọ́ rẹ lọ́wọ́lọ́wọ́ lọ. |  |
 | `settings.importPastedSave` | IMPORT PASTED SAVE | KÓ ÌFIPAMỌ́ TÍ A LẸ̀ WỌLÉ |  |
+| `settings.importReadOnlyWarning` |  Warning: your current save is read-only, so the backup copy cannot be restored in this version. Export it first if you may need it. |  Ìkìlọ̀: ìfipamọ́ rẹ lọ́wọ́lọ́wọ́ jẹ́ kíka-nìkan, nítorí náà a kò lè gba ẹ̀dà àfipamọ́ padà nínú ìtẹ̀jáde yìí. Kó o jáde kọ́kọ́ tí o bá lè nílò rẹ̀. |  |
 | `settings.importSave` | IMPORT | KÓ WỌLÉ |  |
+| `settings.importSummaryConfirm` | Current: {current}. Imported: {incoming}.{warning} Importing replaces your current progress on this device. Continue? | Lọ́wọ́lọ́wọ́: {current}. Tí a kó wọlé: {incoming}.{warning} Kíkó wọlé yóò rọ́pò ìtẹ̀síwájú rẹ lórí ẹ̀rọ yìí. Ṣé kí a tẹ̀síwájú? |  |
 | `settings.invertY` | Invert Camera Y (gamepad) | Yí kámẹ́rà Y padà (olùdarí) |  |
 | `settings.keyboardControls` | KEYBOARD CONTROLS · TAP TO REMAP | ÌDARÍ PÁTÁKÓ ÌKỌ̀WÉ · TẸ̀ LÁTI YÍ PADÀ |  |
 | `settings.language` | Language / Èdè | Language / Èdè |  |
@@ -648,6 +650,7 @@ phrasing delight wants echoed.
 | `settings.saveImported` | Save imported! Reloading… | A ti kó ìfipamọ́ náà wọlé! À ń tún gbé e wọlé… |  |
 | `settings.saveNote` | Export before updating, changing device or clearing browser data. Import replaces progress on this device only. | Kó o jáde ṣáájú àtúnṣe, kí o tó yí ẹ̀rọ padà tàbí pa dátà ẹ̀rọ aṣàwárí rẹ́. Kíkó wọlé ń rọ́pò ìtẹ̀síwájú lórí ẹ̀rọ yìí nìkan. |  |
 | `settings.sessionSummary` | Progress: {done}/36 chapters · Last Stand best {score} · Wave {wave} | Ìtẹ̀síwájú: {done}/36 ìpele · Àmì Last Stand tó dára jùlọ {score} · Ìgbì {wave} |  |
+| `settings.settingsPreservedNotice` | Your saved settings could not be read, so a copy was preserved and safe defaults are in use. Check Settings before playing. | A kò lè ka ètò rẹ tí a pa mọ́, nítorí náà a pa ẹ̀dà kan mọ́ a sì ń lo ètò ààbò. Ṣàyẹ̀wò Ètò ṣáájú kí o tó ṣeré. |  |
 | `settings.setupBanner` | Welcome — choose language, difficulty, text size and controls. You can change everything later in Settings. | Káàbọ̀ — yan èdè, ìṣòro, ìwọ̀n ọ̀rọ̀ àti ìdarí. O lè yí gbogbo rẹ̀ padà lẹ́yìn náà nínú Ètò. |  |
 | `settings.shareReport` | SHARE REPORT | PÍN ÌRÒYÌN |  |
 | `settings.sound` | Sound | Ohùn |  |
@@ -781,7 +784,7 @@ phrasing delight wants echoed.
 
 - **Status: DRAFT — shipped as labelled draft, pending delight /
   native-speaker review. Not approved, not final.**
-- Coverage: all 748 dictionary keys listed above.
+- Coverage: all 751 dictionary keys listed above.
 - Next step: delight corrects/approves each row (or marks rows for a
   second native reviewer); approved wording lands in `js/core/i18n.js`
   in a separate reviewed change, then this sheet is regenerated.

@@ -372,7 +372,7 @@ test('in-game confirm dialog + first-run flash warning', async () => {
   assert.match(game, /const cancelBtn=\$\('confirm-cancel'\);if\(cancelBtn\)focusVisible\(cancelBtn\)/);
   assert.match(game, /show\('confirm-dialog',false\);res\(v\);/);
   // Reset/import/erase all route through it with localized copy keys.
-  for (const key of ['menu.resetConfirm', 'settings.importConfirm', 'settings.eraseConfirm', 'dialog.cancel']) {
+  for (const key of ['menu.resetConfirm', 'settings.importSummaryConfirm', 'settings.eraseConfirm', 'dialog.cancel']) {
     assert.ok(game.includes(`'${key}'`), `confirm copy ${key}`);
   }
   assert.ok((game.match(/confirmDialog\(\{/g) || []).length >= 4, 'reset+import+erase+flash use the dialog');
@@ -854,7 +854,7 @@ test('§41 instruction i18n + hold/auto-lock + setup + text scale + one-hand+lar
   const css = fs.readFileSync(new URL('../style.css', import.meta.url), 'utf8');
   const groups = ['prompt.', 'toast.', 'liveops.', 'feats.', 'feat.', 'upgrade.'];
   for (const g of groups) assert.ok(Object.keys(STRINGS.en).some(k => k.startsWith(g)), g);
-  assert.equal(Object.keys(STRINGS.en).length, 748); // 742 before §59 + 6 reset/upgrade keys
+  assert.equal(Object.keys(STRINGS.en).length, 751); // 742 before §59 + 6 reset/upgrade keys
   assert.deepEqual(Object.keys(STRINGS.yo).sort(), Object.keys(STRINGS.en).sort());
   for (const k of ['settings.play','settings.controls','settings.graphicsSound','settings.setupBanner','settings.textScale','settings.holdAttack','settings.autoLock','settings.touchOneRightLarge','settings.touchOneLeftLarge','liveops.title','feats.title','upgrade.title','toast.lockOff','prompt.slingForeheadNow']) {
     assert.ok(STRINGS.en[k] && STRINGS.yo[k] && STRINGS.yo[k] !== STRINGS.en[k], k);

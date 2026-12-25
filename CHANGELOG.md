@@ -6,6 +6,29 @@ every store upload and never decreases. The service-worker cache name
 embeds the version so PWA updates cannot be trapped on a stale build.
 
 ## 2.0.0 — unreleased (roadmap Phases 0–10 + growth build, 2026-12-23)
+- Audit batch §60 (2026-12-25): explicit cover heights for prison bars
+  (incl. sides), temple pillars, biome columns, gate towers, furnace,
+  cliffs, cave mouth and low wall/ship rails, so projectiles and melee
+  no longer pass through tall thin cover or stop in empty air; melee
+  cover checks for player/enemy/ally; per-boss slam telegraph rings;
+  allies target Book I bosses via the canonical target list and ignore
+  fleeing/intro targets. Cross-tab level adoption rebuilds hero/world/
+  loadout (pending adoption on title return; Samson cords guarded);
+  import rejects thin/future-shaped saves and confirms with current vs
+  imported summary plus downgrade/read-only warnings; corrupt settings
+  quarantine verbatim, unknown settings fields survive, corrupt
+  cross-tab settings never reload mid-run; active-gamepad selection
+  switches on fresh activity, seeds held buttons, pauses on active-pad
+  disconnect and rumbles only the active pad. Three net i18n keys added
+  (751 total, Yorùbá still DRAFT). Dev-online server: linear
+  semantics-preserving moderation trim + indexed active checks,
+  FIFO/symlink-safe store/lock reads, WebSocket close destroy timer and
+  pipelined upgrade head, SW cache stamp verified against bundle bytes
+  in builders and server, loopback admin origin with public origin set,
+  gate rechecks after body reads, honest report persistence failure,
+  realism-dev opt-in no longer ships dev/moderation/procedural files,
+  QA scan covers quote/bracket/indirect variants and invite links no
+  longer carry the online gate. Online remains hidden/disabled.
 - Audit batch §59 (2026-12-25): run-scoped blessing/covenant/relic/
   extraction/card/upgrade/result panels are torn down on title, Adullam,
   campaign and endless entry, so a forced pause stacked over a choice

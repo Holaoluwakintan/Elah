@@ -26,7 +26,7 @@ function makeBundle(t, { qaStripped = true, gameJs = 'const BOT = false; // stri
     'index.html': '<!doctype html><title>ELAH fixture</title>',
     'js/game.js': gameJs,
     'js/features.js': 'const devOnline = false; // stripped\n',
-    'sw.js': 'const CACHE = "fixture";\n',
+    'sw.js': 'const CACHE_BASE = "elah-__ELAH_CACHE_HASH__-fixture";\nconst PRECACHE = [];\nconst PRECACHE_OPTIONAL = [];\n',
   };
   // Full required shell (parity with build_web --check): placeholders
   // for every shell file not given specific fixture content above.
@@ -39,6 +39,7 @@ function makeBundle(t, { qaStripped = true, gameJs = 'const BOT = false; // stri
     fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
     fs.writeFileSync(path.join(dir, rel), body);
   }
+  try { require('../scripts/sw_cache.js').stampSwCache(dir); files['sw.js'] = fs.readFileSync(path.join(dir,'sw.js'),'utf8'); } catch {}
   const manifest = {
     name: 'elah-warrior', version: '0.0.0-fixture', realismIncluded: false, qaStripped,
     totalBytes: Object.values(files).reduce((n,b)=>n+Buffer.byteLength(b),0),

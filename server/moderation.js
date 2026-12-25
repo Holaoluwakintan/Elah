@@ -155,27 +155,42 @@ function _sameIdentity(a, b) {
 function _isSanction(a) { return a.action === 'mute' || a.action === 'block'; }
 function _sanctionActive(a, now) { return _isSanction(a) && (!a.expiresAt || a.expiresAt > now); }
 function trimActions(actions, cap = MAX_ACTIONS, now = Date.now()) {
-  const out = actions.slice();
-  // An unmute/unblock is only load-bearing while an earlier sanction it
-  // cancels is still active; expired sanctions are inert. Both go before
-  // anything that currently enforces or cancels enforcement.
-  // _active matches by name OR hash, so a name-only sanction cancelled
-  // by a hash-only unblock (or reverse) may be load-bearing: retain the
-  // cancellation unless the identities positively conflict.
-  const couldCancel = (prev, a) =>
-    !(prev.targetSessionHash && a.targetSessionHash && prev.targetSessionHash !== a.targetSessionHash) &&
-    !(prev.targetNameKey && a.targetNameKey && prev.targetNameKey !== a.targetNameKey) &&
-    !!((prev.targetSessionHash || prev.targetNameKey) && (a.targetSessionHash || a.targetNameKey));
-  const cancellable = (a, i) => (a.action === 'unmute' || a.action === 'unblock') &&
-    out.slice(0, i).some(prev => prev.action === a.action.slice(2) && _sanctionActive(prev, now) && couldCancel(prev, a));
-  while (out.length > cap) {
-    let i = out.findIndex((a, idx) =>
-      (_isSanction(a) && !_sanctionActive(a, now)) ||
-      ((a.action === 'unmute' || a.action === 'unblock') && !cancellable(a, idx)));
-    if (i === -1) i = out.findIndex((a, idx) => !_sanctionActive(a, now) && !cancellable(a, idx));
-    out.splice(i === -1 ? 0 : i, 1);
-  }
-  return out;
+  if (actions.length <= cap) return actions.slice();
+  // Linear, semantics-preserving-first trim (§60): the old splice loop
+  // was quadratic on restored/tampered stores and could lift a unique
+  // active sanction while keeping redundant duplicates. Drop, in order:
+  // expired sanctions, un-actions made inert by a later sanction for
+  // every identity they could cancel, superseded duplicate sanctions
+  // (same kind+identity, no intervening un-action, weaker/equal expiry),
+  // then unique active sanctions soonest-expiry first (permanent last).
+  const n=actions.length, drop=new Set(); let excess=n-cap;
+  const keys=a=>[a.targetNameKey&&'n:'+a.targetNameKey,a.targetSessionHash&&'h:'+a.targetSessionHash].filter(Boolean);
+  for(let i=0;i<n&&excess>0;i++){const a=actions[i];if(_isSanction(a)&&!_sanctionActive(a,now)){drop.add(i);excess--;}}
+  if(excess>0){const earlier=[];
+    for(let i=0;i<n&&excess>0;i++){const a=actions[i];if(drop.has(i))continue;
+      if(a.action==='unmute'||a.action==='unblock'){const kind=a.action.slice(2);
+        const could=earlier.some(prev=>prev.action===kind&&!(prev.targetSessionHash&&a.targetSessionHash&&prev.targetSessionHash!==a.targetSessionHash)&&!(prev.targetNameKey&&a.targetNameKey&&prev.targetNameKey!==a.targetNameKey));
+        if(!could){drop.add(i);excess--;}}
+      else if(_sanctionActive(a,now))earlier.push(a);}}
+  // inert un-actions: a later active sanction exists for each identity key
+  if(excess>0){const later=new Set();const inert=[];
+    for(let i=n-1;i>=0;i--){const a=actions[i];if(drop.has(i))continue;
+      if(a.action==='unmute'||a.action==='unblock'){const kind=a.action.slice(2),ks=keys(a);if(ks.length&&ks.every(k=>later.has(kind+'|'+k)))inert.push(i);}
+      else if(_sanctionActive(a,now))for(const k of keys(a))later.add(a.action+'|'+k);}
+    for(const i of inert.reverse()){if(excess<=0)break;drop.add(i);excess--;}}
+  // superseded duplicates: keep strongest (latest expiry; permanent=inf)
+  if(excess>0){const best=new Map();const exp=a=>a.expiresAt||Infinity;
+    for(let i=0;i<n;i++){const a=actions[i];if(drop.has(i)||!_sanctionActive(a,now))continue;
+      for(const k of keys(a)){const id=a.action+'|'+k,prev=best.get(id);
+        // an intervening un-action between prev and i makes both load-bearing
+        if(prev!==undefined&&actions.slice(prev+1,i).some(x=>x.action==='un'+a.action&&keys(x).includes(k)))best.set(id,i);
+        else if(prev===undefined)best.set(id,i);
+        else if(exp(a)>=exp(actions[prev])){if(!drop.has(prev)&&excess>0){drop.add(prev);excess--;}best.set(id,i);}
+        else if(excess>0){drop.add(i);excess--;break;}}}}
+  if(excess>0){const cand=actions.map((a,i)=>[a,i]).filter(([a,i])=>!drop.has(i))
+      .sort((x,y)=>((_sanctionActive(x[0],now)?0:1)-(_sanctionActive(y[0],now)?0:1))||((x[0].expiresAt||Infinity)-(y[0].expiresAt||Infinity))||(x[1]-y[1]));
+    for(const [,i] of cand){if(excess<=0)break;drop.add(i);excess--;}}
+  return actions.filter((_,i)=>!drop.has(i));
 }
 function trimScoreFlags(flags, cap = MAX_SCORE_FLAGS) {
   const entries = Object.entries(flags)
@@ -244,8 +259,8 @@ class ModerationStore {
   _readBounded(file) {
     // A runaway/corrupt store file must fail closed (backup fallback),
     // never be parsed into memory unbounded at boot.
-    if (fs.statSync(file).size > MAX_STORE_BYTES) throw new Error('moderation store exceeds size bound');
-    return fs.readFileSync(file, 'utf8');
+    const fd = fs.openSync(file, fs.constants.O_RDONLY | (fs.constants.O_NONBLOCK || 0));
+    try { const st = fs.fstatSync(fd); if (!st.isFile()) throw new Error('moderation store is not a regular file'); if (st.size > MAX_STORE_BYTES) throw new Error('moderation store exceeds size bound'); const buf = Buffer.alloc(st.size); let off = 0; while (off < st.size) { const n = fs.readSync(fd, buf, off, st.size - off, off); if (!n) break; off += n; } return buf.subarray(0, off).toString('utf8'); } finally { fs.closeSync(fd); }
   }
   _load() {
     fs.mkdirSync(this.dir, { recursive: true, mode: 0o700 });
@@ -510,16 +525,23 @@ class ModerationStore {
   addAction(args) {
     return this._mutate(() => this._applyAction(args));
   }
+  _actionIndex() {
+    const acts=this.data.actions;
+    if(this._idxFor===acts&&this._idxLen===acts.length)return this._idx;
+    const idx=new Map();
+    acts.forEach((a,i)=>{for(const k of [a.targetNameKey&&'n:'+a.targetNameKey,a.targetSessionHash&&'h:'+a.targetSessionHash].filter(Boolean)){if(!idx.has(k))idx.set(k,[]);idx.get(k).push(i);}});
+    this._idxFor=acts;this._idxLen=acts.length;this._idx=idx;return idx;
+  }
   _active(kind, { name = '', sessionId = '', hash = '' } = {}, at = Date.now()) {
     const nameKey = identityNameKey(name);
     const h = hash || (sessionId ? sessionHash(sessionId) : '');
-    let active = false;
-    for (const a of this.data.actions) {
-      const matches = (h && a.targetSessionHash === h) || (nameKey && a.targetNameKey === nameKey);
-      if (!matches) continue;
-      if (a.action === kind && (!a.expiresAt || a.expiresAt > at)) active = true;
-      if (a.action === `un${kind}`) active = false; // stored timed un-actions stay permanent (§59)
-    }
+    const idx=this._actionIndex(), seen=new Set(), order=[];
+    for(const k of [nameKey&&'n:'+nameKey,h&&'h:'+h].filter(Boolean))for(const i of idx.get(k)||[])if(!seen.has(i)){seen.add(i);order.push(i);}
+    order.sort((a,b)=>a-b);
+    let active=false;
+    for(const i of order){const a=this.data.actions[i];
+      if(a.action===kind&&(!a.expiresAt||a.expiresAt>at))active=true;
+      if(a.action===`un${kind}`)active=false;}
     return active;
   }
   isMuted(identity, at) { return this.healthy && this._active('mute', identity, at); }

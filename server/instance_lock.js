@@ -3,6 +3,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const os = require('os');
+function readLockToken(file){const fd=fs.openSync(file,fs.constants.O_RDONLY|(fs.constants.O_NONBLOCK||0));try{const st=fs.fstatSync(fd);if(!st.isFile()||st.size>65536)throw new Error('lock not regular/bounded');const buf=Buffer.alloc(st.size);let off=0;while(off<st.size){const n=fs.readSync(fd,buf,off,st.size-off,off);if(!n)break;off+=n;}return JSON.parse(buf.subarray(0,off).toString('utf8'));}finally{fs.closeSync(fd);}}
 
 /*
  * Single-instance guard for the JSON stores + in-memory rooms.
@@ -73,7 +74,7 @@ class InstanceLock {
   _observe() {
     const st = fs.statSync(this.file);
     let token = null;
-    try { token = JSON.parse(fs.readFileSync(this.file, 'utf8')).token || null; } catch { /* partial/corrupt */ }
+    try { token = readLockToken(this.file).token || null; } catch { /* partial/corrupt */ }
     // Re-stat after the read: if the file was replaced mid-observe the
     // inode/mtime pair no longer describes the token we read.
     const st2 = fs.statSync(this.file);
@@ -92,7 +93,7 @@ class InstanceLock {
     try {
       const st = fs.statSync(aside);
       let token = null;
-      try { token = JSON.parse(fs.readFileSync(aside, 'utf8')).token || null; } catch { /* partial/corrupt */ }
+      try { token = readLockToken(aside).token || null; } catch { /* partial/corrupt */ }
       moved = { ino: st.ino, mtimeMs: st.mtimeMs, token };
     } catch { /* aside unreadable: treat as not ours to take */ }
     const isObservedStale = moved && moved.ino === observed.ino &&
@@ -145,7 +146,7 @@ class InstanceLock {
 
   _owns() {
     try {
-      const data = JSON.parse(fs.readFileSync(this.file, 'utf8'));
+      const data = readLockToken(this.file);
       return data && data.token === this.token;
     } catch { return false; }
   }

@@ -211,7 +211,7 @@ check('CSP frame-src parity across meta/server/vercel', [read('index.html'), rea
 {
   check('save normalisation exists and is used on load/import',
     /export function normalizeSave\(raw\)/.test(read('js/core/save.js')) && /from '.\/core\/save.js'/.test(gameJs)
-    && /return normalizeSave\(classified\.data\)/.test(gameJs) && /classifySaveRaw/.test(gameJs) && /migrateSaveV1toV2\(data/.test(gameJs)
+    && /return normalizeSave\(classified\.data\)/.test(gameJs) && /classifySaveRaw/.test(gameJs) && /planImport\(data/.test(gameJs)
     && /quarantineKey/.test(gameJs) && /backup-before-import/.test(read('js/core/save.js')) && /SAVE_BACKUP_KEY/.test(gameJs) && /file\.size > 262144/.test(gameJs));
   check('reset clears v1, v2, backup and quarantine saves', /SAVE_BACKUP_KEY, SAVE_PRESERVED_META_KEY/.test(gameJs) && /startsWith\(SAVE_KEY\+'-quarantine'\)/.test(gameJs) && /elah-erase-epoch/.test(gameJs) && /menu\.resetConfirm/.test(gameJs));
   check('settings values are validated/clamped', /const vol =/.test(read('js/core/save.js')) && /\['auto', 'low', 'med', 'high'\]\.includes\(s\.q\)/.test(read('js/core/save.js')) && /normalizeSettings\(/.test(gameJs));
@@ -599,7 +599,7 @@ check('beta/store/android decision packs + asset compression gate',
 check('public bundle strips QA gates, dev-qa retains source path',
   exists('scripts/strip_qa.js') && /stripBundleFile/.test(read('scripts/build_web.js'))
   && /stripBundleFile/.test(read('scripts/build_mobile.js')) && /--dev-qa/.test(read('scripts/build_web.js'))
-  && /qaStripped/.test(read('scripts/build_web.js')) && /window\\.__elah/.test(read('scripts/strip_qa.js'))
+  && /qaStripped/.test(read('scripts/build_web.js')) && /__elah/.test(read('scripts/strip_qa.js'))
   && /assertFileParses/.test(read('scripts/build_web.js')) && /assertFileParses/.test(read('scripts/build_mobile.js')));
 check('public serving is stripped dist-web only; source needs explicit dev opt-in',
   /ELAH_DEV_SOURCE/.test(read('server.js')) && /verifyPublicBundle/.test(read('server.js'))

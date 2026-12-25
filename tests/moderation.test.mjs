@@ -598,3 +598,19 @@ test('§59 unmute/unblock permanent; hide/flag replay survives score eviction', 
   assert.equal(executeAdminAction({ ...flag, at: t0 + 4000 }).replayed, true);
   assert.throws(() => executeAdminAction({ moderation, store, action: 'hide_score', scoreId: 'score-59', at: t0 + 5000, idempotencyKey: 'hide-new-59x' }), e => e.status === 404);
 });
+
+test('§60 trimActions preserves unique active sanction over duplicates, linear at scale', () => {
+  const now=10000;
+  const acts=[
+    {id:'exp',action:'mute',targetNameKey:'a',expiresAt:1},
+    {id:'b',action:'mute',targetNameKey:'b',expiresAt:null},
+    {id:'a1',action:'mute',targetNameKey:'a',expiresAt:null},
+    {id:'a2',action:'mute',targetNameKey:'a',targetSessionHash:'h',expiresAt:null},
+    {id:'h',action:'mute',targetSessionHash:'h',expiresAt:null},
+    {id:'block',action:'block',targetNameKey:'a',expiresAt:null},
+  ];
+  const kept=trimActions(acts,4,now).map(a=>a.id);
+  assert.ok(kept.includes('b'),kept.join(',')); assert.ok(kept.includes('block'));
+  const many=Array.from({length:50000},(_,i)=>({id:String(i),action:'mute',targetNameKey:'k'+(i%100),expiresAt:null}));
+  const t0=Date.now(); assert.equal(trimActions(many,2000,now).length,2000); assert.ok(Date.now()-t0<2000);
+});

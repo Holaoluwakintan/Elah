@@ -294,9 +294,16 @@ function createElahServer(options = {}) {
         if (crypto.createHash('sha256').update(data).digest('hex') !== entry.sha256) return null;
         if (rel === 'sw.js' && data.toString('utf8').includes('__ELAH_CACHE_HASH__')) return null;
         if (rel.toLowerCase().endsWith('.js') &&
-            /window\.__elah|Q\.has\('bot'\)|'qaSpeed'|'qaRender'|'botMenu'|params\.get\('online'\)|params\.get\('realism'\)|params\.get\('dev'\)|Q\.get\('l'\)|Q\.get\('hd'\)|Q\.get\('shotx'\)/.test(data.toString('utf8'))) return null;
+            /window(?:\.__elah|\[['"]__elah['"]\])|\.has\(['"]bot['"]\)|['"](?:qaSpeed|qaRender|botMenu)['"]|\.get\(['"](?:online|realism|dev|l|hd|shotx)['"]\)/.test(data.toString('utf8'))) return null;
         snapshot.set(rel, { data, sha256: entry.sha256 });
       }
+      { const sw=snapshot.get('sw.js').data.toString('utf8');
+        const m=sw.match(/elah-([a-f0-9]{12})-/); if(!m) return null;
+        const hash=crypto.createHash('sha256');
+        hash.update('sw.js').update('\0').update(sw.replaceAll(m[1],'__ELAH_CACHE_HASH__')).update('\0');
+        const dfs=(x,y)=>{const a=x.split('/'),b=y.split('/');for(let i=0;i<Math.min(a.length,b.length);i++){if(a[i]!==b[i])return a[i]<b[i]?-1:1;}return a.length-b.length;};
+        for(const rel of [...snapshot.keys()].sort(dfs)){if(rel==='sw.js')continue;hash.update(rel).update('\0').update(snapshot.get(rel).data).update('\0');}
+        if(hash.digest('hex').slice(0,12)!==m[1])return null; }
       return snapshot;
     } catch { return null; }
   }
@@ -360,6 +367,14 @@ function createElahServer(options = {}) {
   // Erase-all cookie clear only: accept Origin host exactly matching
   // Host even on a custom domain with no configured public origin.
   // Custom header + rate limit still apply; general API/WS unchanged.
+  function adminOriginAllowed(req) {
+    if (originAllowed(req)) return true;
+    try { const origin=canonicalOrigin(req.headers.origin||''); if(!origin)return false;
+      const u=new URL(origin), host=String(req.headers.host||'').toLowerCase();
+      const hostname=host.replace(/:\d+$/,'').replace(/^\[|\]$/g,'');
+      return ['localhost','127.0.0.1','::1'].includes(hostname)&&u.host.toLowerCase()===host&&(u.protocol==='https:')===isHttps(req);
+    } catch { return false; }
+  }
   function eraseOriginAllowed(req) {
     if (originAllowed(req)) return true;
     try {
@@ -546,10 +561,11 @@ function createElahServer(options = {}) {
       });
     }
     if (route === 'POST /api/admin/moderation/action') {
-      if (!originAllowed(req) || req.headers['x-elah-client'] !== '1') return sendError(req, res, 403, 'Origin not allowed');
+      if (!adminOriginAllowed(req) || req.headers['x-elah-client'] !== '1') return sendError(req, res, 403, 'Origin not allowed');
       let body;
       try { body = await readJsonBody(req); }
       catch (e) { return sendError(req, res, e.status || 400, 'Bad request'); }
+      if (!adminAuthorized(req) || !moderation.healthy || !store.healthy || moderation.pendingIntentCount) return sendError(req, res, 503, 'Moderation unavailable');
       if (!isPlainObject(body) || !hasOnlyKeys(body, ['action', 'reportId', 'scoreId', 'targetName', 'targetSessionHash', 'minutes', 'note', 'idempotencyKey'])) {
         return sendError(req, res, 400, 'Invalid moderation action');
       }
@@ -628,7 +644,7 @@ function createElahServer(options = {}) {
     try {
       if (route === 'POST /api/session') {
         if (rateLimited(req, res, `session:${abuseIpKey(ip)}`, config.sessionRateLimit ?? 30, 60_000)) return;
-        await readJsonBody(req).catch(e => { if (e.status !== 415) throw e; });
+        await readJsonBody(req).catch(e => { if (e.status !== 415) throw e; }); if (!onlineReady()) return sendError(req, res, 503, 'Online features are unavailable');
         const existing = sessionFromRequest(req);
         const session = existing || issueSessionCookie(req, res);
         return sendJson(req, res, 200, { guest: true, expiresAt: new Date(session.exp).toISOString() });
@@ -651,7 +667,7 @@ function createElahServer(options = {}) {
         if (rateLimited(req, res, `runs:${abuseIpKey(ip)}`, 30, 60_000)) return;
         const session = sessionFromRequest(req);
         if (!session) return sendError(req, res, 401, 'Guest session required');
-        const body = await readJsonBody(req);
+        const body = await readJsonBody(req); if (!onlineReady()) return sendError(req, res, 503, 'Online features are unavailable');
         if (!isPlainObject(body) || !hasOnlyKeys(body, ['level'])) return sendError(req, res, 400, 'Invalid run request');
         const level = intIn(body.level, 1, CAMPAIGN_LEVELS);
         if (level === null) return sendError(req, res, 400, 'Invalid level');
@@ -667,7 +683,7 @@ function createElahServer(options = {}) {
         if (rateLimited(req, res, `score:${abuseIpKey(ip)}`, 15, 60_000)) return;
         const session = sessionFromRequest(req);
         if (!session) return sendError(req, res, 401, 'Guest session required');
-        const body = await readJsonBody(req);
+        const body = await readJsonBody(req); if (!onlineReady()) return sendError(req, res, 503, 'Online features are unavailable');
         const input = validateScoreInput(body);
         if (input && moderation.isBlocked({ name: input.name, sessionId: session.sid }, now())) return sendError(req, res, 403, 'Score verification failed');
         if (!input) return sendError(req, res, 400, 'Invalid score payload');
@@ -958,7 +974,9 @@ function createElahServer(options = {}) {
       client.socket.write(wsFrame(8, payload));
     } catch { /* socket already gone */ }
     client.socket.end();
-    cleanupClient(client);
+    disconnectFromRoom(client); clearInterval(client.heartbeat);
+    const t=setTimeout(()=>{try{client.socket.destroy();}catch{} cleanupClient(client);},2000); if(t.unref)t.unref();
+    client.socket.once('close',()=>{clearTimeout(t);cleanupClient(client);});
   }
   function publicPlayer(p, room) {
     return {
@@ -1671,7 +1689,7 @@ function createElahServer(options = {}) {
             reporterSessionId: player.sessionId, targetId: target.id, targetName: target.name,
             targetSessionId: target.sessionId, reason: msg.reason, at: report.at,
           });
-        } catch (e) { log.error('Moderation report persist failed:', e && e.message); }
+        } catch (e) { log.error('Moderation report persist failed:', e && e.message); return wsError(client, 'Report could not be saved — please try again'); }
         log.warn && log.warn(`ELAH report room=${room.code} target=${target.id} reason=${msg.reason}`);
         return sendWS(client, { type: 'report_received' });
       }
@@ -1869,7 +1887,7 @@ function createElahServer(options = {}) {
     }
   }
 
-  server.on('upgrade', (req, socket) => {
+  server.on('upgrade', (req, socket, head) => {
     const reject = (status, text) => {
       socket.write(`HTTP/1.1 ${status} ${text}\r\nConnection: close\r\n\r\n`);
       socket.destroy();
@@ -2013,6 +2031,7 @@ function createElahServer(options = {}) {
         if (client.closed) return;
       }
     });
+    if (head && head.length) socket.emit('data', head); // pipelined first frame (§60)
     socket.on('end', () => { cleanupClient(client); socket.end(); }); // half-close must not leave a ghost slot
     socket.on('close', () => cleanupClient(client));
     socket.on('error', () => cleanupClient(client));

@@ -61,7 +61,7 @@ export function normalizeSettings(raw, defaults = {}) {
   const padSrc=(s.padRemap&&typeof s.padRemap==='object'&&!Array.isArray(s.padRemap))?s.padRemap:{};
   const padRemap={}; const padUsed=new Set();
   for(const [action,fallback] of Object.entries(DEFAULT_PAD_REMAP)){let btn=(Number.isInteger(padSrc[action])&&padSrc[action]>=0&&padSrc[action]<=11)?padSrc[action]:fallback; if(padUsed.has(btn))btn=fallback; if(padUsed.has(btn))btn=Object.values(DEFAULT_PAD_REMAP).find(c=>!padUsed.has(c))??fallback; padRemap[action]=btn;padUsed.add(btn);}
-  return {
+  const out = {
     q: ['auto', 'low', 'med', 'high'].includes(s.q) ? s.q : 'auto',
     music: vol(s.music, 0.7), sfx: vol(s.sfx, 0.9),
     vib: bool(s.vib, true), narr: bool(s.narr, false), // recorded narration only; none ships yet, so default off
@@ -91,6 +91,20 @@ export function normalizeSettings(raw, defaults = {}) {
     // interrupted) is respected and setup resumes next launch.
     setupDone: bool(s.setupDone, bool(s.flashWarningSeen,false)),
   };
+  // Preserve bounded unknown fields: a newer build's settings (or an
+  // older tab adopting then saving) must not silently destroy them.
+  for (const [k,v] of Object.entries(s)) {
+    if (k in out || k==='__proto__' || k==='constructor' || k==='prototype' || !/^[A-Za-z][A-Za-z0-9_-]{0,40}$/.test(k)) continue;
+    try { const j=JSON.stringify(v); if (j && j.length<=4096) out[k]=JSON.parse(j); } catch {}
+  }
+  return out;
+}
+export function classifySettingsRaw(raw) {
+  if (raw == null || raw === '') return { kind:'absent', data:{} };
+  let data; try { data=JSON.parse(raw); } catch { return { kind:'corrupt' }; }
+  if (!data || typeof data!=='object' || Array.isArray(data)) return { kind:'corrupt', data };
+  if (typeof data._v==='number' && data._v>1) return { kind:'future', data };
+  return { kind:'ok', data };
 }
 
 export function normalizeSave(raw) {
@@ -209,17 +223,17 @@ export function summarizePreservedSave(raw, orderRuns = []) {
   if (cls.kind === 'future') {
     const s = normalizeSave(data);
     return { kind: 'future', restorable: false, version: data._v, bytes,
-      doneCount: countDone(s), level: s.level, coins: s.coins };
+      doneCount: countDone(s), level: s.level, coins: s.coins, armour:s.armour, upgrades:Object.values(s.up).reduce((a,b)=>a+b,0), highWave:s.highWave };
   }
   if (cls.kind === 'v2') {
     const s = normalizeSave(data);
     return { kind: 'v2', restorable: true, version: 2, bytes,
-      doneCount: countDone(s), level: s.level, coins: s.coins };
+      doneCount: countDone(s), level: s.level, coins: s.coins, armour:s.armour, upgrades:Object.values(s.up).reduce((a,b)=>a+b,0), highWave:s.highWave };
   }
   if (!known) return { kind: 'unreadable', restorable: false, bytes };
   const s = migrateSaveV1toV2(data, orderRuns);
   return { kind: 'salvageable', restorable: true, version: data._v ?? null, bytes,
-    doneCount: countDone(s), level: s.level, coins: s.coins };
+    doneCount: countDone(s), level: s.level, coins: s.coins, armour:s.armour, upgrades:Object.values(s.up).reduce((a,b)=>a+b,0), highWave:s.highWave };
 }
 function countDone(save) {
   return Object.keys(save.done || {}).filter(k => save.done[k] && /^(?:[1-9]|[12]\d|3[0-6])$/.test(k)).length;
@@ -230,4 +244,26 @@ export function planRestore(raw, orderRuns = []) {
   const data = classifySaveRaw(raw).data;
   const save = summary.kind === 'v2' ? normalizeSave(data) : migrateSaveV1toV2(data, orderRuns);
   return { ok: true, save, summary };
+}
+
+export function planImport(data, current, orderRuns = []) {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return { ok:false, reason:'invalid' };
+  if ('_v' in data && !(data._v === 1 || data._v === 2)) return { ok:false, reason:'version' };
+  const typed = KNOWN_SAVE_FIELDS.filter(k => {
+    const v=data[k];
+    return ['done','up','open','feats','growth','covenants','relics'].includes(k)
+      ? !!v && typeof v==='object' && !Array.isArray(v)
+      : typeof v==='number' && Number.isFinite(v);
+  });
+  // A real export carries the full shape; {_v:2} or {coins:"x"} must not
+  // normalize into a fresh save and wipe progress on confirm.
+  if (typed.length < 3) return { ok:false, reason:'thin' };
+  const save = data._v === 2 ? normalizeSave(data) : migrateSaveV1toV2(data, orderRuns);
+  const cur = normalizeSave(current || {});
+  const summaryOf = s => ({ doneCount:countDone(s), level:s.level, coins:s.coins, armour:s.armour,
+    upgrades:Object.values(s.up).reduce((a,b)=>a+b,0), highWave:s.highWave });
+  const summary=summaryOf(save), currentSummary=summaryOf(cur);
+  const downgrade = summary.doneCount < currentSummary.doneCount ||
+    (summary.doneCount === currentSummary.doneCount && summary.coins + summary.armour < currentSummary.coins + currentSummary.armour);
+  return { ok:true, save, summary, currentSummary, downgrade };
 }

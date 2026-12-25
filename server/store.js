@@ -91,8 +91,8 @@ class LeaderboardStore {
   }
 
   _readBounded(file) {
-    if (fs.statSync(file).size > MAX_STORE_BYTES) throw new Error('leaderboard store exceeds size bound');
-    return fs.readFileSync(file, 'utf8');
+    const fd = fs.openSync(file, fs.constants.O_RDONLY | (fs.constants.O_NONBLOCK || 0));
+    try { const st = fs.fstatSync(fd); if (!st.isFile()) throw new Error('leaderboard store is not a regular file'); if (st.size > MAX_STORE_BYTES) throw new Error('leaderboard store exceeds size bound'); const buf = Buffer.alloc(st.size); let off = 0; while (off < st.size) { const n = fs.readSync(fd, buf, off, st.size - off, off); if (!n) break; off += n; } return buf.subarray(0, off).toString('utf8'); } finally { fs.closeSync(fd); }
   }
   _load() {
     fs.mkdirSync(this.dir, { recursive: true, mode: 0o700 });

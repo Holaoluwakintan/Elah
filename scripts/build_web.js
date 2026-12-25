@@ -19,7 +19,7 @@ const { stripBundleFile, assertNoQa, assertFileParses } = require('./strip_qa.js
 // Exclusion rules are shared with build_mobile.js (one list, no drift):
 // realism/dev provenance gate + internal working files. See that module.
 const bundleExclusions = require('./bundle_exclusions.js');
-const { stampSwCache } = require('./sw_cache.js');
+const { stampSwCache, verifySwCache } = require('./sw_cache.js');
 const excluded = rel => bundleExclusions.excluded(rel, { includeRealismDev: INCLUDE_REALISM_DEV });
 const ROOT_FILES = ['index.html', 'style.css', 'credits.html', ...(INCLUDE_REALISM_DEV ? ['realism.html', 'realism.css'] : []), 'sw.js', 'manifest.webmanifest', 'icon.svg', 'og.jpg'];
 const DIRS = ['js', 'audio', 'assets', 'vendor'];
@@ -88,7 +88,7 @@ if (process.argv.includes('--check')) {
     if (sha256(p) !== f.sha256) { console.error(`✗ hash mismatch: ${f.path}`); bad++; }
   }
   if (manifest.totalBytes !== total) { console.error('✗ manifest totalBytes mismatch'); bad++; }
-  try { const sw = fs.readFileSync(path.join(OUT, 'sw.js'), 'utf8'); if (sw.includes('__ELAH_CACHE_HASH__')) { console.error('✗ sw.js cache hash was not stamped'); bad++; } } catch { bad++; }
+  try { if (!verifySwCache(OUT)) { console.error('✗ sw.js cache hash does not match bundle content'); bad++; } } catch { bad++; }
   if (manifest.qaStripped) {
     for (const rel of expected.filter(f => f.toLowerCase().endsWith('.js'))) {
       try { assertNoQa(rel, fs.readFileSync(path.join(OUT, rel), 'utf8')); }

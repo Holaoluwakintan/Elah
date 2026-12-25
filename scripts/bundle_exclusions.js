@@ -9,16 +9,19 @@
 // record (docs/REALISM-ASSET-PROVENANCE.md), so public bundles exclude the
 // whole preview. build_web --include-realism-dev is the local-only opt-in;
 // mobile never includes it.
-const REALISM_EXCLUDE_PREFIXES = [
-  'realism.html', 'realism.css',
-  'js/realism.js', 'js/realism-gate.js', 'js/procedural-preview.js',
-  'js/core/procedural-actor.js', 'js/dev-arena.js', 'js/moderation-dev.js',
-  'dev-arena.html', 'character-compare.html', 'js/character-compare.js',
-  'realism-replacement.html', 'moderation-dev.html', 'moderation-dev.css',
-  'assets/procedural/', 'assets/cc0-prototypes/', 'assets/tex/',
-  'assets/mh/', 'assets/models/', 'assets/real/', 'assets/realism-low/',
-  'assets/realism-med/',
+const REALISM_ONLY_PREFIXES = [
+  'realism.html', 'realism.css', 'js/realism.js', 'js/realism-gate.js',
+  'assets/tex/', 'assets/mh/', 'assets/models/', 'assets/real/',
+  'assets/realism-low/', 'assets/realism-med/',
 ];
+const ALWAYS_EXCLUDE_PREFIXES = [
+  'js/procedural-preview.js', 'js/core/procedural-actor.js',
+  'js/dev-arena.js', 'js/moderation-dev.js', 'dev-arena.html',
+  'character-compare.html', 'js/character-compare.js',
+  'realism-replacement.html', 'moderation-dev.html', 'moderation-dev.css',
+  'assets/procedural/', 'assets/cc0-prototypes/',
+];
+const REALISM_EXCLUDE_PREFIXES = [...REALISM_ONLY_PREFIXES, ...ALWAYS_EXCLUDE_PREFIXES];
 // Internal working files inside runtime dirs must never ship (Phase 10):
 // the narrator recording script is production notes, not game content.
 const EXCLUDE_FILES = new Set(['audio/narration/narrator_script.txt']);
@@ -64,8 +67,9 @@ const norm = rel => String(rel).split('\\').join('/').replace(/^\.\//, '')
 function excluded(rel, { includeRealismDev = false } = {}) {
   const r = norm(rel);
   if (EXCLUDE_FILES.has(r)) return true;
+  if (ALWAYS_EXCLUDE_PREFIXES.some(p => r === p || r.startsWith(p))) return true;
   if (includeRealismDev) return false;
-  return REALISM_EXCLUDE_PREFIXES.some(p => r === p || r.startsWith(p));
+  return REALISM_ONLY_PREFIXES.some(p => r === p || r.startsWith(p));
 }
 
 // Defence in depth for the finished bundle tree: nothing server-side,
@@ -185,4 +189,4 @@ function discardTmpOut(tmp) {
   } catch { /* already gone */ }
 }
 
-module.exports = { REALISM_EXCLUDE_PREFIXES, EXCLUDE_FILES, ALLOWED_EXTENSIONS, REQUIRED_SHELL_FILES, excluded, forbiddenInBundle, planBundleSource, prepareTmpOut, commitTmpOut, discardTmpOut };
+module.exports = { REALISM_EXCLUDE_PREFIXES, REALISM_ONLY_PREFIXES, ALWAYS_EXCLUDE_PREFIXES, EXCLUDE_FILES, ALLOWED_EXTENSIONS, REQUIRED_SHELL_FILES, excluded, forbiddenInBundle, planBundleSource, prepareTmpOut, commitTmpOut, discardTmpOut };

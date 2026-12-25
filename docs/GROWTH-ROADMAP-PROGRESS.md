@@ -1678,3 +1678,34 @@ code, not a public-online launch.
   refs, P0-6, Android/signing/store, Yorùbá native review, human/
   device/SR/balance, history, online launch. Online hidden/disabled;
   nothing merged, deployed, signed, submitted, spent or contacted.
+
+### §60 — audit batch: cover/melee/telegraph/ally, cross-tab/import/settings/gamepad, server guards (2026-12-25)
+- Gameplay/environment: explicit top metadata on prison bars incl.
+  sides, temple pillars, biome columns, gate, furnace (footprint
+  radius), cliffs (row), cave mouth (row), cells sides, low wall
+  terrain and ship rails; shared meleeBlocked for player/enemy/ally;
+  per-boss slam telegraph ring pool; allies use targets()+isLockable
+  (Book I bosses included, flee/intro excluded).
+- Client/save/input/i18n: cross-tab title adoption rebuilds world/hero/
+  UI with focus restore, non-title adoption pending to goTitle, armour
+  visuals refresh, cords guard; planImport rejects {_v:2}, mistyped and
+  string-version saves, summary/downgrade/read-only confirm, raw
+  re-read after confirm; settings classify/quarantine, unknown-field
+  preservation, corrupt cross-tab toast without reload; active gamepad
+  selection/seeding/pause/rumble. 751 i18n keys, Yorùbá DRAFT.
+- Security/builders (online hidden/disabled): linear trimActions +
+  indexed _active; O_NONBLOCK regular-file bounded store/lock reads;
+  WS close destroy timer with cap accounting until close, upgrade head
+  frames; SW stamp recomputed in build --check (web+mobile) and server
+  snapshot; admin loopback origin beside publicOrigin; post-body gate
+  rechecks; report_received only on persist; realism-dev split from
+  always-excluded dev surfaces; QA scan quote/bracket/indirect forms,
+  invite online read stripped.
+- Deferred (named): Adullam Defence arena override (design/balance),
+  PWA banner queue/polling + SW registration retry, moderation UI/CLI
+  exact-session sanctioning, jaw teardown/endless-start orphan sweep,
+  subpath API/WS paths, WS strike decay, lobby visibility restore.
+- Still delight/human: hosting/multi-instance, character commission/
+  refs, P0-6, Android/signing/store, Yorùbá native review, human/
+  device/SR/balance, history, online launch. Online hidden/disabled;
+  nothing merged, deployed, signed, submitted, spent or contacted.

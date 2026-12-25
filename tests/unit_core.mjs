@@ -2,12 +2,12 @@
 // Run: node --test tests/unit_core.mjs  (also wired into npm test)
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { normalizeSave, migrateSaveV1toV2, normalizeSettings, swapRemap, UP0, DEFAULT_REMAP, DEFAULT_PAD_REMAP, DIFFICULTY, encodeSaveText, decodeSaveText, classifySaveRaw, summarizePreservedSave, planRestore, quarantineKey, SAVE_BACKUP_KEY } from '../js/core/save.js';
+import { normalizeSave, migrateSaveV1toV2, normalizeSettings, swapRemap, UP0, DEFAULT_REMAP, DEFAULT_PAD_REMAP, DIFFICULTY, encodeSaveText, decodeSaveText, classifySaveRaw, summarizePreservedSave, planRestore, quarantineKey, SAVE_BACKUP_KEY, classifySettingsRaw, planImport } from '../js/core/save.js';
 import { createLevelNav, WORLD_OF } from '../js/core/level-nav.js';
 import { LEVEL_ORDER } from '../js/data/levels.js';
 import { hash, vnoise, fbm, angDiff, turnTo, clamp, clampArenaPoint, segmentCylinderHitT, earliestCoverT } from '../js/core/math.js';
 import { stripTags, fnv, narrId } from '../js/core/text.js';
-import { isTypingTarget, createPressQueue, nextSprintLatch, sprintLatchAfterTick, gyroYawRate } from '../js/core/input.js';
+import { isTypingTarget, createPressQueue, nextSprintLatch, sprintLatchAfterTick, gyroYawRate, selectActiveGamepad } from '../js/core/input.js';
 import { createFlowTimers } from '../js/core/timers.js';
 import { QP, ARENA_BY, PITH, MUSIC_CFG } from '../js/data/config.js';
 import { UPG1, UPG7, WAVES, upgradeTableForRun, wavesForRun } from '../js/data/tables.js';
@@ -1127,7 +1127,7 @@ test('§59 panel teardown, dummy, ship adds, heat, diagnostics, back, export, re
   const game = fs.readFileSync(new URL('../js/game.js', import.meta.url), 'utf8');
   assert.match(game, /function hideRunDialogs\(\) \{[\s\S]*'blessing-screen','covenant-screen','relic-screen','horde-over-screen','lose'/);
   assert.match(game, /async function enterAdullam[\s\S]{0,400}hideRunDialogs\(\);/);
-  assert.match(game, /function goTitle\(\) \{\s*bumpFlow\(\);\s*hideRunDialogs\(\);/);
+  assert.match(game, /function goTitle\(\) \{[\s\S]{0,300}hideRunDialogs\(\);/);
   assert.match(game, /play: \(\) => \{\},\s*headPos:/);
   assert.match(game, /if \(d\.poise <= 0\) \{ triggerPostureBreak\(d\); d\.poise = d\.maxPoise;/);
   assert.match(game, /if \(e\.play\) e\.play\('Death01'/);
@@ -1156,4 +1156,34 @@ test('§59 panel teardown, dummy, ship adds, heat, diagnostics, back, export, re
     assert.ok(I18N_STRINGS.en[key], `en ${key}`);
     assert.ok(I18N_STRINGS.yo[key], `yo ${key}`);
   }
+});
+
+test('§60 cover heights, melee cover, telegraphs, ally targets, cross-tab/import/settings/gamepad', () => {
+  const game = fs.readFileSync(new URL('../js/game.js', import.meta.url), 'utf8');
+  const biome = fs.readFileSync(new URL('../js/core/biome-kit.js', import.meta.url), 'utf8');
+  assert.match(biome, /rowColliders\(-12\.8, -24, 12\.8, -24, 0\.8, 0\.35, 4\.6\)/);
+  assert.match(biome, /rowColliders\(14, 12, 14, -24/);
+  assert.match(biome, /0\.8, 8\.6\)/); // columns top
+  assert.match(biome, /1\.6, 1\.3, 1\.15\)/); // low wall terrain top
+  assert.match(game, /const meleeBlocked=/);
+  assert.match(game, /meleeBlocked\(P,e\)/); assert.match(game, /meleeBlocked\(e,T\)/); assert.match(game, /meleeBlocked\(a,e\)/);
+  assert.match(game, /FX\.slamRingFor/); assert.match(game, /FX\.hideSlamRing\(b\)/);
+  assert.match(game, /for \(const e of targets\(\)\) \{ if \(!isLockable\(e\)/);
+  assert.match(game, /_pendingAdoptedLevel/); assert.match(game, /\(P\.cords\|\|\[\]\)\.forEach/);
+  assert.match(game, /quarantineSettings/); assert.match(game, /settingsPreservedNotice/);
+  assert.equal(classifySettingsRaw('{bad').kind,'corrupt');
+  assert.equal(classifySettingsRaw('[1]').kind,'corrupt');
+  assert.equal(classifySettingsRaw('{"_v":9,"future":1}').kind,'future');
+  assert.equal(normalizeSettings({futureKnob:{x:1}},{}).futureKnob.x,1);
+  assert.equal(planImport({_v:2},{}).ok,false);
+  assert.equal(planImport({coins:'x'},{}).ok,false);
+  assert.equal(planImport({_v:'3',done:{1:true},coins:5,level:2},{}).ok,false);
+  const plan=planImport({_v:2,done:{1:true},coins:5,armour:1,level:2,up:{staff:1},highWave:3},{_v:2,done:{1:true,2:true},coins:9,level:3});
+  assert.equal(plan.ok,true); assert.equal(plan.downgrade,true); assert.equal(plan.summary.doneCount,1);
+  const pad=(pressed=[],axes=[],mapping='standard')=>({connected:true,mapping,buttons:Array.from({length:16},(_,i)=>({pressed:pressed.includes(i)})),axes});
+  assert.equal(selectActiveGamepad([pad(),pad([0])],0,{}).index,1);
+  assert.equal(selectActiveGamepad([pad([0]),pad()],0,{0:[true]}).index,0);
+  assert.equal(selectActiveGamepad([null,pad()],-1,{}).index,1);
+  for(const k of ['settings.importSummaryConfirm','settings.importDowngradeWarning','settings.importReadOnlyWarning','settings.settingsPreservedNotice']){
+    assert.ok(I18N_STRINGS.en[k],k); assert.ok(I18N_STRINGS.yo[k],k);}
 });

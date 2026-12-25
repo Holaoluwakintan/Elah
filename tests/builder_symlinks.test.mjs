@@ -25,7 +25,8 @@ const GAME_JS = [
   "const HD = +(Q.get('hd') || 0);",
   "const qaLevel = () => null;",
   "const LQ = BOT ? Q.get('l') : null, LQO = qaLevel(LQ);",
-  "const SHOT_X = Math.max(0.2, +(Q.get('shotx') || 1));",
+  "const SHOT_X = Math.max(0.2, +(Q.get('shotx') || 1));   // QA only: ?shotx=4 holds each shot 4× longer for screenshots",
+  "const baseUrl = location.origin + location.pathname + (new URLSearchParams(location.search).get('online') === '1' ? '?online=1' : ''); // preserve dev gate only, never QA params",
   'window.__elah = { qa: true };',
   '',
 ].join('\n');

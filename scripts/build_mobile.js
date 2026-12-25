@@ -25,7 +25,7 @@ const { stripBundleFile, assertNoQa, assertFileParses } = require('./strip_qa.js
 // realism/dev provenance gate + internal working files. Mobile never
 // takes the web builder's --include-realism-dev opt-in.
 const bundleExclusions = require('./bundle_exclusions.js');
-const { stampSwCache } = require('./sw_cache.js');
+const { stampSwCache, verifySwCache } = require('./sw_cache.js');
 const excluded = rel => bundleExclusions.excluded(rel);
 
 const ROOT_FILES = [
@@ -81,7 +81,7 @@ if (process.argv.includes('--check')) {
     if (crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex') !== f.sha256) { console.error(`✗ hash mismatch: ${f.path}`); bad++; }
     if (f.path.toLowerCase().endsWith('.js')) { try { assertNoQa(f.path, fs.readFileSync(p, 'utf8')); } catch (e) { console.error(`✗ ${e.message}`); bad++; } }
   }
-  try { if (fs.readFileSync(path.join(WWW, 'sw.js'), 'utf8').includes('__ELAH_CACHE_HASH__')) { console.error('✗ sw.js cache hash was not stamped'); bad++; } } catch { bad++; }
+  try { if (!verifySwCache(WWW)) { console.error('✗ sw.js cache hash does not match bundle content'); bad++; } } catch { bad++; }
   if (manifest.totalBytes !== total) { console.error('✗ manifest totalBytes mismatch'); bad++; }
   if (bad) process.exit(1);
   console.log(`✓ www verified: ${manifest.files.length} files, ${(manifest.totalBytes / 1048576).toFixed(2)} MiB, version ${manifest.version}`);

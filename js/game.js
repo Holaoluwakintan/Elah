@@ -16,11 +16,11 @@ async function loadNet(){
   return netLoadPromise;
 }
 import { FEATURES } from './features.js';
-import { SET_KEY, SAVE_KEY, SAVE_KEY_V1, UP0, normalizeSettings, normalizeSave, swapRemap, DEFAULT_REMAP, DEFAULT_PAD_REMAP, PAD_BUTTON_LABELS, RESERVED_KEYS, DIFFICULTY, migrateSaveV1toV2, encodeSaveText, decodeSaveText, classifySaveRaw, SAVE_BACKUP_KEY, SAVE_PRESERVED_META_KEY, quarantineKey, summarizePreservedSave, planRestore } from './core/save.js';
+import { SET_KEY, SAVE_KEY, SAVE_KEY_V1, UP0, normalizeSettings, normalizeSave, swapRemap, DEFAULT_REMAP, DEFAULT_PAD_REMAP, PAD_BUTTON_LABELS, RESERVED_KEYS, DIFFICULTY, migrateSaveV1toV2, encodeSaveText, decodeSaveText, classifySaveRaw, SAVE_BACKUP_KEY, SAVE_PRESERVED_META_KEY, quarantineKey, summarizePreservedSave, planRestore, classifySettingsRaw, planImport } from './core/save.js';
 import { createLevelNav, WORLD_OF } from './core/level-nav.js';
 import { hash, vnoise, fbm, angDiff, turnTo, clampArenaPoint, earliestCoverT } from './core/math.js';
 import { stripTags, narrId } from './core/text.js';
-import { isTypingTarget, createPressQueue, nextSprintLatch, sprintLatchAfterTick, gyroYawRate } from './core/input.js';
+import { isTypingTarget, createPressQueue, nextSprintLatch, sprintLatchAfterTick, gyroYawRate, selectActiveGamepad } from './core/input.js';
 import { createFlowTimers, createSerialQueue } from './core/timers.js';
 import { QP, PITH, PITD, ARENA_BY, MUSIC_CFG } from './data/config.js';
 import { UPG1, WAVES6, upgradeTableForRun, wavesForRun } from './data/tables.js';
@@ -89,7 +89,10 @@ function detectQuality() {
   } catch (e) { return 'med'; }
 }
 const _prefersReduced = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-const SETTINGS = normalizeSettings((() => { try { return JSON.parse(localStorage.getItem(SET_KEY) || '{}'); } catch (e) { return {}; } })(),
+let SETTINGS_BOOT_NOTICE=false; let _pendingAdoptedLevel=null;
+function quarantineSettings(raw){try{if(!raw)return false;for(let i=1;i<=10;i++){const k='elah-settings-quarantine'+(i>1?'-'+i:'');const ex=localStorage.getItem(k);if(ex===raw)return true;if(!ex){localStorage.setItem(k,raw);return true;}}}catch(e){}return false;}
+const _settingsBoot=(()=>{let raw=null;try{raw=localStorage.getItem(SET_KEY);}catch(e){}const c=classifySettingsRaw(raw);if(c.kind==='corrupt'){quarantineSettings(raw);SETTINGS_BOOT_NOTICE=true;return {};}return c.data||{};})();
+const SETTINGS = normalizeSettings(_settingsBoot,
   { shake: !_prefersReduced, reducedMotion: _prefersReduced });
 function applyAccessibilitySettings(){if(!document.body)return;document.body.classList.toggle('subs-off',!SETTINGS.subs);document.body.classList.toggle('subs-large',SETTINGS.subtitleSize==='large');document.body.classList.toggle('subs-xlarge',SETTINGS.subtitleSize==='xlarge');document.body.classList.toggle('high-contrast',!!SETTINGS.highContrast);document.body.classList.toggle('reduced-motion',SETTINGS.reducedMotion);document.body.classList.toggle('flash-reduction',!!SETTINGS.flashReduction);document.documentElement.style.setProperty('--hud-scale',String(SETTINGS.hudScale||1));document.documentElement.style.setProperty('--text-scale',String(SETTINGS.textScale||1));document.querySelectorAll('[data-build-version]').forEach(el=>el.textContent='ELAH WARRIOR v'+BUILD_VERSION);}
 if (typeof document !== 'undefined' && document.body) applyAccessibilitySettings();
@@ -228,7 +231,13 @@ addEventListener('storage',e=>{try{
         const up={...SAVE.up};for(const k of Object.keys(G.up||{}))up[k]=Math.max(up[k]||0,G.up[k]||0);G.up=up;
       }else{G.coins=SAVE.coins+(G._joshuaBonus||0);G.armour=SAVE.armour;G.up={...SAVE.up};}
     }
-    if(typeof LEVEL!=='undefined'&&typeof G!=='undefined'&&G.phase==='title')LEVEL=(ORD(SAVE.level)&&isOpen(SAVE.level)?SAVE.level:1);
+    if(typeof LEVEL!=='undefined'&&typeof G!=='undefined'){
+      const adopted=(ORD(SAVE.level)&&isOpen(SAVE.level)?SAVE.level:1);
+      if(G.phase==='title'){
+        if(adopted!==LEVEL||WORLD!==WORLD_OF(adopted)){LEVEL=adopted;const ae=document.activeElement,aid=ae&&ae.id;clearBiomeOverlay();buildWorld(WORLD_OF(LEVEL));makeHero();setLevelUI();if(aid&&document.activeElement===document.body){const n=document.getElementById(aid);if(n)n.focus({preventScroll:true});}}
+        else if(typeof updateHeroArmorVisuals==='function')updateHeroArmorVisuals();
+      } else { _pendingAdoptedLevel=adopted; if(typeof updateHeroArmorVisuals==='function')updateHeroArmorVisuals(); }
+    }
     if(typeof G!=='undefined'&&G.phase==='title'&&typeof renderTitle==='function')renderTitle();
     if(typeof renderMenu==='function')renderMenu(); else if(typeof renderGrowthSummary==='function')renderGrowthSummary();
     if(typeof renderRecovery==='function')renderRecovery();
@@ -244,7 +253,8 @@ addEventListener('storage',e=>{try{
   else if(e.key==='elah-mute'){ if(typeof adoptMuteSetting==='function')adoptMuteSetting(e.newValue); }
   else if(e.key==='elah-beta-draft'){ if(typeof adoptBetaDraft==='function')adoptBetaDraft(e.newValue); }
   else if(e.key===SET_KEY){
-    let parsed={};try{parsed=e.newValue?JSON.parse(e.newValue):{};}catch(_){location.reload();return;}
+    const cls=classifySettingsRaw(e.newValue);if(cls.kind==='corrupt'){quarantineSettings(e.newValue);const msg=tx('settings.settingsPreservedNotice','Your saved settings could not be read, so a copy was preserved and safe defaults are in use. Check Settings before playing.');toastText(msg,6000);announceSrText(msg,true);return;}
+    const parsed=cls.data||{};
     const prev={...SETTINGS};
     Object.assign(SETTINGS,normalizeSettings(parsed,{shake:!_prefersReduced,reducedMotion:_prefersReduced}));
     applyAccessibilitySettings();
@@ -343,11 +353,15 @@ async function importSaveText(text) { await ensureI18n();
     if (text.length > 262144) throw new Error('save text too large');
     const data = decodeSaveText(text);
     if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('Invalid save');
-    const known = ['_v', 'done', 'coins', 'armour', 'up', 'level', 'unlocked', 'feats', 'highKills', 'growth', 'open', 'highWave', 'covenants', 'relics'];
-    if (!known.some(k => k in data)) throw new Error('That is not an ELAH save');
-    if (typeof data._v === 'number' && data._v > 2) throw new Error('That save is from a newer version of ELAH');
-    if (!(await confirmDialog({titleKey:'settings.importSave',titleFallback:'IMPORT',textKey:'settings.importConfirm',textFallback:'Importing replaces your current progress on this device. Continue?',okKey:'settings.importSave',okFallback:'IMPORT'}))) { toastText(tx('settings.importCancelled','Import cancelled — progress unchanged'), 3000); return false; }
-    const next = (data._v === 2) ? normalizeSave(data) : migrateSaveV1toV2(data, LEVEL_ORDER.map(l => l.run));
+    const plan=planImport(data,SAVE,LEVEL_ORDER.map(l=>l.run));
+    if(!plan.ok)throw new Error(plan.reason==='version'?'That save is from a newer version of ELAH':'That is not an ELAH save');
+    const fmt=x=>`${x.doneCount}/36 chapters · level ${x.level} · ${x.coins} coins · ${x.armour} armour · ${x.upgrades} upgrades · wave ${x.highWave}`;
+    const warning=(plan.downgrade?tx('settings.importDowngradeWarning',' Warning: the imported save has less progress than your current save.'):'')+(SAVE_READ_ONLY?tx('settings.importReadOnlyWarning',' Warning: your current save is read-only, so the backup copy cannot be restored in this version. Export it first if you may need it.'):'');
+    const rawBefore=(()=>{try{return localStorage.getItem(SAVE_KEY);}catch(e){return null;}})();
+    if (!(await confirmDialog({titleKey:'settings.importSave',titleFallback:'IMPORT',textKey:'settings.importSummaryConfirm',textFallback:`Current: ${fmt(plan.currentSummary)}. Imported: ${fmt(plan.summary)}.${warning} Importing replaces your current progress on this device. Continue?`,textParams:{current:fmt(plan.currentSummary),incoming:fmt(plan.summary),warning},okKey:'settings.importSave',okFallback:'IMPORT'}))) { toastText(tx('settings.importCancelled','Import cancelled — progress unchanged'), 3000); return false; }
+    const rawAfter=(()=>{try{return localStorage.getItem(SAVE_KEY);}catch(e){return null;}})();
+    if(rawAfter!==rawBefore){toastText('❌ '+tx('settings.restoreFailed','Restore failed — your current progress was kept unchanged.'),5000);return false;}
+    const next=plan.save;
     if (!replaceSaveTransaction(next)) { toastText('❌ '+tx('settings.restoreFailed','Restore failed — your current progress was kept unchanged.'), 5000); return false; }
     toastText('✅ '+tx('settings.saveImported','Save imported! Reloading…'), 2000);
     setTimeout(() => location.reload(), 2200);
@@ -1187,7 +1201,7 @@ function buildTemple() {
     const cap = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.3, 0.95), stoneD); cap.position.y = H - 0.15; g.add(cap); drums.push(cap);
     const crack = new THREE.Mesh(new THREE.CylinderGeometry(0.385, 0.385, H - 0.7, 14, 1, true).translate(0, H / 2, 0), new THREE.MeshBasicMaterial({ map: crackTex(), transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide }));
     crack.rotation.y = sx * 1.3; g.add(crack);
-    T.pillars.push({ g, drums, sx, crack }); COL.push({ x: sx * 1.15, z: -2.5, r: 0.36 });
+    T.pillars.push({ g, drums, sx, crack }); COL.push({ x: sx * 1.15, z: -2.5, r: 0.36, top: hgt(sx*1.15,-2.5)+6 });
   }
   const fall = (mesh, delay, spin = 1) => T.falling.push({ m: mesh, v: new THREE.Vector3((Math.random() - 0.5) * 2, 0, (Math.random() - 0.3) * 2), w: new THREE.Vector3((Math.random() - 0.5) * spin, 0, (Math.random() - 0.5) * spin), delay, done: false });
   T.lintel = [];
@@ -1481,6 +1495,7 @@ function buildWorld(name, force = false) {
 const coverTop = c => c.top !== undefined ? c.top : hgt(c.x, c.z) + Math.min(2.6, Math.max(0, (c.r - 0.25) * 2.2));
 const projectileCoverT = (a, b) => earliestCoverT(a, b, COL, coverTop);
 const hasLineOfSight = (a, b) => projectileCoverT(a, b) === null;
+const meleeBlocked=(a,b)=>{const t=earliestCoverT({x:a.pos.x,y:a.pos.y+1.25,z:a.pos.z},{x:b.pos.x,y:b.pos.y+1.25,z:b.pos.z},COL,coverTop);return t!==null&&t>0.08&&t<0.92;};
 function collide(p, r) { let hit = false; for (const c of COL) { const dx = p.x - c.x, dz = p.z - c.z, R = r + c.r, d2 = dx * dx + dz * dz; if (d2 < R * R) { const d = Math.sqrt(d2) || 0.001; p.x = c.x + dx / d * R; p.z = c.z + dz / d * R; hit = true; } } return hit; }
 function updateWorld(dt) {
   const t = now();
@@ -2580,6 +2595,8 @@ function buildFX() {
   FX.ring.visible = false; scene.add(FX.ring);
   FX.ringFill = new THREE.Mesh(new THREE.CircleGeometry(1, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xff3a1a, transparent: true, opacity: 0, depthWrite: false }));
   FX.ringFill.visible = false; scene.add(FX.ringFill);
+FX.slamRings=[]; FX.slamRingFor=b=>{let r=FX.slamRings.find(x=>x.owner===b);if(!r){r=FX.slamRings.find(x=>!x.owner)||(()=>{const ring=new THREE.Mesh(FX.ring.geometry,FX.ring.material.clone()),fill=new THREE.Mesh(FX.ringFill.geometry,FX.ringFill.material.clone());ring.visible=fill.visible=false;scene.add(ring,fill);const o={ring,fill,owner:null};FX.slamRings.push(o);return o;})();r.owner=b;}return r;};
+FX.hideSlamRing=b=>{const r=FX.slamRings.find(x=>x.owner===b);if(r){r.ring.visible=r.fill.visible=false;r.owner=null;}};
   // light pillar for angel
   FX.pillar = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.6, 60, 16, 1, true).translate(0, 30, 0), new THREE.MeshBasicMaterial({ color: 0xfff1c0, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
 FX.pillar.visible = false; scene.add(FX.pillar);
@@ -3224,12 +3241,13 @@ function setupInput() {
 // CONSOLE GAMEPAD / CONTROLLER SUPPORT (HTML5 Gamepad API)
 // ============================================================
 const GP = {
-  lastButtons: {},
+  lastButtons: {}, prevByIndex:{}, activeIndex:-1,
   connected: false,
   rumble: (dur = 100, weak = 0.5, strong = 0.85) => {
     try {
       const gps = navigator.getGamepads ? navigator.getGamepads() : [];
-      for (const gp of gps) {
+      const gp = gps[GP.activeIndex] && gps[GP.activeIndex].connected ? gps[GP.activeIndex] : [...gps].find(x=>x&&x.connected);
+      for (const gp of [gp].filter(Boolean)) {
         if (gp && gp.vibrationActuator && gp.vibrationActuator.playEffect) {
           gp.vibrationActuator.playEffect('dual-rumble', {
             startDelay: 0,
@@ -3252,20 +3270,24 @@ window.addEventListener('gamepadconnected', (e) => {
   toastText(tx('toast.controllerReady',`🎮 ${name.slice(0,24)} READY`,{name:name.slice(0,24)}), 3500); announceSr('announce.controllerConnected');
   SFX.shofar && SFX.shofar();
 });
-window.addEventListener('gamepaddisconnected', () => {
+window.addEventListener('gamepaddisconnected', (e) => {
   const remaining = navigator.getGamepads ? [...navigator.getGamepads()].some(g => g && g.connected) : false;
-  GP.connected = remaining; GP.lastButtons={}; IN.kx=0; IN.ky=0; IN.pushPad=false; IN.attackPad=false;
+  const wasActive = e.gamepad && e.gamepad.index===GP.activeIndex;
+  GP.connected = remaining; if(wasActive){GP.activeIndex=-1;GP.lastButtons={};} delete GP.prevByIndex[e.gamepad?e.gamepad.index:-1]; IN.kx=0; IN.ky=0; IN.pushPad=false; IN.attackPad=false;
   if (!remaining && padRemapListening) { const action = padRemapListening; padRemapListening = null; renderPadRemap(action); }
-  const wasPlaying=!remaining&&typeof G!=='undefined'&&(G.phase==='play'||G.phase==='adullam')&&!G.paused;
+  const wasPlaying=(wasActive||!remaining)&&typeof G!=='undefined'&&(G.phase==='play'||G.phase==='adullam')&&!G.paused;
   if(wasPlaying)togglePause(true);
   toastText(tx(wasPlaying?'toast.controllerDisconnectedPaused':'toast.controllerDisconnected',wasPlaying?'🎮 CONTROLLER DISCONNECTED — PAUSED':'🎮 CONTROLLER DISCONNECTED'), 3500); announceSr('announce.controllerDisconnected',{},true);
 });
 
 function pollGamepad(dt = 1 / 60) {
   const gps = navigator.getGamepads ? navigator.getGamepads() : [];
-  let gp = null;
-  for (const g of gps) { if (g && g.connected) { gp = g; break; } }
-  if (!gp) return;
+  const sel=selectActiveGamepad(gps,GP.activeIndex,GP.prevByIndex);
+  GP.connected=!!sel.pad;
+  if (!sel.pad) { GP.activeIndex=-1; return; }
+  const gp=sel.pad;
+  if(sel.switched){GP.activeIndex=sel.index;GP.lastButtons={};(gp.buttons||[]).forEach((b,i)=>GP.lastButtons[i]=!!(b&&(typeof b==='object'?b.pressed:b>0.5)));IN.kx=0;IN.ky=0;IN.pushPad=false;IN.attackPad=false;}
+  [...gps].forEach((g,i)=>{if(g)GP.prevByIndex[i]=(g.buttons||[]).map(b=>!!(b&&(typeof b==='object'?b.pressed:b>0.5)));});
   if (gp.buttons.some(b => b && (typeof b === 'object' ? b.pressed : b > 0.5)) || gp.axes.some(a => Math.abs(a || 0) > 0.55)) _lastInputKind = 'gamepad';
 
   const deadzone = 0.18;
@@ -3675,7 +3697,7 @@ async function maybeFlashWarning(){
   // First-run setup reuses Settings (language/difficulty/text/controls);
   // DONE marks it complete. Existing users default setupDone=true.
   if(!SETTINGS.setupDone && typeof openSettings==='function') openSettings('menu',true);
-  if(SAVE_BOOT_NOTICE){SAVE_BOOT_NOTICE=false;const msg=tx('settings.recoveryNotice','A preserved save copy needs attention — open Settings, then Recover Preserved Saves.');toastText(msg,7000);announceSrText(msg,true);if(!I18N)ensureI18n().then(()=>announceSr('settings.recoveryNotice',{},true));}
+  if(SETTINGS_BOOT_NOTICE){SETTINGS_BOOT_NOTICE=false;const msg=tx('settings.settingsPreservedNotice','Your saved settings could not be read, so a copy was preserved and safe defaults are in use. Check Settings before playing.');toastText(msg,7000);announceSrText(msg,true);} if(SAVE_BOOT_NOTICE){SAVE_BOOT_NOTICE=false;const msg=tx('settings.recoveryNotice','A preserved save copy needs attention — open Settings, then Recover Preserved Saves.');toastText(msg,7000);announceSrText(msg,true);if(!I18N)ensureI18n().then(()=>announceSr('settings.recoveryNotice',{},true));}
 }
 document.addEventListener('keydown', (e) => {
   const top = topDialogEl();
@@ -3753,7 +3775,7 @@ function staffHit() {
   const st = STATS(); const fwd = P.yaw; let hits = 0;
   for (const e of targets()) {
     const dx = e.pos.x - P.pos.x, dz = e.pos.z - P.pos.z, d = Math.hypot(dx, dz); const reach = 2.25 + (e.radius || 0.4);
-    if (d > reach) continue; if (Math.abs(angDiff(fwd, Math.atan2(dx, dz))) > 1.35 && d > 0.9) continue;
+    if (d > reach) continue; if (Math.abs(angDiff(fwd, Math.atan2(dx, dz))) > 1.35 && d > 0.9) continue; if (meleeBlocked(P,e)) continue;
     hits++;
     const critMult = (P.counterCrit ? P.counterCrit : 1.0);
     if (P.counterCrit) P.counterCrit = null;
@@ -4311,7 +4333,7 @@ function updateEnemy(e, dt) {
     }
     case 'attack': {
       if (e.st < e.hitT * 0.8) e.yaw = turnTo(e.yaw, face, dt * 4);
-      if (!e.hitDone && e.st >= e.hitT) { e.hitDone = true; SFX.swing(); if (d < 2.4 && Math.abs(angDiff(e.yaw, face)) < 1.1) { if (T === P) damagePlayer(e.dmg, e.pos); else hurtAlly(T, e.dmg * 0.8, e.pos); } }
+      if (!e.hitDone && e.st >= e.hitT) { e.hitDone = true; SFX.swing(); if (d < 2.4 && Math.abs(angDiff(e.yaw, face)) < 1.1 && !meleeBlocked(e,T)) { if (T === P) damagePlayer(e.dmg, e.pos); else hurtAlly(T, e.dmg * 0.8, e.pos); } }
       if (e.st >= e.atkDur) { e.state = 'chase'; e.atkCd = 0.7 + Math.random() * 1.0; releaseAttackToken(e); }
       break;
     }
@@ -4389,12 +4411,12 @@ function updateAlly(a, dt) {
   if (a.state === 'down') { if (a.st > 9 && G.phase === 'play') { a.down = false; a.state = 'follow'; a.hp = a.maxHp * 0.5; a.play('Idle_Loop', { fade: 0.5 }); if (a.flame) a.flame.visible = true; dmgText(a.pos.clone().setY(a.pos.y + 2), 'BACK ON HIS FEET', 'heal'); LOG('ally_up', { i: a.slot }); } ground(a); a.update(dt); return; }
   const live = G.phase === 'play' && !G.cine;
   let tg = null, td = 1e9;
-  if (live && !G.nonCombat) for (const e of G.enemies) { if (!e.alive || !e.obj.visible || (e.state === 'spawn' && e.st < 0.6)) continue; const d = e.pos.distanceTo(a.pos) + e.pos.distanceTo(P.pos) * 0.35 - (e.foe === a ? 2 : 0); if (d < td && e.pos.distanceTo(P.pos) < 16) { td = d; tg = e; } }
+  if (live && !G.nonCombat) for (const e of targets()) { if (!isLockable(e) || (e.state === 'spawn' && e.st < 0.6)) continue; const d = e.pos.distanceTo(a.pos) + e.pos.distanceTo(P.pos) * 0.35 - (e.foe === a ? 2 : 0); if (d < td && e.pos.distanceTo(P.pos) < 16) { td = d; tg = e; } }
   switch (a.state) {
     case 'hit': if (a.st > 0.4) a.state = 'follow'; break;
     case 'attack': {
       if (a.tg && a.tg.alive && a.st < a.hitT) a.yaw = turnTo(a.yaw, Math.atan2(a.tg.pos.x - a.pos.x, a.tg.pos.z - a.pos.z), dt * 6);
-      if (!a.hitDone && a.st >= a.hitT) { a.hitDone = true; SFX.swing(); const e = a.tg; if (e && e.alive && e.pos.distanceTo(a.pos) < 2.4) hurtEnemy(e, (STATS().ally||14) * (a.mult || 1) * (0.85 + Math.random() * 0.3), e.pos.clone().sub(a.pos).setY(0).normalize(), 'ally', false, a); }
+      if (!a.hitDone && a.st >= a.hitT) { a.hitDone = true; SFX.swing(); const e = a.tg; if (e && e.alive && e.pos.distanceTo(a.pos) < 2.4 && !meleeBlocked(a,e)) hurtEnemy(e, (STATS().ally||14) * (a.mult || 1) * (0.85 + Math.random() * 0.3), e.pos.clone().sub(a.pos).setY(0).normalize(), 'ally', false, a); }
       if (a.st >= a.atkDur) { a.state = 'follow'; a.atkCd = 0.6 + Math.random() * 0.7; }
       break;
     }
@@ -4693,16 +4715,13 @@ function updateBoss(b, dt) {
       const c = b.pos.clone().add(new THREE.Vector3(Math.sin(b.yaw), 0, Math.cos(b.yaw)).multiplyScalar(b.slamOff || (L3 ? 1.8 : 2.6)));
       c.y = hgt(c.x, c.z) + 0.06; b.slamC = c;
       const k = Math.min(1, b.st / b.slamT);
-      FX.ring.visible = FX.ringFill.visible = true;
-      FX.ring.position.copy(c); FX.ringFill.position.copy(c).setY(c.y + 0.01);
-      FX.ring.scale.setScalar(RR); FX.ringFill.scale.setScalar(RR * k);
-      FX.ring.material.opacity = 0.95;
-      // High-contrast crimson danger zone
-      if (FX.ring.material.color) FX.ring.material.color.setHex(0xff2200);
-      FX.ringFill.material.opacity = 0.35 + 0.35 * k;
-      if (FX.ringFill.material.color) FX.ringFill.material.color.setHex(0xdd1100);
+      const sr=FX.slamRingFor(b); sr.ring.visible=sr.fill.visible=true;
+      sr.ring.position.copy(c); sr.fill.position.copy(c).setY(c.y+0.01);
+      sr.ring.scale.setScalar(RR); sr.fill.scale.setScalar(RR*k);
+      sr.ring.material.opacity=0.95; sr.ring.material.color.setHex(0xff2200);
+      sr.fill.material.opacity=0.35+0.35*k; sr.fill.material.color.setHex(0xdd1100);
       if (b.st >= b.slamT) {
-        FX.ring.visible = FX.ringFill.visible = false; SFX.slam(); shake(1.0); dustRing(c, 24, 7.5, 6.5); if (gradePass && gradePass.uniforms.uChroma) gradePass.uniforms.uChroma.value = 0.8; flashAt(c.clone().setY(c.y + 0.4), 5, 0.35, 0xffc890);
+        FX.hideSlamRing(b); SFX.slam(); shake(1.0); dustRing(c, 24, 7.5, 6.5); if (gradePass && gradePass.uniforms.uChroma) gradePass.uniforms.uChroma.value = 0.8; flashAt(c.clone().setY(c.y + 0.4), 5, 0.35, 0xffc890);
         for (let i = 0; i < 3; i++) blood(c.clone(), new THREE.Vector3(Math.random() - 0.5, 0, Math.random() - 0.5), 0, 0);
         const pdx = P.pos.x - c.x, pdz = P.pos.z - c.z; if (Math.hypot(pdx, pdz) < RR) damagePlayer(b.isLion ? 28 : L3 ? 30 : 34, c); if (b.isLion) { b.pos.x = c.x; b.pos.z = c.z; } if (L3) for (const a of ALLIES) if (!a.down && Math.hypot(a.pos.x - c.x, a.pos.z - c.z) < RR) hurtAlly(a, 30, c);
         b.state = 'stunned'; b.st = 0; b.play('Idle_Loop', { ts: 0.35, fade: 0.4 }); if(b.isLion)promptKey('prompt.strikeNow',{},'NOW — STRIKE!',true);else if(MEL)promptKey('prompt.strikeHim',{},'NOW — STRIKE HIM!',true);else promptKey('prompt.slingForeheadNow',{},'NOW — SLING HIS FOREHEAD!',true); LOG('boss_window', { why: 'slam' }); b.atkCd = 2.2;
@@ -5713,7 +5732,7 @@ async function flow2() {
   await card({ who: tx('samson.counselWho','MOSES · YOUR ADVISOR',{name:'MOSES'}), text: 'Samson, the men of Judah have bound you with two new cords and brought you to Lehi, to the Philistines. Do not fear them:', verse: '“Be strong and of a good courage, fear not, nor be afraid of them: for the LORD thy God, he it is that doth go with thee…”', ref: 'DEUTERONOMY 31:6 (KJV)', tips: tx('samson.counselTips','<b>SPIRIT</b> fills as you fight: loose it to scatter the host and shatter shields. <b>Jawbone</b> up close. <b>Dodge</b> the arrows. Shield captains block from the front: hit their side.'), btn: tx('samson.readyBtn','I AM READY') });
   MOSES.play('Idle_Loop'); MOSES.yaw = Math.PI * 0.92;
   // bound, the Philistines shout against him (Judges 15:14)
-  P.bound = true; P.hasJaw = false; P.weapon.visible = false; P.cords.forEach(c => c.visible = true); P.state = 'bound'; G.spirit = 100;
+  P.bound = true; P.hasJaw = false; P.weapon.visible = false; (P.cords||[]).forEach(c => c.visible = true); P.state = 'bound'; G.spirit = 100;
   G.cine = { pos: new THREE.Vector3(P.pos.x + 2.2, P.pos.y + 1.7, P.pos.z + 3.4), look: P.pos.clone().setY(P.pos.y + 1.3).add(new THREE.Vector3(0, 0, -4)), snap: true };
   startWave(0); SFX.shout();
   await sleep(1400); toast('“And when he came unto Lehi, the Philistines shouted against him…”<i>JUDGES 15:14 (KJV)</i>', 3200);
@@ -6811,8 +6830,10 @@ function hideRunDialogs() {
 }
 function goTitle() {
   bumpFlow();
+  let _titleAdopted=false; if(_pendingAdoptedLevel&&ORD(_pendingAdoptedLevel)&&isOpen(_pendingAdoptedLevel)&&_pendingAdoptedLevel!==LEVEL){LEVEL=_pendingAdoptedLevel;SAVE.level=LEVEL;_titleAdopted=true;}
+  _pendingAdoptedLevel=null;
   hideRunDialogs(); $('hud').classList.add('hidden'); $('touch').classList.add('hidden');
-  G.cine = null; document.body.classList.remove('cine'); G.phase = 'title'; clearBiomeOverlay(); resetRun(true); MOSES.obj.visible = true; P.obj.visible = true; renderTitle(); show('title');
+  G.cine = null; document.body.classList.remove('cine'); G.phase = 'title'; clearBiomeOverlay(); resetRun(true); if(_titleAdopted){makeHero();setLevelUI();_titleAdopted=false;} MOSES.obj.visible = true; P.obj.visible = true; renderTitle(); show('title');
 }
 // Pause-aware, flow-scoped story timers. sleep/until/after do not advance while
 // paused (or while the tab is hidden, except for the QA bot), and a flow bump

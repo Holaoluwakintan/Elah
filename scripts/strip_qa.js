@@ -7,9 +7,9 @@
 'use strict';
 
 const FORBIDDEN = [
-  /Q\.has\('bot'\)/, /'qaSpeed'/, /'qaRender'/, /'botMenu'/, /window\.__elah/,
-  /params\.get\('online'\)/, /params\.get\('realism'\)/, /params\.get\('dev'\)/,
-  /Q\.get\('l'\)/, /Q\.get\('hd'\)/, /Q\.get\('shotx'\)/,
+  /\.has\(['"]bot['"]\)/, /['"]qaSpeed['"]/, /['"]qaRender['"]/, /['"]botMenu['"]/,
+  /window(?:\.__elah|\[['"]__elah['"]\])/,
+  /\.get\(['"](?:online|realism|dev|l|hd|shotx)['"]\)/,
 ];
 
 function replaceExact(src, from, to, label) {
@@ -30,8 +30,11 @@ function stripGameJs(src) {
   s = replaceExact(s, "const HD = +(Q.get('hd') || 0);", 'const HD = 0;', 'HD');
   s = replaceExact(s, "const LQ = BOT ? Q.get('l') : null, LQO = qaLevel(LQ);",
     'const LQ = null, LQO = qaLevel(LQ); // no direct level jump: strict locking', 'level jump');
-  s = replaceExact(s, "const SHOT_X = Math.max(0.2, +(Q.get('shotx') || 1));",
+  s = replaceExact(s, "const SHOT_X = Math.max(0.2, +(Q.get('shotx') || 1));   // QA only: ?shotx=4 holds each shot 4× longer for screenshots",
     'const SHOT_X = 1;', 'SHOT_X');
+  s = s.split("Q.get('dev')").join('null'); // bot dev jumps inert in public bundle
+  s = replaceExact(s, "const baseUrl = location.origin + location.pathname + (new URLSearchParams(location.search).get('online') === '1' ? '?online=1' : ''); // preserve dev gate only, never QA params",
+    "const baseUrl = location.origin + location.pathname; // public bundle: no dev gate in invite links", 'invite online');
   // window.__elah is one huge multi-line object assignment in source
   // (faceshot/lineup/... methods span several lines). Removing only its
   // first line orphans the rest and the public bundle stops parsing, so
