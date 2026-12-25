@@ -68,9 +68,7 @@ function identityNameKey(value) {
   return String(value || '')
     .split('').map(ch => CONFUSABLES[ch.toLowerCase()] || ch).join('')
     .normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
-    .split('').map(ch => LEET[ch] || ch).join('')
-    .replace(/[^\p{L}\p{N}]+/gu, '')
-    .replace(/(.)\1{2,}/gu, '$1$1');
+    .replace(/[^\p{L}\p{N}]+/gu, ''); // §67 identity: no leet/repeat folding (Ade1 != Adei, Bolaaa != Bolaa)
 }
 function containsBlockedTerm(value) {
   const rawTokens = normalizeForFilter(value).split(' ').filter(Boolean);
@@ -184,12 +182,12 @@ function trimActions(actions, cap = MAX_ACTIONS, now = Date.now()) {
   const n=actions.length, drop=new Set(); let excess=n-cap;
   const keys=a=>[a.targetNameKey&&'n:'+a.targetNameKey,a.targetSessionHash&&'h:'+a.targetSessionHash].filter(Boolean);
   for(let i=0;i<n&&excess>0;i++){const a=actions[i];if(_isSanction(a)&&!_sanctionActive(a,now)){drop.add(i);excess--;}}
-  if(excess>0){const earlier=[];
+  if(excess>0){const earlier=new Set(); // §67 linear + mixed-channel: sharing name OR hash can cancel
     for(let i=0;i<n&&excess>0;i++){const a=actions[i];if(drop.has(i))continue;
       if(a.action==='unmute'||a.action==='unblock'){const kind=a.action.slice(2);
-        const could=earlier.some(prev=>prev.action===kind&&!(prev.targetSessionHash&&a.targetSessionHash&&prev.targetSessionHash!==a.targetSessionHash)&&!(prev.targetNameKey&&a.targetNameKey&&prev.targetNameKey!==a.targetNameKey));
+        const could=keys(a).some(k=>earlier.has(kind+'|'+k));
         if(!could){drop.add(i);excess--;}}
-      else if(_sanctionActive(a,now))earlier.push(a);}}
+      else if(_sanctionActive(a,now))for(const k of keys(a))earlier.add(a.action+'|'+k);}}
   // inert un-actions: a later active sanction exists for each identity key
   if(excess>0){const later=new Set();const inert=[];
     for(let i=n-1;i>=0;i--){const a=actions[i];if(drop.has(i))continue;
@@ -278,7 +276,7 @@ function _validIntent(a) {
   return a && typeof a.id === 'string' && a.id.length >= 1 && a.id.length <= 64 &&
     (a.action === 'hide_score' || a.action === 'restore_score') &&
     typeof a.scoreId === 'string' && a.scoreId.length >= 1 && a.scoreId.length <= 64 &&
-    typeof a.hidden === 'boolean' && Number.isFinite(a.at) &&
+    typeof a.hidden === 'boolean' && a.hidden === (a.action === 'hide_score') && Number.isFinite(a.at) && // §67
     (a.fingerprint === undefined || a.fingerprint === '' || /^[a-f0-9]{64}$/.test(a.fingerprint || '')) &&
     (a.idempotencyKeyHash === undefined || a.idempotencyKeyHash === '' || /^[a-f0-9]{64}$/.test(a.idempotencyKeyHash || ''));
 }
@@ -318,7 +316,7 @@ function _normalizeAction(a) {
   return { id: a.id, action: a.action, targetName, targetNameKey, targetSessionHash,
     minutes, note: typeof a.note === 'string' ? stripSpoof(a.note).slice(0, 240) : '',
     actor: (typeof a.actor === 'string' ? stripSpoof(a.actor).slice(0, 40) : '') || 'local-admin', at: a.at,
-    expiresAt: minutes > 0 && Number.isFinite(a.expiresAt) ? a.expiresAt : (minutes > 0 ? a.at + minutes * 60000 : null) };
+    expiresAt: minutes > 0 ? a.at + minutes * 60000 : null }; // §67 derive expiry, restored value cannot extend
 }
 function _normalizeAudit(a) {
   if (!a || typeof a.action !== 'string' || !Number.isFinite(a.at)) return null;

@@ -510,3 +510,12 @@ test('§64 triage Markdown cannot inject images or links from feedback', () => {
   assert.doesNotMatch(md, /(?<!\\)\]\(https:/);
   assert.match(md, /tracker\.example/);
 });
+
+test('§67 structured S0 never downgraded; save/prose secrets redacted', () => {
+  const mk=(c,s)=>classify(parseReport(`category: ${c} · severity: ${s}\nfeedback: (none written)`));
+  for (const c of ['Crash/freeze','Softlock/stuck','Save/progress'])
+    for (const s of ['Annoying','Minor','Suggestion']) assert.equal(mk(c,s).severity,'S0',`${c}/${s}`);
+  const out=redact('save: eyJfdjoyLCJkb25lIjp7IjEiOnRydWV9fQ== password hunter2 invite: AB12CD token abcdefghij password is wrong');
+  assert.ok(!out.includes('eyJfdjoy')&&!out.includes('hunter2')&&!out.includes('AB12CD')&&!out.includes('abcdefghij'),out);
+  assert.match(out,/password is wrong/);
+});

@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const { excluded, forbiddenInBundle, REALISM_EXCLUDE_PREFIXES, REQUIRED_SHELL_FILES } =
+const { excluded, forbiddenInBundle, REALISM_EXCLUDE_PREFIXES, REQUIRED_SHELL_FILES, planBundleSource } =
   require('../scripts/bundle_exclusions.js');
 const read = (p) => fs.readFileSync(new URL('../' + p, import.meta.url), 'utf8');
 
@@ -108,4 +108,14 @@ test('required shell files all ship in the public bundle (none gated)', () => {
   for (const rel of ['index.html', 'style.css', 'sw.js', 'js/game.js', 'js/pwa.js',
     'vendor/three.module.min.js', 'assets/hero2.glb'])
     assert.ok(REQUIRED_SHELL_FILES.includes(rel), rel);
+});
+
+test('§67 hardlinked outside content refused by planner', t => {
+  const os=require('node:os'), path=require('node:path');
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'elah-hardlink-'));
+  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+  fs.mkdirSync(path.join(dir,'assets')); fs.writeFileSync(path.join(dir,'index.html'),'x');
+  const outside=path.join(dir,'outside.glb'); fs.writeFileSync(outside,'SECRET');
+  try{fs.linkSync(outside,path.join(dir,'assets','alias.glb'));}catch{return;} // fs without hardlinks
+  assert.throws(()=>planBundleSource({root:dir,rootFiles:['index.html'],dirs:['assets'],isExcluded:()=>false}),/hardlinked/);
 });

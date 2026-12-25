@@ -70,6 +70,15 @@ export function redact(text) {
       (m, label, value) => proseSecret(label, value) ? `${label} [redacted]` : m)
     .replace(/\b(invite code|room code)\s+([A-Za-z0-9][A-Za-z0-9._~+\/-]{3,199})/gi,
       (m, label, value) => proseSecret(label, value) ? `${label} [redacted]` : m)
+    // §67 exported saves + bare prose secrets ("password hunter2",
+    // "invite: AB12CD", "token abcdefghij") and long base64 blobs.
+    .replace(/\b(save|export(?:ed)? save|save (?:text|code|data))\s*[:=]\s*\S{8,4000}/gi, '$1: [redacted]')
+    .replace(/\b(password|passwd|pwd|token|api[-_ ]?key|secret|invite)\s*[:=]\s*([A-Za-z0-9][A-Za-z0-9._~+\/-]{2,199})/gi,
+      (m,label,value)=>proseSecret(label,value)?`${label}: [redacted]`:m)
+    .replace(/\b(password|passwd|pwd|token|api[-_ ]?key|secret)\s+([A-Za-z0-9][A-Za-z0-9._~+\/-]{2,199})/gi,
+      (m,label,value)=>proseSecret(label,value)?`${label} [redacted]`:m)
+    .replace(/\b[A-Za-z0-9+\/_-]{32,}={0,2}\b/g, m =>
+      (/[a-z]/.test(m)&&/[A-Z]/.test(m)&&/\d/.test(m))||/==$/.test(m) ? '[blob redacted]' : m)
     // Labelled secrets first: passwords, tokens, API keys, room/invite codes
     // (a room code is an invite credential — handbook §1: never collect codes).
     .replace(/\b(password|passwd|pwd|token|api[-_ ]?key|secret|invite code|room code|code)\s*[:=]\s*\S{1,200}/gi, '$1: [redacted]')
@@ -345,8 +354,8 @@ export function classify(report) {
     // report they say blocks them is at least S1 until scoped, never
     // backlog-polish S2. Crash/save/softlock categories stay S0.
     if (playerSeverity === 'blocks me' && rank[floor] > 1) floor = 'S1';
-    if (playerSeverity === 'annoying' && rank[floor] < 2) floor = 'S2';
-    if (playerSeverity === 'minor' || playerSeverity === 'suggestion') floor = 'S3';
+    if (playerSeverity === 'annoying' && rank[floor] === 1) floor = 'S2'; // §67 structured S0 never downgraded by reporter severity
+    if ((playerSeverity === 'minor' || playerSeverity === 'suggestion') && rank[floor] > 0) floor = 'S3';
     if (playerSeverity === 'blocks me' || rank[floor] < rank[result.severity] ||
         result.category === 'unclassified' || result.category === 'suggestion') {
       if (rank[floor] <= rank[result.severity] || result.category === 'unclassified') {

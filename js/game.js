@@ -274,7 +274,8 @@ function loadSave() {
 let SAVE = loadSave();
 let _persistState='unknown',_persistAsked=false;
 function requestPersistentStorage(){if(_persistAsked)return;_persistAsked=true;try{const st=navigator.storage;if(!st||!st.persist){_persistState='unsupported';return}st.persisted?.().then(p=>{if(p){_persistState='persisted';return}return st.persist().then(ok=>{_persistState=ok?'persisted':'denied'})}).catch(()=>{_persistState='denied'})}catch(e){_persistState='unsupported'}}
-function writeSave() { if (SAVE_READ_ONLY) { storageFailed('save-read-only', new Error('future/corrupt save preserved read-only')); return false; } try { SAVE._v = 2; localStorage.setItem(SAVE_KEY, JSON.stringify(SAVE)); _storageWarned=false; requestPersistentStorage(); return true; } catch (e) { storageFailed('save-storage',e); return false; } }
+let _saveReloadPending=false; // §67 import/restore latch: old in-memory state must not overwrite imported save
+function writeSave() { if (_saveReloadPending) return false; if (SAVE_READ_ONLY) { storageFailed('save-read-only', new Error('future/corrupt save preserved read-only')); return false; } try { SAVE._v = 2; localStorage.setItem(SAVE_KEY, JSON.stringify(SAVE)); _storageWarned=false; requestPersistentStorage(); return true; } catch (e) { storageFailed('save-storage',e); return false; } }
 // Cross-tab: adopt other tabs' save/settings so stale tabs never clobber/resurrect.
 addEventListener('storage',e=>{try{
   if(e.key===null||e.key==='elah-erase-epoch'){location.reload();return;} // clear()/erase-all in another tab: no stale resurrection
@@ -363,7 +364,7 @@ function exportSave() {
       message = tx('settings.saveExportRaw','Unreadable save exported as raw quarantine text. This version cannot restore it.');
     } else {
       body = cls && cls.data ? encodeSaveText(cls.data) : encodeSaveText(SAVE);
-      filename = `elah-save-${localDate}-L${exportData.level||1}-${done}of36.txt`;
+      filename = `elah-save-${localDate}-L${(typeof NUM==='function'&&NUM(exportData.level||1))||exportData.level||1}-${done}of36.txt`;
       message = '✅ '+tx('settings.saveExported','Save exported! Keep elah-warrior-save.txt safe.').replace('elah-warrior-save.txt',filename);
     }
     const blob = new Blob([body], { type: 'text/plain' });
@@ -435,7 +436,7 @@ async function importSaveText(text) { await ensureI18n();
     if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('Invalid save');
     const plan=planImport(data,SAVE,LEVEL_ORDER.map(l=>l.run));
     if(!plan.ok)throw new Error(plan.reason==='version'?'That save is from a newer version of ELAH':'That is not an ELAH save');
-    const fmt=x=>`${x.doneCount}/36 chapters · level ${x.level} · ${x.coins} coins · ${x.armour} armour · ${x.upgrades} upgrades · wave ${x.highWave}`;
+    const fmt=x=>`${x.doneCount}/36 chapters · level ${(typeof NUM==='function'&&NUM(x.level))||x.level} · ${x.coins} coins · ${x.armour} armour · ${x.upgrades} upgrades · wave ${x.highWave}`;
     const warning=(plan.downgrade?tx('settings.importDowngradeWarning',' Warning: the imported save has less progress than your current save.'):'')+(SAVE_READ_ONLY?tx('settings.importReadOnlyWarning',' Warning: your current save is read-only, so the backup copy cannot be restored in this version. Export it first if you may need it.'):'');
     const rawBefore=(()=>{try{return localStorage.getItem(SAVE_KEY);}catch(e){return null;}})();
     if (!(await confirmDialog({titleKey:'settings.importSave',titleFallback:'IMPORT',textKey:'settings.importSummaryConfirm',textFallback:`Current: ${fmt(plan.currentSummary)}. Imported: ${fmt(plan.summary)}.${warning} Importing replaces your current progress on this device. Continue?`,textParams:{current:fmt(plan.currentSummary),incoming:fmt(plan.summary),warning},okKey:'settings.importSave',okFallback:'IMPORT'}))) { toastText(tx('settings.importCancelled','Import cancelled — progress unchanged'), 3000); return false; }
@@ -443,8 +444,8 @@ async function importSaveText(text) { await ensureI18n();
     if(rawAfter!==rawBefore){toastText('❌ '+tx('settings.restoreFailed','Restore failed — your current progress was kept unchanged.'),5000);return false;}
     const next=plan.save;
     if (!replaceSaveTransaction(next)) { toastText('❌ '+tx('settings.restoreFailed','Restore failed — your current progress was kept unchanged.'), 5000); return false; }
-    toastText('✅ '+tx('settings.saveImported','Save imported! Reloading…'), 2000);
-    setTimeout(() => location.reload(), 2200);
+    _saveReloadPending=true; clearGameplayInput(); toastText('✅ '+tx('settings.saveImported','Save imported! Reloading…'), 2000);
+    setTimeout(() => location.reload(), 900);
     return true;
   } catch (e) { toastText(tx('toast.importFailed','❌ Import failed: '+e.message,{error:e.message}), 4000); return false; }
 }
@@ -531,8 +532,8 @@ async function restorePreserved(entry) {
     if (typeof announceSrText === 'function') announceSrText(tx('settings.restoreFailed', 'Restore failed — your current progress was kept unchanged.'), true);
     renderRecovery(); return;
   }
-  toastText('✅ ' + tx('settings.restoreDone', 'Save restored! Reloading…'), 2000);
-  setTimeout(() => location.reload(), 2200);
+  _saveReloadPending=true; clearGameplayInput(); toastText('✅ ' + tx('settings.restoreDone', 'Save restored! Reloading…'), 2000);
+  setTimeout(() => location.reload(), 900);
 }
 function exportPreserved(entry) {
   let raw = entry.raw; try { raw = localStorage.getItem(entry.key) ?? raw; } catch (e) {}
@@ -3297,6 +3298,7 @@ function setupInput() {
   addEventListener('blur', resetTouch);
   document.addEventListener('visibilitychange', () => { if (document.hidden) resetTouch(); });
   addEventListener('keydown', (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey) { IN.keys[e.code]=false; return; } // §67 browser shortcuts are not gameplay
     if (isTypingTarget(e)) return; // typing a name/chat/room code must not attack/dodge/pause
     if (!_graphicsLost && G.skipStory && (e.code === 'Space' || e.code === 'Enter' || e.code === 'Escape') && !(typeof anyDialogOpen === 'function' && anyDialogOpen())) { _suppressedKeys.add(e.code); G.skipStory(); e.preventDefault(); return; }
     // Dialog owns keyboard: Enter/Space activate buttons, never attack.
@@ -3692,6 +3694,20 @@ function focusFirstIn(root) {
   focusVisible(target);
   return target;
 }
+// §67 modal inert: topmost dialog only; everything else top-level inert
+// (toast/sr live regions stay live). Restores prior inert on change.
+let _inertSaved=null;
+function syncDialogInert(){
+  const top=typeof topDialogEl==='function'?topDialogEl():null;
+  if(_inertSaved){for(const [el,v] of _inertSaved)el.inert=v;_inertSaved=null;}
+  if(!top)return;
+  _inertSaved=new Map();
+  for(const el of document.body.children){
+    if(el===top||el.contains(top)||top.contains(el))continue;
+    if(['toast','sr-announce','sr-alert','sound-caption'].includes(el.id))continue;
+    _inertSaved.set(el,!!el.inert); el.inert=true;
+  }
+}
 function show(id, on = true) {
   const el = $(id); if (!el) return;
   const was = el.classList.contains('show');
@@ -3705,11 +3721,11 @@ function show(id, on = true) {
   if (!DIALOG_IDS.includes(id)) return;
   if (on && !was) {
     if (!_dialogStack.includes(id)) _dialogStack.push(id);
-    clearGameplayInput();
+    clearGameplayInput(); syncDialogInert();
     _focusReturn[id] = document.activeElement && document.activeElement !== document.body ? document.activeElement : null;
     focusFirstIn(el);
   } else if (!on && was) {
-    const si = _dialogStack.indexOf(id); if (si >= 0) _dialogStack.splice(si, 1);
+    const si = _dialogStack.indexOf(id); if (si >= 0) _dialogStack.splice(si, 1); syncDialogInert();
     const back = _focusReturn[id];
     delete _focusReturn[id];
     const top = topDialogEl();
@@ -3738,7 +3754,7 @@ function openHiddenDialog(id) {
   el.classList.remove('hidden');
   if (!was) {
     if (!_dialogStack.includes(id)) _dialogStack.push(id);
-    clearGameplayInput();
+    clearGameplayInput(); syncDialogInert();
     _focusReturn[id] = document.activeElement && document.activeElement !== document.body ? document.activeElement : null;
     focusFirstIn(el);
   }
@@ -3748,7 +3764,7 @@ function closeHiddenDialog(id, restore = true) {
   const was = !el.classList.contains('hidden');
   const hadFocus = el.contains(document.activeElement);
   el.classList.add('hidden');
-  const si = _dialogStack.indexOf(id); if (si >= 0) _dialogStack.splice(si, 1);
+  const si = _dialogStack.indexOf(id); if (si >= 0) _dialogStack.splice(si, 1); syncDialogInert();
   const back = _focusReturn[id];
   delete _focusReturn[id];
   if (!was || !restore || !hadFocus) return;
@@ -4042,7 +4058,7 @@ function updatePlayer(dt) {
   if (dt > 0) (p.mv || (p.mv = new THREE.Vector3())).set((p.pos.x - ox) / dt, 0, (p.pos.z - oz) / dt);
   // body collision with enemies
   for (const e of targets()) { const dx = p.pos.x - e.pos.x, dz = p.pos.z - e.pos.z, d = Math.hypot(dx, dz), r = 0.55 + (e.radius || 0.4); if (d < r && d > 0.001) { p.pos.x += dx / d * (r - d) * 0.6; p.pos.z += dz / d * (r - d) * 0.6; } }
-  clampArena(p.pos, 0.5); ground(p); // body push must not shove the player through the den wall
+  clampArena(p.pos, 0.5); collide(p.pos, 0.35); clampArena(p.pos, 0.5); ground(p); // §67 body push must not shove player through cover
   if (p.stoneInHand) p.stoneInHand.visible = p.slingCd <= 0 || p.state === 'sling' && !p.released;
   if (G.jawItem) { const J = G.jawItem; J.t += dt; J.gl.material.opacity = 0.55 + 0.4 * Math.sin(J.t * 6); if (Math.hypot(p.pos.x - J.m.position.x, p.pos.z - J.m.position.z) < 1.2 && G.phase === 'play' && !p.bound) pickJaw(); }
   p.update(dt);
@@ -4188,10 +4204,10 @@ function spiritBenaiahSeize() {
   flashAt(P.pos.clone().setY(P.pos.y + 1.2), 6, 0.4, 0xff9a40);
   dmgText(P.headPos(new THREE.Vector3()), 'SPEAR SEIZE', 'crit'); SFX.spirit(); SFX.clang();
   let best = null, bd = 10; const all = targets();
-  for (const e of all) { if (!e.alive || !e.obj.visible) continue; const d = Math.hypot(e.pos.x - P.pos.x, e.pos.z - P.pos.z); if (d < bd) { bd = d; best = e; } }
+  for (const e of all) { if (!e.alive || !e.obj.visible || meleeBlocked(P,e)) continue; const d = Math.hypot(e.pos.x - P.pos.x, e.pos.z - P.pos.z); if (d < bd) { bd = d; best = e; } } // §67 seize needs line of sight
   if (best) {
     const dmg = st.staff * 3.0; const dir = new THREE.Vector3(best.pos.x - P.pos.x, 0, best.pos.z - P.pos.z).normalize();
-    P.pos.x = best.pos.x - dir.x * 1.5; P.pos.z = best.pos.z - dir.z * 1.5; P.yaw = Math.atan2(dir.x, dir.z);
+    P.pos.x = best.pos.x - dir.x * 1.5; P.pos.z = best.pos.z - dir.z * 1.5; collide(P.pos,0.35); clampArena(P.pos,0.5); ground(P); P.yaw = Math.atan2(dir.x, dir.z);
     hurtEnemy(best, dmg, dir, 'spirit', true); flashAt(best.pos.clone().setY(best.pos.y + 1.0), 4, 0.3, 0xff9a40);
     if (best.shieldHp > 0) breakShield(best);
     if (best.alive && !best.isBoss) { best.state = 'hit'; best.st = 0; best.stun = 2.0; best.play('Hit_Chest', { loop: false, restart: true, ts: 0.7 }); }
@@ -4310,7 +4326,7 @@ function spawnEnemy(kind, x, z, delay = 0) {
   if (LM) { const S = STORY_L4.lionman; e.maxHp = e.hp = S.hp; e.dmg = S.dmg; e.speed = S.speed; e.lionman = true; e.radius = 0.5; }
   if (kind === 'shield') e.shieldHp = 3;
   if (LEVEL === 6 && G.horde) { e.maxHp = e.hp = e.maxHp * STORY_L6.horde.hp; }
-  e.radius = 0.4; e.atkCd = 1 + Math.random() * 1.5; e.state = 'spawn'; e.st = -delay; e.obj.visible = delay <= 0; e.bar = makeBar(LM ? 1.1 : 0.8, { captain: 0xe0a030, shield: 0x6a9ae8, lionman: 0xff7a20 }[kind] || 0xd8392a);
+  e.radius = LM ? 0.5 : 0.4; e.atkCd = 1 + Math.random() * 1.5; e.state = 'spawn'; e.st = -delay; e.obj.visible = delay <= 0; e.bar = makeBar(LM ? 1.1 : 0.8, { captain: 0xe0a030, shield: 0x6a9ae8, lionman: 0xff7a20 }[kind] || 0xd8392a);
   e.strafe = Math.random() < 0.5 ? 1 : -1; e.play('Walk_Loop', { ts: 0.9 });
   e.tell=new THREE.Mesh(tellGeo(kind==='archer'?1:0),new THREE.MeshBasicMaterial({color:kind==='archer'?0xffb03a:0xff3a22,transparent:true,opacity:0,depthWrite:false,side:THREE.DoubleSide}));e.tell.position.y=0.06;e.obj.add(e.tell);
   G.enemies.push(e); return e;
@@ -4358,7 +4374,7 @@ function hurtEnemy(e, dmg, dir, src, crit = false, from = P) {
 }
 function killEnemy(e, opts = {}) {
   if(!e||!e.alive)return;
-  const wasGrowthBoss=!!e.growthBoss; e.alive = false; if(wasGrowthBoss){G.growthBossRef=null;$('boss-wrap').classList.add('hidden');for(const o of G.enemies)if(o!==e&&o.alive){o.state='flee';o.fleeing=true;o.fleeX=o.pos.x*0.6;o.fleeZ=Math.max(ARENA.z0-16,o.pos.z-30);o.fleeT=0;o.st=0;releaseAttackToken(o);}toastText(tx('toast.championFalls','The champion falls — his host routs!'),2600);LOG('growth_boss_rout',{level:LEVEL});} e.state = 'dead'; e.st = 0;
+  const wasGrowthBoss=!!e.growthBoss; e.alive = false; e.stagger = 0; if(wasGrowthBoss){G.growthBossRef=null;$('boss-wrap').classList.add('hidden');for(const o of G.enemies)if(o!==e&&o.alive){o.state='flee';o.fleeing=true;o.fleeX=o.pos.x*0.6;o.fleeZ=Math.max(ARENA.z0-16,o.pos.z-30);o.fleeT=0;o.st=0;releaseAttackToken(o);}toastText(tx('toast.championFalls','The champion falls — his host routs!'),2600);LOG('growth_boss_rout',{level:LEVEL});} e.state = 'dead'; e.st = 0;
   // Server deaths reconcile the corpse only: kills/spirit/covenant/
   // relic/spoils are server-owned in co-op, never local economy.
   if (!opts.server) { G.kills++; cvOnKill(e); gainSpirit(10); if (WORLD === 'lehi') onLehiKill(e); }
@@ -5344,7 +5360,7 @@ function waveCleared() {
   // spoils are still ageing (t <= 6), and a length check then softlocks
   // the level forever with every enemy dead (Mighty Men wave 2, reproduced
   // 2026-12-22: 28 kills, 0 enemies, spoils collected, no wave_clear).
-  return (G.waveSpawned || 0) > 0 && G.enemies.every(e => !e.alive) && spoils.every(s => !s.live || s.t > 6) && captivesLeft() === 0;
+  return (G.waveSpawned || 0) > 0 && G.enemies.every(e => !e.alive && (e.state !== 'dead' || e.dropped || e.escaped || e.gone)) && spoils.every(s => !s.live || s.t > 6) && captivesLeft() === 0; // §67 wait undropped corpses
 }
 async function flow() {
   G.t0 = now(); G.phase = 'cine'; G.seq = 0;
@@ -5483,7 +5499,7 @@ function winGame() {
   const FEAT_BY_RUN = { 1:'goliath', 4:'lion_snow', 5:'kishon_flood', 6:'barley_stand', 7:'jericho_shofar', 8:'gideon_torch', 9:'daniel_den', 10:'carmel_fire', 11:'hezekiah_angel', 12:'jonah_deep' };
   if (FEAT_BY_RUN[LEVEL]) unlockFeat(FEAT_BY_RUN[LEVEL]);
   if (LEVEL === 2 && G.kills >= 30) unlockFeat('lehi_heaps');
-  SAVE.done[LEVEL] = true; const NX = NEXT_RUN(LEVEL); if (NX) SAVE.open[ORD(NX).key] = true; SAVE.unlocked = Math.max(SAVE.unlocked, LEVEL + 1); saveProgress(); clearEconomyCheckpoint();
+  SAVE.done[LEVEL] = true; const NX = NEXT_RUN(LEVEL); if (NX) SAVE.open[ORD(NX).key] = true; SAVE.unlocked = Math.max(SAVE.unlocked, Math.min(37, NUM(LEVEL) + 1)); saveProgress(); clearEconomyCheckpoint(); // §67 display count
   const t = Math.round(G.activeSeconds > 0 ? G.activeSeconds : now() - G.t0), ups = UPG.reduce((s, u) => s + G.up[u.k], 0);
   if(!SAVE.growth) SAVE=normalizeSave(SAVE); const stars=masteryStars({done:true,seconds:t,kills:G.kills,deaths:G.deaths||0}); SAVE.growth.mastery[LEVEL]=Math.max(SAVE.growth.mastery[LEVEL]||0,stars); trackGrowth('chapter_clear',{level:LEVEL,seconds:t,kills:G.kills,stars}); writeSave();
   $('wstats').innerHTML = `<span>${tx('win.time','Time')} <b>${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}</b></span><span>${LEVEL >= 3 ? tx('win.enemies','Enemies') : tx('win.philistines','Philistines')} <b>${G.kills}</b></span>${LEVEL === 3 ? `<span>${tx('win.captivesFreed','Captives freed')} <b>${(G.captives || []).filter(c => c.freed).length}</b></span>` : ''}${LEVEL === 1 && ESC ? `<span>${tx('win.caught','Caught')} <b>${ESC.caught}×</b></span>` : ''}<span>${tx('win.upgrades','Upgrades')} <b>${ups}</b></span><span>${tx('win.mastery','Mastery')} <b>${'★'.repeat(stars)}${'☆'.repeat(3-stars)}</b></span>`;
@@ -6552,7 +6568,7 @@ function launchChariot(c, mud) {
   // a straight run across the field, warned by a red lane on the ground first
   const S = STORY_L5.chariots, side = Math.random() < 0.5 ? -1 : 1, z0 = THREE.MathUtils.clamp(P.pos.z - 1.5 - Math.random() * 5, ARENA.z0 + 3, ARENA.z1 - 3), z1 = THREE.MathUtils.clamp(P.pos.z - 1 - Math.random() * 4, ARENA.z0 + 3, ARENA.z1 - 3);
   c.a = new THREE.Vector3(side * 38, 0, z0); c.b = new THREE.Vector3(-side * 38, 0, z1); c.dir = c.b.clone().sub(c.a).normalize(); c.len = c.a.distanceTo(c.b);
-  c.pos.copy(c.a); c.pos.y = hgt(c.a.x, c.a.z); c.yaw = Math.atan2(c.dir.x, c.dir.z); c.d = 0; c.state = 'warn'; c.st = 0; c.hitP = false; c.mud = !!mud; c.obj.visible = true; c.driver.obj.visible = true; c.stuckAt = mud ? c.len * (0.42 + Math.random() * 0.16) : 1e9;
+  c.pos.copy(c.a); c.pos.y = hgt(c.a.x, c.a.z); c.yaw = Math.atan2(c.dir.x, c.dir.z); c.d = 0; c.state = 'warn'; c.st = 0; c.hitP = false; for (const a of ALLIES) if (a.chHit === c) a.chHit = null; c.mud = !!mud; c.obj.visible = true; c.driver.obj.visible = true; c.stuckAt = mud ? c.len * (0.42 + Math.random() * 0.16) : 1e9;
   if (!c.lane) c.lane = laneMesh(); const mid = c.a.clone().lerp(c.b, 0.5); c.lane.position.set(mid.x, hgt(mid.x, mid.z) + 0.08, mid.z); c.lane.rotation.y = c.yaw; c.lane.scale.set(2.4, 1, c.len); c.lane.visible = true;
   SFX.horn(); LOG('chariot', { mud: !!mud });
 }
@@ -6565,7 +6581,7 @@ function updateChariots(dt) {
       const v = c.mud ? S.mudSpeed : S.speed; c.spd = v; c.d += v * dt; c.pos.copy(c.a).addScaledVector(c.dir, c.d); c.pos.y = hgt(c.pos.x, c.pos.z); c.lane.material.opacity = Math.max(0, c.lane.material.opacity - dt * 0.6);
       if (G.phase === 'play' && !c.hitP && P.state !== 'dead') { const rel = P.pos.clone().sub(c.pos); const along = rel.dot(c.dir), lat = Math.abs(rel.x * c.dir.z - rel.z * c.dir.x); if (along > -0.8 && along < 3.2 && lat < 1.25) { c.hitP = true; damagePlayer(S.dmg, c.pos); P.vel.addScaledVector(new THREE.Vector3(-c.dir.z, 0, c.dir.x).multiplyScalar(Math.sign(rel.x * -c.dir.z + rel.z * c.dir.x) || 1), 9); shake(0.5); } }
       for (const a of ALLIES) if (!a.down) { const rel = a.pos.clone().sub(c.pos); const along = rel.dot(c.dir), lat = Math.abs(rel.x * c.dir.z - rel.z * c.dir.x); if (along > -0.8 && along < 3.2 && lat < 1.2 && !a.chHit) { a.chHit = c; hurtAlly(a, S.dmg * 0.7, c.pos); } }
-      if (c.d >= c.stuckAt) { c.state = 'stuck'; c.st = 0; c.spd = 0; c.lane.visible = false; c.driver.obj.visible = false; const e = spawnEnemy('captain', c.pos.x + c.dir.z * 1.6, c.pos.z - c.dir.x * 1.6, 0); e.fromChariot = c; c.foe = e; SFX.slam(); puff(c.pos.clone().setY(c.pos.y + 0.4), 3, 1.4, new THREE.Vector3(0, 0.8, 0), 0x4a3a2a); toast('<b>The chariot sinks in the mud!</b> Its driver leaps down.', 2000); LOG('chariot_stuck'); }
+      if (c.d >= c.stuckAt) { for (const a of ALLIES) if (a.chHit === c) a.chHit = null; c.state = 'stuck'; c.st = 0; c.spd = 0; c.lane.visible = false; c.driver.obj.visible = false; const e = spawnEnemy('captain', c.pos.x + c.dir.z * 1.6, c.pos.z - c.dir.x * 1.6, 0); e.fromChariot = c; c.foe = e; SFX.slam(); puff(c.pos.clone().setY(c.pos.y + 0.4), 3, 1.4, new THREE.Vector3(0, 0.8, 0), 0x4a3a2a); toast('<b>The chariot sinks in the mud!</b> Its driver leaps down.', 2000); LOG('chariot_stuck'); }
       if (c.d >= c.len) { c.state = 'wait'; c.st = 0; c.obj.visible = false; c.lane.visible = false; for (const a of ALLIES) if (a.chHit === c) a.chHit = null; }
     } else if (c.state === 'stuck') { c.root.rotation.z = Math.min(0.18, c.st * 0.2); c.pos.y = hgt(c.pos.x, c.pos.z) - Math.min(0.35, c.st * 0.1); }
     else if (c.state === 'swept') { c.pos.x += dt * 7; c.pos.y -= dt * 0.25; c.root.rotation.z += dt * 0.6; }
@@ -7273,7 +7289,7 @@ function updateHud() {
       bossBadge.textContent = LEVEL === 1 ? tx('boss.vulnerableSling','✨ VULNERABLE · SLING TO FOREHEAD!') : tx('boss.vulnerable','✨ VULNERABLE · STRIKE NOW!');
       bossBadge.className = 'boss-badge vuln';
     } else if (b.phase2 || (b.hp / b.maxHp) <= 0.35) {
-      bossBadge.textContent = tx('boss.phaseEnraged',`⚡ PHASE 2 · ENRAGED [${bHp}/${b.maxHp}]`,{hp:bHp,max:b.maxHp});
+      const _bp=b._phaseShown||(b.phase2?2:1); bossBadge.textContent = _bp>=3 ? tx('boss.phaseFinal',`⚡ PHASE 3 · FINAL FURY [${bHp}/${b.maxHp}]`,{hp:bHp,max:b.maxHp}) : tx('boss.phaseEnraged',`⚡ PHASE 2 · ENRAGED [${bHp}/${b.maxHp}]`,{hp:bHp,max:b.maxHp}); // §67
       bossBadge.className = 'boss-badge enraged';
     } else {
       bossBadge.textContent = tx('boss.phaseArmoured',`👑 PHASE 1 · ARMOURED [${bHp}/${b.maxHp}]`,{hp:bHp,max:b.maxHp});
@@ -8480,7 +8496,7 @@ if (backSentinelEnabled()) {
     _backSentinelArmed = false; // this Back consumed the sentinel
     const top = typeof topDialogEl === 'function' ? topDialogEl() : null;
     const inGame = ['play','adullam','cine','upgrade','won','lost'].includes(G.phase) || G.paused || top;
-    if (!inGame) return; // title/menu: Back exits normally; startLevel/enterAdullam re-arm (§59)
+    if (!inGame) { const t=$('title'); if (t && t.classList.contains('show')) { armBackSentinel(); $('btn-back')?.click(); } return; } // §67 level-select Back returns to menu; main menu exits
     armBackSentinel();
     if (top) {
       const close = { settings: (typeof settingsSetup !== 'undefined' && settingsSetup) ? null : 'set-done', 'feats-modal': 'feats-close', 'liveops-modal': 'lo-close', paused: 'btn-resume', 'lb-modal': 'lb-close', 'mp-modal': 'mp-btn-close', 'confirm-dialog': 'confirm-cancel' }[top.id];
@@ -9778,7 +9794,7 @@ async function carmelChariotSprintSeq() {
   if (CARMEL.rain) CARMEL.rain.visible = false;
 
   SFX.win();
-  SAVE.done[10] = true; SAVE.unlocked = Math.max(SAVE.unlocked, 10); writeSave();
+  SAVE.done[10] = true; SAVE.unlocked = Math.max(SAVE.unlocked, Math.min(37, NUM(10) + 1)); writeSave();
   await card(STORY_L10.end);
   winGame();
 }
@@ -10064,7 +10080,7 @@ async function jonahSanctuarySeq() {
   clearDead();
 
   SFX.win();
-  SAVE.done[12] = true; SAVE.unlocked = Math.max(SAVE.unlocked, 12); writeSave();
+  SAVE.done[12] = true; SAVE.unlocked = Math.max(SAVE.unlocked, Math.min(37, NUM(12) + 1)); writeSave();
   await card(STORY_L12.end);
   winGame();
 }
@@ -10332,7 +10348,7 @@ async function hezekiahAngelMidnightSeq() {
 
   cineClear(); document.body.classList.remove('cine');
   SFX.win();
-  SAVE.done[11] = true; SAVE.unlocked = Math.max(SAVE.unlocked, 11); writeSave();
+  SAVE.done[11] = true; SAVE.unlocked = Math.max(SAVE.unlocked, Math.min(37, NUM(11) + 1)); writeSave();
   await card(STORY_L11.end);
   winGame();
 }

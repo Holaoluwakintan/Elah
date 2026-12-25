@@ -90,6 +90,7 @@ class RateLimiter {
       b = { count: 0, resetAt: t + windowMs };
       this.buckets.set(key, b);
     }
+    if (this.buckets.get(key) === b) { this.buckets.delete(key); this.buckets.set(key, b); } // §67 LRU: active bucket not evicted first
     b.count += 1;
     const ok = b.count <= limit;
     return { ok, retryAfterSec: Math.max(1, Math.ceil((b.resetAt - t) / 1000)), remaining: Math.max(0, limit - b.count) };

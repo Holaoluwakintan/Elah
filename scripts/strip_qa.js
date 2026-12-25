@@ -15,6 +15,12 @@ const FORBIDDEN = [
   /['"]qaSpeed['"]/, /['"]qaRender['"]/, /['"]botMenu['"]/,
   /window(?:\.__elah|\[['"]__elah['"]\])/,
   /(?:location|document\.location|window\.location)\.search\s*(?:\.|\[)/,
+  // §67 alternate spellings
+  /\blocation\s*(?:\.href\s*\.\s*(?:includes|indexOf|match|search)|\[\s*['"](?:search|href)['"]\s*\])/, // §67 probing, not navigation
+  /\bdocument\.URL\b/,
+  /\.(?:get|has)\s*\[|\[\s*['"](?:get|has)['"]\s*\]\s*\(/,
+  /['"](?:bo|onli|real|de|qaSpe|qaRen|botMe)['"]\s*\+/,
+  /(?:globalThis|self|window)\s*(?:\.__elah|\[\s*['"]__elah['"]\s*\])/,
 ];
 const QUERY_ALLOWLIST = new Set(['js/game.js', 'js/features.js']);
 

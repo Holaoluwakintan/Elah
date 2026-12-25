@@ -6,6 +6,25 @@ every store upload and never decreases. The service-worker cache name
 embeds the version so PWA updates cannot be trapped on a stale build.
 
 ## 2.0.0 — unreleased (roadmap Phases 0–10 + growth build, 2026-12-23)
+- Audit batch §67 (2026-12-25): last-enemy spoils can no longer be
+  lost to corpse cleanup (stagger cleared on death, wave-clear waits
+  undropped corpses); body separation re-resolves cover collision so
+  enemies cannot push the player through walls; prison/den/cell bars
+  sit exactly on their collider rows; Benaiah seize needs line of
+  sight; stuck chariots no longer immunise allies; lionman radius
+  honoured. Modal dialogs make underlying surfaces inert; import/
+  restore latches save writes until reload; installed-app Back from
+  Level Select returns to Menu; decorative summaries are no longer
+  live regions; SAVE.unlocked is a display count; browser modifier
+  shortcuts are not gameplay; boss badge shows phase 3 (1 i18n key,
+  769 total, Yorùbá DRAFT). Beta triage keeps structured crash/
+  softlock/save at S0 and redacts exported saves/prose secrets.
+  Builders refuse hardlinked source files; trimActions mixed-channel
+  cancellation is linear and cannot resurrect sanctions; sanction
+  identity no longer folds leet/repeats; restored expiry is derived
+  from minutes; moderation UI requires explicit minutes and shows
+  resolution; rate limiter evicts LRU; QA-strip rejects more
+  spellings. Online remains hidden/disabled.
 - Audit batch §66 (2026-12-25): graphics/boot recovery is now a true
   modal alertdialog — focus trapped to Reload/Copy, underlying UI
   inert, Escape/gamepad/Back cannot resume the battle unseen, and the

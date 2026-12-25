@@ -1916,3 +1916,47 @@ code, not a public-online launch.
   refs, P0-6, Android/signing/store, Yorùbá native review, human/
   device/SR/balance, history, online launch. Online hidden/disabled;
   nothing merged, deployed, signed, submitted, spent or contacted.
+
+### §67 — audit batch: spoils/cover/bars/seize, dialog inert/import latch, triage/moderation/builders (2026-12-25)
+- Gameplay/environment: stagger cleared on death and waveCleared waits
+  undropped corpses, so last-enemy spoils survive cleanup in Book I and
+  endless; player body separation re-applies collide() so enemies cannot
+  push the player through walls/pillars/rails; prison/den/cell visual bars
+  generated exactly on collider rows (x=±14, full z extent); Benaiah seize
+  requires line of sight and collision-resolves its destination; chariot
+  ally hit markers clear on stuck/launch so a mud-stuck chariot cannot
+  immunise an ally; lionman radius 0.5 honoured.
+- Client/accessibility/save/beta: modal dialogs (show + hidden) make all
+  other top-level surfaces inert except toast/SR live regions, restoring
+  prior inert state per stack change; import/restore latches writeSave
+  until the reload so old in-memory economy cannot overwrite the imported
+  save; installed-app Back from Level Select returns to Menu (main menu
+  still exits); next-goal/growth/beta summaries are no longer aria-live;
+  SAVE.unlocked stores display count (NUM+1) and import/export labels use
+  display chapter; Ctrl/Meta/Alt shortcuts ignored for gameplay; boss
+  badge shows PHASE 3 (1 new i18n key, 769 total, Yorùbá DRAFT). Beta
+  triage: structured crash/softlock/save stays S0 regardless of reporter
+  severity; redaction covers exported-save blobs, bare prose secrets and
+  long base64.
+- Hidden-online server/builders: bundle planner refuses hardlinked source
+  files (outside/excluded content cannot alias in); trimActions inert
+  un-action phase is linear (indexed) and mixed-channel correct (sharing
+  name OR hash can cancel), so trimming cannot resurrect a cancelled
+  sanction; identityNameKey drops leet/repeat folding (Ade1≠Adei);
+  restored action expiry derived from at+minutes, mismatched score
+  intents dropped; moderation dev UI requires explicit minutes (confirm
+  for permanent) and renders resolution/resolvedAt; rate limiter is LRU
+  so key flooding cannot evict an active victim bucket first; QA-strip
+  rejects location.href probing, document.URL, bracketed get/has,
+  concatenated keys and globalThis.__elah.
+- Deferred (named): SW precache self-heal + boot watchdog, shrine dead-pick
+  warning, endless enclosed spawn depth, camera collider boom, Jonah
+  zero-damage sling intent, erase-all cache scope, beta draft clear
+  confirm/tombstone, PWA banner focus/overlap, remaining English surfaces
+  in Yorùbá mode, bundle --check read caps, subpath/hosting, Adullam arena
+  override, static compression precompute.
+- Still delight/human: hosting/multi-instance, character commission/refs
+  and Deborah interpretation, P0-6, Android/signing/store, Yorùbá native
+  review, human/device/SR/balance, history, online launch. Online
+  hidden/disabled; nothing merged, deployed, signed, submitted, spent or
+  contacted. Evidence bot/headless/synthetic only.

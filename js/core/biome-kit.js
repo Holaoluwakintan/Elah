@@ -25,6 +25,7 @@ export function buildBiomeKit(THREE, ch, opts = {}) {
     im.instanceMatrix.needsUpdate = true; im.castShadow = !low; im.receiveShadow = true; g.add(im); return im;
   };
   const ring = (n, rad, zc, jitter = 3) => Array.from({ length: n }, (_, i) => { const a = (i / n) * Math.PI * 1.7 - Math.PI * 0.85; return { x: Math.sin(a) * rad + (r() - 0.5) * jitter, z: zc - Math.cos(a) * rad * 0.55 + (r() - 0.5) * jitter, ry: r() * 6.28, s: 0.8 + r() * 0.7 }; });
+  const sideBars=(x,zTop,zBot,step)=>{const out=[];for(const sx of[-x,x])for(let z=zTop;z>=zBot;z-=step)out.push({x:sx,z,ry:0});return out;}; // §67 bars on collider lines
   const sides = (n, x0, z0, dz) => Array.from({ length: n }, (_, i) => ({ x: (i % 2 ? 1 : -1) * (x0 + r() * 4), z: z0 - Math.floor(i / 2) * dz, ry: r() * 6.28, s: 0.85 + r() * 0.6 }));
   const N = low ? 0.55 : 1, cnt = n => Math.max(3, Math.round(n * N));
 
@@ -77,7 +78,7 @@ export function buildBiomeKit(THREE, ch, opts = {}) {
   }
   if (terrain === 'prison' || terrain === 'den') {
     inst(new THREE.BoxGeometry(0.16, 4.6, 0.16), mat(0x3c4048, { metal: 0.7, rough: 0.45 }),
-      [...sides(cnt(30), 13.5, 11, 1.5), ...Array.from({ length: cnt(16) }, (_, i) => ({ x: -12 + i * 1.6, z: -24, ry: 0 }))].map(p => ({ ...p, y: 2.3 })));
+      [...sideBars(14,12,-24,low?1.6:0.8), ...Array.from({ length: 33 }, (_, i) => ({ x: -12.8 + i * 0.8, z: -24, ry: 0 }))].map(p => ({ ...p, y: 2.3 })));
     rowColliders(-12.8, -24, 12.8, -24, 0.8, 0.35, 4.6); rowColliders(-14, 12, -14, -24, 0.8, 0.35, 4.6); rowColliders(14, 12, 14, -24, 0.8, 0.35, 4.6);
     const rim = flat(new THREE.TorusGeometry(10.5, 0.42, 7, low ? 28 : 44).rotateX(Math.PI / 2), darkMat, 0, -6, 0.28);
     rim.scale.z = 0.82;
@@ -188,7 +189,7 @@ export function buildBiomeKit(THREE, ch, opts = {}) {
     walls: () => P.wall(),
     ship: () => { const hull = add(new THREE.Mesh(new THREE.CylinderGeometry(2.2, 1.1, 8.5, 8, 1, false, 0, Math.PI), M.wood), -15, -18, 1.4, 2); hull.rotation.z = Math.PI / 2; add(new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.16, 7.5, 6), M.wood), -15, -18, 5); const sail = add(new THREE.Mesh(new THREE.PlaneGeometry(4.4, 4.8), mat(0xe8dcc0, { double: true })), -15, -17.7, 5.6); animated.bob.push(sail); },
     rain: () => {},
-    cells: () => { inst(new THREE.BoxGeometry(0.14, 4.4, 0.14), mat(0x3c4048, { metal: 0.7, rough: 0.45 }), sides(cnt(36), 13, 10, 1.15).map(p => ({ ...p, y: 2.2 }))); rowColliders(-14,11,-14,-24,0.8,0.35,4.4); rowColliders(14,11,14,-24,0.8,0.35,4.4); },
+    cells: () => { inst(new THREE.BoxGeometry(0.14, 4.4, 0.14), mat(0x3c4048, { metal: 0.7, rough: 0.45 }), sideBars(14,11,-24,low?1.6:0.8).map(p => ({ ...p, y: 2.2 }))); rowColliders(-14,11,-14,-24,0.8,0.35,4.4); rowColliders(14,11,14,-24,0.8,0.35,4.4); },
     chains: () => inst(new THREE.TorusGeometry(0.34, 0.07, 5, 10), mat(0x565c66, { metal: 0.8, rough: 0.4 }), sides(cnt(20), 10, 10, 2.2).map(p => ({ ...p, y: 3.6 + r() }))),
     torches: () => { inst(new THREE.CylinderGeometry(0.07, 0.1, 1.5, 5), M.wood, sides(cnt(12), 11.5, 10, 3.8).map(p => ({ ...p, y: 2.2 }))); for (const p of sides(cnt(8), 11.5, 10, 5.4)) { const f = add(new THREE.Mesh(new THREE.ConeGeometry(0.3, 0.95, 7), mat(0xffa03a, { emissive: 0xff7a12, ei: 1.9, alpha: 0.92 })), p.x, p.z, 3.35); animated.flames.push(f); } },
     stairs: () => inst(new THREE.BoxGeometry(4.6, 0.42, 1.1), M.stone, Array.from({ length: cnt(8) }, (_, i) => ({ x: 14, z: -8 - i * 1.05, y: 0.25 + i * 0.42 }))),

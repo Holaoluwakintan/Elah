@@ -552,7 +552,7 @@ test('§56 non-Latin sanction identity, split-chunk profanity, trim resurrection
     { action: 'mute', targetNameKey: 'filler', targetSessionHash: '', expiresAt: null },
   ];
   const trimmed = trimActions(actions, 2);
-  assert.ok(trimmed.some(a => a.action === 'unblock'), 'cross-identity cancellation retained');
+  assert.ok(!trimmed.some(a => a.action === 'unblock'), '§67 hash-only unblock with no earlier hash sanction is inert (separate channels)');
   const many = Array.from({ length: 50000 }, (_, i) => ({ status: i % 2 ? 'open' : 'resolved' }));
   assert.equal(trimReports(many, 1000).length, 1000);
 });
@@ -911,4 +911,29 @@ test('§66 permanent sanction requires explicit minutes; backup fsync wiring', t
     const src = fs.readFileSync(new URL(f, import.meta.url), 'utf8');
     assert.match(src, /bakTmp/); assert.match(src, /fsyncSync\(bakFd\)/); assert.match(src, /renameSync\(bakTmp, this\.backup\)/);
   }
+});
+
+test('§67 trim mixed-channel, identity keys, expiry derivation, limiter LRU', t => {
+  const now=100000, H='a'.repeat(64), H2='b'.repeat(64);
+  const acts=[
+    {id:'b1',action:'block',targetName:'Alice',targetNameKey:identityNameKey('Alice'),targetSessionHash:H2,at:1,expiresAt:null},
+    {id:'u1',action:'unblock',targetName:'Alice',targetNameKey:identityNameKey('Alice'),targetSessionHash:H,at:2,expiresAt:null},
+    {id:'u2',action:'unblock',targetName:'Carol',targetNameKey:identityNameKey('Carol'),targetSessionHash:'',at:3,expiresAt:null},
+    {id:'b2',action:'block',targetName:'Bob',targetNameKey:identityNameKey('Bob'),targetSessionHash:'',at:4,expiresAt:null}];
+  assert.deepEqual(trimActions(acts,3,now).map(a=>a.id),['b1','u1','b2'],'inert Carol unblock dropped, not Alice cancel');
+  assert.notEqual(identityNameKey('Ade1'),identityNameKey('Adei'));
+  assert.notEqual(identityNameKey('Bolaaa'),identityNameKey('Bolaa'));
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'elah-mod67-')); t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+  fs.writeFileSync(path.join(dir,'moderation.json'),JSON.stringify({version:1,reports:[],scoreFlags:{},
+    actions:[{id:'x',action:'block',targetName:'Eve',targetSessionHash:'',minutes:1,at:1000,expiresAt:9999999999999}],
+    adminIntents:[{id:'i1',action:'hide_score',scoreId:'s1',hidden:false,at:1000}]}));
+  const store=new ModerationStore(dir);
+  assert.equal(store.data.actions[0].expiresAt,61000,'expiry derived from minutes');
+  assert.equal(store.data.adminIntents.length,0,'mismatched intent dropped');
+  const lim=new RateLimiter({now:()=>1000,maxKeys:10});
+  for(let i=0;i<5;i++)lim.hit('admin',5,60000);
+  for(let i=0;i<9;i++)lim.hit('k'+i,5,60000);
+  lim.hit('admin',5,60000); // refresh LRU
+  for(let i=0;i<5;i++)lim.hit('flood'+i,5,60000);
+  assert.equal(lim.hit('admin',5,60000).ok,false,'active admin bucket survives eviction');
 });

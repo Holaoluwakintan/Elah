@@ -24,7 +24,7 @@ speaker / pastor / hymn-Bible wording check. Watch diacritics (tone
 marks and underdots ẹ ọ ṣ change meaning), loanwords, and Bible/hymn
 phrasing delight wants echoed.
 
-## All 768 keys
+## All 769 keys
 
 | Key | English | Yorùbá (draft) | Delight decision |
 |---|---|---|---|
@@ -157,6 +157,7 @@ phrasing delight wants echoed.
 | `boss.phase3Tell` | Final fury — dodge, parry, finish him. | Ìbínú ìkẹyìn — yẹ̀, dènà, parí ìjà náà. |  |
 | `boss.phaseArmoured` | 👑 PHASE 1 · ARMOURED [{hp}/{max}] | 👑 ÌPELE 1 · Ó WỌ ÌHÁMỌ́RA [{hp}/{max}] |  |
 | `boss.phaseEnraged` | ⚡ PHASE 2 · ENRAGED [{hp}/{max}] | ⚡ ÌPELE 2 · Ó BÍNÚ [{hp}/{max}] |  |
+| `boss.phaseFinal` | ⚡ PHASE 3 · FINAL FURY [{hp}/{max}] | ⚡ ÌPELE 3 · ÌBÍNÚ ÌKẸYÌN [{hp}/{max}] |  |
 | `boss.vulnerable` | ✨ VULNERABLE · STRIKE NOW! | ✨ Ó ṢÍ SÍLẸ̀ · LÙ Ú NÍSINSINYÍ! |  |
 | `boss.vulnerableSling` | ✨ VULNERABLE · SLING TO FOREHEAD! | ✨ Ó ṢÍ SÍLẸ̀ · KÀN ÁN SÍ IWÁJÚ ORÍ! |  |
 | `caption.angelRescue` | [angel rescue] | [ìgbàlà áńgẹ́lì] |  |
@@ -801,7 +802,7 @@ phrasing delight wants echoed.
 
 - **Status: DRAFT — shipped as labelled draft, pending delight /
   native-speaker review. Not approved, not final.**
-- Coverage: all 768 dictionary keys listed above.
+- Coverage: all 769 dictionary keys listed above.
 - Next step: delight corrects/approves each row (or marks rows for a
   second native reviewer); approved wording lands in `js/core/i18n.js`
   in a separate reviewed change, then this sheet is regenerated.

@@ -48,3 +48,10 @@ test('stripped game.js still parses (multi-line __elah object removed whole)', t
   writeFileSync(feat, stripQa.stripBundleFile('js/features.js', features));
   execFileSync(process.execPath, ['--check', feat]);
 });
+
+test('§67 strip rejects alternate QA spellings', () => {
+  for (const src of ["location.href.includes('online=1')","location['search']","Q['get']('bot')",
+    "Q.get('bo' + 't')","document.URL.includes('bot')","globalThis.__elah = {}"])
+    assert.throws(()=>stripQa.assertNoQa('js/extra.js',src),/forbidden/,src);
+  stripQa.assertNoQa('js/extra.js',"location.href = location.pathname; const u=new URL(location.href);");
+});

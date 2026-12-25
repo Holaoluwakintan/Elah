@@ -125,6 +125,7 @@ function planBundleSource({ root, rootFiles, dirs, isExcluded }) {
     let st; try { st = fs.lstatSync(src); } catch { throw new Error(`required bundle file missing: ${f}`); }
     if (st.isSymbolicLink()) throw new Error(`symlink in bundle source (refusing to follow): ${f}`);
     if (!st.isFile()) throw new Error(`special file in bundle source: ${f}`);
+    if (st.nlink > 1) throw new Error(`hardlinked file in bundle source (refusing outside content): ${f}`); // §67
     files.push(f); fileSizes.set(f, st.size);
   }
   const walk = (dirAbs, relBase) => {
@@ -139,7 +140,7 @@ function planBundleSource({ root, rootFiles, dirs, isExcluded }) {
       if (isExcluded(rel) || isExcluded(rel + '/')) { countExcluded(src); continue; }
       if (e.isDirectory()) walk(src, rel);
       else if (!e.isFile()) throw new Error(`special file in bundle source: ${rel}`);
-      else { files.push(rel); fileSizes.set(rel, fs.lstatSync(src).size); }
+      else { const st2=fs.lstatSync(src); if (st2.nlink > 1) throw new Error(`hardlinked file in bundle source (refusing outside content): ${rel}`); files.push(rel); fileSizes.set(rel, st2.size); } // §67
     }
   };
   for (const d of dirs) {
