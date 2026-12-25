@@ -146,13 +146,19 @@ const SCENARIO = `(async () => {
   out.kySuppressedInMenu = inp().ky;
   window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyU', bubbles: true }));
   document.querySelectorAll('.screen.show').forEach(el => el.classList.remove('show'));
+  // ky is recomputed on the input frame; on a slow SwiftShader CI runner a
+  // fixed 150ms wait can read the stale 0 before any frame runs (§91 CI).
+  // Poll for the expected value with a bounded wait instead.
+  const waitKy = async want => {
+    const t0 = Date.now();
+    while (inp().ky !== want && Date.now() - t0 < 5000) await new Promise(r => setTimeout(r, 50));
+    return inp().ky;
+  };
   window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyU', bubbles: true }));
-  await new Promise(r => setTimeout(r, 150));
-  out.kyRemappedForward = inp().ky;
+  out.kyRemappedForward = await waitKy(-1);
   window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyU', bubbles: true }));
   window.dispatchEvent(new KeyboardEvent('keydown', { code: 'ArrowUp', bubbles: true }));
-  await new Promise(r => setTimeout(r, 150));
-  out.kyArrowAlias = inp().ky;
+  out.kyArrowAlias = await waitKy(-1);
   window.dispatchEvent(new KeyboardEvent('keyup', { code: 'ArrowUp', bubbles: true }));
   document.getElementById('menu').classList.add('show');
   document.getElementById('remap-reset').click();
