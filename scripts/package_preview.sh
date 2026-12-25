@@ -11,13 +11,7 @@ mkdir -p "$OUT_DIR" "$WORK/$NAME"
 OUT_DIR="$(cd "$OUT_DIR" && pwd)" # §72 relative out dir must survive the cd below
 cd "$ROOT"
 node scripts/build_web.js
-cp -R dist-web "$WORK/$NAME/elah-web"
-cp docs/PREVIEW-PACKAGE.md "$WORK/$NAME/README-FIRST.md"
-cp docs/BETA-PLAYTEST.md "$WORK/$NAME/BETA-TESTER-PACK.md"
-cp docs/BETA-INVITE-RECRUITMENT.md "$WORK/$NAME/BETA-INVITE-RECRUITMENT.md"
-cp docs/BETA-FEEDBACK-TRIAGE.md "$WORK/$NAME/BETA-FEEDBACK-TRIAGE.md"
-cp docs/PLAY-LISTING-FINAL-DRAFT.md "$WORK/$NAME/PLAY-LISTING-FINAL-DRAFT.md"
-cp docs/ANDROID-VERSION-PACKAGE-DECISION.md "$WORK/$NAME/ANDROID-VERSION-PACKAGE-DECISION.md"
+node scripts/copy_preview_inputs.js "$ROOT" "$WORK/$NAME" # §82 no-follow manifest/docs copy
 cat > "$WORK/$NAME/README-FIRST.txt" <<'TXT'
 ELAH local preview — read this first
 
@@ -41,7 +35,7 @@ STAGE="$(mktemp -d "$OUT_DIR/.elah-preview-stage.XXXXXX")"
 TMP_ZIP="$STAGE/$NAME.zip"
 TMP_SHA="$STAGE/$NAME.zip.sha256"
 trap 'rm -rf "$WORK" "$STAGE"' EXIT
-(cd "$WORK" && zip -qr "$TMP_ZIP" "$NAME")
+(cd "$WORK" && zip -qry "$TMP_ZIP" "$NAME")
 mv "$TMP_ZIP" "$OUT_DIR/$NAME.zip"
 sha256sum "$OUT_DIR/$NAME.zip" > "$TMP_SHA"
 mv "$TMP_SHA" "$OUT_DIR/$NAME.zip.sha256"

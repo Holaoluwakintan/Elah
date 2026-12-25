@@ -19,11 +19,12 @@ const LEET = { '0': 'o', '1': 'i', '!': 'i', '3': 'e', '4': 'a', '@': 'a', '5': 
 // false positives must have an appeal path.
 const BLOCKED_TERMS = [
   'fuck', 'shit', 'bitch', 'bastard', 'asshole', 'dickhead', 'pussy',
-  'nigger', 'nigga', 'faggot', 'retard', 'kill yourself', 'kys',
+  'nigger', 'nigga', 'faggot', 'retard', 'kill yourself', 'kill urself', 'kys', /* §82 compact/spaced self-harm variants */
   // Curated compounds (§62): whole-token only, never substring matching
   // inside ordinary words.
   'motherfucker', 'bullshit', 'shithead', 'assholes', 'bitches',
   'fucking', 'fucker', 'fuckyou', 'shitty', 'bitchy', // §63 common derivatives
+  'fuckoff', 'fuckface', 'fvck', 'phuck', // §82 whole-token compounds (fvcking via inflection)
 ];
 const RESERVED_COMPACT = new Set([
   'admin', 'administrator', 'moderator', 'mod', 'system', 'official',
@@ -132,6 +133,7 @@ function containsBlockedTerm(value) {
     if (joined.includes(` ${t} `)) return true;
     const compactTerm = t.replace(/\s+/g, '');
     if ([...chunks].some(c => variants(c).has(compactTerm) || c === compactTerm)) return true;
+    if (tokenVariants.some(set => set.has(compactTerm))) return true; /* §82 killyourself/killurself single token */
     if (t.includes(' ')) return false;
     const termVariants = variants(t);
     return tokenVariants.some(set => [...set].some(v => termVariants.has(v)));
@@ -154,7 +156,7 @@ function isReservedName(value) {
   // passed because only camelCase was segmented. Reserved word + a small
   // impersonation affix, either order; Modupe/Model/Modern/Supporter stay
   // allowed because the remainder must be a whole affix.
-  const AFFIX = new Set(['team', 'real', 'the', 'sys', ...RESERVED_COMPACT]);
+  const AFFIX = new Set(['team', 'real', 'the', 'sys', 'ng', 'hq', 'only', 'online', ...RESERVED_COMPACT]); /* §82 elahng/adminonly impersonation */
   for (const r of RESERVED_COMPACT) {
     if (compact.length <= r.length) continue;
     if (compact.startsWith(r) && AFFIX.has(compact.slice(r.length))) return true;

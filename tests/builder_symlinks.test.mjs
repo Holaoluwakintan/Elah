@@ -532,3 +532,25 @@ test('§79 builder temp paths are unpredictable and pre-planted PID symlinks are
     bx.discardTmpOut(inner);
   } finally { cleanup(fx); }
 });
+
+test('§82 package.json and preview inputs refuse symlinks', () => {
+  for (const script of ['build_web.js','build_mobile.js']) {
+    const fx = makeFixture();
+    try {
+      fs.writeFileSync(path.join(fx.outside,'pkg.json'), JSON.stringify({name:SECRET,version:'9.9.9'}));
+      fs.rmSync(path.join(fx.root,'package.json'));
+      fs.symlinkSync(path.join(fx.outside,'pkg.json'), path.join(fx.root,'package.json'));
+      const r = runBuilder(script, fx);
+      assert.notEqual(r.status, 0, script);
+      assert.equal(bundleContains(fx, SECRET), false, script);
+    } finally { cleanup(fx); }
+  }
+  const preview = fs.readFileSync(new URL('../scripts/package_preview.sh', import.meta.url), 'utf8');
+  assert.match(preview, /copy_preview_inputs\.js/);
+  assert.doesNotMatch(preview, /^cp /m);
+  assert.match(preview, /zip -qry/);
+  const helper = fs.readFileSync(new URL('../scripts/copy_preview_inputs.js', import.meta.url), 'utf8');
+  assert.match(helper, /verifyBundleTree/);
+  assert.match(helper, /readRegularFileSync/);
+  assert.match(helper, /realDir\(path\.join\(root, 'docs'\)/);
+});

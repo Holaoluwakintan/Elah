@@ -1041,3 +1041,11 @@ test('§81 leading-leet reserved names and 1-as-l chat evasion', () => {
   assert.equal(containsBlockedTerm('hello'), false);
   assert.equal(containsBlockedTerm('class'), false);
 });
+
+test('§82 compact self-harm, compounds and reserved affixes', () => {
+  for (const t of ['killyourself','killurself','kill urself','kill ur self','fuckoff','fuckface','fvck','fvcking','phuck']) assert.equal(containsBlockedTerm(t), true, t);
+  for (const n of ['elahng','blossomng','adminng','elahhq','staffonly','adminonly','elahonline']) assert.equal(isReservedName(n), true, n);
+  for (const ok of ['Modupe','Model','Modern','Supporter','Devon','Elahson','Ola']) assert.equal(isReservedName(ok), false, ok);
+  assert.equal(containsBlockedTerm('hello'), false);
+  assert.equal(containsBlockedTerm('class'), false);
+});

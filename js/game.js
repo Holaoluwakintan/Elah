@@ -3233,8 +3233,8 @@ let GYRO = { active: false, listening: false, permission: 'unknown', pending: fa
 // Last input kind drives menu focus (P1-6): keyboard/gamepad players get
 // PLAY focused when the menu shows; touch/mouse players get no focus ring.
 let _lastInputKind = '';
-addEventListener('keydown', () => { _lastInputKind = 'keyboard'; }, true);
-addEventListener('pointerdown', (e) => { _lastInputKind = e.pointerType || 'pointer'; if(e.pointerType==='touch'&&!isTouch){isTouch=true;if((G.phase==='play'||G.phase==='adullam')&&$('touch'))$('touch').classList.remove('hidden');if(typeof renderTitle==='function'&&$('title')?.classList.contains('show'))renderTitle();} }, true); // §70 first real touch on a hybrid device enables touch UI
+addEventListener('keydown', () => { _lastInputKind = 'keyboard'; document.body.classList.remove('pad-nav'); }, true);
+addEventListener('pointerdown', (e) => { _lastInputKind = e.pointerType || 'pointer'; document.body.classList.remove('pad-nav'); if(e.pointerType==='touch'&&!isTouch){isTouch=true;if((G.phase==='play'||G.phase==='adullam')&&$('touch'))$('touch').classList.remove('hidden');if(typeof renderTitle==='function'&&$('title')?.classList.contains('show'))renderTitle();} }, true); // §70 first real touch on a hybrid device enables touch UI
 // Push/sprint hold-vs-toggle (Settings): toggle flips a latch, hold uses
 // the physical press. Sprint latch is escape+moving gated (core/input.js).
 const pushHeld = () => (SETTINGS.pushMode === 'toggle' ? IN.pushLatch : (IN.push || IN.pushPad || !!IN.keys[SETTINGS.remap.push])) || (BOT && BOTI.push);
@@ -3383,7 +3383,7 @@ const GP = {
 // fresh press (buttons 0-11 only, never D-pad) is captured in pollGamepad.
 let padRemapListening = null;
 window.addEventListener('gamepadconnected', (e) => {
-  GP.connected = true; _lastInputKind = 'gamepad';
+  GP.connected = true; _lastInputKind = 'gamepad'; document.body.classList.add('pad-nav');
   const name = (e.gamepad.id || 'CONTROLLER').replace(/\(.*\)/, '').trim().toUpperCase();
   toastText(tx('toast.controllerReady',`🎮 ${name.slice(0,24)} READY`,{name:name.slice(0,24)}), 3500); announceSr('announce.controllerConnected');
   SFX.shofar && SFX.shofar();
@@ -3408,7 +3408,7 @@ function pollGamepad(dt = 1 / 60) {
   const gp=sel.pad;
   if(sel.switched){GP.activeIndex=sel.index;GP.lastButtons={};(gp.buttons||[]).forEach((b,i)=>GP.lastButtons[i]=!!(b&&(typeof b==='object'?b.pressed:b>0.5)));IN.kx=0;IN.ky=0;IN.pushPad=false;IN.attackPad=false;}
   [...gps].forEach((g,i)=>{if(g){GP.prevByIndex[i]=(g.buttons||[]).map(b=>!!(b&&(typeof b==='object'?b.pressed:b>0.5)));GP.prevAxesByIndex[i]=[...(g.axes||[])];}});
-  if (gp.buttons.some(b => b && (typeof b === 'object' ? b.pressed : b > 0.5)) || gp.axes.some(a => Math.abs(a || 0) > 0.55)) _lastInputKind = 'gamepad';
+  if (gp.buttons.some(b => b && (typeof b === 'object' ? b.pressed : b > 0.5)) || gp.axes.some(a => Math.abs(a || 0) > 0.55)) { _lastInputKind = 'gamepad'; document.body.classList.add('pad-nav'); }
 
   const deadzone = 0.18;
   const ax0 = gp.axes[0] || 0, ax1 = gp.axes[1] || 0;
@@ -3716,7 +3716,7 @@ function topUiScreen() {
   if (!screens.length) return null;
   return screens.sort((a, b) => ((parseInt(getComputedStyle(a).zIndex) || 0) - (parseInt(getComputedStyle(b).zIndex) || 0)) || (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1)).pop();
 }
-function focusVisible(el){if(!el||!el.focus)return;el.focus({preventScroll:true});if(el!==canvas&&el.scrollIntoView)el.scrollIntoView({block:'nearest',inline:'nearest'});}
+function focusVisible(el){if(!el||!el.focus)return;if(el.closest&&el.closest('[inert]')&&typeof portraitCoverMq!=='undefined'&&portraitCoverMq.matches){_portraitFocusEl=el;const r=$('rotate');if(r&&r.focus)r.focus({preventScroll:true});return;}el.focus({preventScroll:true});if(el!==canvas&&el.scrollIntoView)el.scrollIntoView({block:'nearest',inline:'nearest'});} /* §82 inert restore target: rotate holds focus, landscape restores */
 function focusFirstIn(root) {
   const items = visibleFocusables(root);
   // Settings/Upgrade open at the top, not on DONE/NEXT WAVE (first gold).
@@ -4467,7 +4467,7 @@ function updateEnemy(e, dt) {
     T = e.foe || P;
   }
   const dx = T.pos.x - e.pos.x, dz = T.pos.z - e.pos.z, d = Math.hypot(dx, dz) || 0.001, face = Math.atan2(dx, dz);
-  const playerDown = (T === P && P.state === 'dead') || G.phase !== 'play';
+  const targetDown = (T === P && P.state === 'dead') || G.phase !== 'play';
   const tok = T !== P || e.attacking;
   switch (e.state) {
     case 'spawn': {
@@ -4479,18 +4479,18 @@ function updateEnemy(e, dt) {
     }
     case 'chase': {
       if (e.raid && d > 5) { const R_ = e.raid, rx = R_.x - e.pos.x, rz = R_.z - e.pos.z, rd = Math.hypot(rx, rz) || 0.001; e.yaw = turnTo(e.yaw, Math.atan2(rx, rz), dt * 6); if (rd > 1.5) { e.pos.x += rx / rd * e.speed * dt; e.pos.z += rz / rd * e.speed * dt; e.play('Jog_Fwd_Loop', { ts: 0.95 }); } else e.play('Sword_Idle'); break; }
-      if (e.kind === 'archer') { archerAI(e, dt, d, dx, dz, face, playerDown); break; }
+      if (e.kind === 'archer') { archerAI(e, dt, d, dx, dz, face, targetDown); break; }
       e.yaw = turnTo(e.yaw, face, dt * 6);
       const MAXA = (G.wave >= 3 ? 4 : G.wave >= 2 ? 3 : 2) + (LEVEL === 2 ? STORY_L2.hard.attackers : LEVEL === 3 ? STORY_L3.hard.attackers : LEVEL === 4 ? STORY_L4.hard.attackers : LEVEL === 5 ? STORY_L5.hard.attackers : LEVEL === 6 ? STORY_L6.hard.attackers : 0); const want = P.bound ? 4.2 : (tok || attackers < MAXA) ? 1.6 : 3.6;
       sepV.set(0, 0, 0);
       for (const o of G.enemies) { if (o === e || !o.alive) continue; const ox = e.pos.x - o.pos.x, oz = e.pos.z - o.pos.z, od2 = ox*ox + oz*oz; if (od2 < 1.96 && od2 > 0.0001) { const od = Math.sqrt(od2); sepV.x += ox / od * (1.4 - od); sepV.z += oz / od * (1.4 - od); } }
       let mv = 0;
-      if (!playerDown && d > want + 0.3) { mv = d > 6 ? 1 : 0.7; e.pos.x += (dx / d) * e.speed * mv * dt; e.pos.z += (dz / d) * e.speed * mv * dt; }
-      else if (!playerDown && d < want - 0.5) { e.pos.x -= (dx / d) * 1.5 * dt; e.pos.z -= (dz / d) * 1.5 * dt; mv = 0.3; }
+      if (!targetDown && d > want + 0.3) { mv = d > 6 ? 1 : 0.7; e.pos.x += (dx / d) * e.speed * mv * dt; e.pos.z += (dz / d) * e.speed * mv * dt; }
+      else if (!targetDown && d < want - 0.5) { e.pos.x -= (dx / d) * 1.5 * dt; e.pos.z -= (dz / d) * 1.5 * dt; mv = 0.3; }
       else if (!(tok || attackers < MAXA)) { e.pos.x += (dz / d) * e.strafe * 1.4 * dt; e.pos.z += (-dx / d) * e.strafe * 1.4 * dt; mv = 0.4; }
       e.pos.x += sepV.x * 3 * dt; e.pos.z += sepV.z * 3 * dt;
       e.play(mv > 0.8 ? 'Jog_Fwd_Loop' : mv > 0 ? 'Walk_Loop' : 'Sword_Idle', { ts: mv > 0.8 ? 0.95 : 1 });
-      if (!playerDown && !P.bound && d < 2.1 && e.atkCd <= 0 && (tok || attackers < MAXA)) {
+      if (!targetDown && !P.bound && d < 2.1 && e.atkCd <= 0 && (tok || attackers < MAXA)) {
         if (!e.attacking && T === P) { attackers++; e.attacking = true; }
         e.state = 'attack'; e.st = 0; e.hitDone = false; const ts = e.kind === 'captain' ? 1.0 : 0.85; e.atkDur = e.dur('Sword_Attack') / ts; e.hitT = e.atkDur * 0.5;
         e.play('Sword_Attack', { loop: false, ts, restart: true, fade: 0.12 });
@@ -4514,7 +4514,7 @@ function updateEnemy(e, dt) {
       e.bar.visible = e.obj.visible; if (e.bar.visible) { e.bar.position.set(e.pos.x, e.pos.y + 2.25 * e.scale, e.pos.z); e.bar.quaternion.copy(camera.quaternion); e.bar.userData.fg.scale.x = Math.max(0.001, e.hp / e.maxHp); }
       return;
     }
-    case 'aim': { e.yaw = turnTo(e.yaw, face, dt * 5); if (!e.fired && e.st >= e.relT) { e.fired = true; if (!playerDown) fireArrow(e, T); } if (e.st >= e.aimDur) { e.state = 'chase'; e.atkCd = 2.0 + Math.random() * 1.6; } break; }
+    case 'aim': { e.yaw = turnTo(e.yaw, face, dt * 5); if (!e.fired && e.st >= e.relT) { e.fired = true; if (!targetDown) fireArrow(e, T); } if (e.st >= e.aimDur) { e.state = 'chase'; e.atkCd = 2.0 + Math.random() * 1.6; } break; }
     case 'dead': {
       if (G.phase === 'play' && e.st > 0.7 && !e.dropped) { e.dropped = true; const big = e.kind === 'captain' || e.kind === 'shield'; const base = big ? 5 : 3; const n = (G.relics || []).includes('samuels_oil') ? base + Math.round(base * 0.4) : base; const p = e.pos.clone().setY(e.pos.y + 1); for (let i = 0; i < n; i++) dropSpoil('coin', p); if (big || Math.random() < 0.55 || G.wave === 1 && G.kills === 1) dropSpoil('armour', p); }
       if (e.st > 3.5) e.pos.y -= dt * 0.6; if (e.st > 5) { e.remove(); scene.remove(e.bar); e.gone = true; }
@@ -4529,13 +4529,13 @@ function updateEnemy(e, dt) {
   if(e.tell){const winding=e.state==='attack'&&e.st<e.hitT,aiming=e.state==='aim',vuln=!!e.vulnerable,calm=reducedMotion()||SETTINGS.flashReduction,k=winding?e.st/Math.max(.01,e.hitT):0;e.tell.geometry=tellGeo(vuln?2:aiming?1:0);e.tell.material.opacity=vuln?.85:winding?.35+.55*k:aiming?.55:Math.max(0,e.tell.material.opacity-dt*4);e.tell.scale.setScalar(vuln?1.45+(calm?0:.18*Math.sin(now()*6)):winding?1.25-.35*k:1);e.tell.rotation.y=calm?.78:(aiming||vuln)?now()*(vuln?1.2:.8):0;}
 }
 
-function archerAI(e, dt, d, dx, dz, face, playerDown) {
+function archerAI(e, dt, d, dx, dz, face, targetDown) {
   e.yaw = turnTo(e.yaw, face, dt * 6); let mv = 0;
-  if (!playerDown && d < 6.5) { e.pos.x -= dx / d * 2.4 * dt; e.pos.z -= dz / d * 2.4 * dt; mv = 0.7; }
+  if (!targetDown && d < 6.5) { e.pos.x -= dx / d * 2.4 * dt; e.pos.z -= dz / d * 2.4 * dt; mv = 0.7; }
   else if (d > 13) { e.pos.x += dx / d * e.speed * dt; e.pos.z += dz / d * e.speed * dt; mv = 1; }
   else { e.pos.x += (dz / d) * e.strafe * 1.2 * dt; e.pos.z += (-dx / d) * e.strafe * 1.2 * dt; mv = 0.4; if (Math.random() < dt * 0.3) e.strafe *= -1; }
   e.play(mv > 0.8 ? 'Jog_Fwd_Loop' : mv > 0 ? 'Walk_Loop' : 'Idle_Loop', { ts: mv > 0.8 ? 0.95 : 1 });
-  if (!playerDown && !P.bound && e.atkCd <= 0 && d < 22 && G.phase === 'play') {
+  if (!targetDown && !P.bound && e.atkCd <= 0 && d < 22 && G.phase === 'play') {
     e.state = 'aim'; e.st = 0; e.fired = false; const ts = 0.55; e.aimDur = e.dur('Spell_Simple_Shoot') / ts + 0.25; e.relT = e.aimDur * 0.62;
     e.play('Spell_Simple_Shoot', { loop: false, ts, restart: true, fade: 0.12 }); flashAt(e.handPos(new THREE.Vector3()), 0.6, 0.6, 0xff7040);
   }
@@ -5570,8 +5570,9 @@ function renderWinSummary(){
     else { bAdullam.classList.remove('gold'); bAdullam.classList.add('ghost'); bAdullam.textContent = tx('menu.returnAdullam','RETURN TO ADULLAM'); }
   } }
 }
+function playerDown(){return G.phase==='lost'||!!(P&&P.state==='dead');} /* §82 death window: objective completion must not resurrect */
 function winGame() {
-  if (P && P.state==='dead') return;
+  if (playerDown() || (P && P.hp<=0)) return;
   if (G._winFlow === (G.flowId || 0)) return; G._winFlow = G.flowId || 0;
   // §79 fresh spoils from adds killed beside the boss are banked, not
   // stranded uncollected when the phase leaves play (Jericho/Gideon).
@@ -5825,8 +5826,8 @@ async function runEscape(retry) {
   if (!retry) { const E = STORY_L1.escapeCard; const keyLabel=c=>String(c||'').replace('Key','').replace('Space','Space').replace('Arrow',''); const rm=SETTINGS.remap||{}; const toggle=SETTINGS.sprintMode==='toggle'; const tips=isTouch||BOT?(toggle?tx('escape.tipsTouchToggle','<b>SPRINT</b> (tap while moving; tap again, stop, hide or tire to end it) while stamina lasts · <b>ROLL</b> through their hands · <b>HIDE</b> beside a rock and they lose you · Getting caught costs health'):tx('escape.tipsTouchHold',STORY_L1.escapeTips.touch)):(toggle?tx('escape.tipsKeysToggle',`<b>Shift</b> (hold) or <b>${keyLabel(rm.attack)}</b> (tap while moving; tap again, stop, hide or tire to end it) sprint · <b>${keyLabel(rm.dodge)}</b> roll · <b>${keyLabel(rm.sling)} / C</b> hide beside a rock · Getting caught costs health`,{attack:keyLabel(rm.attack),dodge:keyLabel(rm.dodge),sling:keyLabel(rm.sling)}):tx('escape.tipsKeysHold',`<b>Shift / ${keyLabel(rm.attack)}</b> (hold) sprint · <b>${keyLabel(rm.dodge)}</b> roll · <b>${keyLabel(rm.sling)} / C</b> hide beside a rock · Getting caught costs health`,{attack:keyLabel(rm.attack),dodge:keyLabel(rm.dodge),sling:keyLabel(rm.sling)})); await card({ who: tx('story.sequence','SEQUENCE 4 OF 4',{n:4,total:4}) + ' · ' + tx('escape.toAdullam','ESCAPE TO ADULLAM'), text: E.text, verse: E.verse, ref: E.ref, tips, btn: tx('escape.runBtn',E.btn) }); seqBanner(4); }
   document.body.classList.remove('cine'); G.phase = 'play'; SFX.horn(); SFX.shout();
   toast(tx('toast.escapeRun','<b>RUN!</b> Saul’s soldiers are behind you. Reach the cave of Adullam.'), 3200); announceSr('announce.objective',{objective:tx('objective.reach','Reach the cave of Adullam',{name:'the cave of Adullam'})},true); LOG('escape_start', { retry });
-  await until(() => (ESC && ESC.won) || G.phase === 'lost');
-  if (G.phase === 'lost') return;
+  await until(() => (ESC && ESC.won) || playerDown());
+  if (playerDown()) return;
   await escapeEnd();
 }
 function escGroups() {
@@ -5925,9 +5926,9 @@ function updateEscape(dt) {
   const cv = WILD.cave, gx = cv.x - P.pos.x, gz = cv.z - P.pos.z, gd = Math.hypot(gx, gz);
   const fx = -Math.sin(CAM.yaw), fz = -Math.cos(CAM.yaw), rx = Math.cos(CAM.yaw), rz = -Math.sin(CAM.yaw);
   $('goal-arrow').style.transform = `rotate(${Math.atan2(gx * rx + gz * rz, gx * fx + gz * fz).toFixed(2)}rad)`; $('goal-d').textContent = Math.max(0, Math.round(gd - 2)) + ' m';
-  if (gd < 3.4) { E.won = true; LOG('reached_adullam', { t: Math.round(E.t), caught: E.caught }); }
+  if (gd < 3.4 && P.state !== 'dead') { E.won = true; LOG('reached_adullam', { t: Math.round(E.t), caught: E.caught }); }
 }
-async function escapeEnd() {
+async function escapeEnd() { if (playerDown()) return;
   G.phase = 'cine'; document.body.classList.add('cine'); prompt(''); $('vignette').classList.remove('danger');
   for (const h of ESC.hunters) { h.state = 'halt'; h.st = 0; }
   const cv = WILD.cave; P.state = 'cine'; P.cineAnim = 'Walk_Loop';
@@ -5955,7 +5956,7 @@ async function flow2() {
   await sleep(1400); toast('“And when he came unto Lehi, the Philistines shouted against him…”<i>JUDGES 15:14 (KJV)</i>', 3200);
   await sleep(1600); SFX.shout(); G.cine = null; document.body.classList.remove('cine');
   if(isTouch||BOT)promptKey('prompt.tapSpiritBreakCords',{},'TAP SPIRIT — BREAK THE CORDS');else promptKey('prompt.pressSpiritBreakCords',{key:String(SETTINGS.remap.sling||'KeyK').replace('Key','')},'PRESS '+String(SETTINGS.remap.sling||'KeyK').replace('Key','')+' — BREAK THE CORDS');
-  await until(() => !P.bound || G.phase === 'lost');
+  await until(() => !P.bound || playerDown()); if (playerDown()) return;
   await runWaves(0, true);
 }
 
@@ -6052,14 +6053,14 @@ async function chaseToHobah() {
   toast('“…and smote them, and pursued them unto Hobah, which is on the left hand of Damascus.”<i>GENESIS 14:15 (KJV)</i>', 4200); SFX.shout();
   const spots = [[-8, -6], [8, -8], [-3, -12], [12, -2], [-14, -10]];
   spots.forEach(([x, z], j) => { const e = spawnEnemy(j === 2 ? 'archer' : 'phil', x, z, 0); e.state = 'flee'; e.fleeing = true; e.fleeX = x * 0.6 + (Math.random() - 0.5) * 8; e.st = 0; e.obj.visible = true; e.hp = e.maxHp = e.maxHp * 0.6; e.speed = 2.6 + Math.random() * 0.4; });
-  const t0 = now(); await until(() => G.enemies.every(e => !e.alive) || G.phase === 'lost' || now() - t0 > 30);
-  if (G.phase === 'lost') return;
+  const t0 = now(); await until(() => G.enemies.every(e => !e.alive) || playerDown() || now() - t0 > 30);
+  if (playerDown()) return;
   const caught = G.enemies.filter(e => !e.escaped && !e.alive).length; LOG('chase_done', { caught, escaped: G.enemies.filter(e => e.escaped).length });
   toast(caught ? `<b>${caught} of the fleeing host struck down.</b> The rest scatter into the night.` : '<b>The rest scatter into the night.</b>', 2600);
-  await sleep(2200); await until(() => spoils.every(s => !s.live || s.t > 5));
+  await sleep(2200); if (playerDown()) return; await until(() => spoils.every(s => !s.live || s.t > 5) || playerDown()); if (playerDown()) return;
   await endingL3();
 }
-async function endingL3() {
+async function endingL3() { if (playerDown()) return;
   G.resumeWave = 4; G.phase = 'cine'; G.stage = 'end'; document.body.classList.add('cine'); prompt('');
   await fade(1); clearDead(); if (G.boss) { G.boss.remove(); scene.remove(G.boss.marker); G.boss = null; }
   // Lot, the people and the goods brought back; Melchizedek meets Abram with bread and wine
@@ -6724,12 +6725,12 @@ async function barleySeq() { snapshotEconomy(`L${LEVEL}:barley`);
   ALLIES.forEach(a => { a.benched = a.name !== 'ELEAZAR'; a.benchX = a.name === 'ADINO' ? -3 : 3; });
   if (BETH) BETH.barleyRing.visible = true; L6.hold = S.secs; L6.spawnT = 1.2; L6.spawning = true; L6.out = null;
   spawnEnemy('phil', S.x - 14, S.z - 12, 0.4); spawnEnemy('phil', S.x + 6, S.z - 16, 0.8);
-  await until(() => L6.hold <= 0 || G.phase === 'lost'); if (G.phase === 'lost') return;
+  await until(() => L6.hold <= 0 || playerDown()); if (playerDown()) return;
   L6.spawning = false; if (BETH) BETH.barleyRing.visible = false; prompt('');
   toast(S.end + `<i>${S.endRef} (KJV)</i>`, 5600); LOG('barley_held');
-  await until(() => !hostStillFighting() || G.phase === 'lost'); if (G.phase === 'lost') return;
-  ALLIES.forEach(a => { a.benched = false; }); await sleep(900); clearDead();
-  await upgradePanel('THE FIELD OF LENTILES');
+  await until(() => !hostStillFighting() || playerDown()); if (playerDown()) return;
+  ALLIES.forEach(a => { a.benched = false; }); await sleep(900); if (playerDown()) return; clearDead();
+  await upgradePanel('THE FIELD OF LENTILES'); if (playerDown()) return;
   await lentilSeq();
 }
 async function lentilSeq() { snapshotEconomy(`L${LEVEL}:lentiles`);
@@ -6741,16 +6742,16 @@ async function lentilSeq() { snapshotEconomy(`L${LEVEL}:lentiles`);
   await sleep(1800);
   for (let gi = 0; gi < S.groups.length; gi++) {
     if (gi) await Promise.race([sleep(S.gap * 1000), until(() => !hostStillFighting())]);
-    if (G.phase === 'lost' || L6.field <= 0) break;
+    if (playerDown() || L6.field <= 0) break;
     for (const [k, x, z] of S.groups[gi]) { const e = spawnEnemy(k, x, z, Math.random() * 0.8); if (k !== 'archer') e.raid = { x: S.x + (Math.random() - 0.5) * 4, z: S.z + (Math.random() - 0.5) * 4 }; }
     toast(gi ? '<b>More of the troop</b> run for the lentiles!' : '<b>They run for the lentiles!</b> Cut them down before they trample the field.', 2800); SFX.horn();
   }
-  await until(() => !hostStillFighting() || G.phase === 'lost' || L6.field <= 0);
-  if (G.phase === 'lost') return;
+  await until(() => !hostStillFighting() || playerDown() || L6.field <= 0);
+  if (playerDown()) return;
   if (L6.field <= 0) { fieldLost(); return; }
   if (BETH) BETH.lentilRing.visible = false; toast(S.end + `<i>${S.endRef} (KJV)</i>`, 5200); LOG('field_saved', { field: Math.round(L6.field) });
-  await sleep(2600); clearDead();
-  await upgradePanel('THE WELL OF BETHLEHEM');
+  await sleep(2600); if (playerDown()) return; clearDead();
+  await upgradePanel('THE WELL OF BETHLEHEM'); if (playerDown()) return;
   await wellSeq();
 }
 function fieldLost() {
@@ -6778,15 +6779,15 @@ async function wellSeq() { snapshotEconomy(`L${LEVEL}:well`);
   L6.run = 'to'; L6.drawn = 0; if (BETH) BETH.beam.material.opacity = 0.32;
   for (const [k, x, z] of S.lines) spawnEnemy(k, x, z, Math.random() * 0.6);
   G.phase = 'play'; SFX.horn(); SFX.shout();
-  await until(() => L6.run !== 'to' || G.phase === 'lost'); if (G.phase === 'lost') return;
+  await until(() => L6.run !== 'to' || playerDown()); if (playerDown()) return;
   if (BETH) BETH.beam.material.opacity = 0; prompt(''); goalUI(true, 'DAVID IN THE HOLD'); $('wave').textContent = seqTag() + 'BRING IT TO DAVID';
   toast(S.drawn + `<i>${S.drawnRef} (KJV)</i>`, 5000); SFX.angel(); LOG('water_drawn');
   after(1500, () => { if (G.stage === 'well' && G.phase === 'play') { for (const [k, x, z] of S.pursuers) spawnEnemy(k, x, z, Math.random()); SFX.horn(); } });
-  await until(() => L6.run === 'home' || G.phase === 'lost'); if (G.phase === 'lost') return;
+  await until(() => L6.run === 'home' || playerDown()); if (playerDown()) return;
   goalUI(false); LOG('water_home');
   await pourOut();
 }
-async function pourOut() {
+async function pourOut() { if (playerDown()) return;
   const S = STORY_L6.well, D = L6.david; G.phase = 'cine'; document.body.classList.add('cine'); prompt(''); $('wave').textContent = '';
   for (const e of G.enemies) if (e.alive) { e.fleeing = true; e.state = 'flee'; e.fleeX = e.pos.x; }
   P.state = 'cine'; P.cineAnim = 'Idle_Loop'; P.pos.set(D.pos.x + 1.5, 0, D.pos.z - 0.9); ground(P); P.yaw = Math.atan2(D.pos.x - P.pos.x, D.pos.z - P.pos.z);
@@ -6806,7 +6807,7 @@ function updateL6(dt) {
   if (G.horde && L6.k0 != null) lbl = `THE EIGHT HUNDRED · ${Math.min(800, Math.round((G.kills - L6.k0) / Math.max(1, L6.total) * 800))}`;
   if (G.stage === 'barley' && L6.hold > 0) {
     const S = STORY_L6.barley, inside = Math.hypot(P.pos.x - S.x, P.pos.z - S.z) < S.r;
-    if (inside) L6.hold -= dt; if (inside !== L6.out) { L6.out = inside; if(inside)prompt('');else promptKey('prompt.standBarley',{},'STAND IN THE BARLEY'); }
+    if (inside && P.state !== 'dead') L6.hold -= dt; if (inside !== L6.out) { L6.out = inside; if(inside)prompt('');else promptKey('prompt.standBarley',{},'STAND IN THE BARLEY'); }
     if (L6.spawning && inside) { L6.spawnT -= dt; const alive = G.enemies.filter(e => e.alive).length; if (L6.spawnT <= 0 && alive < S.max) { L6.spawnT = S.every; const a = -Math.PI * (0.15 + Math.random() * 0.7), r = 17; const k = ['phil', 'phil', 'captain', 'phil', 'shield', 'archer'][Math.floor(Math.random() * 6)]; spawnEnemy(k, S.x + Math.cos(a) * r * 1.2, S.z + Math.sin(a) * r, 0); } }
     lbl = `HOLD THE BARLEY · ${Math.max(0, Math.ceil(L6.hold))}s`;
   }
@@ -6819,9 +6820,9 @@ function updateL6(dt) {
     const S = STORY_L6.well, gp = L6.run === 'to' ? S : S.hold, gx = gp.x - P.pos.x, gz = gp.z - P.pos.z, gd = Math.hypot(gx, gz);
     const fx = -Math.sin(CAM.yaw), fz = -Math.cos(CAM.yaw), rx = Math.cos(CAM.yaw), rz = -Math.sin(CAM.yaw);
     $('goal-arrow').style.transform = `rotate(${Math.atan2(gx * rx + gz * rz, gx * fx + gz * fz).toFixed(2)}rad)`; $('goal-d').textContent = Math.max(0, Math.round(gd - 1.5)) + ' m';
-    if (L6.run === 'to' && gd < 2.5) { if (!L6.drawn) promptKey('prompt.drawingWater',{},'DRAWING WATER…'); L6.drawn += dt; if (L6.drawn >= S.draw) L6.run = 'back'; }
+    if (P.state !== 'dead' && L6.run === 'to' && gd < 2.5) { if (!L6.drawn) promptKey('prompt.drawingWater',{},'DRAWING WATER…'); L6.drawn += dt; if (L6.drawn >= S.draw) L6.run = 'back'; }
     else if (L6.run === 'to' && L6.drawn) { L6.drawn = 0; prompt(''); }
-    else if (L6.run === 'back' && gd < 3) L6.run = 'home';
+    else if (P.state !== 'dead' && L6.run === 'back' && gd < 3) L6.run = 'home';
   }
   if (lbl) { lbl = seqTag() + lbl; if (lbl !== L6.lastLbl) { L6.lastLbl = lbl; $('wave').textContent = lbl; } }
 }
@@ -6899,15 +6900,15 @@ async function chariotSeq() { snapshotEconomy(`L${LEVEL}:chariots`);
   seqBanner(2); $('wave').textContent = seqTag() + 'THE CHARIOTS OF IRON'; await sleep(400);
   toast(S.tip, 3800); for (let i = 0; i < S.count; i++) CH.list.push(new Chariot()); CH.list.forEach(c => c.obj.visible = false);
   let passes = 0; const t0 = now();
-  while (passes < S.passes && G.phase !== 'lost') {
+  while (passes < S.passes && !playerDown()) {
     const free = CH.list.filter(c => c.state === 'wait'); const busy = CH.list.length - free.length;
     if (free.length && busy < (passes >= 2 ? 2 : 1)) { launchChariot(free[0], false); passes++; await sleep(S.gap * 1000); }
     else await sleep(250);
     $('wave').textContent = seqTag() + `THE CHARIOTS OF IRON · ${Math.min(passes, S.passes)} / ${S.passes}`;
   }
-  await until(() => CH.list.every(c => c.state === 'wait') || G.phase === 'lost'); if (G.phase === 'lost') return;
+  await until(() => CH.list.every(c => c.state === 'wait') || playerDown()); if (playerDown()) return;
   LOG('chariots_done', { secs: Math.round(now() - t0) });
-  await upgradePanel('THE RIVER KISHON');
+  await upgradePanel('THE RIVER KISHON'); if (playerDown()) return;
   await riverSeq();
 }
 function setStorm(on) {
@@ -6923,17 +6924,17 @@ async function riverSeq() { snapshotEconomy(`L${LEVEL}:river`);
   setStorm(true); seqBanner(3); SFX.slam(); shake(0.4); flashAt(P.pos.clone().setY(P.pos.y + 8), 8, 0.4, 0xdde8ff);
   toast('“They fought from heaven; the stars in their courses fought against Sisera.”<i>JUDGES 5:20 (KJV)</i>', 4200); await sleep(1800);
   let stuck = 0; spawnEnemy('phil', -20, -14, 0); spawnEnemy('phil', 20, -12, 0.5);
-  while (stuck < S.stuck && G.phase !== 'lost') {
+  while (stuck < S.stuck && !playerDown()) {
     const free = CH.list.find(c => c.state === 'wait'), busy = CH.list.filter(c => c.state === 'warn' || c.state === 'run').length;
     stuck = CH.list.filter(c => c.state === 'stuck').length;
     if (free && busy < 2 && stuck + busy < S.stuck) { launchChariot(free, true); await sleep(S.gap * 1000); }
     else await sleep(300);
     $('wave').textContent = seqTag() + `CHARIOTS IN THE MUD · ${stuck} / ${S.stuck}`;
   }
-  await until(() => !hostStillFighting() || G.phase === 'lost'); if (G.phase === 'lost') return;
-  await sleep(700); await kishonFlood();
+  await until(() => !hostStillFighting() || playerDown()); if (playerDown()) return;
+  await sleep(700); if (playerDown()) return; await kishonFlood();
 }
-async function kishonFlood() {
+async function kishonFlood() { if (playerDown()) return;
   // "The river of Kishon swept them away" (5:21)
   G.phase = 'cine'; document.body.classList.add('cine'); prompt(''); LOG('flood');
   const K = KISHON; P.state = 'cine'; P.cineAnim = 'Idle_Loop'; P.yaw = Math.PI;
@@ -6955,13 +6956,13 @@ async function pursueSisera() { snapshotEconomy(`L${LEVEL}:pursue`);
   const sis = cineActor('phil', 'sisera', P.pos.x + 4, P.pos.z - 12, 0, 'Sprint_Loop', 1.06, 0.95);
   G.storyTick = (dt) => { if (!sis.obj.visible) return; const tx = T.x - sis.pos.x, tz = T.z + 2.2 - sis.pos.z, td = Math.hypot(tx, tz); if (td > 0.6) { sis.yaw = Math.atan2(tx, tz); sis.pos.x += tx / td * 5.2 * dt; sis.pos.z += tz / td * 5.2 * dt; ground(sis); } else sis.obj.visible = false; };
   for (const [k, x, z] of STORY_L5.rearguard) spawnEnemy(k, x, z, 0.3);
-  await until(() => !hostStillFighting() || G.phase === 'lost'); if (G.phase === 'lost') return;
-  await sleep(900); await until(() => spoils.every(s => !s.live || s.t > 4));
+  await until(() => !hostStillFighting() || playerDown()); if (playerDown()) return;
+  await sleep(900); if (playerDown()) return; await until(() => spoils.every(s => !s.live || s.t > 4) || playerDown()); if (playerDown()) return;
   KISHON.beam.material.opacity = 0.28; prompt('THE TENT OF JAEL'); toast('<b>Sisera has fled into a tent.</b> Follow the light.', 3000);
-  await until(() => Math.hypot(P.pos.x - T.x, P.pos.z - (T.z + 2.4)) < 2.6 || G.phase === 'lost'); if (G.phase === 'lost') return;
+  await until(() => Math.hypot(P.pos.x - T.x, P.pos.z - (T.z + 2.4)) < 2.6 || playerDown()); if (playerDown()) return;
   prompt(''); await endingL5();
 }
-async function endingL5() {
+async function endingL5() { if (playerDown()) return;
   const T = STORY_L5.tent; G.phase = 'cine'; G.stage = 'end'; document.body.classList.add('cine'); prompt(''); G.storyTick = null;
   await fade(1); clearDead(); cineClear(); KISHON.beam.material.opacity = 0;
   P.state = 'cine'; P.pos.set(T.x + 0.6, 0, T.z + 4.4); ground(P); P.yaw = Math.PI; P.cineAnim = 'Idle_Loop';
@@ -6998,8 +6999,8 @@ async function finale(retry = false) { snapshotEconomy(`L${LEVEL}:finale2`);
   $('bname').textContent = 'THE HOUSE OF DAGON'; $('boss-wrap').classList.remove('hidden'); $('boss-wrap').classList.add('house'); $('wave').textContent = '';
   G.phase = 'play'; LOG('finale_start'); SFX.shout();
   after(2700, () => { if (G.fin && !G.fin.collapsing && G.phase === 'play'){const toggle=SETTINGS.pushMode==='toggle';if(isTouch||BOT)promptKey(toggle?'prompt.betweenPillarsToggle':'prompt.betweenPillars',{},toggle?'GO BETWEEN THE PILLARS · PRESS PUSH TO START, AGAIN TO STOP':'GO BETWEEN THE PILLARS · HOLD PUSH');else{const key=String(SETTINGS.remap.push||'KeyR').replace('Key','').replace('Space','SPACE').replace('Arrow','');promptKey(toggle?'prompt.betweenPillarsKeyToggle':'prompt.betweenPillarsKey',{key},toggle?'GO BETWEEN THE PILLARS · PRESS '+key+' TO START, AGAIN TO STOP':'GO BETWEEN THE PILLARS · HOLD '+key);}} }); after(7200, () => { if (G.fin && G.fin.prog < 0.05) prompt(''); });   // after the sequence banner
-  await until(() => (G.fin && G.fin.prog >= 1) || G.phase === 'lost');
-  if (G.phase === 'lost') return;
+  await until(() => (G.fin && G.fin.prog >= 1) || playerDown());
+  if (playerDown()) return;
   await collapse();
 }
 const PULSES = [['phil', 'archer'], ['shield', 'phil'], ['phil', 'captain'], ['archer', 'shield'], ['phil', 'phil'], ['captain', 'archer']];
@@ -7013,7 +7014,7 @@ function updateFinale(dt) {
   G.enemies = G.enemies.filter(e => !e.gone);
   const c = Math.floor(F.prog * 3); if (c > F.cracks) { F.cracks = c; SFX.rumble(); shake(0.6); for (const sx of [-1.15, 1.15]) for (let i = 0; i < 3; i++) puff(new THREE.Vector3(sx, 2 + i * 1.6, -2.5), 1.4, 1.5); if (c === 2) toast(tx('toast.pillarsCrack','The pillars crack! The house trembles…'), 2400); LOG('crack', { c }); }
 }
-async function collapse() {
+async function collapse() { if (playerDown()) return;
   const F = G.fin; F.collapsing = true; G.phase = 'cine'; LOG('collapse'); prompt(''); $('boss-wrap').classList.add('hidden'); $('touch').classList.add('hidden');
   P.state = 'cine'; P.keepPose = true; P.poseT = 1; P.cineAnim = 'Sword_Idle'; P.pos.set(TEMPLE.spot.x, 0, TEMPLE.spot.z); P.yaw = Math.PI;
   for (const e of G.enemies) if (e.alive) { e.state = 'hit'; e.st = 0; e.stun = 99; e.play('Hit_Head', { loop: false, ts: 0.4, restart: true }); }
@@ -7086,7 +7087,7 @@ function syncPortraitCover(){
     else if(top&&!top.contains(document.activeElement))focusFirstIn(top);
   }
   const resume=$('btn-resume');
-  if(resume){resume.disabled=covered;resume.title=covered?tx('menu.rotate','Turn your phone sideways to play'):'';}
+  if(resume){const wasResume=document.activeElement===resume;resume.disabled=covered;resume.title=covered?tx('menu.rotate','Turn your phone sideways to play'):'';const pausedOpen=$('paused')?.classList.contains('show');if(pausedOpen&&covered&&(wasResume||document.activeElement===document.body)){const t=$('btn-psettings')||$('btn-pause-report');if(t)focusVisible(t);}else if(pausedOpen&&!covered&&(document.activeElement===document.body||document.activeElement===$('rotate')))focusVisible(resume);} /* §82 portrait pause focus never stranded/RETURN */
   // §79 #paused paints above #rotate: explain the disabled RESUME inside
   // the pause screen itself (visible + describedby), not only a tooltip.
   const note=$('pause-rotate-note');
@@ -7766,7 +7767,7 @@ async function runEndlessLoop(){
     toast(`<b>${plan.name}</b><br>${plan.modifier} · Rank: <i>${rank.title}</i>`,2800);SFX.horn();
     G.waveSpawned=plan.list.length;
     plan.list.forEach(([k0,x,z],j)=>{const k=variant.bias&&j%3===1&&!plan.boss?variant.bias:k0;const e=spawnEnemy(k,x,z,j*.45);if(e){let scale=1+(G.hordeWave-1)*.08;if(plan.modifier==='Armoured host')scale*=1.25;e.hp=e.maxHp=Math.round(e.maxHp*scale);e.dmg=Math.round((e.dmg||14)*(1+(G.hordeWave-1)*.04)*(plan.modifier==='Champion’s pride'?((plan.boss&&j===0)||(plan.elite&&j===0)?1.35:1.1):1));if(plan.modifier==='Swift host')e.speed*=1.18;if(plan.modifier==='Dust storm')e.speed*=.9;if(plan.boss&&j===0){const profile=BOSS_PROFILES[k]||BOSS_PROFILES.captain;e.growthBoss=profile;e.bossPattern=bossPatternFor({run:13+G.hordeWave,objectiveType:'assault'});e.bossName=G.endlessMode==='weekly'&&G.weeklyBossName?G.weeklyBossName:tx('endless.championOfWave','Champion of Wave '+G.hordeWave,{wave:G.hordeWave});G.growthBossRef=e;e.hp=e.maxHp=Math.round(Math.max(e.maxHp,420)*profile.hp/3.2);e.dmg*=profile.dmg;e.speed*=profile.speed;e.obj.scale.multiplyScalar(profile.scale);bossIntro(e,e.bossName);}}});
-    if(variant.timedWave){let waited=0;while(waited<variant.timedWave&&G.phase!=='lost'&&G.isEndless){prompt(tx('prompt.lionsEndure',`Lions’ Den: endure ${Math.ceil(variant.timedWave-waited)}s · no weapons`,{seconds:Math.ceil(variant.timedWave-waited)}));await sleep(500);waited+=.5;}G.enemies.forEach(e=>{e.alive=false;e.state='dead';e.st=0;e.dropped=true;releaseAttackToken(e);});G.growthBossRef=null;$('boss-wrap').classList.add('hidden');prompt('');}else await until(()=>waveCleared()||G.phase==='lost');if(G.phase==='lost'||!G.isEndless)break; if(P.hp>STATS().maxHp*.5)G.variantBonus=(G.variantBonus||0)+250;
+    if(variant.timedWave){let waited=0;while(waited<variant.timedWave&&!playerDown()&&G.isEndless){prompt(tx('prompt.lionsEndure',`Lions’ Den: endure ${Math.ceil(variant.timedWave-waited)}s · no weapons`,{seconds:Math.ceil(variant.timedWave-waited)}));await sleep(500);waited+=.5;}G.enemies.forEach(e=>{e.alive=false;e.state='dead';e.st=0;e.dropped=true;releaseAttackToken(e);});G.growthBossRef=null;$('boss-wrap').classList.add('hidden');prompt('');}else await until(()=>waveCleared()||playerDown());if(playerDown()||!G.isEndless)break; if(P.hp>STATS().maxHp*.5)G.variantBonus=(G.variantBonus||0)+250;
     await sleep(650);if(P.state==='dead'||G.phase==='lost')break;clearDead();recordEndlessBest(false);
     if(G.kills>=100)unlockFeat('horde_100');
     G.coins+=10+G.hordeWave*2;G.armour+=2;
@@ -7828,14 +7829,14 @@ function downloadBlob(blob,filename,revokeMs=2000){const a=document.createElemen
 // recording / async toBlob, NotAllowedError) must not discard the file:
 // only a user AbortError cancels; anything else downloads instead.
 async function shareFileOrDownload(file,shareData,blob,downloadedToast,revokeMs){
-  if(navigator.canShare&&navigator.canShare({files:[file]})){
+  let can=false;try{can=!!(navigator.canShare&&navigator.canShare({files:[file]}));}catch(e){can=false;} /* §82 throwing canShare must not block download */ if(can){
     try{await navigator.share(shareData);return 'shared';}
     catch(e){if(e&&e.name==='AbortError')return 'aborted';}
   }
   downloadBlob(blob,file.name,revokeMs);toastText(downloadedToast,3500);return 'downloaded';
 }
 async function shareRecordCard(){
-  const canvas=makeRecordCard();const blob=await new Promise(r=>canvas.toBlob(r,'image/png'));const file=new File([blob],'elah-last-stand-record.png',{type:'image/png'});
+  const canvas=makeRecordCard();const blob=await new Promise(r=>canvas.toBlob(r,'image/png'));if(!blob||!blob.size){toastText(tx('endless.shareCancelled','Sharing was cancelled or unavailable.'),3000);return;} /* §82 null toBlob made a corrupt 'null' PNG */ const file=new File([blob],'elah-last-stand-record.png',{type:'image/png'});
   trackGrowth('share_record',{score:endlessScore(!!G.extracted)});
   await shareFileOrDownload(file,{files:[file],title:'ELAH Mighty Men: Last Stand',text:tx('share.text',`I scored ${endlessScore(!!G.extracted).toLocaleString()} in ${endlessVariant(G.endlessVariant).name}. Can you stand longer? ${challengeLink()}`,{score:endlessScore(!!G.extracted).toLocaleString(),variant:variantName(endlessVariant(G.endlessVariant)),link:challengeLink()})},blob,tx('toast.recordCardDownloaded','Record card downloaded — share it on WhatsApp Status.'));
 }
@@ -8278,7 +8279,7 @@ function renderSocialPanel(){
   const importGroup=document.createElement('button');importGroup.id='lo-import-group';importGroup.textContent=tx('liveops.importGroup','IMPORT / MERGE GROUP');importGroup.onclick=()=>{const attempted=groupData.value;const imported=decodeGroup(attempted.trim());if(!imported){toastText(tx('liveops.groupCodeInvalid','That group code is not valid.'),2200);groupData.focus();groupData.select();return;}const ok=liveOpsSaveTransaction(gr=>{if(imported.groupName)gr.groupName=imported.groupName;if(imported.groupCode)gr.groupCode=imported.groupCode;gr.groupScores=mergeGroupScores(gr.groupScores||[],imported.groupScores);},'group_import',{rows:imported.groupScores.length});renderSocialPanel();renderGrowthSummary();if(!ok){const d2=$('lo-group-data');if(d2)d2.value=attempted;refocusLiveOps('lo-import-group');toastText(tx('storage.failed','This browser could not save progress. Export your save from Settings before closing.'),3200);return;}refocusLiveOps('lo-import-group');toastText(tx('liveops.groupMerged','Group records merged on this device.'),2200)};grow.appendChild(importGroup);
   const chal=mk(tx('liveops.challengeLabel','Paste a friend challenge code or link'),'','ELAH1.…','lo-challenge');chal.id='lo-challenge';chal.maxLength=2048;
   const crow=document.createElement('div');crow.className='row';box.appendChild(crow);
-  const open=document.createElement('button');open.id='lo-open-challenge';open.textContent=tx('liveops.openChallenge','OPEN CHALLENGE');open.onclick=()=>{const raw=chal.value.trim();const code=(raw.match(/ELAH1\.[A-Za-z0-9_-]+/)||[])[0]||raw;const c=decodeChallenge(code);if(!c||!['laststand','daily','weekly',...ENDLESS_VARIANTS.map(v=>v.id)].includes(c.mode)){toastText(tx('liveops.challengeCodeInvalid','That challenge code is not valid.'),2200);chal.focus();chal.select();return;}liveOpsSaveTransaction(gr=>{const prev=(gr.groupScores||[]).find(r=>r.name===c.name);gr.groupScores=sortGroupScores([...(gr.groupScores||[]).filter(r=>r.name!==c.name),(prev&&prev.score>=c.score?prev:{name:c.name,score:c.score,wave:c.wave})]);},'challenge_import',{mode:c.mode,score:c.score});requestPlayDisplay();show('liveops-modal',false);startEndlessHorde(c.mode,c.seed,c)};crow.appendChild(open);
+  const open=document.createElement('button');open.id='lo-open-challenge';open.textContent=tx('liveops.openChallenge','OPEN CHALLENGE');open.onclick=()=>{const raw=chal.value.trim();const code=(raw.match(/ELAH1\.[A-Za-z0-9_-]+/)||[])[0]||raw;const c=decodeChallenge(code);if(!c||!['laststand','daily','weekly',...ENDLESS_VARIANTS.map(v=>v.id)].includes(c.mode)){toastText(tx('liveops.challengeCodeInvalid','That challenge code is not valid.'),2200);chal.focus();chal.select();return;}const _chalSaved=liveOpsSaveTransaction(gr=>{const prev=(gr.groupScores||[]).find(r=>r.name===c.name);gr.groupScores=sortGroupScores([...(gr.groupScores||[]).filter(r=>r.name!==c.name),(prev&&prev.score>=c.score?prev:{name:c.name,score:c.score,wave:c.wave})]);},'challenge_import',{mode:c.mode,score:c.score});if(!_chalSaved)toastText(tx('storage.failed','This browser could not save progress. Export your save from Settings before closing.'),4200);requestPlayDisplay();show('liveops-modal',false);startEndlessHorde(c.mode,c.seed,c)};crow.appendChild(open);
   if(activeId){const el=$(activeId);if(el){el.focus({preventScroll:true});try{el.setSelectionRange(selStart,selEnd);}catch(_){}}}
 }
 
@@ -8536,7 +8537,7 @@ async function flowGrowthChapter(retry=false){
   if(!retry)snapshotEconomy(`L${LEVEL}:chapter`,true); // after covenant; stages must not refresh (§65)
   if(ch.nonCombat){
     const total=ch.endurance||50;let elapsed=0,nextWave=0;const zone=objectiveRing(spec,0xffe9a8);announceSr('announce.objective',{objective:tx('objective.endurance','Stand and witness')+' · '+tx('objective.surviveSeconds','Survive '+total+' seconds',{seconds:total})},true);
-    while((G.flowId||0)===flow&&G.phase!=='lost'&&elapsed<total){
+    while((G.flowId||0)===flow&&!playerDown()&&elapsed<total){
       if(elapsed>=nextWave){const kinds=elapsed<18?['phil','archer']:elapsed<36?['shield','phil','archer']:['captain','shield','archer'];kinds.forEach((kind,i)=>spawnEnemy(kind,((i%4)-1.5)*6,-13-i*3,i*.35));nextWave+=17;toast(tx('growth.stephenWitnessToast',`<b>STEPHEN · WITNESS ${Math.ceil(total-elapsed)}s</b><br>Stand in the prayer ring; dodge, parry, pray — do not strike back.`,{seconds:Math.ceil(total-elapsed)}),2400);}
       const inZone=Math.hypot(P.pos.x-zone.x,P.pos.z-zone.z)<=zone.r;
       G.objective=objectiveTick(G.objective,{inZone},.5);
@@ -8876,7 +8877,7 @@ function switchLevel(l) {
       };
     } else {
       const prev = PREV(o.run); b.dataset.l = o.run;
-      b.innerHTML = `<div class="art" data-art="${chapterCardArt(o.run)}"></div><small class="lvc-arc">${o.arcShort || tx('level.campaign','CAMPAIGN')}</small><b>${tx('level.level','LEVEL')} ${NUM(o.run)}</b><span>${o.name}</span><i>${o.place}</i>${prev ? `<em>🔒 ${tx('level.finishLevel','Finish Level {level}',{level:NUM(prev.run)})}</em>` : ''}`;
+      b.innerHTML = `<div class="art" data-art="${chapterCardArt(o.run)}"></div><small class="lvc-arc">${o.arcShort || tx('level.campaign','CAMPAIGN')}</small><b>${tx('level.level','LEVEL')} ${NUM(o.run)}</b><span>${o.name}</span><i>${o.place}</i>${prev ? `<em>🔒 ${tx('level.finishLevel',`Finish Level ${NUM(prev.run)}`,{level:NUM(prev.run)})}</em>` : ''}`;
       b.onclick = async () => {
         const l = o.run; audioInit();
         if (!isOpen(l)) {
@@ -9278,14 +9279,14 @@ async function jerichoMarchSeq() { covenantOnSegmentStart();
   toast('Compass the city with the Ark. Repel the Canaanite sorties from the breach!', 3600);
   const W1 = [['phil', -12, -18], ['shield', -15, -16], ['archer', -18, -22], ['phil', 16, -16], ['captain', 18, -12], ['shield', 14, -20]];
   for (const [k, x, z] of W1) spawnEnemy(k, x, z, 0.4);
-  while (hostStillFighting() && G.phase !== 'lost') {
+  while (hostStillFighting() && !playerDown()) {
     await sleep(350);
   }
-  if (G.phase === 'lost') return;
+  if (playerDown()) return;
   await shofarBlastSeq();
 }
 
-async function shofarBlastSeq() {
+async function shofarBlastSeq() { if (playerDown()) return;
   G.phase = 'cine'; document.body.classList.add('cine');
   P.state = 'cine'; P.cineAnim = 'Sword_Idle';
   camAt(0, 7, 18, 0, 3, -28);
@@ -9307,7 +9308,7 @@ async function shofarBlastSeq() {
   await jerichoBreachFight();
 }
 
-async function jerichoBreachFight() {
+async function jerichoBreachFight() { if (playerDown()) return;
   G.stage = 'breach'; G.phase = 'play'; P.state = 'idle';
   seqBanner(2); $('wave').textContent = seqTag() + 'BREACH THE CITADEL'; await sleep(400);
   toast('“The wall fell down flat! Go up into the city straight before you!”', 4200);
@@ -9323,10 +9324,10 @@ async function jerichoBreachFight() {
   G.boss = king; bossMarker(king, 1.2);
   $('boss-wrap').classList.remove('hidden'); $('bname').textContent = 'KING OF JERICHO';
 
-  while (king.alive && G.phase !== 'lost') {
+  while (king.alive && !playerDown()) {
     await sleep(350);
   }
-  if (G.phase === 'lost') return;
+  if (playerDown()) return;
   $('boss-wrap').classList.add('hidden');
   SFX.win();
   await card(STORY_L7.end);
@@ -9493,14 +9494,14 @@ async function gideonInfiltrationSeq() { covenantOnSegmentStart();
   toast('Descend the hill under cover of night. Ambush the outer patrol watchmen!', 4000);
   const patrol = [['phil', -10, -6], ['archer', 10, -8], ['captain', 0, -12]];
   for (const [k, x, z] of patrol) spawnEnemy(k, x, z, 0.3);
-  while (hostStillFighting() && G.phase !== 'lost') {
+  while (hostStillFighting() && !playerDown()) {
     await sleep(350);
   }
-  if (G.phase === 'lost') return;
+  if (playerDown()) return;
   await gideonPitcherShatterSeq();
 }
 
-async function gideonPitcherShatterSeq() {
+async function gideonPitcherShatterSeq() { if (playerDown()) return;
   G.phase = 'cine'; document.body.classList.add('cine');
   P.state = 'cine'; P.cineAnim = 'Jump_Start';
   camAt(0, 6, -2, 0, 2, -24);
@@ -9526,7 +9527,7 @@ async function gideonPitcherShatterSeq() {
   await gideonCampRaidFight();
 }
 
-async function gideonCampRaidFight() {
+async function gideonCampRaidFight() { if (playerDown()) return;
   G.stage = 'raid'; G.phase = 'play'; P.state = 'idle';
   seqBanner(2); $('wave').textContent = seqTag() + 'THE SWORD OF THE LORD'; await sleep(400);
   toast('The host panics in the dark! Strike the camp and bring down Kings Zebah & Zalmunna!', 4200);
@@ -9549,11 +9550,11 @@ async function gideonCampRaidFight() {
   G.boss = zebah; G.extraBosses = [zalmunna];
   $('boss-wrap').classList.remove('hidden'); $('bname').textContent = 'ZEBAH & ZALMUNNA';
 
-  while ((zebah.alive || zalmunna.alive) && G.phase !== 'lost') {
+  while ((zebah.alive || zalmunna.alive) && !playerDown()) {
     if (!zebah.alive && zalmunna.alive) G.boss = zalmunna;
     await sleep(350);
   }
-  if (G.phase === 'lost') return;
+  if (playerDown()) return;
   $('boss-wrap').classList.add('hidden');
   SFX.win();
   await card(STORY_L8.end);
@@ -9674,7 +9675,7 @@ async function danielSurvivalSeq() {
   }
   toast(lionWaves[0].msg, 2500);
   let waveIdx = 1;
-  while (G.phase !== 'lost' && survived < SURVIVE_TIME) {
+  while (!playerDown() && survived < SURVIVE_TIME) {
     await sleep(500); survived += 0.5;
     const remaining = Math.ceil(SURVIVE_TIME - survived);
     $('wave').textContent = seqTag() + 'SURVIVE \u00B7 ' + Math.floor(remaining / 60) + ':' + String(remaining % 60).padStart(2, '0');
@@ -9684,11 +9685,11 @@ async function danielSurvivalSeq() {
     }
     if (P.state === 'dodge') gainSpirit(8);
   }
-  if (G.phase === 'lost') return;
+  if (playerDown()) return;
   await danielAngelSeq();
 }
 
-async function danielAngelSeq() {
+async function danielAngelSeq() { if (playerDown()) return;
   G.phase = 'cine'; G.stage = 'angel'; document.body.classList.add('cine');
   P.state = 'cine'; P.cineAnim = 'Idle_Loop';
   camAt(0, 5, 8, 0, 2, -2); SFX.angel();
@@ -9924,10 +9925,10 @@ async function carmelDefendAltarSeq() { covenantOnSegmentStart();
   const wave1 = [['phil', -8, -12], ['phil', 8, -12], ['archer', 0, -16], ['captain', -12, -8], ['captain', 12, -8]];
   for (const [k, x, z] of wave1) spawnEnemy(k, x, z, 0.25);
 
-  while (hostStillFighting() && G.phase !== 'lost') {
+  while (hostStillFighting() && !playerDown()) {
     await sleep(350);
   }
-  if (G.phase === 'lost') return;
+  if (playerDown()) return;
   await carmelWaterTrenchSeq();
 }
 
@@ -9951,14 +9952,14 @@ async function carmelWaterTrenchSeq() { covenantOnSegmentStart();
 
   // Exit when Spirit is spent (spirit drops below the 100 just granted; passive
   // regen means it may never read exactly 0 at a poll) or the guard is defeated.
-  while (hostStillFighting() && G.spirit >= 100 && G.phase !== 'lost') {
+  while (hostStillFighting() && G.spirit >= 100 && !playerDown()) {
     await sleep(350);
   }
-  if (G.phase === 'lost') return;
+  if (playerDown()) return;
   await carmelFireFromHeavenSeq();
 }
 
-async function carmelFireFromHeavenSeq() {
+async function carmelFireFromHeavenSeq() { if (playerDown()) return;
   CARMEL.fireDone = true;
   G.phase = 'cine'; document.body.classList.add('cine');
   camAt(0, 4.5, 12, 0, 1.5, 0);
@@ -10000,7 +10001,7 @@ async function carmelChariotSprintSeq() {
   // resets the run; only actually outrunning it to the far ground wins.
   const startZ = Math.max(P.pos.z, 6), TARGET_Z = Math.max(ARENA.z0 + 4, startZ - 34); if (P.pos.z < startZ) { P.pos.z = startZ; ground(P); } // §71 pre-positioning north cannot skip/shrink sprint
   let furthestZ = startZ;
-  while (furthestZ > TARGET_Z && G.phase !== 'lost') {
+  while (furthestZ > TARGET_Z && !playerDown()) {
     await sleep(350);
     furthestZ = Math.min(furthestZ, P.pos.z);
     if (CARMEL.ahabChariot) {
@@ -10013,7 +10014,7 @@ async function carmelChariotSprintSeq() {
       }
     }
   }
-  if (G.phase === 'lost') return;
+  if (playerDown()) return;
 
   if (CARMEL.ahabChariot) {
     CARMEL.ahabChariot.remove();
@@ -10022,7 +10023,7 @@ async function carmelChariotSprintSeq() {
   if (CARMEL.rain) CARMEL.rain.visible = false;
 
   SFX.win();
-  SAVE.done[10] = true; SAVE.unlocked = Math.max(SAVE.unlocked, Math.min(37, NUM(10) + 1)); writeSave();
+  /* §82 guarded winGame owns completion/unlock */
   await card(STORY_L10.end);
   winGame();
 }
@@ -10241,10 +10242,10 @@ async function jonahGulletRunSeq() {
   }
 
   // Progression check: player must advance south down the tract past z = -10
-  while (P.pos.z < -10 && G.phase !== 'lost') {
+  while (P.pos.z < -10 && !playerDown()) {
     await sleep(350);
   }
-  if (G.phase === 'lost') return;
+  if (playerDown()) return;
   await jonahMidTractAmbushSeq();
 }
 
@@ -10264,14 +10265,14 @@ async function jonahMidTractAmbushSeq() {
   }
 
   // Player advances toward the sanctuary chamber at z >= 26
-  while (P.pos.z < 26 && G.phase !== 'lost') {
+  while (P.pos.z < 26 && !playerDown()) {
     await sleep(350);
   }
-  if (G.phase === 'lost') return;
+  if (playerDown()) return;
   await jonahSanctuarySeq();
 }
 
-async function jonahSanctuarySeq() {
+async function jonahSanctuarySeq() { if (playerDown()) return;
   if (BELLY) BELLY.reachedSanctuary = true;
   G.stage = 'sanctuary'; G.phase = 'cine'; document.body.classList.add('cine');
   P.state = 'cine'; P.cineAnim = 'Idle_Loop';
@@ -10308,7 +10309,7 @@ async function jonahSanctuarySeq() {
   clearDead();
 
   SFX.win();
-  SAVE.done[12] = true; SAVE.unlocked = Math.max(SAVE.unlocked, Math.min(37, NUM(12) + 1)); writeSave();
+  /* §82 guarded winGame owns completion/unlock */
   await card(STORY_L12.end);
   winGame();
 }
@@ -10508,10 +10509,10 @@ async function hezekiahConduitDefenseSeq() { covenantOnSegmentStart();
   ];
   for (const [k, x, z] of wave1) spawnEnemy(k, x, z, 0.25);
 
-  while (hostStillFighting() && G.phase !== 'lost') {
+  while (hostStillFighting() && !playerDown()) {
     await sleep(350);
   }
-  if (G.phase === 'lost') return;
+  if (playerDown()) return;
   await hezekiahSiegeTowerSeq();
 }
 
@@ -10537,15 +10538,15 @@ async function hezekiahSiegeTowerSeq() {
   ];
   for (const [k, x, z] of wave2) spawnEnemy(k, x, z, 0.2);
 
-  while (rabshakeh.alive && G.phase !== 'lost') {
+  while (rabshakeh.alive && !playerDown()) {
     await sleep(350);
   }
-  if (G.phase === 'lost') return;
+  if (playerDown()) return;
   $('boss-wrap').classList.add('hidden');
   await hezekiahAngelMidnightSeq();
 }
 
-async function hezekiahAngelMidnightSeq() {
+async function hezekiahAngelMidnightSeq() { if (playerDown()) return;
   if (HEZEKIAH) HEZEKIAH.midnight = true;
   G.phase = 'cine'; G.stage = 'midnight'; document.body.classList.add('cine');
   P.state = 'cine'; P.cineAnim = 'Sword_Idle';
@@ -10577,7 +10578,7 @@ async function hezekiahAngelMidnightSeq() {
 
   cineClear(); document.body.classList.remove('cine');
   SFX.win();
-  SAVE.done[11] = true; SAVE.unlocked = Math.max(SAVE.unlocked, Math.min(37, NUM(11) + 1)); writeSave();
+  /* §82 guarded winGame owns completion/unlock */
   await card(STORY_L11.end);
   winGame();
 }

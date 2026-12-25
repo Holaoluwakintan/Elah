@@ -56,8 +56,9 @@ function stampSwCache(outDir) {
 }
 
 function verifySwCache(outDir, manifestPaths = null) {
+  const { readRegularFileSync } = require('./bundle_exclusions.js'); /* §82 verify reads no-follow/bounded like stamp */
   const swPath = path.join(outDir, 'sw.js');
-  const source = fs.readFileSync(swPath, 'utf8');
+  let source; try { source = readRegularFileSync(swPath, 'sw.js', 1024 * 1024).toString('utf8'); } catch { return false; }
   const m = source.match(/elah-([a-f0-9]{12})/) || source.match(/CACHE[^=]*=\s*['"][^'"]*?([a-f0-9]{12})/);
   if (!m || source.includes(TOKEN)) return false;
   const unstamped = source.replaceAll(m[1], TOKEN);
@@ -69,14 +70,14 @@ function verifySwCache(outDir, manifestPaths = null) {
     const dfs=(x,y)=>{const a=x.split('/'),b=y.split('/');for(let i=0;i<Math.min(a.length,b.length);i++){if(a[i]!==b[i])return a[i]<b[i]?-1:1;}return a.length-b.length;};
     for (const rel of [...manifestPaths].sort(dfs)) {
       if (rel === 'sw.js' || rel === 'build-manifest.json') continue;
-      hash.update(rel).update('\0').update(fs.readFileSync(path.join(outDir, ...rel.split('/')))).update('\0');
+      hash.update(rel).update('\0').update(readRegularFileSync(path.join(outDir, ...rel.split('/')), rel)).update('\0');
     }
   } else {
     const walk = (dir, base = '') => {
       for (const e of fs.readdirSync(dir, { withFileTypes: true }).sort((a,b)=>a.name<b.name?-1:a.name>b.name?1:0)) {
         const rel = base ? `${base}/${e.name}` : e.name;
         if (e.isDirectory()) walk(path.join(dir,e.name), rel);
-        else if (e.isFile() && rel !== 'sw.js' && rel !== 'build-manifest.json') hash.update(rel).update('\0').update(fs.readFileSync(path.join(dir,e.name))).update('\0');
+        else if (e.isFile() && rel !== 'sw.js' && rel !== 'build-manifest.json') hash.update(rel).update('\0').update(readRegularFileSync(path.join(dir,e.name), rel)).update('\0');
       }
     };
     walk(outDir);

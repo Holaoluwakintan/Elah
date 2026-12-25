@@ -2493,3 +2493,37 @@ code, not a public-online launch.
   merged, deployed, signed, submitted, spent on, contacted about or
   enabled publicly. Evidence bot/headless/synthetic only; not
   premium, 10/10 or launch-ready.
+
+## §82 audit (2026-12-25)
+- Gameplay: the §81 death-window guard now covers the older
+  hand-written chapter flows. Dying inside the 2.2s window can no
+  longer win Daniel on the timer, win Hezekiah/Jonah/Carmel by
+  simultaneous death or direct SAVE.done writes (guarded winGame
+  owns completion/unlock and refuses hp<=0/lost), resurrect at
+  full HP from lentils into the well, enter Jericho/Gideon boss
+  fights at 0 HP, or complete escape/Jonah/barley/well objectives
+  with a dead body.
+- Client: gamepad navigation has a visible focus ring (pad-nav
+  modality, forced-colours included); portrait rotation and
+  exempt-dialog close never strand focus on body/RETURN TO
+  ADULLAM; record-card null toBlob and throwing canShare cannot
+  corrupt or block sharing; friend-challenge storage failure
+  warns; locked-card fallback shows the level number; a failed
+  install prompt does not count as a 30-day dismissal.
+- Builders/moderation: preview docs and dist-web are copied
+  no-follow from the verified manifest (symlinked doc or docs
+  directory refused, zip stores links); package.json and bundle
+  manifests are read no-follow/bounded with bounded name/version;
+  SW verify and stripped-file parse use already-checked bytes.
+  Moderation blocks compact/spaced self-harm variants,
+  fuckoff/fuckface/fvck/phuck and elahng/adminonly-style reserved
+  affixes without false positives.
+- Deferred (named): per-chapter leaderboard UI, remaining English
+  toasts/damage text/settings summaries in Yorùbá mode as a
+  native-reviewed draft batch, subpath/hosting model, static
+  compression precompute/first-hit cost, Adullam Defence arena
+  override, Goliath periodic throws and growth-chapter Spirit
+  redesign. Still delight/human gates unchanged. Online
+  hidden/disabled; nothing merged, deployed, signed, submitted,
+  spent on, contacted about or enabled publicly. Evidence
+  bot/headless/synthetic only; not premium, 10/10 or launch-ready.

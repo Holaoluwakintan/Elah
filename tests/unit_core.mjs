@@ -1056,7 +1056,7 @@ test('§57 death/panel, boss adds, momentum, gyro, biome, back/PWA guards', () =
   const server = fs.readFileSync(new URL('../server.js', import.meta.url), 'utf8');
   assert.match(game, /G\.deathSeq===deathSeq && G\.phase!=='won'/);
   assert.match(game, /await sleep\(650\);if\(P\.state==='dead'/);
-  assert.match(game, /function winGame\(\) \{\s*if \(P && P\.state==='dead'\) return;/);
+  assert.match(game, /function winGame\(\) \{\s*if \(playerDown\(\) \|\| \(P && P\.hp<=0\)\) return;/);
   assert.match(game, /Math\.max\(ARENA\.z0\+1,Math\.min\(ARENA\.z1-1/);
   assert.match(game, /if\(G\.isEndless\)\{let scale=1\+\(\(G\.hordeWave\|\|1\)-1\)\*\.08/);
   assert.match(game, /if \(ALLIES\.length && e\.alive\)/);
@@ -1687,4 +1687,28 @@ test('§81 death-window transitions, Spirit state/cinema guard, Jael hub milk', 
   assert.equal(makeSpirit({ phase: 'adullam', spirit: 0 }, { ...base, state: 'idle', look: 'jael' }), true, 'Jael milk reachable in hub');
   assert.match(game, /hubTraining = G\.phase === 'adullam'/);
   assert.match(game, /foes\.push\(ADULLAM\.dummy\)/);
+});
+
+test('§82 old chapter death window cannot resurrect or bank completion', () => {
+  const fs = require('node:fs');
+  const game = fs.readFileSync(new URL('../js/game.js', import.meta.url), 'utf8');
+  const helper = game.match(/function playerDown\(\)\{[^}]+\}/)[0];
+  const down = (G,P) => new Function('G','P', helper + '; return playerDown();')(G,P);
+  assert.equal(down({phase:'play'},{state:'dead'}), true);
+  assert.equal(down({phase:'lost'},{state:'idle'}), true);
+  assert.equal(down({phase:'play'},{state:'idle'}), false);
+  // Daniel timer, Hezekiah/Jonah/Carmel direct completion, lentils->well,
+  // Jericho/Gideon prelims all route through the same guard.
+  for (const re of [/while \(!playerDown\(\) && survived < SURVIVE_TIME\)/,
+    /while \(rabshakeh\.alive && !playerDown\(\)\)/,
+    /while \(P\.pos\.z < 26 && !playerDown\(\)\)/,
+    /while \(furthestZ > TARGET_Z && !playerDown\(\)\)/,
+    /await sleep\(2600\); if \(playerDown\(\)\) return;/,
+    /async function danielAngelSeq\(\) \{ if \(playerDown\(\)\) return;/,
+    /async function hezekiahAngelMidnightSeq\(\) \{ if \(playerDown\(\)\) return;/,
+    /async function jonahSanctuarySeq\(\) \{ if \(playerDown\(\)\) return;/,
+    /gd < 3\.4 && P\.state !== 'dead'/,
+    /inside && P\.state !== 'dead'\) L6\.hold -= dt/]) assert.match(game, re);
+  assert.doesNotMatch(game, /SAVE\.done\[(?:10|11|12)\] = true/, 'guarded winGame owns completion');
+  assert.doesNotMatch(game, /while \([^)]*G\.phase !== 'lost'\)/, 'no old sequence loop tests lost only');
 });

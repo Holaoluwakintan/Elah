@@ -266,7 +266,13 @@ function stripBundleFile(rel, src) {
 // builders run this on every stripped file so a transform drift fails the
 // build instead of shipping a dead bundle. (node --check handles the
 // ESM syntax these files use.)
-function assertFileParses(file) {
+function assertFileParses(file, source) {
+  /* §82 parse the already-read bytes via stdin: re-opening by path let a
+     swapped-in FIFO hang the build. --input-type=module matches game.js. */
+  if (typeof source === 'string') {
+    require('child_process').execFileSync(process.execPath, ['--input-type=module', '--check'], { input: source, stdio: ['pipe', 'pipe', 'pipe'] });
+    return;
+  }
   require('child_process').execFileSync(process.execPath, ['--check', file], { stdio: 'pipe' });
 }
 

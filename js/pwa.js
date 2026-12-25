@@ -116,7 +116,9 @@
     }
     var promptEvent = deferredInstall;
     deferredInstall = null;
-    promptEvent.prompt();
+    var prompted;
+    try { prompted = promptEvent.prompt(); } catch (e) { cancelBanner(installBanner); return; } /* §82 failed prompt is not a dismissal: no 30-day timestamp */
+    if (prompted && prompted.catch) prompted.catch(function () { cancelBanner(installBanner); });
     promptEvent.userChoice.then(function (choice) {
       cancelBanner(installBanner);
       if (choice && choice.outcome === 'accepted') {

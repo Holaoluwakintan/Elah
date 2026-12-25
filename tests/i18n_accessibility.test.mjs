@@ -581,7 +581,7 @@ test('accessibility batch: text floor, contrast spots, menu focus, FPS badge, Yo
   assert.ok(!game.includes("color:#6a5a40"), 'leaderboard muted text raised');
   // P1-6: last-input tracking; PLAY focused on menu show only for keyboard/gamepad.
   assert.match(game, /let _lastInputKind = '';/);
-  assert.match(game, /addEventListener\('keydown', \(\) => \{ _lastInputKind = 'keyboard'; \}, true\);/);
+  assert.match(game, /addEventListener\('keydown', \(\) => \{ _lastInputKind = 'keyboard'; document\.body\.classList\.remove\('pad-nav'\); \}, true\);/);
   assert.match(game, /addEventListener\('pointerdown', \(e\) => \{ _lastInputKind = e\.pointerType/);
   assert.match(game, /_lastInputKind = 'gamepad';/);
   assert.match(game, /id === 'menu' && on && !was && \(_lastInputKind === 'keyboard' \|\| _lastInputKind === 'gamepad'\)/);
@@ -1169,4 +1169,22 @@ test('§81 closed-details focus, storage warning, clip flow, beta null clear', (
   assert.match(game, /no share sheet over next run\/menu/);
   assert.match(game, /null adoption while editing is a clear/);
   assert.match(game, /retry minimal tombstone/);
+});
+
+test('§82 gamepad focus ring, portrait focus, share/install failures', () => {
+  const game = readFileSync(new URL('../js/game.js', import.meta.url), 'utf8');
+  const css = readFileSync(new URL('../style.css', import.meta.url), 'utf8');
+  const pwa = readFileSync(new URL('../js/pwa.js', import.meta.url), 'utf8');
+  assert.match(css, /body\.pad-nav button:focus/);
+  assert.match(css, /body\.pad-nav :focus\{outline:3px solid Highlight/);
+  assert.match(game, /classList\.add\('pad-nav'\)/);
+  assert.match(game, /classList\.remove\('pad-nav'\)/);
+  assert.match(game, /portrait pause focus never stranded/);
+  assert.match(game, /inert restore target: rotate holds focus/);
+  assert.match(game, /if\(!blob\|\|!blob\.size\)/);
+  assert.match(game, /throwing canShare must not block download/);
+  assert.match(game, /const _chalSaved=liveOpsSaveTransaction/);
+  assert.match(game, /`Finish Level \$\{NUM\(prev\.run\)\}`/);
+  assert.doesNotMatch(game, /'Finish Level \{level\}'/);
+  assert.match(pwa, /failed prompt is not a dismissal/);
 });

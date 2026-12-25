@@ -40,12 +40,9 @@ if (process.argv.includes('--check')) {
   const manifestPath = path.join(OUT, 'build-manifest.json');
   let manifest;
   try {
-    const manifestStat = fs.lstatSync(manifestPath);
-    if (manifestStat.isSymbolicLink() || !manifestStat.isFile()) throw new Error('dist-web/build-manifest.json is not a regular file');
-    if (manifestStat.size > 1024 * 1024) throw new Error('dist-web/build-manifest.json exceeds the 1 MiB manifest cap');
-    manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+    manifest = JSON.parse(bundleExclusions.readRegularFileSync(manifestPath, 'dist-web/build-manifest.json', 1024 * 1024).toString('utf8')); /* §82 no-follow bounded manifest read */
   } catch (e) {
-    console.error(`✗ ${e.code === 'ENOENT' ? 'dist-web/build-manifest.json missing — run node scripts/build_web.js first' : e.message}`);
+    console.error(`✗ ${e.code === 'ENOENT' ? 'dist-web/build-manifest.json missing — run node scripts/build_web.js first' : e.message + ' (1 MiB manifest cap; regular file required)'}`);
     process.exit(1);
   }
   try {
@@ -54,7 +51,8 @@ if (process.argv.includes('--check')) {
   console.log(`✓ dist-web verified: ${manifest.files.length} files, ${(manifest.totalBytes / 1048576).toFixed(2)} MiB, version ${manifest.version}`);
   process.exit(0);
 }
-const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
+const pkg = JSON.parse(bundleExclusions.readRegularFileSync(path.join(ROOT, 'package.json'), 'package.json', 256 * 1024).toString('utf8')); /* §82 package.json symlink/FIFO must not leak or hang */
+if (typeof pkg.name !== 'string' || !pkg.name || pkg.name.length > 128 || typeof pkg.version !== 'string' || !pkg.version || pkg.version.length > 64) { console.error('✗ package.json name/version must be bounded strings'); process.exit(1); }
 
 let plan;
 try { plan = bundleExclusions.planBundleSource({ root: ROOT, rootFiles: ROOT_FILES, dirs: DIRS, isExcluded: excluded }); }
@@ -78,7 +76,7 @@ try {
       const dest = path.join(TMP, rel);
       const before = fs.statSync(dest).size;
       bundleExclusions.writeRegularFileSync(dest, stripBundleFile(rel, bundleExclusions.readRegularFileSync(dest, rel).toString('utf8')), rel); // §80 no-follow strip write
-      assertFileParses(dest); // stripped bundle must still parse
+      assertFileParses(dest, bundleExclusions.readRegularFileSync(dest, rel).toString('utf8')); // §82 parse checked bytes, not a re-opened path
       assertNoQa(rel, bundleExclusions.readRegularFileSync(dest, rel).toString('utf8')); // and carry no QA gates
       bytes += fs.statSync(dest).size - before;
     }
