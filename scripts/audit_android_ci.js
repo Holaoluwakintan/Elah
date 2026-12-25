@@ -89,11 +89,12 @@ function audit() {
     (workflowCode.match(/uses:\s*actions\/checkout@/g) || []).length > 0 &&
     (workflowCode.match(/uses:\s*actions\/checkout@/g) || []).length ===
       (workflowCode.match(/persist-credentials:\s*false/g) || []).length &&
+    workflowCode.split(/\n(?=\s*- )/).filter(b => /uses:\s*actions\/checkout@/.test(b)).every(b => /persist-credentials:\s*false/.test(b)) && /* §102 bound to each checkout step, not a count elsewhere */
     !/persist-credentials:\s*true/.test(workflowCode), /* §91 every checkout, not just one */
     'Least-privilege contents: read; no write permission or persisted checkout credentials.');
   add('java-node-android', /setup-java@v4/.test(workflowCode) && /java-version: '21'/.test(workflowCode) && /cache: 'gradle'/.test(workflowCode) && /* §101 */
     /setup-android@v3/.test(workflowCode) && /setup-node@v4/.test(workflowCode) &&
-    !/^\s*(?:if:\s*false|continue-on-error:\s*true)\s*$/m.test(workflowCode), // §94 disabled setup/upload step went green with no APK
+    !/^\s*(?:if|continue-on-error)\s*:/m.test(workflowCode), // §94/§102 any job/step condition or continue-on-error on the required path (if: ${{ false }} passed)
     'Java 21, Android SDK and Node setup steps present and no step is disabled or continue-on-error.');
   { const at = (re) => { const m = re.exec(workflowCode); return m ? m.index : -1; };
     const iCi = at(/^\s*run:\s*npm ci\s*$/m), iTest = at(/^\s*run:\s*npm test\s*$/m),
@@ -119,7 +120,9 @@ function audit() {
     add('sdk-levels',
       JSON.stringify(sdkVals('minSdkVersion')) === '[24]' && JSON.stringify(sdkVals('compileSdkVersion')) === '[36]' &&
       JSON.stringify(sdkVals('targetSdkVersion')) === '[36]' && !sdkRefs('minSdkVersion') && !sdkRefs('targetSdkVersion') &&
-      /compileSdk\s*=\s*rootProject\.ext\.compileSdkVersion/.test(gradleCode) && ![...gradleCode.matchAll(/\bcompileSdk\s*=?\s*(\d+)/g)].length,
+      !sdkVals('minSdk').length && !sdkVals('targetSdk').length && !sdkVals('compileSdk').length && /* §102 minSdk/targetSdk alias spellings in defaultConfig */
+      !sdkRefs('minSdk') && !sdkRefs('targetSdk') &&
+      /compileSdk\s*=\s*rootProject\.ext\.compileSdkVersion/.test(gradleCode),
       'minSdk 24, compile/target SDK 36, with no overriding assignment in app/build.gradle.'); }
   add('version-sync', gradleCode.includes(`versionName "${pkg.version}"`) && ![...gradleCode.matchAll(/versionName "([^"]+)"/g)].some(m => m[1] !== pkg.version), `Android versionName matches package.json ${pkg.version}.`);
   { const vcs = [...gradleCode.matchAll(/versionCode\s+(\d+)/g)].map(m => Number(m[1])); // §96 a second versionCode 1 after an audited 2 silently wins
@@ -152,7 +155,9 @@ function audit() {
       !/setWebContentsDebuggingEnabled\s*\(\s*true\s*\)/.test(read('android/app/src/main/java/com/blossom/elahwarrior/MainActivity.java')) &&
       /-keep class com\.getcapacitor\.\*\*/.test(read('android/app/proguard-rules.pro')) && /* §94 native debugging, manifest flags, config target, Capacitor keep rule */
       (() => { const rel = (gradleCode.match(/release\s*\{([^}]*)\}/) || [])[1] || '';
-        return /minifyEnabled\s+true/.test(rel) && !/debuggable\s+true/.test(rel) && /proguardFiles[^\n]*'proguard-rules\.pro'/.test(rel); })(), /* §91/§96 release minified, not debuggable, and actually applies the Capacitor keep rules */
+        return (gradleCode.match(/\brelease\s*\{/g) || []).length === 1 && /* §102 a second release block silently overrides the audited one */
+          !/minifyEnabled\s+false/.test(gradleCode) && !/debuggable\s+true/.test(gradleCode) &&
+          /minifyEnabled\s+true/.test(rel) && /proguardFiles[^\n]*'proguard-rules\.pro'/.test(rel); })(), /* §91/§96 release minified, not debuggable, and actually applies the Capacitor keep rules */
       'Backup/cleartext/mixed-content/WebView debugging are off; only MainActivity exported; release minified and not debuggable; no remote Capacitor server.'); } /* §89 content, not presence */
   add('permissions-minimal', JSON.stringify([...manifestCode.matchAll(/<uses-permission\b[^>]*>/g)].map(m => attr(m[0], 'name')).sort()) ===
     JSON.stringify(['android.permission.INTERNET', 'android.permission.VIBRATE']), /* §90 exact permission set, comments stripped */

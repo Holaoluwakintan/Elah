@@ -520,9 +520,10 @@ test('aggregate IP chat bucket (40/30s) applies across players, per-player limit
 
 test('aggregate IP report bucket (20/60s) applies across players, per-player limit intact', async t => {
   const ctx = await startApp(t, {});
-  const reasons = ['chat', 'name', 'griefing', 'cheating', 'chat'];
-  // Four reporters from one IP file their per-player 5 each = aggregate 20.
-  for (let i = 0; i < 4; i++) {
+  const reasons = ['chat', 'name', 'griefing', 'cheating'];
+  // Five reporters from one IP file 4 unique reports each = aggregate 20.
+  // (§102 deduped repeats no longer eat the shared bucket.)
+  for (let i = 0; i < 5; i++) {
     const { a, b, joinedB } = await makeRoomPair(ctx, i);
     for (const reason of reasons) {
       a.send({ type: 'report_player', targetId: joinedB.playerId, reason });
@@ -530,16 +531,18 @@ test('aggregate IP report bucket (20/60s) applies across players, per-player lim
     }
     if (i === 0) {
       a.send({ type: 'report_player', targetId: joinedB.playerId, reason: 'chat' });
+      await a.waitFor(m => m.type === 'report_received'); // deduped: no shared-bucket spend
+      a.send({ type: 'report_player', targetId: joinedB.playerId, reason: 'chat' });
       const err = await a.waitFor(m => m.type === 'error');
       assert.match(err.message, /Invalid report/, 'per-player 5/60s still enforced');
     }
     a.destroy(); b.destroy(); await sleep(30);
   }
-  const { a, b, joinedB } = await makeRoomPair(ctx, 4);
+  const { a, b, joinedB } = await makeRoomPair(ctx, 5);
   t.after(() => { a.destroy(); b.destroy(); });
   a.send({ type: 'report_player', targetId: joinedB.playerId, reason: 'chat' });
   const err = await a.waitFor(m => m.type === 'error');
-  assert.match(err.message, /Invalid report/, 'aggregate IP 20/60s enforced for a fresh player');
+  assert.match(err.message, /Report rate limit/, 'aggregate IP 20/60s enforced for a fresh player');
 });
 
 test('§56 non-Latin sanction identity, split-chunk profanity, trim resurrection', () => {
@@ -1336,4 +1339,27 @@ test('§100 live audit detail strips bidi spoof characters like note', (t) => {
   const entry = store._auditEntry({ action: 'hide-score', detail: 'score ab\u202ecd', note: 'x\u202ey' });
   assert.ok(!entry.detail.includes('\u202e'), 'detail bidi stripped: ' + JSON.stringify(entry.detail));
   assert.ok(!entry.note.includes('\u202e'));
+});
+
+test('§102 restored store with excess open reports fails closed; closed trim loads', (t) => {
+  const mk = (status, n, prefix) => Array.from({ length: n }, (_, i) => ({
+    id: prefix + i, status, roomCode: 'ABCD2345', reporterId: 'a', reporterName: 'A',
+    reporterSessionHash: 'a'.repeat(64), targetId: 'b', targetName: 'B',
+    targetSessionHash: 'b'.repeat(64), reason: 'chat', at: Date.now() - i,
+    resolvedAt: status === 'open' ? null : Date.now(), resolution: '',
+  }));
+  const dir1 = fs.mkdtempSync(path.join(os.tmpdir(), 'elah-mod102-open-'));
+  t.after(() => fs.rmSync(dir1, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(dir1, 'moderation.json'),
+    JSON.stringify({ version: 1, reports: mk('open', MAX_REPORTS + 1, 'r'), actions: [], scoreFlags: {} }));
+  const open = new ModerationStore(dir1);
+  assert.equal(open.healthy, false, 'oldest open report must not silently vanish on restore');
+  const dir2 = fs.mkdtempSync(path.join(os.tmpdir(), 'elah-mod102-closed-'));
+  t.after(() => fs.rmSync(dir2, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(dir2, 'moderation.json'),
+    JSON.stringify({ version: 1, reports: [...mk('open', 1, 'o'), ...mk('resolved', MAX_REPORTS, 'c')], actions: [], scoreFlags: {} }));
+  const closed = new ModerationStore(dir2);
+  assert.equal(closed.healthy, true, 'closed-only excess still trims and loads');
+  assert.equal(closed.data.reports.length, MAX_REPORTS);
+  assert.ok(closed.data.reports.some(r => r.id === 'o0'), 'open report kept');
 });

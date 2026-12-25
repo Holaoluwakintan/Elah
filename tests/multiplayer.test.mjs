@@ -946,3 +946,21 @@ test('§83 server endless spawns stay inside simulation bounds', () => {
           `${seed} wave ${wave} players ${players}: ${JSON.stringify(plan.list)}`);
       }
 });
+
+test('§102 visibility flip resets ready; report after leave is recorded', async t => {
+  const { a, b, idB } = await pair(t);
+  a.send({ type: 'update_lobby', visibility: 'public' });
+  const upd = await a.waitFor(m => m.type === 'lobby_updated' && m.room.visibility === 'public');
+  assert.equal(upd.room.players.find(p => p.id === idB).ready, false, 'private consent does not carry to public room');
+  a.send({ type: 'start_game' });
+  const err = await a.waitFor(m => m.type === 'error');
+  assert.match(err.message, /ready/i, 'start refused until re-ready');
+  b.send({ type: 'update_lobby', ready: true });
+  await a.waitFor(m => m.type === 'lobby_updated' && m.room.players.every(p => p.ready));
+  b.send({ type: 'chat', text: 'leaving now' });
+  await a.waitFor(m => m.type === 'chat');
+  b.send({ type: 'leave_room' });
+  await a.waitFor(m => m.type === 'player_left');
+  a.send({ type: 'report_player', targetId: idB, reason: 'chat' });
+  await a.waitFor(m => m.type === 'report_received');
+});

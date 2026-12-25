@@ -1681,7 +1681,7 @@ function updateWorld(dt) {
       const inside=z.hw!==undefined ? (Math.abs(P.pos.x-z.x)<=z.hw&&Math.abs(P.pos.z-z.z)<=z.hl) : Math.hypot(P.pos.x-z.x,P.pos.z-z.z)<z.r;
       if (inside) {
         if (z.type === 'water') G.terrainSlow = 0.62;
-        if (z.type === 'glory') { G.spirit=Math.min(100,(G.spirit||0)+dt*4); if(!G._gloryTold){G._gloryTold=true;toastText(I18N?i18n(SETTINGS.lang||'en','hazard.glory'):'Glory channel: Spirit rises while you stand in the light.',2600);} }
+        if (z.type === 'glory') { gainSpirit(dt*4,true); if(!G._gloryTold){G._gloryTold=true;toastText(I18N?i18n(SETTINGS.lang||'en','hazard.glory'):'Glory channel: Spirit rises while you stand in the light.',2600);} }
         if (z.type === 'heat') { inHeat=true; G._heatT = (G._heatT || 0) + dt; if (!G._heatTold) { G._heatTold = true; toastText(I18N?i18n(SETTINGS.lang||'en','hazard.heat'):'Furnace heat! Move out of the glowing channel.',2600); soundCaption('caption.incomingAttack'); }
           if (G._heatT > 1) { G._heatT = 0; damagePlayer(3, P.pos.clone().add(new THREE.Vector3(0, 0, 1)), { environment: true }); } }
       }
@@ -2932,10 +2932,10 @@ function updateDmg(dt) {
 // ------------------------------------------------------------------ audio (synthesised, no files)
 const AU = { ctx: null, on: (() => { try { return localStorage.getItem('elah-mute') !== '1'; } catch (e) { return true; } })(), master: null };
 function audioInit() {
-  if (AU.ctx) { if ((AU.ctx.state === 'suspended' || AU.ctx.state === 'interrupted')) AU.ctx.resume().catch(() => {}); return; }
+  if (AU.ctx) { if ((AU.ctx.state === 'suspended' || AU.ctx.state === 'interrupted')) AU.ctx.resume().catch(() => {}); scheduleLoadSamples(); return; }
   if (BOT && !Q.has('sound')) return; try { AU.ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return; }
   const c = AU.ctx; AU.master = c.createGain(); AU.master.gain.value = 0.6 * SETTINGS.sfx; AU.master.connect(c.destination);
-  AU.musicOut = c.createGain(); AU.musicOut.gain.value = SETTINGS.music; AU.musicOut.connect(c.destination); ensureNarrationManifest(); if (window.requestIdleCallback) requestIdleCallback(loadSamples, { timeout: 2000 }); else setTimeout(loadSamples, 800);
+  AU.musicOut = c.createGain(); AU.musicOut.gain.value = SETTINGS.music; AU.musicOut.connect(c.destination); ensureNarrationManifest(); scheduleLoadSamples();
   const len = c.sampleRate * 2, buf = c.createBuffer(1, len, c.sampleRate), d = buf.getChannelData(0); for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1; AU.noise = buf;
   // ambient wind
   const w = c.createBufferSource(); w.buffer = buf; w.loop = true; const f = c.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 400; f.Q.value = 0.6; const g = c.createGain(); g.gain.value = AU.on ? 0.05 : 0;
@@ -3055,9 +3055,15 @@ function trackTick() {
   return true;
 }
 // ---- recorded hit sounds (Kenney Impact Sounds + RPG Audio, CC0), layered over the synth
-const SMP = { buf: {}, list: { hit: ['hit1', 'hit2', 'hit3'], metal: ['metal1', 'metal2'], wood: ['wood1'], coin: ['coin'], draw: ['draw'] } };
+const SMP = { buf: {}, loading: false, loaded: false, list: { hit: ['hit1', 'hit2', 'hit3'], metal: ['metal1', 'metal2'], wood: ['wood1'], coin: ['coin'], draw: ['draw'] } };
+function samplesWanted() { const conn = navigator.connection; return !!(AU.ctx && AU.on && SETTINGS.sfx > 0 && !(conn && (conn.saveData || /^(?:slow-)?2g$/.test(conn.effectiveType || '')))); } /* §102 muted/zero-SFX/Save-Data players must not download hit sounds */
+function scheduleLoadSamples() { if (window.requestIdleCallback) requestIdleCallback(loadSamples, { timeout: 2000 }); else setTimeout(loadSamples, 800); }
 function loadSamples() {
-  const c = AU.ctx; for (const names of Object.values(SMP.list)) for (const n of names) fetch('audio/sfx_' + n + '.mp3').then(r => r.arrayBuffer()).then(b => c.decodeAudioData(b)).then(d => { SMP.buf[n] = d; }).catch(() => { });
+  if (!samplesWanted() || SMP.loading || SMP.loaded) return;
+  SMP.loading = true;
+  const c = AU.ctx; const jobs = [];
+  for (const names of Object.values(SMP.list)) for (const n of names) jobs.push(fetch('audio/sfx_' + n + '.mp3').then(r => { if (!r.ok) throw new Error('sfx ' + r.status); return r.arrayBuffer(); }).then(b => c.decodeAudioData(b)).then(d => { SMP.buf[n] = d; }));
+  Promise.allSettled(jobs).then(rs => { SMP.loading = false; SMP.loaded = rs.every(r => r.status === 'fulfilled'); });
 }
 function smp(kind, vol = 1, rate = 1) {
   if (!AU.ctx || !AU.on) return false; const names = SMP.list[kind].filter(n => SMP.buf[n]); if (!names.length) return false;
@@ -4224,7 +4230,7 @@ function startDodge(iv) {
 // ------------------------------------------------------------------ Samson: Spirit, cords, jawbone, pillars
 function spiritCost() { return G.covenant === 'elijah' ? 85 : 100; } // Mantle of Elijah: spirit abilities cost 15% less
 function spendSpirit() { const c = spiritCost(); if (G.spirit < c) return false; G.spirit -= c; cvOnSpirit(); return true; }
-function gainSpirit(v) { if (!P || P.bound) return; const was = G.spirit; G.spirit = Math.min(100, G.spirit + v * STATS().spiritGain); if (was < spiritCost() && G.spirit >= spiritCost()) { SFX.buy(); dmgText(P.headPos(new THREE.Vector3()), tx('hud.spiritReady','SPIRIT READY'), 'heal'); LOG('spirit_ready'); soundCaption('caption.spiritReady'); announceSr('announce.spiritReady'); } }
+function gainSpirit(v, raw = false) { if (!P || P.bound) return; const was = G.spirit; G.spirit = Math.min(100, G.spirit + v * (raw ? 1 : STATS().spiritGain)); /* §102 raw gains still announce Spirit-ready */ if (was < spiritCost() && G.spirit >= spiritCost()) { SFX.buy(); dmgText(P.headPos(new THREE.Vector3()), tx('hud.spiritReady','SPIRIT READY'), 'heal'); LOG('spirit_ready'); soundCaption('caption.spiritReady'); announceSr('announce.spiritReady'); } }
 function tryJaelMilk() {
   const hubTraining = G.phase === 'adullam'; /* §81 Jael only playable in hub: advertised milk must work there (free training, dummy sleeps) */
   if (!hubTraining && G.spirit < spiritCost()) {
@@ -6238,7 +6244,7 @@ function shaggy(geo, amt, seed) { const p = geo.attributes.position; for (let i 
 class Lion {
   constructor(scale = 1) {
     const M = lionMats(); this.isLion = true; this.scale = scale;
-    const mk = (g, m, x, y, z, parent) => { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); o.castShadow = true; parent.add(o); return o; };
+    const mk = (g, m, x, y, z, parentObj) => { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); o.castShadow = true; parentObj.add(o); return o; }; /* §102 parent is a reserved global name in the gate scan */
     this.obj = new THREE.Group(); this.root = new THREE.Group(); this.obj.add(this.root); this.root.scale.setScalar(scale);
     const body = this.body = new THREE.Group(); this.root.add(body);
     mk(new THREE.SphereGeometry(0.5, 14, 10).scale(0.74, 0.7, 1.5), M.fur, 0, 0.92, -0.05, body);
@@ -7694,7 +7700,7 @@ const AQE = {
 // §97 web wake lock: native keeps the screen on (§87) but the PWA had
 // none, so story/cinema/gamepad play could dim mid-read. Request only
 // during active phases; sentinels auto-release on hide, re-acquire on show.
-let _wakeLock=null,_wakeWanted=false,_wakeGen=0,_lastWakeSync=0,_lastMenuRenderAt=0,_menuProbeFrames=0;
+let _wakeLock=null,_wakeWanted=false,_wakeGen=0,_lastWakeSync=0,_lastMenuRenderAt=0,_menuProbeFrames=0,_lastFrameWorkMs=0,_lastModalRenderAt=0;
 async function syncWakeLock(){ const want=!document.hidden&&!G.paused&&['play','adullam','cine','upgrade'].includes(G.phase); if(want===_wakeWanted&&(!want||_wakeLock))return; _wakeWanted=want; const gen=++_wakeGen; try{ if(want&&navigator.wakeLock&&!_wakeLock){ const w=await navigator.wakeLock.request('screen'); /* §100 recheck after the await: pause/hide during the pending request must not leak the lock, and a system auto-release before the listener attaches must not leave a stale sentinel */ if(gen!==_wakeGen||!_wakeWanted||w.released){ try{await w.release();}catch(e){} if(_wakeLock===w)_wakeLock=null; return; } _wakeLock=w; w.addEventListener('release',()=>{if(_wakeLock===w)_wakeLock=null;}); } else if(!want&&_wakeLock){ const w=_wakeLock; _wakeLock=null; await w.release(); } }catch(e){ if(gen===_wakeGen)_wakeLock=null; } }
 function frame() {
   requestAnimationFrame(frame);
@@ -7712,7 +7718,10 @@ function frame() {
   // 30/48Hz display cap before gameplay sampling judges it as slow.
   if (!AQE.refreshHz && !document.hidden && _lastFrameAt && (G.phase === 'menu' || G.phase === 'title')) {
     const iv = _frameAt - _lastFrameAt;
-    if (iv >= 4 && iv <= 50) { AQE._probe.push(iv); if (AQE._probe.length >= 40) { const sorted = [...AQE._probe].sort((a, b) => a - b); const med = sorted[20]; if (sorted[36] - sorted[4] < 6) AQE.refreshHz = Math.max(24, Math.min(240, Math.round(1000 / med))); AQE._probe = []; } }
+    // §102 a GPU/CPU-bound menu is not a low-refresh display: only count
+    // intervals where recorded frame work was well under the interval,
+    // and only accept known battery-saver caps (30/48Hz) below 60.
+    if (iv >= 4 && iv <= 50 && _lastFrameWorkMs > 0 && _lastFrameWorkMs < iv * 0.5) { AQE._probe.push(iv); if (AQE._probe.length >= 40) { const sorted = [...AQE._probe].sort((a, b) => a - b); const med = sorted[20]; const hz = Math.round(1000 / med); if (sorted[36] - sorted[4] < 6 && (hz >= 55 || hz === 48 || hz === 30)) AQE.refreshHz = Math.max(24, Math.min(240, hz)); AQE._probe = []; } } else if (iv >= 4 && iv <= 50) AQE._probe = [];
   }
   if (fpsSampling) {
     // §96 long frames count capped instead of discarding the window:
@@ -7771,7 +7780,10 @@ function frame() {
   // on close. Rendering continues so the frozen scene stays correct
   // under the overlay; gamepad/keyboard still reach the panel.
   const modalHold = typeof modalHoldOpen === 'function' && modalHoldOpen();
-  if (modalHold) { clearGameplayInput(); pollGamepad(rdt); }
+  if (modalHold) { clearGameplayInput(); pollGamepad(rdt);
+    // §102 frozen choice panels rendered the full scene at display rate.
+    if (!BOT && !_resizeRenderPending) { const capMs = reducedMotion() ? 250 : 33; if (_lastModalRenderAt && _frameAt - _lastModalRenderAt < capMs) return; _lastModalRenderAt = _frameAt; }
+  } else _lastModalRenderAt = 0;
   if (!modalHold && G.phase === 'play') { if (G.isEndless) { G.endlessActive = (G.endlessActive || 0) + rdt; const capLeft = Math.max(0, 180 - (G._waveScoreT || 0)); const scored = Math.min(rdt, capLeft); G._waveScoreT = (G._waveScoreT || 0) + scored; G.scoreSeconds = (G.scoreSeconds || 0) + scored; } /* §77 time score capped per wave: kiting one enemy cannot farm the record */ else G.activeSeconds = (G.activeSeconds || 0) + rdt; } // pause/hidden/panels never inflate score or mastery time
   if (G.hitstop > 0) { G.hitstop -= rdt; rdt *= reducedMotion() ? 0.55 : 0.05; }
   if (G.slowT > 0) { G.slowT -= rdt; if (G.slowT <= 0) G.slow = 1; }
@@ -7799,7 +7811,7 @@ function frame() {
     updateCamera(rdt*QA_SPEED); updateDmg(rdt*QA_SPEED); if (G.phase === 'play' || G.phase === 'adullam') updateHud();
   }
   const _t1 = performance.now();
-  G.qaFrame=(G.qaFrame||0)+1; if(QA_RENDER>1 && G.qaFrame%QA_RENDER!==0){G.cpuU=(G.cpuU||0)*.95+(_t1-_t0)*.05;return;}
+  G.qaFrame=(G.qaFrame||0)+1; if(QA_RENDER>1 && G.qaFrame%QA_RENDER!==0){G.cpuU=(G.cpuU||0)*.95+(_t1-_t0)*.05;_lastFrameWorkMs=performance.now()-_frameAt;return;}
   renderer.info.reset();
   if (POST && composer) {
     const gu = gradePass.uniforms;
@@ -7817,7 +7829,7 @@ function frame() {
   if (G.flashV > 0) G.flashV = Math.max(0, G.flashV - rdt * 4);
   if (G.wantCalls) G.calls = renderer.info.render.calls;
   const _t2 = performance.now();
-  G.cpuU = (G.cpuU || 0) * 0.95 + (_t1 - _t0) * 0.05; G.cpuR = (G.cpuR || 0) * 0.95 + (_t2 - _t1) * 0.05;
+  G.cpuU = (G.cpuU || 0) * 0.95 + (_t1 - _t0) * 0.05; G.cpuR = (G.cpuR || 0) * 0.95 + (_t2 - _t1) * 0.05; _lastFrameWorkMs = _t2 - _frameAt;
 }
 
 // ------------------------------------------------------------------ boot
@@ -7922,7 +7934,7 @@ function applyBlessing(b){
   else if(b.id==='parry')bm.parry+=45;
   else if(b.id==='spoils'){G.coins+=35+G.hordeWave*5;G.armour+=4;}
   else if(b.id==='swift')bm.cd*=.85;
-  else if(b.id==='endure'){P.hp=Math.min(STATS().maxHp,P.hp+STATS().maxHp*.18);G.spirit=Math.min(100,G.spirit+40);}
+  else if(b.id==='endure'){P.hp=Math.min(STATS().maxHp,P.hp+STATS().maxHp*.18);gainSpirit(40,true);}
   toast(`<b>${b.icon} ${b.name}</b><br>${tx('blessing.'+b.id+'.desc',b.desc)}`,2600);soundCaption('caption.blessing',{name:b.name});announceSr('announce.blessing',{name:b.name});SFX.buy();trackGrowth('blessing_choice',{id:b.id,wave:G.hordeWave});
 }
 let _blessingRender=null;
@@ -8876,7 +8888,7 @@ async function flowGrowthChapter(retry=false){
     }
   }
   G.objective=null;clearObjectiveRing();
-  if(!ch.nonCombat){let spoilWait=0;while((G.flowId||0)===flow&&G.phase==='play'&&spoilWait<9&&(G.enemies.some(e=>!e.alive&&e.state==='dead'&&!e.dropped&&!e.escaped)||spoils.some(s=>s.live))){await sleep(250);spoilWait+=.25;}if((G.flowId||0)!==flow||G.phase==='lost'||P.state==='dead')return;} if(P.state==='dead'||G.phase==='lost')return; /* §81 no VICTORY card to dead player */
+  if(!ch.nonCombat){let spoilWait=0;while((G.flowId||0)===flow&&G.phase!=='lost'&&P.state!=='dead'&&spoilWait<9&&((G._executionActive||0)>0||(G.phase==='play'&&(G.enemies.some(e=>!e.alive&&e.state==='dead'&&!e.dropped&&!e.escaped)||spoils.some(s=>s.live))))) /* §102 final-enemy execution must not skip corpse spoils */{await sleep(250);spoilWait+=.25;}if((G.flowId||0)!==flow||G.phase==='lost'||P.state==='dead')return;} if(P.state==='dead'||G.phase==='lost')return; /* §81 no VICTORY card to dead player */
   await card({who:ch.name.toUpperCase()+' · '+tx('win.title','VICTORY'),text:growthObjective(ch),verse:ch.verse,ref:ch.ref,btn:tx('menu.continue','CONTINUE')});if((G.flowId||0)===flow)winGame();
 }
 const flowBook2=flowGrowthChapter;const book2Overlay=growthOverlay;
@@ -8915,6 +8927,7 @@ function adoptMuteSetting(newValue) {
   if (AU.wind) AU.wind.g.gain.value = AU.on ? 0.05 : 0;
   if (AU.ctx && typeof musicMute === 'function') musicMute(AU.on);
   if (AU.on && AU.ctx && (AU.ctx.state === 'suspended' || AU.ctx.state === 'interrupted') && !document.hidden) AU.ctx.resume().catch(() => {});
+  if (AU.on) scheduleLoadSamples(); /* §102 cross-tab unmute loads deferred SFX once */
 }
 // Cross-tab Settings adoption must run the same live side effects as the
 // local controls, not just store the values: audio gains, latch resets
@@ -9265,7 +9278,7 @@ $('set-done').onclick = () => { padRemapListening = null; remapListening = null;
 document.querySelectorAll('#set-q button').forEach(b => b.onclick = () => { SETTINGS.q = b.dataset.q; saveSettings(); renderSettings(); });
 $('set-apply').onclick = () => { location.reload(); };
 $('set-music').oninput = (e) => { SETTINGS.music = e.target.value / 100; saveSettings(); if (AU.musicOut) AU.musicOut.gain.value = SETTINGS.music; };
-$('set-sfx').oninput = (e) => { SETTINGS.sfx = e.target.value / 100; saveSettings(); if (AU.master) AU.master.gain.value = 0.6 * SETTINGS.sfx; };
+$('set-sfx').oninput = (e) => { SETTINGS.sfx = e.target.value / 100; saveSettings(); if (AU.master) AU.master.gain.value = 0.6 * SETTINGS.sfx; if (SETTINGS.sfx > 0) scheduleLoadSamples(); };
 $('set-sfx').onchange = () => SFX.hit();
 document.querySelectorAll('.srow label').forEach(l=>l.onclick=()=>{const row=l.parentElement,t=row.querySelector('button.tog:not(:disabled)');if(t){if(t.id==='set-gyro-cal'){t.focus();return;}t.click();t.focus();return;}const seg=row.querySelector('.seg button.on,.seg button');if(seg)seg.focus();});
 $('set-vib').onclick = () => { SETTINGS.vib = !SETTINGS.vib; saveSettings(); renderSettings(); vibrate(40); };
@@ -12362,6 +12375,8 @@ function tryExecute() {
 async function triggerExecution(e) { bloomPulse(1.6, 1.2); godRayPulse(0.22);
   if (!e || !e.alive || P.state === 'execute') return;
   const flow = G.flowId || 0; /* §92 a win/lose/restart during the cinematic owns phase and player state */
+  G._executionActive = (G._executionActive || 0) + 1; /* §102 growth spoil wait + restore ownership */
+  try {
   P.state = 'execute';
   P.st = 0;
   G.phase = 'cine';
@@ -12379,10 +12394,17 @@ async function triggerExecution(e) { bloomPulse(1.6, 1.2); godRayPulse(0.22);
   // Cinematic dynamic camera framing
   const mid = P.pos.clone().add(e.pos).multiplyScalar(0.5);
   const camOffset = new THREE.Vector3(-Math.sin(P.yaw + 0.8) * 3.4, 1.5, -Math.cos(P.yaw + 0.8) * 3.4);
-  G.cine = {
+  const cine = {
     pos: mid.clone().add(camOffset),
     look: mid.clone().setY(mid.y + 1.2),
     snap: true
+  };
+  G.cine = cine;
+  const restoreExecution = () => { /* §102 restore only state still owned by this execution */
+    if ((G.flowId || 0) !== flow || G.cine !== cine) return;
+    G.cine = null; G.slow = 1; document.body.classList.remove('cine');
+    if (G.phase === 'cine') G.phase = 'play';
+    if (P.state === 'execute') P.state = 'idle';
   };
 
   P.play('Sword_Attack', { loop: false, ts: 1.15, restart: true });
@@ -12390,7 +12412,7 @@ async function triggerExecution(e) { bloomPulse(1.6, 1.2); godRayPulse(0.22);
   SFX.swing();
 
   await sleep(360);
-  if(!e.alive){if((G.flowId||0)===flow){G.cine=null;G.slow=1;document.body.classList.remove('cine');if(G.phase==='cine')G.phase='play';if(P.state==='execute')P.state='idle';}return;}
+  if(!e.alive){restoreExecution();return;}
 
   // Lethal impact
   shake(0.95);
@@ -12438,15 +12460,10 @@ async function triggerExecution(e) { bloomPulse(1.6, 1.2); godRayPulse(0.22);
 
   await sleep(700);
 
-  // Restore camera & gameplay (§92 never overwrite won/lost: the end
-  // card can open and winGame can land during the 700ms sleep)
-  if ((G.flowId || 0) === flow) {
-    G.cine = null;
-    G.slow = 1;
-    document.body.classList.remove('cine');
-    if (G.phase === 'cine') G.phase = 'play';
-    if (P.state === 'execute') P.state = 'idle';
-  }
+  // Restore camera & gameplay (§92/§102 never overwrite a same-flow
+  // transition that replaced camera, phase, slow motion or player state)
+  restoreExecution();
+  } finally { G._executionActive = Math.max(0, (G._executionActive || 1) - 1); }
 }
 
 function updateCombatOverhaul(dt) {

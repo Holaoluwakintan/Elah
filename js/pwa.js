@@ -330,6 +330,14 @@
     lastHealPost = t;
     try { navigator.serviceWorker.controller.postMessage({ type: 'ELAH_HEAL_PRECACHE' }); } catch (e) {}
   }
+  function updateCheckEligible() { /* §102 initial register check shares metered/safe-surface guards */
+    if (document.hidden) return false;
+    var conn = navigator.connection;
+    if (conn && (conn.saveData || /(^|-)2g$/.test(conn.effectiveType || ''))) return false;
+    var hud = document.getElementById('hud');
+    if (document.querySelector('.screen.show:not(#menu):not(#title), #cinema-overlay, #mp-modal:not(.hidden), #lb-modal:not(.hidden)') || (hud && !hud.classList.contains('hidden'))) return false;
+    return true;
+  }
   function checkForUpdate() {
     if (!registration) return;
     // §99 a changed worker precaches ~4MB raw and hashes every file:
@@ -337,11 +345,7 @@
     // already respects metered data). The banner cannot show until a
     // safe surface anyway; focus/visibility hooks retry there, and
     // lastUpdateCheck is stamped only when a check actually runs.
-    if (document.hidden) return;
-    var conn = navigator.connection;
-    if (conn && (conn.saveData || /(^|-)2g$/.test(conn.effectiveType || ''))) return;
-    var hud = document.getElementById('hud');
-    if (document.querySelector('.screen.show:not(#menu):not(#title), #cinema-overlay, #mp-modal:not(.hidden), #lb-modal:not(.hidden)') || (hud && !hud.classList.contains('hidden'))) return;
+    if (!updateCheckEligible()) return;
     var t = Date.now();
     if (t - lastUpdateCheck < 60000) return;
     lastUpdateCheck = t;
@@ -365,7 +369,7 @@
       watchInstalling(reg.installing);
       reg.addEventListener('updatefound', function () { watchInstalling(reg.installing); });
       if (reg.waiting && navigator.serviceWorker.controller) offerUpdate(reg.waiting);
-      else if (!reg.installing && navigator.serviceWorker.controller) {
+      else if (!reg.installing && navigator.serviceWorker.controller && updateCheckEligible()) { /* §102 deferred idle registration can land mid-battle/on Save-Data; focus/online retries */
         // §70 recheck for an update first: healing solely because no
         // worker was waiting/installing at register() time could add a
         // newer build's files into this build's cache and mix shells.

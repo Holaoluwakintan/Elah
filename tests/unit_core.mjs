@@ -919,7 +919,7 @@ test('§51 audit: flash, boss HUD, non-combat pools, execution, env, focus', () 
   assert.ok(!game.includes("['goliath_helm','armor_light','samuels_oil','ten_strings','elijah_chariot']"));
   // Execution/kill idempotence and environment restore.
   assert.match(game, /if\(!e\|\|!e\.alive\)return;/);
-  assert.match(game, /if\(!e\.alive\)\{if\(\(G\.flowId\|\|0\)===flow\)\{G\.cine=null/); /* §92 flow-guarded */
+  assert.match(game, /if\(!e\.alive\)\{restoreExecution\(\);return;\}/); /* §92/§102 flow+ownership-guarded */
   assert.match(game, /kit\.userData\.envChanged=true/);
   assert.match(game, /if\(u\.envChanged&&typeof WORLD!=='undefined'&&ENV\[WORLD\]\)setEnv\(WORLD\)/);
   // Pointer mute/pause blur, focused HUD button keeps native Enter/Space,
@@ -2147,4 +2147,37 @@ test('§101 import sync, SR pending prompt, stun never shortens, interact remap 
   const tabB = normalizeSettings({ remap: swapRemap(DEFAULT_REMAP, 'sling', 'KeyJ') });
   const m = mergeSettings(tabA, tabB, base);
   assert.deepEqual(m.remap, tabB.remap, 'conflicting interact merge keeps stored map whole, no invented fallback');
+});
+test('§102 execution ownership, Spirit-ready raw gains, AQE probe, modal cap, SFX gate, Android audit mutations', () => {
+  const game = fs.readFileSync(new URL('../js/game.js', import.meta.url), 'utf8');
+  const execFn = game.slice(game.indexOf('async function triggerExecution'), game.indexOf('function updateCombatOverhaul'));
+  assert.match(execFn, /G\._executionActive = \(G\._executionActive \|\| 0\) \+ 1/);
+  assert.match(execFn, /if \(\(G\.flowId \|\| 0\) !== flow \|\| G\.cine !== cine\) return;/, 'restore only execution-owned camera/state');
+  assert.match(game, /\(G\._executionActive\|\|0\)>0\|\|\(G\.phase==='play'/, 'growth spoil wait survives execution cinematic');
+  assert.match(game, /function gainSpirit\(v, raw = false\)/);
+  assert.match(game, /gainSpirit\(dt\*4,true\)/, 'glory channel announces Spirit-ready');
+  assert.match(game, /gainSpirit\(40,true\)/, 'endure blessing announces Spirit-ready');
+  assert.equal((game.match(/G\.spirit = Math\.min\(100, G\.spirit \+/g) || []).length, 1, 'only gainSpirit itself assigns Spirit gain');
+  assert.match(game, /_lastFrameWorkMs < iv \* 0\.5/, 'AQE probe rejects work-bound menu intervals');
+  assert.match(game, /hz >= 55 \|\| hz === 48 \|\| hz === 30/, 'AQE probe only accepts known caps below 60');
+  assert.match(game, /_lastModalRenderAt/, 'modal hold render cap');
+  assert.match(game, /function samplesWanted\(\)/);
+  assert.match(game, /SETTINGS\.sfx > 0 && !\(conn && \(conn\.saveData/, 'muted/zero-SFX/Save-Data SFX gate');
+  assert.match(game, /SMP\.loaded = rs\.every/, 'once-only successful SFX load latch');
+  const pwa = fs.readFileSync(new URL('../js/pwa.js', import.meta.url), 'utf8');
+  assert.match(pwa, /function updateCheckEligible\(\)/);
+  assert.match(pwa, /navigator\.serviceWorker\.controller && updateCheckEligible\(\)/, 'initial update check shares guards');
+  const auditSrc = fs.readFileSync(new URL('../scripts/audit_android_ci.js', import.meta.url), 'utf8');
+  assert.match(auditSrc, /bound to each checkout step/);
+  assert.match(auditSrc, /sdkVals\('minSdk'\)/);
+  assert.match(auditSrc, /a second release block silently overrides/);
+  assert.match(auditSrc, /\(?:if\|continue-on-error\)/);
+  const server = fs.readFileSync(new URL('../server.js', import.meta.url), 'utf8');
+  const chatFn = server.slice(server.indexOf("case 'chat':"), server.indexOf("case 'report_player':"));
+  assert.ok(chatFn.indexOf('isMuted') < chatFn.indexOf("ipLimited('chat'"), 'muted chat checked before shared bucket');
+  assert.ok(chatFn.indexOf('Repeated chat') < chatFn.indexOf("ipLimited('chat'"), 'repeat chat checked before shared bucket');
+  const reportFn = server.slice(server.indexOf("case 'report_player':"), server.indexOf("case 'state':"));
+  assert.ok(reportFn.indexOf('hasOpenReport') < reportFn.indexOf("ipLimited('report'"), 'deduped report checked before shared bucket');
+  assert.match(server, /recentDeparted/, 'report-after-leave roster');
+  assert.match(server, /next\.visibility !== room\.visibility\) resetAllReady = true/);
 });

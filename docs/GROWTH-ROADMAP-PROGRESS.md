@@ -3148,3 +3148,38 @@ code, not a public-online launch.
   signed, submitted, spent on, contacted about or enabled
   publicly. Evidence bot/headless/synthetic only; not premium,
   10/10 or launch-ready.
+
+- §102 audit (2026-12-26, delight chose to keep audits going):
+  execution restore is ownership-checked and growth spoil wait
+  survives final-enemy execution. Glory/endure Spirit gains
+  announce Spirit-ready. AQE refresh probe is work-aware and
+  known-cap only. Modal panels render capped. Muted/zero-SFX/
+  Save-Data SFX download gated with once-only load on unmute.
+  Initial SW update check shares metered/safe guards. Bare
+  global alias gate parity in builder and server. Report after
+  leave (bounded ten-minute roster), shared IP bucket spent
+  only on valid chat/reports, visibility flip resets ready.
+  Moderation restore with excess open reports fails closed.
+  Android audit: any if/continue-on-error refused, checkout
+  credential persistence bound per step, SDK alias overrides
+  and second release block refused. Dictionary 801 keys
+  (Yorùbá draft). Ceilings measured +100 bytes, code only.
+- Deferred (named): first-session music/SFX service-worker
+  warm-up, mobile bundle web-only files (~126 KB), perf
+  heuristic blind spots including boot dynamic-import budgets,
+  per-chapter leaderboard UI, remaining English toasts and
+  summaries in Yorùbá mode, subpath API/cookie hosting, static
+  compression precompute, builder/server parity remainder,
+  Adullam Defence arena size, Goliath periodic throws, growth
+  Spirit redesign, native share/filesystem plugin, PWA
+  maskable/Apple icons, beta/status doc refresh, hidden-online
+  capacity performance, Android supply-chain remainder and
+  remaining audit false passes, native keep-screen-on/immersive
+  bars, boot parse/precache weight, endless mastery laststand
+  crediting, Vercel sw.js cache-header live check before beta,
+  report-queue Sybil aggregation, co-op score kiting/revive
+  caps. Still delight/human gates unchanged. Online
+  hidden/disabled; nothing merged, deployed, signed, submitted,
+  spent on, contacted about or enabled publicly. Evidence
+  bot/headless/synthetic only; not premium, 10/10 or
+  launch-ready.

@@ -112,6 +112,12 @@ const EXTRA_FORBIDDEN = [
   /\.(?:endsWith|startsWith)\s*\(\s*['"`]#?(?:bot|online|realism|dev|qaSpeed|qaRender|botMenu)\b/, // §100 alias h.endsWith('bot')
   /\.(?:slice|substring|substr)\s*\([^)]{0,32}\)\s*===?\s*['"`]#?(?:bot|online|realism|dev|qaSpeed|qaRender|botMenu)\b/, // §100 alias h.slice(1)==='online'
   /\.hash\s*===?\s*['"`]#['"`]\s*\+/, // §100 '#'+'online' concatenation
+  // §102 bare global alias: const w=window / return globalThis / ()=>self /
+  // [window] / {x:window} then w.location.search evaded every member scan.
+  // if(window) and typeof window stay allowed (no value capture).
+  /(?:^|[=(:,;]|\breturn\s+|\bcase\s+|=>\s*)\s*(?:window|globalThis|self|parent)\s*(?=[;,)\]}]|\|\||&&|\?)/,
+  /(?:&&|\|\||\?\?|\?|\[)\s*(?:window|globalThis|self|parent)\s*(?=[;,)\]}?:]|&&|\|\|)/,
+  /\b(?:window|globalThis|self|parent)\s*\.\s*(?:location|document)\s*(?=[;,)\]}]|\|\||&&|\?)/, // const l=window.location / const d=window.document
 ];
 // §87 destructured-location gate as a linear brace-segment scan: the
 // regex backtracked quadratically on '{search search search…' with no
@@ -125,6 +131,8 @@ function hasDestructuredLocation(src) {
       const seg = text.slice(segStart, i); segStart = -1;
       if (/\b(?:search|searchParams|href)\b/.test(seg) &&
           /^\s*=\s*(?:window\.|document\.)?location\b/.test(text.slice(i + 1, i + 65))) return true;
+      if (/\b(?:location|document)\b/.test(seg) &&
+          /^\s*=\s*(?:window|globalThis|self|parent)\b/.test(text.slice(i + 1, i + 65))) return true; /* §102 const {location:l}=window */
     }
   }
   return false;
@@ -583,7 +591,7 @@ function assertNoQa(label, src) {
     // §90 normalised scan; the one exact stripped live construction in
     // game.js is removed first (count asserted below), everything else
     // touching location.search in any spelling refuses.
-    let norm = normalizeGateScan(text);
+    let norm = normalizeGateScan(text).replace(/\bif\s*\(\s*(?:window|globalThis|self|parent)\s*\)/g, 'if(true)').replace(/\.setContext\(self\)/g, '.setContext(x)'); /* §102 condition check / Three setContext(self) are not alias captures */
     if (String(label).replace(/\\/g, '/') === 'js/game.js') norm = norm.replace('new URLSearchParams(location.search)', 'new URLSearchParams()').split('location.pathname + location.search').join('location.pathname'); // §90 exact history-preserve reads
     for (const re of [...FORBIDDEN, ...EXTRA_FORBIDDEN]) {
       if (re.test(norm)) throw new Error(`strip_qa: forbidden QA pattern ${re} still present in ${label}`);

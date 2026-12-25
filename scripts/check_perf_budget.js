@@ -295,8 +295,8 @@ const shellGzip = shell.reduce((n, f) => n + gzipBytes(f), 0);
 // +§54 audit batch: spawn visibility, Jericho/Adullam caps, results
 // spoils and dialog guards: +~0.6KB raw/+~0.1KB gzip shell/precache.
 // No new assets/requests/draw calls. Minimal raise to measured +~100B.
-budget('initial shell+code raw', shellRaw, 2284299); // §101 measured 2,284,199 audit fixes, code only
-budget('initial shell+code gzip', shellGzip, 647639); // §101 measured 647,539
+budget('initial shell+code raw', shellRaw, 2286634); // §102 measured 2,286,534 audit fixes, code only
+budget('initial shell+code gzip', shellGzip, 648396); // §102 measured 648,296
 budget('initial static modules', graph.size, 20, 'files');
 if ([...graph].some(f => f.includes('postprocessing'))) { console.error('  ✗ post-processing leaked into static import graph (Low must not download it)'); errors++; }
 else console.log('  ✓ post-processing is dynamic-import only (Low initial graph excludes it)');
@@ -308,7 +308,7 @@ const POST_CHAIN = ['vendor/addons/postprocessing/EffectComposer.js', 'vendor/ad
   'vendor/addons/postprocessing/ShaderPass.js', 'vendor/addons/postprocessing/UnrealBloomPass.js',
   'vendor/addons/postprocessing/Pass.js', 'vendor/addons/postprocessing/MaskPass.js',
   'vendor/addons/shaders/CopyShader.js', 'vendor/addons/shaders/LuminosityHighPassShader.js'];
-budget('first-playable raw (shell + hero + post chain)', shellRaw + fileBytes('assets/hero2.glb') + POST_CHAIN.reduce((n, f) => n + fileBytes(f), 0), 4017159); // §98 measured, code only
+budget('first-playable raw (shell + hero + post chain)', shellRaw + fileBytes('assets/hero2.glb') + POST_CHAIN.reduce((n, f) => n + fileBytes(f), 0), 4019494); // §102 measured 4,019,394, code only
 // Hero triangles from GLB JSON chunk (index accessor counts).
 try {
   const glb = fs.readFileSync(path.join(ROOT, 'assets/hero2.glb'));
@@ -342,7 +342,7 @@ const swList = (list) => list.filter(f => {
   console.error(`  ✗ precache file missing: ${f}`); errors++; return false;
 });
 const precache = swList(precacheLists.critical);
-budget('service-worker critical precache raw', precache.reduce((n, f) => n + fileBytes(f), 0), 4052090); // §100 measured 4,049,213 audit fixes, code only
+budget('service-worker critical precache raw', precache.reduce((n, f) => n + fileBytes(f), 0), 4054425); // §102 measured 4,054,325 audit fixes, code only
 budget('service-worker critical precache files', precache.length, 33, 'files'); // §44 +hero/post chain
 const precacheOptional = swList(precacheLists.optional);
 budget('service-worker optional precache raw (icons/credits, post-load)', precacheOptional.reduce((n, f) => n + fileBytes(f), 0), 51000); // §44 tightened: hero/post now critical

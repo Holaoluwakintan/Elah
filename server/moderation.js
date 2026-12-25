@@ -565,7 +565,11 @@ class ModerationStore {
         !data.scoreFlags || typeof data.scoreFlags !== 'object' || Array.isArray(data.scoreFlags)) {
       throw new Error('moderation store has unexpected shape');
     }
-    data.reports = trimReports(firstWins(data.reports.map(_normalizeReport).filter(Boolean))); // duplicate IDs: first wins (§68; Map was last-wins)
+    { const _reports = firstWins(data.reports.map(_normalizeReport).filter(Boolean)); // duplicate IDs: first wins (§68; Map was last-wins)
+      data.reports = trimReports(_reports);
+      const _kept = new Set(data.reports.map(r => r.id));
+      if (_reports.some(r => r.status === 'open' && !_kept.has(r.id)))
+        throw new Error('moderation store open reports exceed cap and trim would drop evidence'); /* §102 fail closed to backup; closed-only trim stays allowed */ }
     { const _acts = firstWins(data.actions.map(a => _normalizeAction(a)).filter(Boolean)); // §93 duplicate action IDs first-wins like reports/intents
       data.actions = trimActions(_acts);
       if (data.actions.length < _acts.length && !_trimPreservesState(_acts, data.actions, Date.now()))

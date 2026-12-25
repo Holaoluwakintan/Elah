@@ -455,3 +455,15 @@ test('§98 verified precache, range-flight timeout, banner observer', () => {
   assert.match(pwa, /new MutationObserver/);
   assert.match(pwa, /if \(!bannerObserver\) bannerTimer = setTimeout\(renderBanners, 1000\)/);
 });
+
+test('§102 initial registration update check shares metered/safe guards', () => {
+  const pwa = fs.readFileSync(new URL('../js/pwa.js', import.meta.url), 'utf8');
+  const elig = pwa.slice(pwa.indexOf('function updateCheckEligible()'), pwa.indexOf('function checkForUpdate()'));
+  assert.match(elig, /conn\.saveData/);
+  assert.match(elig, /hud\.classList\.contains\('hidden'\)/);
+  const check = pwa.slice(pwa.indexOf('function checkForUpdate()'), pwa.indexOf('function register()'));
+  assert.match(check, /if \(!updateCheckEligible\(\)\) return;/);
+  const reg = pwa.slice(pwa.indexOf('function register()'));
+  assert.match(reg, /reg\.waiting && navigator\.serviceWorker\.controller\) offerUpdate\(reg\.waiting\)/, 'already-waiting worker still offered');
+  assert.match(reg, /!reg\.installing && navigator\.serviceWorker\.controller && updateCheckEligible\(\)/, 'explicit initial update gated');
+});

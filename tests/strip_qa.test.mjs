@@ -476,3 +476,18 @@ test('§100 hash gate-probe spellings refused; shipped #coop= allowed', () => {
   ]) assert.throws(() => stripQa.assertNoQa('js/other.js', src), /forbidden/, src);
   stripQa.assertNoQa('js/other.js', "if (location.hash.startsWith('#coop=')) join(); const h = location.hash; if (h.startsWith('#coop=')) join();");
 });
+
+test('§102 bare-global alias gate refused; condition/typeof allowed', () => {
+  for (const src of [
+    'const w = window; const l = w.location;',
+    'const { location: l } = window; l.search;',
+    'const { document: d } = globalThis; d.URL;',
+    'const g = () => window; const l = g().location;',
+    'const d = window.document;',
+    'const l = globalThis.location;',
+    'f(window);',
+    'const a = [self];',
+    'return parent;',
+  ]) assert.throws(() => stripQa.assertNoQa('js/other.js', src), /forbidden/, src);
+  stripQa.assertNoQa('js/other.js', 'if (window) window.x = 1; const t = typeof window;');
+});
