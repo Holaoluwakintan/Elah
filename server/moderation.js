@@ -292,25 +292,40 @@ function trimActions(actions, cap = MAX_ACTIONS, now = Date.now()) {
   // the uncovered channel would resurrect.
   if(excess>0){
     const state=new Map(),pending=new Map(),pairs=[];
-    const overlaps=(a,b)=>a.action.replace(/^un/,'')===b.action.replace(/^un/,'')&&keys(a).some(k=>keys(b).includes(k));
+    /* §86 index pending by identity channel: scanning every pending
+       sanction for each new action made trim quadratic at normal
+       capacity (2,001 distinct mutes blocked for over a second).
+       Candidates are direct subset lookups; tainting visits only
+       still-untainted overlapping entries, each removed once. */
+    const untaintedByChannel=new Map();
+    const channelSet=(kind,k)=>{const id=kind+'|'+k;let s=untaintedByChannel.get(id);if(!s){s=new Set();untaintedByChannel.set(id,s);}return s;};
+    const removePending=q=>{pending.delete(q.id);for(const k of q.ks)channelSet(q.kind,k).delete(q);};
+    const taintOverlapping=(kind,ks,except=new Set())=>{
+      const victims=new Set();
+      for(const k of ks)for(const q of channelSet(kind,k))if(!except.has(q))victims.add(q);
+      for(const q of victims){q.tainted=true;for(const k of q.ks)channelSet(q.kind,k).delete(q);}
+    };
     for(let i=0;i<n;i++){
       if(drop.has(i))continue;
       const a=actions[i],ks=keys(a).sort();
       if(!ks.length)continue;
       if(_isSanction(a)){
         if(!_sanctionActive(a,now))continue;
-        for(const p of pending.values())if(overlaps(actions[p.index],a))p.tainted=true;
+        const id=a.action+'|'+ks.join('|'),old=pending.get(id);
+        if(old)removePending(old);
+        taintOverlapping(a.action,ks);
         const beforeInactive=ks.every(k=>!state.get(a.action+'|'+k));
-        pending.set(a.action+'|'+ks.join('|'),{index:i,beforeInactive,tainted:false});
-        for(const k of ks)state.set(a.action+'|'+k,true);
+        const q={id,kind:a.action,ks,index:i,beforeInactive,tainted:false};
+        pending.set(id,q);
+        for(const k of ks){channelSet(a.action,k).add(q);state.set(a.action+'|'+k,true);}
       }else if(a.action==='unmute'||a.action==='unblock'){
         const kind=a.action.slice(2);
-        const candidates=[...pending.entries()].filter(([,q])=>actions[q.index].action===kind&&keys(actions[q.index]).every(k=>ks.includes(k)));
-        const candidateSet=new Set(candidates.map(([,q])=>q));
-        for(const q of pending.values())if(!candidateSet.has(q)&&overlaps(actions[q.index],a))q.tainted=true;
-        for(const [id,q] of candidates){
-          if(q.beforeInactive&&!q.tainted)pairs.push([q.index,i,keys(actions[q.index]).length===ks.length]);
-          pending.delete(id);
+        const subsets=ks.length===1?[ks]:[[ks[0]],[ks[1]],ks];
+        const candidates=subsets.map(sub=>pending.get(kind+'|'+sub.join('|'))).filter(Boolean);
+        taintOverlapping(kind,ks,new Set(candidates));
+        for(const q of candidates){
+          if(q.beforeInactive&&!q.tainted)pairs.push([q.index,i,q.ks.length===ks.length]);
+          removePending(q);
         }
         for(const k of ks)state.set(kind+'|'+k,false);
       }

@@ -8,9 +8,53 @@
  */
 const fs = require('fs');
 const path = require('path');
+const zlib = require('zlib');
 const ROOT = path.join(__dirname, '..');
 const read = rel => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 const exists = rel => fs.existsSync(path.join(ROOT, rel));
+
+/* §86 sample generated launcher/splash PNGs so Capacitor template
+   branding cannot silently return. Supports the 8-bit RGB/RGBA,
+   non-interlaced PNGs this repo ships; anything else fails the check. */
+function samplePng(rel, xRatio, yRatio) {
+  const buf = fs.readFileSync(path.join(ROOT, rel));
+  if (buf.subarray(0, 8).toString('hex') !== '89504e470d0a1a0a') throw new Error('not PNG');
+  let off = 8, width = 0, height = 0, depth = 0, type = 0, interlace = 0;
+  const idat = [];
+  while (off + 12 <= buf.length) {
+    const len = buf.readUInt32BE(off), kind = buf.toString('ascii', off + 4, off + 8);
+    const data = buf.subarray(off + 8, off + 8 + len);
+    if (kind === 'IHDR') { width = data.readUInt32BE(0); height = data.readUInt32BE(4); depth = data[8]; type = data[9]; interlace = data[12]; }
+    else if (kind === 'IDAT') idat.push(data);
+    else if (kind === 'IEND') break;
+    off += 12 + len;
+  }
+  const channels = type === 6 ? 4 : type === 2 ? 3 : 0;
+  if (!width || !height || depth !== 8 || !channels || interlace !== 0) throw new Error('unsupported PNG');
+  const raw = zlib.inflateSync(Buffer.concat(idat));
+  const stride = width * channels, x = Math.min(width - 1, Math.floor(width * xRatio)), y = Math.min(height - 1, Math.floor(height * yRatio));
+  let prev = Buffer.alloc(stride), row = null;
+  for (let yy = 0; yy <= y; yy++) {
+    const start = yy * (stride + 1), filter = raw[start], cur = Buffer.from(raw.subarray(start + 1, start + 1 + stride));
+    for (let i = 0; i < stride; i++) {
+      const a = i >= channels ? cur[i - channels] : 0, b = prev[i], c = i >= channels ? prev[i - channels] : 0;
+      let v = cur[i];
+      if (filter === 1) v += a;
+      else if (filter === 2) v += b;
+      else if (filter === 3) v += Math.floor((a + b) / 2);
+      else if (filter === 4) {
+        const p = a + b - c, pa = Math.abs(p - a), pb = Math.abs(p - b), pc = Math.abs(p - c);
+        v += pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
+      } else if (filter !== 0) throw new Error('unsupported PNG filter');
+      cur[i] = v & 255;
+    }
+    prev = cur; row = cur;
+  }
+  const i = x * channels;
+  return [row[i], row[i + 1], row[i + 2], channels === 4 ? row[i + 3] : 255];
+}
+const isGold = ([r, g, b, a]) => a > 200 && r > 180 && g > 130 && b < 190;
+const isDark = ([r, g, b, a]) => a > 200 && r + g + b < 150;
 
 function audit() {
   const workflow = read('.github/workflows/build-apk.yml');
@@ -57,6 +101,25 @@ function audit() {
     /assets\/procedural\//.test(read('scripts/bundle_exclusions.js')) &&
     /bundle_exclusions/.test(read('scripts/build_mobile.js')),
     'Mobile bundle excludes realism and procedural-prototype assets (shared exclusions module).');
+  let brandingOk = false;
+  try {
+    const launcher = 'android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png';
+    const foreground = 'android/app/src/main/res/mipmap-xxxhdpi/ic_launcher_foreground.png';
+    const splash = 'android/app/src/main/res/drawable-port-xxxhdpi/splash.png';
+    brandingOk = /#120A04/i.test(read('android/app/src/main/res/values/ic_launcher_background.xml')) &&
+      !/#26A69A|#FFFFFF/i.test(read('android/app/src/main/res/drawable/ic_launcher_background.xml')) &&
+      /#FFD978/i.test(read('android/app/src/main/res/drawable-v24/ic_launcher_foreground.xml')) &&
+      isGold(samplePng(launcher, 0.5, 0.5)) && isDark(samplePng(launcher, 0.02, 0.02)) &&
+      isGold(samplePng(foreground, 0.5, 0.5)) &&
+      isGold(samplePng(splash, 0.5, 0.5)) && isDark(samplePng(splash, 0.02, 0.02));
+  } catch { brandingOk = false; }
+  add('launcher-splash-branding', brandingOk,
+    'Android launcher and splash use the ELAH gold diamond on the dark app background, not Capacitor template branding.');
+  const instrumented = 'android/app/src/androidTest/java/com/blossom/elahwarrior/ExampleInstrumentedTest.java';
+  add('instrumented-test-package', exists(instrumented) &&
+    /package com\.blossom\.elahwarrior;/.test(read(instrumented)) &&
+    /assertEquals\("com\.blossom\.elahwarrior", appContext\.getPackageName\(\)\)/.test(read(instrumented)),
+    'Instrumented test package and assertion match the Android applicationId.');
   add('dispatch-permission', false,
     'Stored GitHub token lacks Actions: Read and write, so Kit must not dispatch this workflow. Delight can add that permission or dispatch manually.', 'blocker');
   add('device-evidence', false,

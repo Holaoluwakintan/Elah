@@ -3,7 +3,7 @@
   "generatedBy": "scripts/audit_android_ci.js",
   "dispatchAttempted": false,
   "summary": {
-    "pass": 13,
+    "pass": 15,
     "warning": 4,
     "blocker": 1
   },
@@ -87,6 +87,16 @@
       "id": "mobile-bundle-exclusions",
       "status": "pass",
       "detail": "Mobile bundle excludes realism and procedural-prototype assets (shared exclusions module)."
+    },
+    {
+      "id": "launcher-splash-branding",
+      "status": "pass",
+      "detail": "Android launcher and splash use the ELAH gold diamond on the dark app background, not Capacitor template branding."
+    },
+    {
+      "id": "instrumented-test-package",
+      "status": "pass",
+      "detail": "Instrumented test package and assertion match the Android applicationId."
     },
     {
       "id": "dispatch-permission",

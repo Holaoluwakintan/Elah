@@ -1091,3 +1091,21 @@ test('§85 trim shadowed sanction: timed pair survives name-only unmute at capac
   ], 2, now).map(x => x.id);
   assert.deepEqual(kept, ['m-pair', 'un-name']);
 });
+
+test('§86 trim cancelled-pair phase is indexed at capacity', () => {
+  const now = 100000;
+  const acts = Array.from({ length: 8000 }, (_, i) => ({
+    id: 'm' + i, action: 'mute', targetNameKey: 'k' + i, targetSessionHash: '', expiresAt: null,
+  }));
+  acts.push(
+    { id: 'pair-mute', action: 'mute', targetNameKey: 'pair', targetSessionHash: '', expiresAt: null },
+    { id: 'pair-unmute', action: 'unmute', targetNameKey: 'pair', targetSessionHash: '', expiresAt: null },
+    { id: 'unique', action: 'block', targetNameKey: 'unique', targetSessionHash: '', expiresAt: null },
+  );
+  const t0 = Date.now();
+  const kept = trimActions(acts, 8001, now).map(a => a.id);
+  assert.ok(Date.now() - t0 < 2000, 'distinct sanctions at capacity must not trim quadratically');
+  assert.equal(kept.length, 8001);
+  assert.ok(kept.includes('unique'));
+  assert.ok(!kept.includes('pair-mute') && !kept.includes('pair-unmute'), 'cancelled pair leaves before unique sanction');
+});

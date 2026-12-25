@@ -1251,3 +1251,24 @@ test('§84 server parity: benign CSS served, uppercase escape and manifest scree
   assert.equal((await fetch(ctx.base + '/index.html')).status, 503, 'crafted unclosed base fails closed');
   assert.ok(Date.now() - t0 < 5000, 'crafted bundle must not hang startup verification');
 });
+
+test('§86 server parity: sea concat, String(location), navigation newline, nested script', async t => {
+  for (const src of [
+    "const q = location['sea' + 'rch'];\n",
+    'const s = String(location);\n',
+    "performance.getEntriesByType('navigation')\n[0].name;\n",
+  ]) {
+    const ctx = await startApp(t, { staticDir: makeBundle(t, { extraFiles: { 'js/extra.js': src } }) });
+    assert.equal((await fetch(ctx.base + '/index.html')).status, 503, src.trim());
+  }
+  const t0 = Date.now();
+  let ctx = await startApp(t, { staticDir: makeBundle(t, { extraFiles: {
+    'credits.html': '<meta http-equiv="Content-Security-Policy" content="default-src \'self\'; script-src \'self\' \'sha256-ysRZfogXlxawiIWfKBuUvk70uo71lbSjpW3k4AQhWl8=\'; style-src \'self\' \'unsafe-inline\'; img-src \'self\' data: blob:; media-src \'self\' blob:; font-src \'self\' data:; connect-src \'self\' blob:; worker-src \'self\'; object-src \'none\'; base-uri \'none\'; form-action \'self\'; frame-src \'none\'">' + '<script>'.repeat(8000) + '</script>',
+  } }) });
+  assert.equal((await fetch(ctx.base + '/index.html')).status, 200, 'nested script text is one body');
+  assert.ok(Date.now() - t0 < 5000, 'nested script bundle must not hang startup verification');
+  ctx = await startApp(t, { staticDir: makeBundle(t, { extraFiles: {
+    'credits.html': '<meta http-equiv="Content-Security-Policy" content="default-src \'self\'; script-src \'self\' \'sha256-ysRZfogXlxawiIWfKBuUvk70uo71lbSjpW3k4AQhWl8=\'; style-src \'self\' \'unsafe-inline\'; img-src \'self\' data: blob:; media-src \'self\' blob:; font-src \'self\' data:; connect-src \'self\' blob:; worker-src \'self\'; object-src \'none\'; base-uri \'none\'; form-action \'self\'; frame-src \'none\'">' + '<script><script>const s = String(location);</script>',
+  } }) });
+  assert.equal((await fetch(ctx.base + '/index.html')).status, 503, 'probe in outermost body fails closed');
+});

@@ -915,7 +915,7 @@ test('§42 audit fixes: interact, gamepad controls, hold disarm, HUD/endless', a
   assert.match(game, /if\(G\.paused\)\{_holdAttackWas=false;_holdAttackArmed=false;/);
   assert.match(game, /if\(!SETTINGS\.autoLock&&typeof setLockedTarget==='function'\)setLockedTarget\(null\)/);
   assert.ok(html.includes('id="sp-bar" role="progressbar"'));
-  assert.match(game, /Math\.round\(G\.spirit\) \+ '\|' \+ badgeState/);
+  assert.match(game, /Math\.round\(G\.spirit\) \+ '\|' \+ \(escStamina===null\?'':Math\.round\(escStamina\)\) \+ '\|' \+ badgeState/); // §86 stamina in HUD cache key
   assert.match(game, /G\.phase='cine';G\.spirit=0;G\.angelUsed=false/);
   assert.match(game, /P\.hp=STATS\(\)\.maxHp;P\.state='idle';P\.bound=false/);
   assert.match(game, /if\(!SAVE\.growth\)SAVE=normalizeSave\(SAVE\);saveProgress\(\);const score=endlessScore/);
@@ -1031,7 +1031,7 @@ test('boss/Samson/escape/growth i18n batch: EN byte-identical, YO draft, names/s
   assert.equal(translate('en', 'hud.spiritPercent', { percent: 42 }), 'SPIRIT 42%');
   assert.equal(STRINGS.en['hud.spiritBar'], 'Spirit');
   assert.equal(STRINGS.en['hud.staminaBar'], 'Stamina');
-  assert.ok(game.includes("G.stage==='escape'?tx('hud.staminaBar','Stamina'):tx('hud.spiritBar','Spirit')"));
+  assert.ok(game.includes("_pb('sp-bar', escStamina, tx('hud.staminaBar','Stamina'))")); // §86 escape value is stamina, not Spirit
   assert.ok(game.includes("['sp-bar',escUI?'hud.staminaBar':'hud.spiritBar']"));
   // Escape: tips honour remap + sprint mode; story text/verse/place EN.
   assert.equal(STRINGS.en['escape.tipsTouchHold'],

@@ -110,7 +110,8 @@ export function parseReport(raw) {
   const seg = (labels) => grab(new RegExp(`(?:^|·\\s*)\\s*(?:${labels})\\s*[:=]\\s*([^\\n]+?)${STOP}`, 'im'));
   const anywhere = (labels) => grab(new RegExp(`\\b(?:${labels})\\s*[:=]\\s*([^\\n]+?)${STOP}`, 'im'));
   const feedbackLabel = grab(/(?:^|·\s*)\s*\*{0,2}feedback:\*{0,2}\s*([\s\S]*)$/im);
-  const structured = /ELAH WARRIOR (?:beta|early boot) report|^\s*(?:version|errors|report id)\s*:/im.test(text);
+  const legacyBoot = text.match(/^ELAH\s+(\S+)\s+boot error\s*\n?([\s\S]*)$/im); // §86 pre-fix boot-catch reports already copied by testers
+  const structured = /ELAH WARRIOR (?:beta|early boot) report|^\s*(?:version|errors|report id)\s*:/im.test(text) || !!legacyBoot;
   const cleanStructured = (v) => {
     let out = String(v || '').replace(/^·\s*/, '').replace(/\s*·.*$/, '').trim();
     out = out.replace(/\s+expected\/screenshot.*$/i, '').replace(/^expected\/screenshot.*$/i, '').trim();
@@ -121,7 +122,7 @@ export function parseReport(raw) {
     category: cleanStructured(seg('category')),
     playerSeverity: cleanStructured(seg('severity')),
     frequency: cleanStructured(seg('frequency')),
-    version: grab(/version:\s*([^\s·]+)/),
+    version: grab(/version:\s*([^\s·]+)/) || (legacyBoot ? legacyBoot[1] : ''),
     level: grab(/level\/world:\s*(\d+)/),
     phase: grab(/level\/world:[^\n]*?· phase:\s*([^\s·]+)/) || grab(/(?<!boss )phase:\s*([^\s·]+)/),
     stage: grab(/stage:\s*([^\s·]+)/),
@@ -146,9 +147,9 @@ export function parseReport(raw) {
     standalone: grab(/standalone=(\w+)/),
     input: grab(/input=([\w/]+)/),
     quality: grab(/quality:\s*([^\s·]+)/),
-    screen: grab(/screen=(\d+x\d+)/),
-    touch: grab(/touch=(\w+)/),
-    errors: grab(/^errors:\s*(.+)/m),
+    screen: grab(/screen[:=]\s*(\d+x\d+)/),
+    touch: grab(/touch[:=]\s*(\w+)/),
+    errors: grab(/^errors:\s*(.+)/m) || (legacyBoot ? `boot: ${legacyBoot[2].trim() || 'boot failed'}` : ''),
     // Free text with no diagnostics is all feedback; a structured report
     // with no feedback line has none (its diagnostics/errors must not be
     // classified as if the tester wrote them).
@@ -457,7 +458,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     process.exit(2);
   }
   // Split a pasted bundle on the report header.
-  reports = reports.flatMap((t) => t.split(/(?=ELAH WARRIOR (?:beta|early boot) report)/).filter((s) => s.trim()));
+  reports = reports.flatMap((t) => t.split(/(?=ELAH WARRIOR (?:beta|early boot) report|ELAH \S+ boot error\b)/).filter((s) => s.trim())); // §86 legacy boot reports split too
   if (!reports.length) { console.error('No report text supplied (empty input).'); process.exit(2); }
   const wave = Number(opt('--wave', 1)), start = Number(opt('--start', 1)), format = opt('--format', 'md');
   if (!Number.isInteger(wave) || wave < 1 || !Number.isInteger(start) || start < 1 || !['md', 'csv', 'json'].includes(format)) {

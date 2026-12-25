@@ -3827,7 +3827,7 @@ function confirmDialog({titleKey,titleFallback,titleParams,textKey,textFallback,
   _confirmRender=render;render();show('confirm-dialog',true);
   const initialBtn=$(initialFocus==='ok'?'confirm-ok':'confirm-cancel');if(initialBtn)focusVisible(initialBtn); // §70 flash warning defaults to protection; destructive confirms keep Cancel
   if(!I18N)ensureI18n().then(()=>{if(_confirmToken===token)render();});
-  return new Promise(res=>{_confirmResolve=res;const finish=v=>{if(_confirmToken!==token)return;_confirmToken=null;_confirmResolve=null;_confirmRender=null;const ok=$('confirm-ok'),ca=$('confirm-cancel');if(ok)ok.onclick=null;if(ca)ca.onclick=null;show('confirm-dialog',false);res(v);};$('confirm-ok').onclick=()=>finish(true);$('confirm-cancel').onclick=()=>finish(false);});
+  return new Promise(res=>{_confirmResolve=res;const openedAt=performance.now();const tapThrough=e=>!!(e&&e.detail>0&&performance.now()-openedAt<300);const finish=v=>{if(_confirmToken!==token)return;_confirmToken=null;_confirmResolve=null;_confirmRender=null;const ok=$('confirm-ok'),ca=$('confirm-cancel');if(ok)ok.onclick=null;if(ca)ca.onclick=null;show('confirm-dialog',false);res(v);};$('confirm-ok').onclick=e=>{if(!tapThrough(e))finish(true);};$('confirm-cancel').onclick=e=>{if(!tapThrough(e))finish(false);};}); /* §86 destructive confirm gets the §85 double-tap guard; keyboard/pad/BOT detail=0 exempt */
 }
 // First-run flashing-lights warning: shown once, persisted in settings
 // (flashWarningSeen), offers Reduce Flashes before any gameplay flash.
@@ -7383,7 +7383,7 @@ function updateHud() {
   const _hb=G.boss||((G.growthBossRef&&G.growthBossRef.alive)?G.growthBossRef:null); const bp = G.fin ? (G.fin.prog * 100).toFixed(1) : _hb ? Math.max(0,_hb.hp / _hb.maxHp * 100).toFixed(1) : 0;
   const cd = LEVEL === 2 ? (100 - G.spirit).toFixed(0) : (P.slingCd / st.slingCd * 100 || 0).toFixed(0);
   const pushOn = !!(G.fin && !G.fin.collapsing && TEMPLE && Math.hypot(P.pos.x - TEMPLE.spot.x, P.pos.z - TEMPLE.spot.z) < 3.2);
-  const badgeState = _hb ? (_hb.stumbleT > 0 || _hb.state === 'stumble' ? 'vuln' : (_hb.phase2 || _hb.hp / _hb.maxHp <= 0.35 ? 'enraged' : 'armoured')) : ''; const key = hpP + '|' + G.coins + '|' + G.armour + '|' + bp + '|' + cd + '|' + pushOn + '|' + Math.round(G.spirit) + '|' + badgeState + '|' + (SETTINGS.lang || 'en'); if (key === lastHud) return; lastHud = key;
+  const badgeState = _hb ? (_hb.stumbleT > 0 || _hb.state === 'stumble' ? 'vuln' : (_hb.phase2 || _hb.hp / _hb.maxHp <= 0.35 ? 'enraged' : 'armoured')) : ''; const escStamina = G.stage==='escape'&&ESC ? Math.max(0,Math.min(100,ESC.stamina/STORY_L1.escape.stamina*100)) : null; const key = hpP + '|' + G.coins + '|' + G.armour + '|' + bp + '|' + cd + '|' + pushOn + '|' + Math.round(G.spirit) + '|' + (escStamina===null?'':Math.round(escStamina)) + '|' + badgeState + '|' + (SETTINGS.lang || 'en'); if (key === lastHud) return; lastHud = key;
   hud.hp.style.width = hpP + '%'; hud.ghost.style.width = hpP + '%'; hud.coins.textContent = G.coins; hud.armour.textContent = G.armour; hud.boss.style.width = bp + '%'; hud.cd.style.height = cd + '%';
   const _pb=(id,v,label)=>{const e=$(id);if(e){e.setAttribute('aria-valuenow',String(Math.round(+v)));e.setAttribute('aria-label',label);}};
   _pb('hp-bar',hpP,I18N?i18n(SETTINGS.lang||'en','hud.health',{current:Math.max(0,Math.round(P.hp)),max:st.maxHp}):'Health');
@@ -7422,7 +7422,7 @@ function updateHud() {
       bossBadge.className = 'boss-badge';
     }
   }
-  { $('sp-fill').style.width = G.spirit.toFixed(0) + '%'; $('b-sling').classList.toggle('ready', G.spirit >= spiritCost()); $('sp-wrap').classList.toggle('ready', G.spirit >= spiritCost()); _pb('sp-bar', G.spirit, G.stage==='escape'?tx('hud.staminaBar','Stamina'):tx('hud.spiritBar','Spirit')); }
+  if (escStamina!==null) { $('sp-fill').style.width = escStamina.toFixed(0) + '%'; $('b-sling').classList.remove('ready'); $('sp-wrap').classList.remove('ready'); _pb('sp-bar', escStamina, tx('hud.staminaBar','Stamina')); } /* §86 escape bar is stamina visually and for SR, never Spirit */ else { $('sp-fill').style.width = G.spirit.toFixed(0) + '%'; $('b-sling').classList.toggle('ready', G.spirit >= spiritCost()); $('sp-wrap').classList.toggle('ready', G.spirit >= spiritCost()); _pb('sp-bar', G.spirit, tx('hud.spiritBar','Spirit')); }
   $('b-push').classList.toggle('on', pushOn);
 }
 
@@ -8255,7 +8255,7 @@ if($('btn-liveops'))$('btn-liveops').onclick=openLiveOpsModal;
 if($('lo-close'))$('lo-close').onclick=()=>{show('liveops-modal',false);};
 if($('btn-feats'))$('btn-feats').onclick=openFeatsModal;
 if($('feats-close'))$('feats-close').onclick=()=>show('feats-modal',false);
-if($('ho-btn-again'))$('ho-btn-again').onclick=()=>{requestPlayDisplay();startEndlessHorde(G.endlessMode||'laststand',G.endlessMode==='daily'||G.endlessMode==='weekly'||G.challengeTarget?G.endlessSeed:null,G.challengeTarget||null,G.endlessVariant||null);};
+if($('ho-btn-again'))$('ho-btn-again').onclick=()=>{requestPlayDisplay();const mode=G.endlessMode||'laststand';const currentSeed=mode==='daily'?dailySeed():mode==='weekly'?weeklyBoss().seed:null;const reuseSeed=!!G.challengeTarget||(currentSeed!==null&&G.endlessSeed===currentSeed);startEndlessHorde(mode,reuseSeed?G.endlessSeed:null,G.challengeTarget||null,reuseSeed||mode==='laststand'?(G.endlessVariant||null):null);}; /* §86 AGAIN after UTC rollover starts today's/this week's trial, not yesterday's record */
 if($('ho-btn-share'))$('ho-btn-share').onclick=()=>shareRecordCard().catch(()=>toastText(tx('endless.shareCancelled','Sharing was cancelled or unavailable.'),3000));
 if($('ho-btn-clip'))$('ho-btn-clip').onclick=()=>recordClip();
 if($('ho-btn-copy'))$('ho-btn-copy').onclick=copyChallenge;
@@ -8322,7 +8322,7 @@ function renderSocialPanel(){
   const code=mk(tx('liveops.groupCode','Group code'),g.groupCode,'e.g. BLOSSOM-1','lo-group-code');code.id='lo-group-code';
   const row=document.createElement('div');row.className='row';box.appendChild(row);
   const save=document.createElement('button');save.id='lo-save-group';save.textContent=tx('liveops.saveGroup','SAVE GROUP');save.onclick=()=>{const attempted={player:player.value,group:group.value,code:code.value};const ok=liveOpsSaveTransaction(gr=>{gr.playerName=attempted.player.trim().slice(0,24);gr.groupName=attempted.group.trim().slice(0,32);gr.groupCode=attempted.code.trim().toUpperCase().replace(/[^A-Z0-9-]/g,'').slice(0,16);},'group_save',{hasGroup:!!attempted.group.trim()});renderSocialPanel();renderGrowthSummary();if(!ok){const p2=$('lo-player'),g2=$('lo-group'),c2=$('lo-group-code');if(p2)p2.value=attempted.player;if(g2)g2.value=attempted.group;if(c2)c2.value=attempted.code;refocusLiveOps('lo-save-group');toastText(tx('storage.failed','This browser could not save progress. Export your save from Settings before closing.'),3200);return;}refocusLiveOps('lo-save-group');toastText(tx('liveops.groupSaved','Group saved on this device.'),1800)};row.appendChild(save);
-  const weekly=document.createElement('button');weekly.id='lo-weekly';weekly.textContent=tx('liveops.fightWeekly',`FIGHT WEEKLY BOSS · ${wb.name.toUpperCase()} · ${endlessVariant(wb.variant).short}`,{name:wb.name.toUpperCase(),variant:curLang()==='yo'&&I18N?i18n('yo','endless.variant.'+wb.variant+'.name'):endlessVariant(wb.variant).short})+' · '+wb.modifier+' · WAVE 5';weekly.onclick=()=>{requestPlayDisplay();show('liveops-modal',false);startEndlessHorde('weekly',wb.seed,null,wb.variant)};row.appendChild(weekly);
+  const weekly=document.createElement('button');weekly.id='lo-weekly';weekly.textContent=tx('liveops.fightWeekly',`FIGHT WEEKLY BOSS · ${wb.name.toUpperCase()} · ${endlessVariant(wb.variant).short}`,{name:wb.name.toUpperCase(),variant:curLang()==='yo'&&I18N?i18n('yo','endless.variant.'+wb.variant+'.name'):endlessVariant(wb.variant).short})+' · '+wb.modifier+' · WAVE 5';weekly.onclick=()=>{requestPlayDisplay();show('liveops-modal',false);const fresh=weeklyBoss();startEndlessHorde('weekly',fresh.seed,null,fresh.variant)};row.appendChild(weekly); /* §86 render-captured weekly boss must not go stale across rollover */
   const board=document.createElement('div');board.id='lo-board';const rows=sortGroupScores(g.groupScores||[]);board.textContent=rows.length?tx('liveops.boardTitle','Local leaderboard: '+rows.slice(0,10).map((r,i)=>`${i+1}. ${r.name} — ${r.score.toLocaleString()} (wave ${r.wave})`).join(' · '),{rows:rows.slice(0,10).map((r,i)=>tx('liveops.boardRow',`${i+1}. ${r.name} — ${r.score.toLocaleString()} (wave ${r.wave})`,{rank:i+1,name:r.name,score:r.score.toLocaleString(),wave:r.wave})).join(' · ')}):tx('liveops.boardEmpty','Local leaderboard: finish a Last Stand run to place your first record.');box.appendChild(board);
   const best=document.createElement('div');{const time=`${Math.floor(g.bestSeconds/60)}:${String(g.bestSeconds%60).padStart(2,'0')}`;best.textContent=tx('liveops.personalBestLine',`Personal best ${g.bestScore.toLocaleString()} · longest ${time} · perfect parries ${g.bestParries} · runs ${g.runs} · extractions ${g.extractions} · local analytics events ${g.analytics.length} (never sent automatically).`,{score:g.bestScore.toLocaleString(),time,parries:g.bestParries,runs:g.runs,extractions:g.extractions,events:g.analytics.length});}box.appendChild(best);
   const funnel=analyticsFunnel(g.analytics||[]);const stats={chapters:finishedChapterCount(SAVE.done||{}),runs:g.runs,bestScore:g.bestScore,bestParries:g.bestParries,extractions:g.extractions,shares:funnel.shares};
@@ -12267,7 +12267,7 @@ function updateCombatOverhaul(dt) {
 
 
 
-boot().catch((e) => { console.error(e); captureLocalError('boot',e); showRecovery({key:'recovery.bootFailed',fallback:'Could not load ELAH v'+BUILD_VERSION+': '+e.message,params:{version:BUILD_VERSION,error:e.message},retryKey:'recovery.retry',retryFallback:'RETRY',report:()=>'ELAH '+BUILD_VERSION+' boot error\n'+ERROR_RING.map(x=>x.at+' '+x.msg+' '+x.stack).join('\n')}); });
+boot().catch((e) => { console.error(e); captureLocalError('boot',e); showRecovery({key:'recovery.bootFailed',fallback:'Could not load ELAH v'+BUILD_VERSION+': '+e.message,params:{version:BUILD_VERSION,error:e.message},retryKey:'recovery.retry',retryFallback:'RETRY',report:()=>bootReportText()}); });
 
 
 

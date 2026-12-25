@@ -519,3 +519,21 @@ test('§67 structured S0 never downgraded; save/prose secrets redacted', () => {
   assert.ok(!out.includes('eyJfdjoy')&&!out.includes('hunter2')&&!out.includes('AB12CD')&&!out.includes('abcdefghij'),out);
   assert.match(out,/password is wrong/);
 });
+
+test('§86 boot reports parse build, screen, touch and S0', () => {
+  const early = parseReport([
+    'ELAH WARRIOR early boot report',
+    'version: 2.0.0-beta.1',
+    'page: / · screen: 390x844 · touch: true',
+    'errors: 2026-12-25T12:00:00.000Z boot: Failed to fetch',
+  ].join('\n'));
+  assert.equal(early.screen, '390x844');
+  assert.equal(early.touch, 'true');
+  assert.deepEqual(classify(early), { category: 'crash/softlock', severity: 'S0' });
+
+  const legacy = parseReport('ELAH 2.0.0-beta.1 boot error\n2026-12-25T12:00:00.000Z Failed to fetch');
+  assert.equal(legacy.version, '2.0.0-beta.1');
+  assert.match(legacy.errors, /^boot:/);
+  assert.equal(legacy.feedback, '');
+  assert.deepEqual(classify(legacy), { category: 'crash/softlock', severity: 'S0' });
+});

@@ -70,6 +70,7 @@ const PRECACHE_OPTIONAL = [
   './icon.svg',
   './credits.html'
 ];
+Object.freeze(PRECACHE); Object.freeze(PRECACHE_OPTIONAL); // §86 literal lists are the stamped/verified contract
 self.addEventListener('install', e => {
   e.waitUntil((async () => {
     const cache = await caches.open(CACHE);

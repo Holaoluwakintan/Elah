@@ -30,7 +30,7 @@ const FORBIDDEN = [
   /=\s*(?:window\.|document\.)?location\.search\b/, // §71 const s=location.search
   /\.(?:get|has)\s*\.\s*bind\s*\(/, // §72 bound alias: params.get.bind(params)('online')
   /\b(?:window|document|globalThis|self)\s*\[\s*['"`][^'"`]*['"`]\s*\+/, // §72 window['loc'+'ation']
-  /\[\s*['"`](?:loc|loca|locat|sear|searc|href)['"`]\s*\+/, // §72 concatenated location/search member
+  /\[\s*['"`](?:loc|loca|locat|sea|sear|searc|href)['"`]\s*\+/, // §72/§86 concatenated location/search member (sea+rch too)
   /['"`](?:onl|rea|qaS|qaR|botM)['"`]\s*\+/, // §72 'onl'+'ine=1' gate-name concat
   /\[\s*`(?:get|has|__elah)`\s*\]/, // §73 params[`get`] / window[`__elah`]
   /\.(?:get|has)\s*(?:\?\.)?\s*\(\s*`[^`]*\$\{/, // §73 params.get(`on${'line'}`)
@@ -38,6 +38,8 @@ const FORBIDDEN = [
   /\blocation\.search\s*=(?!=)/, // §78 inline script must not rewrite the query into a gate (?online'+'=1)
   /\b(?:baseURI|documentURI)\b/, // §81 document.baseURI carries ?online=1
   /getEntriesByType\s*\(\s*['"`]navigation['"`]\s*\)[^\n;]{0,256}\.\s*name\b/, // §81 navigation entry name is full URL (duration stays allowed)
+  /getEntriesByType\s*\(\s*['"`]navigation['"`]\s*\)\s*\[\s*\d+\s*\]\s*\.\s*name\b/, // §86 newline before [0].name
+  /\bString\s*\(\s*(?:window\.|document\.)?location\s*\)|\blocation\s*\.\s*toString\s*\(|\$\{\s*(?:window\.|document\.)?location\s*\}|['"`]\s*\+\s*(?:window\.|document\.)?location(?![\w$.])|\b(?:window\.|document\.)?location\s*\+\s*['"`]/, // §86 stringifying location carries the full query URL
   /Reflect\s*\.\s*get\s*\([^)]{0,256}\blocation\b/, // §81 Reflect.get(location,'search'); §84 bounded (was quadratic on repeated Reflect.get(x,)
   /getOwnPropertyDescriptor\s*\([^)]{0,256}\blocation\b/, // §81 descriptor getter spelling; §84 bounded
   /\[\s*['"`](?:baseURI|documentURI)['"`]\s*\]/,
@@ -216,6 +218,7 @@ function assertNoQa(label, src) {
       if (nextClose !== -1 && nextClose < i) nextClose = htmlLower.indexOf('</script>', i); // -1 cached: no close tag anywhere
       const close = nextClose;
       const body = close < 0 ? '' : html.slice(i + 1, close);
+      prevScriptEnd = close < 0 ? html.length : close + 9; /* §86 nested '<script' text is body, already scanned whole; rescanning each suffix was quadratic */
       if (body.trim()) assertNoQa(label + '.js', body);
     }
     for (const attrs of scanTagAttrs(html.replace(/[\t\r\n]/g, ' '), 'base', label)) { /* §84 bounded scan, was quadratic on repeated '<base ' */

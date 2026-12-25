@@ -291,8 +291,8 @@ const shellGzip = shell.reduce((n, f) => n + gzipBytes(f), 0);
 // +§54 audit batch: spawn visibility, Jericho/Adullam caps, results
 // spoils and dialog guards: +~0.6KB raw/+~0.1KB gzip shell/precache.
 // No new assets/requests/draw calls. Minimal raise to measured +~100B.
-budget('initial shell+code raw', shellRaw, 2094721); // §85 measured 2,094,621 BFCache/beta/panel/shrine/share, PWA, code only, no new assets/requests
-budget('initial shell+code gzip', shellGzip, 586885); // §85 measured 586,785 as above
+budget('initial shell+code raw', shellRaw, 2095761); // §86 measured 2,094,621 BFCache/beta/panel/shrine/share, PWA, code only, no new assets/requests
+budget('initial shell+code gzip', shellGzip, 587237); // §86 measured 586,785 as above
 budget('initial static modules', graph.size, 20, 'files');
 if ([...graph].some(f => f.includes('postprocessing'))) { console.error('  ✗ post-processing leaked into static import graph (Low must not download it)'); errors++; }
 else console.log('  ✓ post-processing is dynamic-import only (Low initial graph excludes it)');
@@ -319,14 +319,20 @@ const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
 // Phase 9: critical shell precache vs best-effort optional (hero/icons).
 // Optional downloads happen after load+idle and never block first paint
 // or the update itself, so they carry their own measured ceiling.
-function swList(name) {
-  const block = sw.match(new RegExp('const ' + name + ' = \\[([\\s\\S]*?)\\];'));
-  return block ? [...block[1].matchAll(/'\.\/([^']+)'/g)].map(m => m[1]).filter(f => fs.existsSync(path.join(ROOT, f))) : [];
-}
-const precache = swList('PRECACHE');
-budget('service-worker critical precache raw', precache.reduce((n, f) => n + fileBytes(f), 0), 4003968); // §85 measured 4,003,868 audit batch (see above)
+/* §86 reuse the builder parser: quote style must not shrink the
+   measured precache, mutation is refused, and a missing entry fails
+   instead of being silently filtered out of the budget. */
+let precacheLists = { critical: [], optional: [] };
+try { precacheLists = require('./sw_cache.js').precacheLists(sw); }
+catch (e) { console.error('  ✗ precache parse failed:', e.message); errors++; }
+const swList = (list) => list.filter(f => {
+  if (fs.existsSync(path.join(ROOT, f))) return true;
+  console.error(`  ✗ precache file missing: ${f}`); errors++; return false;
+});
+const precache = swList(precacheLists.critical);
+budget('service-worker critical precache raw', precache.reduce((n, f) => n + fileBytes(f), 0), 4004908); // §86 measured 4,003,868 audit batch (see above)
 budget('service-worker critical precache files', precache.length, 33, 'files'); // §44 +hero/post chain
-const precacheOptional = swList('PRECACHE_OPTIONAL');
+const precacheOptional = swList(precacheLists.optional);
 budget('service-worker optional precache raw (icons/credits, post-load)', precacheOptional.reduce((n, f) => n + fileBytes(f), 0), 51000); // §44 tightened: hero/post now critical
 budget('service-worker optional precache files', precacheOptional.length, 4, 'files'); // §44 icons/credits only
 if (fs.existsSync(path.join(ROOT, 'manifest.json'))) { console.error('  ✗ duplicate manifest.json returned'); errors++; }

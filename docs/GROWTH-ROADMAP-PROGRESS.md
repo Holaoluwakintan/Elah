@@ -2610,3 +2610,41 @@ code, not a public-online launch.
   signed, submitted, spent on, contacted about or enabled publicly.
   Evidence bot/headless/synthetic only; not premium, 10/10 or
   launch-ready.
+
+## §86 audit (2026-12-25)
+- Gameplay/client: Daily/Weekly FIGHT AGAIN after UTC rollover
+  starts today's/this week's trial instead of replaying and
+  improving the stale seed (challenge replay unchanged); LiveOps
+  weekly recomputes at click. Confirm dialogs share the 300ms
+  tap-through guard (destructive confirms included; keyboard,
+  pad and BOT exempt). L1 escape stamina bar writes stamina to
+  width and aria-valuenow, not Spirit. Boot-failure copy uses
+  the structured boot report; triage parses early-boot
+  screen/touch and legacy boot errors as crash/softlock S0.
+- Builders/server/moderation: precache lists are frozen and
+  mutation after the literal is refused; perf budget reuses the
+  builder parser and fails on missing entries instead of
+  filtering them out. Nested script text is scanned once as the
+  outermost body in builder and server (probe inside still
+  refused); sea-concat, String(location)/location.toString()/
+  template/concat stringification and navigation-entry newline
+  spellings refused with benign location.pathname allowed.
+  Moderation cancelled-pair trim is indexed (8,000 distinct
+  sanctions trim in tens of ms, pair semantics preserved).
+- Android: launcher, round, adaptive foreground and splash
+  regenerated from the existing ELAH icon on the dark app
+  background (no Capacitor template branding; final icon still
+  delight's choice); template tests moved to
+  com.blossom.elahwarrior with matching instrumented assertion;
+  Android audit samples the PNGs (15 pass, 4 warnings,
+  1 dispatch blocker).
+- Deferred (named): per-chapter leaderboard UI, remaining English
+  toasts/damage text/settings summaries in Yorùbá mode as a
+  native-reviewed draft batch, subpath/hosting model, static
+  compression precompute/first-hit cost, builder/server bundle
+  parity remainder, Adullam Defence arena override, Goliath periodic
+  throws and growth-chapter Spirit redesign. Still delight/human
+  gates unchanged. Online hidden/disabled; nothing merged, deployed,
+  signed, submitted, spent on, contacted about or enabled publicly.
+  Evidence bot/headless/synthetic only; not premium, 10/10 or
+  launch-ready.

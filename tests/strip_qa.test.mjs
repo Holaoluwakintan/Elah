@@ -228,3 +228,21 @@ test('§85 gate scans: navigation bound, overlapping tags, out-of-range entities
   stripQa.assertNoQa('style.css', ".x{content:'&#99999999;'}");
   stripQa.assertNoQa('page.html', '<p>&#x110000;</p>');
 });
+
+test('§86 gate spellings and nested script scan', () => {
+  for (const src of [
+    "const q = location['sea' + 'rch'];",
+    'const s = String(location);',
+    'const s = location.toString();',
+    'const s = `${location}`;',
+    "const s = '' + location;",
+    "performance.getEntriesByType('navigation')\n[0].name;",
+  ]) assert.throws(() => stripQa.assertNoQa('js/extra.js', src), /forbidden/, src);
+  stripQa.assertNoQa('js/extra.js', "const p = '' + location.pathname; const s = String(params);");
+  const t0 = Date.now();
+  stripQa.assertNoQa('page.html', '<script>'.repeat(8000) + '</script>');
+  assert.ok(Date.now() - t0 < 2000, 'nested script text must not rescan quadratically');
+  assert.throws(
+    () => stripQa.assertNoQa('page.html', '<script><script>const s = String(location);</script>'),
+    /forbidden/, 'probe inside the outermost script body is still refused');
+});

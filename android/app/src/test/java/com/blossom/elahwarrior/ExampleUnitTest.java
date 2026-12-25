@@ -1,4 +1,4 @@
-package com.getcapacitor.myapp;
+package com.blossom.elahwarrior;
 
 import static org.junit.Assert.*;
 

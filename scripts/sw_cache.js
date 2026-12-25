@@ -7,8 +7,14 @@ const crypto = require('crypto');
 
 const TOKEN = '__ELAH_CACHE_HASH__';
 
-function precachePaths(swSource) {
-  const paths = [];
+function precacheLists(swSource) {
+  /* §86 later mutation would be invisible to stamp/verify/perf while
+     SW install still attempted it; the literal lists are the contract
+     (sw.js also freezes them, so an alias cannot mutate either). */
+  if (/\bPRECACHE(?:_OPTIONAL)?\s*(?:\.\s*(?:push|pop|shift|unshift|splice|sort|reverse|fill|copyWithin)\b|\[[^\]]{0,64}\]\s*=(?!=)|\.\s*length\s*=(?!=))/.test(swSource) ||
+      /\bObject\.assign\s*\(\s*PRECACHE(?:_OPTIONAL)?\b/.test(swSource))
+    throw new Error('sw.js: PRECACHE lists must not be mutated after their literal definitions');
+  const lists = { PRECACHE: [], PRECACHE_OPTIONAL: [] };
   for (const name of ['PRECACHE', 'PRECACHE_OPTIONAL']) {
     const m = swSource.match(new RegExp(`const ${name} = \\[([\\s\\S]*?)\\];`));
     if (!m) throw new Error(`sw.js: ${name} list not found`);
@@ -25,12 +31,16 @@ function precachePaths(swSource) {
       if (/[?#\\]/.test(rel) || rel.split('/').some(seg => !seg || seg === '.' || seg === '..')) {
         throw new Error(`sw.js: ${name} entry is not a safe bundle path: ${JSON.stringify(v)}`);
       }
-      paths.push(rel);
+      lists[name].push(rel);
     }
     const rest = m[1].replace(/'[^']*'|"[^"]*"|`[^`]*`/g, '').replace(/\/\/[^\n]*/g, '');
     if (/[^\s,]/.test(rest)) throw new Error(`sw.js: ${name} list contains an unparseable entry`);
   }
-  return [...new Set(paths)];
+  return { critical: [...new Set(lists.PRECACHE)], optional: [...new Set(lists.PRECACHE_OPTIONAL)] };
+}
+function precachePaths(swSource) {
+  const lists = precacheLists(swSource);
+  return [...new Set([...lists.critical, ...lists.optional])];
 }
 
 function stampSwCache(outDir) {
@@ -94,4 +104,4 @@ function verifySwCache(outDir, manifestPaths = null) {
   }
   return hash.digest('hex').slice(0,12) === m[1];
 }
-module.exports = { TOKEN, precachePaths, stampSwCache, verifySwCache };
+module.exports = { TOKEN, precacheLists, precachePaths, stampSwCache, verifySwCache };

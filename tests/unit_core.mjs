@@ -1770,3 +1770,32 @@ test('§85 shrine dead-vow preservation, panel tap-through, BFCache, beta tombst
   assert.doesNotMatch(game, /trackGrowth\('share_record',\{score\}\);\s*await shareFileOrDownload/);
   assert.match(game, /LEVEL !== 9 && LEVEL !== 34/);
 });
+
+test('§86 rollover AGAIN, confirm tap-through, escape stamina, precache contract, Android branding', () => {
+  const fs = require('node:fs');
+  const game = fs.readFileSync(new URL('../js/game.js', import.meta.url), 'utf8');
+  assert.match(game, /const currentSeed=mode==='daily'\?dailySeed\(\):mode==='weekly'\?weeklyBoss\(\)\.seed:null/);
+  assert.match(game, /const reuseSeed=!!G\.challengeTarget\|\|\(currentSeed!==null&&G\.endlessSeed===currentSeed\)/);
+  assert.match(game, /const fresh=weeklyBoss\(\);startEndlessHorde\('weekly',fresh\.seed,null,fresh\.variant\)/);
+  assert.match(game, /\$\('confirm-ok'\)\.onclick=e=>\{if\(!tapThrough\(e\)\)finish\(true\);\}/);
+  assert.match(game, /\$\('confirm-cancel'\)\.onclick=e=>\{if\(!tapThrough\(e\)\)finish\(false\);\}/);
+  assert.match(game, /const escStamina = G\.stage==='escape'&&ESC/);
+  assert.match(game, /_pb\('sp-bar', escStamina, tx\('hud\.staminaBar','Stamina'\)\)/);
+  assert.doesNotMatch(game, /_pb\('sp-bar', G\.spirit, G\.stage==='escape'/);
+  assert.match(game, /report:\(\)=>bootReportText\(\)/);
+  const { precacheLists, precachePaths } = require('../scripts/sw_cache.js');
+  assert.deepEqual(
+    precacheLists('const PRECACHE = ["./a.js", \'./b.js\']; const PRECACHE_OPTIONAL = [`./c.js`];'),
+    { critical: ['a.js', 'b.js'], optional: ['c.js'] });
+  for (const mutation of ["PRECACHE.push('./js/missing.js');", "PRECACHE[0] = './js/missing.js';", "PRECACHE_OPTIONAL.length = 0;"])
+    assert.throws(() => precachePaths(`const PRECACHE = ['./index.html']; const PRECACHE_OPTIONAL = []; ${mutation}`), /must not be mutated/, mutation);
+  const sw = fs.readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
+  assert.match(sw, /Object\.freeze\(PRECACHE\); Object\.freeze\(PRECACHE_OPTIONAL\);/);
+  const perf = fs.readFileSync(new URL('../scripts/check_perf_budget.js', import.meta.url), 'utf8');
+  assert.match(perf, /require\('\.\/sw_cache\.js'\)\.precacheLists\(sw\)/);
+  assert.match(perf, /precache file missing/);
+  const { audit } = require('../scripts/audit_android_ci.js');
+  const checks = Object.fromEntries(audit().checks.map(c => [c.id, c.status]));
+  assert.equal(checks['launcher-splash-branding'], 'pass');
+  assert.equal(checks['instrumented-test-package'], 'pass');
+});
