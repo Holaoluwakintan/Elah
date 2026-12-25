@@ -899,3 +899,16 @@ test('§59 manifest FIFO/symlink fails closed promptly; asset audit uses shared 
   assert.match(server, /MAX_WS_FRAGMENTS = 64/);
   assert.match(server, /fragments\.length >= MAX_WS_FRAGMENTS/);
 });
+
+test('§63 canonical IP, stale intents, budgetAt, proto flag lookups', () => {
+  const server = fs.readFileSync(new URL('../server.js', import.meta.url), 'utf8');
+  assert.match(server, /b\.slice\(0, 10\)\.every\(x => x === 0\) && b\[10\] === 255/);
+  assert.match(server, /split\('%'\)\[0\]/);
+  assert.equal((server.match(/budgetAt = now\(\)/g) || []).length, 3);
+  assert.ok((server.match(/now\(\) - player\.posAt > 3000/g) || []).length >= 5);
+  assert.match(server, /Object\.hasOwn\(snap\.scoreFlags, row\.id\)/);
+  const cli = fs.readFileSync(new URL('../scripts/moderation_admin.js', import.meta.url), 'utf8');
+  assert.match(cli, /Object\.hasOwn\(snap\.scoreFlags, row\.id\)/);
+  const ui = fs.readFileSync(new URL('../js/moderation-dev.js', import.meta.url), 'utf8');
+  assert.match(ui, /Object\.hasOwn\(snapshot\.scoreFlags,s\.id\)/);
+});

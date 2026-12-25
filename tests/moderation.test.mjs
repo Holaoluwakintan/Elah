@@ -693,3 +693,28 @@ test('§62 cap fail-closed, restored bounds, proto flag, filter compounds', t =>
   }
   for (const w of ['Modupe', 'Model', 'Modern', 'Supporter']) assert.equal(isReservedName(w), false, w);
 });
+
+test('§63 expired sanction does not wedge capacity; derivatives blocked', t => {
+  const crypto = require('node:crypto');
+  const hash = i => crypto.createHash('sha256').update('cap63-' + i).digest('hex');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'elah-mod63-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const now = Date.now();
+  const actions = [
+    { id:'perm', action:'block', targetName:'Alice', targetNameKey:'alice', targetSessionHash:'', minutes:0, note:'', actor:'x', at:1, expiresAt:null },
+    { id:'exp', action:'block', targetName:'Alice', targetNameKey:'alice', targetSessionHash:'', minutes:1, note:'', actor:'x', at:2, expiresAt:now-1000 },
+    ...Array.from({ length: MAX_ACTIONS - 2 }, (_, i) => ({
+      id:'a'+i, action:'block', targetName:'', targetSessionHash:hash(i),
+      minutes:0, note:'', actor:'x', at:1, expiresAt:null,
+    })),
+  ];
+  fs.writeFileSync(path.join(dir,'moderation.json'), JSON.stringify({version:1,reports:[],actions,scoreFlags:{},audit:[],adminIntents:[],idempotency:{}}));
+  const moderation = new ModerationStore(dir);
+  assert.equal(moderation.isBlocked({name:'Alice'}, now), true);
+  const entry = moderation.addAction({action:'mute', targetName:'Bob', minutes:5, at:now});
+  assert.ok(entry.id);
+  assert.equal(moderation.isBlocked({name:'Alice'}, now), true, 'permanent block survives trim');
+  assert.equal(moderation.isMuted({name:'Bob'}, now), true);
+  for (const w of ['fucking','fucker','fuckyou','shitty','bitchy']) assert.equal(containsBlockedTerm(w), true, w);
+  for (const w of ['Dickens','Modupe','Model','Supporter']) assert.equal(containsBlockedTerm(w), false, w);
+});

@@ -407,3 +407,21 @@ test('§62 empty required shell file fails build and --check', () => {
     } finally { cleanup(fx2); }
   }
 });
+
+test('§63 trailing dot/space bundle paths refused; woff2 allowed; caps shared', () => {
+  const bx = createRequire(import.meta.url)('../scripts/bundle_exclusions.js');
+  assert.equal(bx.forbiddenInBundle('js/evil.js '), true);
+  assert.equal(bx.forbiddenInBundle('js/evil.js.'), true);
+  assert.equal(bx.forbiddenInBundle('js/evil .js'), false);
+  assert.equal(bx.forbiddenInBundle('assets/font.woff2'), false);
+  assert.equal(bx.forbiddenInBundle('procedural-preview.html'), true);
+  for (const script of ['build_web.js','build_mobile.js']) {
+    const fx = makeFixture();
+    try {
+      fs.writeFileSync(path.join(fx.root,'js','evil.js '), 'window.__elah={};');
+      const r = runBuilder(script, fx);
+      assert.notEqual(r.status, 0, script);
+      assert.match(r.stderr + r.stdout, /trailing dot\/space/, script);
+    } finally { cleanup(fx); }
+  }
+});

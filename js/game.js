@@ -89,9 +89,9 @@ function detectQuality() {
   } catch (e) { return 'med'; }
 }
 const _prefersReduced = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-let SETTINGS_BOOT_NOTICE=false; let SETTINGS_BOOT_UNPRESERVED=false; let _pendingAdoptedLevel=null;
+let SETTINGS_BOOT_NOTICE=false; let SETTINGS_BOOT_UNPRESERVED=false; let SETTINGS_FUTURE=false; let _pendingAdoptedLevel=null; // §63 future settings read-only on write
 function quarantineSettings(raw){try{if(!raw)return false;for(let i=1;i<=10;i++){const k='elah-settings-quarantine'+(i>1?'-'+i:'');const ex=localStorage.getItem(k);if(ex===raw)return true;if(!ex){localStorage.setItem(k,raw);return true;}}}catch(e){}return false;}
-const _settingsBoot=(()=>{let raw=null;try{raw=localStorage.getItem(SET_KEY);}catch(e){}const c=classifySettingsRaw(raw);if(c.kind==='corrupt'){SETTINGS_BOOT_UNPRESERVED=!quarantineSettings(raw);SETTINGS_BOOT_NOTICE=true;return {};}return c.data||{};})();
+const _settingsBoot=(()=>{let raw=null;try{raw=localStorage.getItem(SET_KEY);}catch(e){}const c=classifySettingsRaw(raw);if(c.kind==='corrupt'){SETTINGS_BOOT_UNPRESERVED=!quarantineSettings(raw);SETTINGS_BOOT_NOTICE=true;return {};}if(c.kind==='future')SETTINGS_FUTURE=true;return c.data||{};})();
 const SETTINGS = normalizeSettings(_settingsBoot,
   { shake: !_prefersReduced, reducedMotion: _prefersReduced });
 function applyAccessibilitySettings(){if(!document.body)return;document.body.classList.toggle('subs-off',!SETTINGS.subs);document.body.classList.toggle('subs-large',SETTINGS.subtitleSize==='large');document.body.classList.toggle('subs-xlarge',SETTINGS.subtitleSize==='xlarge');document.body.classList.toggle('high-contrast',!!SETTINGS.highContrast);document.body.classList.toggle('reduced-motion',SETTINGS.reducedMotion);document.body.classList.toggle('flash-reduction',!!SETTINGS.flashReduction);document.documentElement.style.setProperty('--hud-scale',String(SETTINGS.hudScale||1));document.documentElement.style.setProperty('--text-scale',String(SETTINGS.textScale||1));document.querySelectorAll('[data-build-version]').forEach(el=>el.textContent='ELAH WARRIOR v'+BUILD_VERSION);}
@@ -103,7 +103,7 @@ function applyReducedMotion() {
   if (SETTINGS.reducedMotion && typeof G !== 'undefined') { G.shake = 0; G.flashV = Math.min(G.flashV || 0, 0.03); G.hitstop = Math.min(G.hitstop || 0, 0.03); }
 }
 let _storageWarned=false;function storageFailed(kind,err){captureLocalError(kind,err);if(_storageWarned)return;_storageWarned=true;const msg=()=>{try{const v=i18n(SETTINGS.lang||'en','storage.failed');return v==='storage.failed'?'This browser could not save progress. Export your save from Settings before closing.':v}catch(e){return 'This browser could not save progress. Export your save from Settings before closing.'}};toastText(msg(),6000);}
-function saveSettings() { try { localStorage.setItem(SET_KEY, JSON.stringify(SETTINGS)); _storageWarned=false; return true; } catch (e) { storageFailed('settings-storage',e); return false; } }
+function saveSettings() { if (SETTINGS_FUTURE || (typeof SETTINGS._v==='number' && SETTINGS._v>1)) return false; try { localStorage.setItem(SET_KEY, JSON.stringify(SETTINGS)); _storageWarned=false; return true; } catch (e) { storageFailed('settings-storage',e); return false; } }
 if (!SETTINGS.auto) { SETTINGS.auto = detectQuality(); if(!SETTINGS_BOOT_UNPRESERVED)saveSettings(); } // never overwrite an unpreserved corrupt blob just to persist auto quality (§62)
 const QQ = Q.get('q');
 let QUALITY = ['low', 'med', 'high'].includes(QQ) ? QQ : SETTINGS.q !== 'auto' ? SETTINGS.q : SETTINGS.auto;
@@ -254,7 +254,7 @@ addEventListener('storage',e=>{try{
   else if(e.key==='elah-beta-draft'){ if(typeof adoptBetaDraft==='function')adoptBetaDraft(e.newValue); }
   else if(e.key===SET_KEY){
     const cls=classifySettingsRaw(e.newValue);if(cls.kind==='corrupt'){const kept=quarantineSettings(e.newValue);const msg=kept?tx('settings.settingsCrossTabNotice','Another tab wrote settings that could not be read. A copy was preserved and your current settings are still in use.'):tx('settings.settingsCrossTabUnpreservedNotice','Another tab wrote settings that could not be read, and a copy could not be preserved. Your current settings are still in use.');toastText(msg,6000);announceSrText(msg,true);return;}
-    const parsed=cls.data||{};
+    const parsed=cls.data||{}; SETTINGS_FUTURE = cls.kind==='future';
     const prev={...SETTINGS};
     {const next=normalizeSettings(parsed,{shake:!_prefersReduced,reducedMotion:_prefersReduced});for(const k of Object.keys(SETTINGS))if(!Object.hasOwn(next,k))delete SETTINGS[k];Object.assign(SETTINGS,next);} // removed future fields must not resurrect (§62)
     applyAccessibilitySettings();
@@ -290,7 +290,7 @@ function exportSave() {
     const d=new Date(),localDate=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; const filename = `elah-save-${localDate}-L${exportData.level||1}-${done}of36.txt`;
     const a    = Object.assign(document.createElement('a'), { href: url, download: filename });
     document.body.appendChild(a); a.click(); document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+    setTimeout(() => URL.revokeObjectURL(url), 3000); // §63 immediate revoke can cancel the download
     toastText('✅ '+tx('settings.saveExported','Save exported! Keep elah-warrior-save.txt safe.').replace('elah-warrior-save.txt',filename), 3000);
   } catch (e) { toastText(tx('toast.exportFailed','Export failed: '+e.message,{error:e.message}), 3000); }
 }
@@ -520,7 +520,7 @@ renderer.setSize(innerWidth, innerHeight, false);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.05;
 renderer.info.autoReset = false;
-canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();captureLocalError('webgl-context-lost',new Error('WebGL context lost'));if(typeof G!=='undefined'&&G.phase==='play'&&!G.paused&&typeof togglePause==='function')togglePause(true);const lt=$('ltext');if(lt){lt.innerHTML='';const msg=document.createElement('div');msg.textContent='Graphics were interrupted on this device. Your progress save is kept in this browser; reload to continue.';const retry=document.createElement('button');retry.className='gold';retry.textContent='RELOAD GAME';retry.onclick=()=>location.reload();const copy=document.createElement('button');copy.className='ghost';copy.textContent='COPY ERROR REPORT';copy.onclick=()=>copyBootReport(copy,bootReportText());lt.append(msg,retry,copy);const loading=$('loading');if(loading)loading.classList.add('show');}});
+canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();captureLocalError('webgl-context-lost',new Error('WebGL context lost'));if(typeof G!=='undefined'&&(G.phase==='play'||G.phase==='adullam')&&!G.paused&&typeof togglePause==='function')togglePause(true);const lt=$('ltext');if(lt){lt.innerHTML='';const msg=document.createElement('div');msg.textContent='Graphics were interrupted on this device. Your progress save is kept in this browser; reload to continue.';const retry=document.createElement('button');retry.className='gold';retry.textContent='RELOAD GAME';retry.onclick=()=>location.reload();const copy=document.createElement('button');copy.className='ghost';copy.textContent='COPY ERROR REPORT';copy.onclick=()=>copyBootReport(copy,bootReportText());lt.append(msg,retry,copy);const loading=$('loading');if(loading){loading.classList.add('show');loading.style.zIndex='4000';}try{retry.focus({preventScroll:true});}catch(_){}if(typeof announceSrText==='function')announceSrText(msg.textContent,true);}}); // §63 recovery on top, focused, announced
 canvas.addEventListener('webglcontextrestored',()=>{captureLocalError('webgl-context-restored',new Error('WebGL context restored; reload recommended'));});
 renderer.shadowMap.enabled = QP[QUALITY].shadow > 0;
 renderer.shadowMap.type = QUALITY === 'high' ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
@@ -1485,7 +1485,7 @@ function buildWorld(name, force = false) {
   clearBiomeOverlay();
   scene.remove(W); const sharedTex = new Set([DETAIL, FIRETEX, SCALE_TEX, _BM && _BM.map].filter(Boolean));
   W.traverse(o => { if (o.isInstancedMesh && o.dispose) o.dispose(); if (o.geometry) o.geometry.dispose(); if (o.material) { (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => { for (const k of ['map','normalMap','roughnessMap','metalnessMap','emissiveMap','alphaMap','aoMap','bumpMap']) if (m[k] && m[k].isTexture && !sharedTex.has(m[k])) m[k].dispose(); m.dispose(); }); } });
-  W = new THREE.Group(); scene.add(W); COL.length = 0; FIRES.length = 0; ADULLAM = null; SNOW = null; KISHON = null; TEMPLE = null; DAN = null; WILD = null; JERICHO = null; MOREH = null; DEN = null; CARMEL = null; BELLY = null; HEZEKIAH = null; LEHI_HORDE = null; WORLD = name; musicMode(name);
+  W = new THREE.Group(); scene.add(W); COL.length = 0; FIRES.length = 0; ADULLAM = null; {const hp=$('hub-prompt'); if(hp && name!=='adullam'){hp.classList.add('hidden');hp.onclick=null;}} SNOW = null; KISHON = null; TEMPLE = null; DAN = null; WILD = null; JERICHO = null; MOREH = null; DEN = null; CARMEL = null; BELLY = null; HEZEKIAH = null; LEHI_HORDE = null; WORLD = name; musicMode(name);
   Object.assign(ARENA, ARENA_BY[name]); HGT = name === 'elah' ? hgtElah : name === 'lehi' ? hgtLehi : name === 'dan' ? hgtDan : name === 'wild' ? hgtWild : name === 'moab' ? hgtMoab : name === 'pit' ? hgtPit : name === 'kishon' ? hgtKishon : name === 'beth' ? hgtBeth : name === 'moreh' ? hgtMoreh : name === 'jericho' ? hgtJericho : name === 'den' ? hgtDen : name === 'carmel' ? hgtCarmel : name === 'belly' ? hgtBelly : name === 'adullam' ? hgtAdullam : name === 'jerusalem' ? hgtJerusalem : () => 0;
   RS = name === 'elah' ? 1234567 : name === 'lehi' ? 7654321 : name === 'dan' ? 3141592 : name === 'wild' ? 2718281 : 424242;
   setEnv(name);
@@ -6591,7 +6591,7 @@ function updateL6(dt) {
   if (G.stage === 'barley' && L6.hold > 0) {
     const S = STORY_L6.barley, inside = Math.hypot(P.pos.x - S.x, P.pos.z - S.z) < S.r;
     if (inside) L6.hold -= dt; if (inside !== L6.out) { L6.out = inside; if(inside)prompt('');else promptKey('prompt.standBarley',{},'STAND IN THE BARLEY'); }
-    if (L6.spawning) { L6.spawnT -= dt; const alive = G.enemies.filter(e => e.alive).length; if (L6.spawnT <= 0 && alive < S.max) { L6.spawnT = S.every; const a = -Math.PI * (0.15 + Math.random() * 0.7), r = 17; const k = ['phil', 'phil', 'captain', 'phil', 'shield', 'archer'][Math.floor(Math.random() * 6)]; spawnEnemy(k, S.x + Math.cos(a) * r * 1.2, S.z + Math.sin(a) * r, 0); } }
+    if (L6.spawning && inside) { L6.spawnT -= dt; const alive = G.enemies.filter(e => e.alive).length; if (L6.spawnT <= 0 && alive < S.max) { L6.spawnT = S.every; const a = -Math.PI * (0.15 + Math.random() * 0.7), r = 17; const k = ['phil', 'phil', 'captain', 'phil', 'shield', 'archer'][Math.floor(Math.random() * 6)]; spawnEnemy(k, S.x + Math.cos(a) * r * 1.2, S.z + Math.sin(a) * r, 0); } }
     lbl = `HOLD THE BARLEY · ${Math.max(0, Math.ceil(L6.hold))}s`;
   }
   if (G.stage === 'lentiles') {
@@ -6789,7 +6789,7 @@ const PULSES = [['phil', 'archer'], ['shield', 'phil'], ['phil', 'captain'], ['a
 function updateFinale(dt) {
   const F = G.fin; if (!F || F.collapsing || G.phase !== 'play') return;
   F.spawnT -= dt; const alive = G.enemies.filter(e => e.alive).length;
-  if (F.spawnT <= 0 && alive < 5) {
+  if (F.spawnT <= 0 && alive < 5 && F.pulse < 12) { // §63 total guard budget: never pushing cannot farm forever
     F.spawnT = STORY_L2.hard.finaleSpawn - Math.min(2.5, F.prog * 3); const pk = PULSES[F.pulse++ % PULSES.length];
     spawnEnemy(pk[0], -14, 1, 0); spawnEnemy(pk[1], 14, 1.5, 0.5); SFX.horn(); LOG('guards', { kinds: pk });
   }
@@ -6826,6 +6826,7 @@ async function collapse() {
 // relic panel, and Return to Adullam/title then left the stale panel
 // shown with its promise invalidated — a softlock (§59).
 function hideRunDialogs() {
+  const hp=$('hub-prompt'); if(hp){hp.classList.add('hidden');hp.onclick=null;} // §63 stale hub prompt never survives a flow change
   for (const id of ['blessing-screen','covenant-screen','relic-screen','horde-over-screen','lose','win','upgrade','card','paused']) show(id, false);
   G.paused = false;
 }
@@ -7303,6 +7304,7 @@ function frame() {
     AQE.renderHud();
   }
   if (document.hidden) return;
+  if (!BOT && !G.paused && (G.phase==='play'||G.phase==='adullam') && typeof portraitCoverMq!=='undefined' && portraitCoverMq.matches) togglePause(true); // §63 never simulate unseen under rotate cover (start/retry/cine-to-play)
   if (G.paused) { pollGamepad(rdt); if(_resizeRenderPending){_resizeRenderPending=false;renderer.info.reset();if(POST&&composer)composer.render();else renderer.render(scene,camera);} return; }
   // Modal panels hold single-player simulation and input: enemies,
   // projectiles, spoils and the player freeze behind the choice, and
@@ -9630,6 +9632,7 @@ async function carmelChariotSprintSeq() {
       CARMEL.ahabChariot.obj.position.z -= 2.2;
       if (furthestZ > TARGET_Z && CARMEL.ahabChariot.obj.position.z <= P.pos.z + 0.5) {
         furthestZ = startZ;
+        P.pos.z = startZ; ground(P); // §63 caught means reset: progress alone would restore next poll
         CARMEL.ahabChariot.obj.position.z = P.pos.z + 10;
         toast('Ahab’s chariot catches you! Gird up your loins and run north before it!', 3600);
       }
@@ -11007,7 +11010,7 @@ function updateMultiplayer(dt) {
     if (peer.actor.pos.distanceTo(goal) > 6) peer.actor.pos.copy(goal);
     else peer.actor.pos.lerp(goal, lerpK);
     peer.actor.yaw = turnTo(peer.actor.yaw, peer.targetYaw, dt * 12);
-    if (peer.targetAnim && peer.actor.curAnim !== peer.targetAnim) {
+    if (peer.targetAnim && peer.actor.curName !== peer.targetAnim) {
       peer.actor.play(peer.targetAnim, { ts: 1.0, fade: 0.1 });
     }
     peer.actor.update(dt);
@@ -11083,7 +11086,9 @@ function updateMultiplayer(dt) {
     }
   }
   if (P && G.phase === 'play') {
-    const curAnim = P.curAnim || (P.state === 'attack' ? 'Sword_Attack' : P.state === 'dodge' ? 'Dodge' : 'Idle_Loop');
+    const _animMap = { Roll:'Dodge', Idle_Talking_Loop:'Idle_Loop', Sword_Attack2:'Sword_Attack', Hit_Chest:'Hit_Chest' };
+    const _allow = ['Idle_Loop','Walk_Loop','Jog_Fwd_Loop','Sprint_Loop','Sword_Idle','Sword_Attack','Punch_Cross','Dodge','Hit_Chest','Hit_Head','Death01','Spell_Simple_Shoot','Jump_Start','Jump_Loop','Jump_Land'];
+    const curAnim = _allow.includes(P.curName) ? P.curName : (_animMap[P.curName] || (P.state === 'attack' ? 'Sword_Attack' : P.state === 'dodge' ? 'Dodge' : 'Idle_Loop')); // §63 send real locomotion, allowlist-mapped
     NET.sendState(P.pos, P.yaw, curAnim);
   }
   updateMultiplayerHud();
@@ -11412,12 +11417,16 @@ function fetchLeaderboard(force = false) {
         if (kills.status !== 'fulfilled' && speed.status !== 'fulfilled') {
           lbMessage(listEl, 'leaderboard.unavailable'); return;
         }
-        const rows = [...(kills.status === 'fulfilled' ? kills.value : []),
-                      ...(speed.status === 'fulfilled' ? speed.value : [])];
-        const seen = new Set(), merged = [];
-        for (const row of rows) {
-          const key = [row.name, row.hero, row.level, row.kills, row.time, row.date].join('|');
-          if (!seen.has(key)) { seen.add(key); merged.push(row); }
+        // §63 multiset merge: identical tied rows are distinct scores;
+        // keep max occurrence count per key across the two orderings.
+        const keyOf = row => [row.name, row.hero, row.level, row.kills, row.time, row.date].join('|');
+        const countIn = list => { const m = new Map(); for (const r of list) m.set(keyOf(r), (m.get(keyOf(r)) || 0) + 1); return m; };
+        const kList = kills.status === 'fulfilled' ? kills.value : [];
+        const sList = speed.status === 'fulfilled' ? speed.value : [];
+        const kCount = countIn(kList), sCount = countIn(sList), emitted = new Map(), merged = [];
+        for (const row of [...kList, ...sList]) {
+          const key = keyOf(row), want = Math.max(kCount.get(key) || 0, sCount.get(key) || 0);
+          if ((emitted.get(key) || 0) < want) { emitted.set(key, (emitted.get(key) || 0) + 1); merged.push(row); }
         }
         _lbCache = merged;
         renderLeaderboard(merged);
@@ -11605,7 +11614,7 @@ function handlePerfectParry(from) { G.parries=(G.parries||0)+1; cvOnParry();
   gainSpirit(22); // rewarding deflect
 
   // Find attacking enemy in radius and shatter their poise!
-  const attacker = targets().filter(e => e.alive && !e.isBoss && !e.growthBoss && e.pos.distanceTo(P.pos) < 3.5).sort((a, b) => a.pos.distanceTo(P.pos) - b.pos.distanceTo(P.pos))[0];
+  const attacker = targets().filter(e => e.alive && !e.isBoss && !e.growthBoss && e.state === 'attack' && from && e.pos.distanceTo(from) < 0.75 && e.pos.distanceTo(P.pos) < 3.5).sort((a, b) => a.pos.distanceTo(P.pos) - b.pos.distanceTo(P.pos))[0]; // §63 punish the actual melee attacker, never a bystander (projectile parries punish nobody)
   if (attacker) {
     attacker.poise = Math.max(0, (attacker.poise ?? attacker.maxPoise) - 55);
     const pushDir = attacker.pos.clone().sub(P.pos).setY(0).normalize();
@@ -12065,7 +12074,8 @@ function buildAdullam() {
 
 // Update loop for Adullam Hub
 function updateAdullam(dt) {
-  if (!ADULLAM || !P) return;
+  const promptEl0 = $('hub-prompt');
+  if (!ADULLAM || !P || G.phase !== 'adullam' || (typeof anyUiScreenOpen==='function' && anyUiScreenOpen())) { if(promptEl0){promptEl0.classList.add('hidden');promptEl0.onclick=null;} return; } // §63 never over dialogs/battle
 
   // 1. Proximity check to interactive zones
   let nearZone = null;
@@ -12094,7 +12104,7 @@ function updateAdullam(dt) {
   }
 
   // Click / tap on the prompt element itself
-  promptEl.onclick = () => { if (nearZone) nearZone.action(); };
+  promptEl.onclick = () => { if (nearZone && ADULLAM && G.phase==='adullam' && !(typeof anyUiScreenOpen==='function' && anyUiScreenOpen())) nearZone.action(); }; // §63 stale closure cannot fire
 
   // 2. Training Dummy AI Practice Cycle
   const d = ADULLAM.dummy;

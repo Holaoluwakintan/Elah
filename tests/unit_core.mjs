@@ -1207,7 +1207,7 @@ test('§61 angel/sling/rally/relic teardown, gamepad steal, future settings, ui 
 
 test('§62 champions, scout, focus, relocalize, settings adoption, report toast', () => {
   const game = fs.readFileSync(new URL('../js/game.js', import.meta.url), 'utf8');
-  assert.match(game, /!e\.isBoss && !e\.growthBoss && e\.pos\.distanceTo\(P\.pos\) < 3\.5/);
+  assert.match(game, /!e\.isBoss && !e\.growthBoss && e\.state === 'attack' && from && e\.pos\.distanceTo\(from\) < 0\.75 && e\.pos\.distanceTo\(P\.pos\) < 3\.5/);
   assert.match(game, /function triggerPostureBreak\(e\) \{ if \(!e \|\| e\.isBoss \|\| e\.growthBoss\) return;/);
   assert.match(game, /!e\.isBoss && !e\.growthBoss && e\.vulnerable/);
   assert.match(game, /!e\.isBoss && !e\.growthBoss && e\.hp \/ e\.maxHp < 0\.20/);
@@ -1227,4 +1227,26 @@ test('§62 champions, scout, focus, relocalize, settings adoption, report toast'
   for (const k of ['menu.skip','settings.settingsUnpreservedNotice','settings.settingsCrossTabNotice','settings.settingsCrossTabUnpreservedNotice']) {
     assert.ok(I18N_STRINGS.en[k], k); assert.ok(I18N_STRINGS.yo[k], k);
   }
+});
+
+test('§63 farming caps, parry target, chariot reset, cover/hub/toast, future settings', async () => {
+  const fs = await import('node:fs');
+  const game = fs.readFileSync(new URL('../js/game.js', import.meta.url), 'utf8');
+  const css = fs.readFileSync(new URL('../style.css', import.meta.url), 'utf8');
+  assert.match(game, /L6\.spawning && inside/);
+  assert.match(game, /alive < 5 && F\.pulse < 12/);
+  assert.match(game, /e\.state === 'attack' && from && e\.pos\.distanceTo\(from\) < 0\.75/);
+  assert.match(game, /P\.pos\.z = startZ; ground\(P\); \/\/ §63/);
+  assert.match(game, /portraitCoverMq\.matches\) togglePause\(true\); \/\/ §63/);
+  assert.match(game, /hp\.classList\.add\('hidden'\);hp\.onclick=null;/);
+  assert.match(game, /G\.phase !== 'adullam' \|\| \(typeof anyUiScreenOpen/);
+  assert.match(css, /#toast\{[^}]*z-index:3300/);
+  assert.match(css, /#sound-caption\{[^}]*z-index:3300/);
+  assert.match(game, /SETTINGS_FUTURE \|\| \(typeof SETTINGS\._v==='number'/);
+  assert.match(game, /setTimeout\(\(\) => URL\.revokeObjectURL\(url\), 3000\)/);
+  assert.match(game, /loading\.style\.zIndex='4000'/);
+  assert.match(game, /peer\.actor\.curName !== peer\.targetAnim/);
+  assert.match(game, /_allow\.includes\(P\.curName\)/);
+  assert.match(game, /multiset merge: identical tied rows/);
+  assert.equal(classifySettingsRaw(JSON.stringify({_v:2,lang:'ha'})).kind, 'future');
 });

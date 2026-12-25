@@ -22,6 +22,7 @@ const BLOCKED_TERMS = [
   // Curated compounds (§62): whole-token only, never substring matching
   // inside ordinary words.
   'motherfucker', 'bullshit', 'shithead', 'assholes', 'bitches',
+  'fucking', 'fucker', 'fuckyou', 'shitty', 'bitchy', // §63 common derivatives
 ];
 const RESERVED_COMPACT = new Set([
   'admin', 'administrator', 'moderator', 'mod', 'system', 'official',
@@ -323,7 +324,11 @@ function _activeSanctionState(actions, at) {
     const kind = a.action === 'unmute' || a.action === 'mute' ? 'mute'
       : a.action === 'unblock' || a.action === 'block' ? 'block' : null;
     if (!kind) continue;
-    const active = a.action === kind && (!a.expiresAt || a.expiresAt > at);
+    // §63 expired sanctions leave prior state unchanged, mirroring
+    // _active(): an expired timed block after a permanent one must not
+    // read as inactive and wedge the capacity check.
+    if (a.action === kind && a.expiresAt && a.expiresAt <= at) continue;
+    const active = a.action === kind;
     if (a.targetNameKey) state.set(kind + '|n:' + a.targetNameKey, active);
     if (a.targetSessionHash) state.set(kind + '|h:' + a.targetSessionHash, active);
   }

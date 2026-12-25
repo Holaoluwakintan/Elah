@@ -109,7 +109,7 @@ body.cine #hud,body.cine #touch{opacity:0;pointer-events:none}
 #rotate .phone{width:46px;height:80px;border:3px solid var(--gold);border-radius:9px;animation:rot 1.6s ease-in-out infinite}
 @keyframes rot{50%,100%{transform:rotate(-90deg)}}
 @media (orientation:portrait) and (pointer:coarse){#rotate{display:flex}}
-#toast{position:fixed;left:50%;bottom:18%;transform:translateX(-50%);z-index:9;max-width:70vw;text-align:center;background:rgba(15,8,2,.8);border:1px solid rgba(232,194,122,.45);border-radius:12px;padding:9px 16px;font-size:14px;line-height:1.4;opacity:0;transition:opacity .35s;pointer-events:none}
+#toast{position:fixed;left:50%;bottom:18%;transform:translateX(-50%);z-index:3300;max-width:70vw;text-align:center;background:rgba(15,8,2,.8);border:1px solid rgba(232,194,122,.45);border-radius:12px;padding:9px 16px;font-size:14px;line-height:1.4;opacity:0;transition:opacity .35s;pointer-events:none}
 #toast.on{opacity:1}
 #toast i{display:block;font:600 10px system-ui,sans-serif;letter-spacing:.12em;color:var(--gold);font-style:normal;margin-top:3px}
 #dmg-layer{position:fixed;inset:0;pointer-events:none;z-index:6;overflow:hidden}
@@ -1002,7 +1002,7 @@ input,textarea{user-select:text;-webkit-user-select:text}
 @media (max-height:760px){#menu{justify-content:flex-start;overflow-y:auto;padding-bottom:96px}#menu .mbox{padding-top:2px}.logo.big .l1{font-size:clamp(36px,6vw,58px)}#menu .mtag{margin:2px 0 4px}#menu .gold{padding:8px 24px;margin:3px}#menu .ghost{padding:7px 16px;margin:3px}.next-goal{padding:4px 8px;font-size:11px}.growth-summary{font-size:10px;margin:1px auto}.tfoot{margin-top:4px}}
 
 /* Accessibility expansion: sound captions + flash reduction */
-#sound-caption{position:fixed;left:50%;bottom:calc(18% + 84px);transform:translateX(-50%);z-index:60;max-width:min(88vw,620px);padding:7px 12px;border-radius:8px;background:rgba(0,0,0,.78);color:#fff4dc;font:700 15px/1.35 system-ui,sans-serif;text-align:center;pointer-events:none;opacity:0;transition:opacity .18s}
+#sound-caption{position:fixed;left:50%;bottom:calc(18% + 84px);transform:translateX(-50%);z-index:3300;max-width:min(88vw,620px);padding:7px 12px;border-radius:8px;background:rgba(0,0,0,.78);color:#fff4dc;font:700 15px/1.35 system-ui,sans-serif;text-align:center;pointer-events:none;opacity:0;transition:opacity .18s}
 #sound-caption.on{opacity:1} body.subs-large #sound-caption{font-size:18px} body.subs-xlarge #sound-caption{font-size:21px}
 body.high-contrast #sound-caption{background:#000;color:#fff;outline:2px solid #fff}
 body.flash-reduction #flash{opacity:0!important}

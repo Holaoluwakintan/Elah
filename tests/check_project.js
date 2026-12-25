@@ -299,8 +299,9 @@ check('flow-scoped pause-aware timers (after/bumpFlow) exist and are used at tra
 // object-URL revoke, biome-kit import retry delay, MP blessing deadline.
 // §50: +2 erase-all bounded waits (session abort + cache timeout race).
 // §51: +1 boot-report download object-URL revoke.
+// §63: +1 save-export object-URL revoke (same download class).
 check('direct setTimeout only for cosmetic/audio/UI wiring (allowlist budget)',
-  (gameJs.match(/setTimeout/g) || []).length <= 23,
+  (gameJs.match(/setTimeout/g) || []).length <= 24,
   `found ${(gameJs.match(/setTimeout/g) || []).length}`);
 check('death/win/boss transitions use after(), not direct setTimeout',
   /after\(2200, \(\) => \{ if \(P\.state === 'dead' && G\.deathSeq===deathSeq/.test(gameJs)

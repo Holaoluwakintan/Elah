@@ -16,7 +16,7 @@ const REALISM_ONLY_PREFIXES = [
 ];
 const ALWAYS_EXCLUDE_PREFIXES = [
   'js/procedural-preview.js', 'js/core/procedural-actor.js',
-  'js/dev-arena.js', 'js/moderation-dev.js', 'dev-arena.html',
+  'js/dev-arena.js', 'js/moderation-dev.js', 'dev-arena.html', 'procedural-preview.html',
   'character-compare.html', 'js/character-compare.js',
   'realism-replacement.html', 'moderation-dev.html', 'moderation-dev.css',
   'assets/procedural/', 'assets/cc0-prototypes/',
@@ -57,7 +57,7 @@ const REQUIRED_SHELL_FILES = Object.freeze([
   'assets/hero2.glb', 'assets/icon-192.png', 'assets/icon-512.png',
 ]);
 
-const ALLOWED_EXTENSIONS = new Set(['.html','.css','.js','.json','.webmanifest','.svg','.jpg','.jpeg','.png','.webp','.mp3','.ogg','.wav','.glb','.hdr','.ico','.txt']);
+const ALLOWED_EXTENSIONS = new Set(['.html','.css','.js','.json','.webmanifest','.svg','.jpg','.jpeg','.png','.webp','.mp3','.ogg','.wav','.glb','.hdr','.ico','.txt','.woff2']);
 // Case-insensitive + Windows trailing dot/space per segment: js/REALISM.js
 // or "realism.js." must not slip past the provenance gate on any filesystem.
 const norm = rel => String(rel).split('\\').join('/').replace(/^\.\//, '')
@@ -76,6 +76,9 @@ function excluded(rel, { includeRealismDev = false } = {}) {
 // secret-shaped, hidden, or excluded may be present, however it got there
 // (copy bug, future dir added to DIRS, stray file in a runtime dir).
 function forbiddenInBundle(rel, { includeRealismDev = false } = {}) {
+  // §63 trailing dot/space segments collapse on Windows and evade the
+  // .js QA scan (evil.js<space>); no legitimate bundle path has one.
+  if (String(rel).split('\\').join('/').split('/').some(seg => /[. ]$/.test(seg))) return true;
   const r = norm(rel);
   if (r === 'build-manifest.json') return false; // the bundle's own manifest
   const ext = (r.match(/\.[a-z0-9]+$/i) || [''])[0].toLowerCase();
@@ -127,6 +130,7 @@ function planBundleSource({ root, rootFiles, dirs, isExcluded }) {
   const walk = (dirAbs, relBase) => {
     for (const e of fs.readdirSync(dirAbs, { withFileTypes: true }).sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0)) {
       const rel = `${relBase}/${e.name}`;
+      if (/[. ]$/.test(e.name)) throw new Error(`trailing dot/space in bundle source path (refusing): ${rel}`); // §63
       const src = path.join(dirAbs, e.name);
       if (e.isSymbolicLink()) {
         if (isExcluded(rel) || isExcluded(rel + '/')) continue;
@@ -154,6 +158,11 @@ function planBundleSource({ root, rootFiles, dirs, isExcluded }) {
   for (const rel of REQUIRED_SHELL_FILES) {
     if (fileSizes.has(rel) && fileSizes.get(rel) <= 0) throw new Error(`required shell file is empty: ${rel}`);
   }
+  // §63 parity with server snapshot caps: never emit a verified bundle
+  // the server then refuses (2000 files / 64 MiB).
+  if (files.length > 2000) throw new Error(`bundle file count ${files.length} exceeds 2000 cap`);
+  const totalBytes = [...fileSizes.values()].reduce((a,b)=>a+b,0);
+  if (totalBytes > 64*1024*1024) throw new Error(`bundle size ${totalBytes} exceeds 64 MiB cap`);
   return { files, fileSizes, excludedFiles, excludedBytes };
 }
 // Atomic output: build into a sibling temp dir, swap into place only on

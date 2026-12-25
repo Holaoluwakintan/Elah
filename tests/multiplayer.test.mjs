@@ -270,6 +270,7 @@ test('pvp: server damage, cooldown, duplicate and victory', async t => {
   let victory = null;
   for (let i = 0; i < 12 && !victory; i++) {
     nowRef.t += 700;
+    state(a, [0, 0, -7.5], Math.PI); await sleep(20); // §63 honest client refreshes position; stale intents rejected
     a.send({ type: 'hit_player', seq: a.nextSeq(), targetId: idB, atkType: 'melee_strong' });
     await sleep(60);
     victory = b.messages.find(m => m.type === 'pvp_victory') || null;
@@ -734,6 +735,7 @@ test('coop-endless extraction: champion-wave only, unanimous, bonus in score', a
     for (const e of room.enemies) { e.hp = 1; e.x = 1; e.z = -1; }
     if (room.boss) { room.boss.hp = 1; room.boss.x = 1; room.boss.z = -1; }
     nowRef.t += 9000; // past the 8s spirit cooldown
+    alice.posAt = nowRef.t; // §63 fresh position for spirit intent
     a.send({ type: 'spirit', seq: a.nextSeq() });
     const choices = await a.waitFor(m => m.type === 'blessing_choices', 6000);
     await b.waitFor(m => m.type === 'blessing_choices');

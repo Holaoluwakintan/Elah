@@ -6,6 +6,24 @@ every store upload and never decreases. The service-worker cache name
 embeds the version so PWA updates cannot be trapped on a stale build.
 
 ## 2.0.0 — unreleased (roadmap Phases 0–10 + growth build, 2026-12-23)
+- Audit batch §63 (2026-12-25): barley hold spawner only runs inside
+  the ring and Samson finale guards have a total pulse budget, so
+  neither objective farms forever; perfect parry punishes only the
+  actual melee attacker, never a bystander; Carmel chariot catch
+  resets Elijah's position, not just progress. Portrait rotate cover
+  pauses simulation centrally (start/retry/cine-to-play), stale
+  Adullam hub prompt hides and cannot fire over dialogs/battle,
+  toasts/sound captions render above dialogs, future settings are
+  read-only for an older tab, WebGL recovery is topmost/focused/
+  announced, and save-export blob revoke is delayed. Trailing
+  dot/space bundle paths are refused everywhere, bundle caps match
+  the server snapshot, expired sanctions no longer wedge moderation
+  capacity, profanity derivatives are blocked, respawn/revive reset
+  movement budget time, stale-position melee/spirit/revive intents
+  are rejected, expanded IPv4-mapped IPs canonicalize, remote peers
+  send real locomotion animation, tied leaderboard rows survive the
+  merge, and `__proto__` score flags read own-key only. Online
+  remains hidden/disabled.
 - Audit batch §62 (2026-12-25): growth/endless champions can no longer
   be posture-broken, executed, slept or routed at full HP; the Level 1
   scout no longer leaks into seeded endless waves; boss HUD clears on

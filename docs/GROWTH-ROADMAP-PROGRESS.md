@@ -1780,3 +1780,31 @@ code, not a public-online launch.
   refs, P0-6, Android/signing/store, Yorùbá native review, human/
   device/SR/balance, history, online launch. Online hidden/disabled;
   nothing merged, deployed, signed, submitted, spent or contacted.
+
+### §63 — audit batch: farming/parry/chariot, cover/hub/toast, bundle/moderation/server (2026-12-25)
+- Gameplay: barley spawner gated on standing in the ring; Samson
+  finale guard pulses capped at 12; perfect parry only punishes the
+  actual melee attacker (state + source position), projectile parries
+  punish no bystander; Carmel catch resets player position to start.
+- Client/accessibility: portrait cover pauses centrally in the frame
+  loop; hub prompt hidden/guarded on flow change, world build, dialog
+  open and click; toast/sound-caption z-index above dialogs; future
+  settings read-only for older-tab writes; WebGL context-lost recovery
+  topmost, focused and announced, Adullam paused; save export revoke
+  delayed. 755 i18n keys unchanged, Yorùbá DRAFT.
+- Hidden-online/builders: trailing dot/space paths refused in plan,
+  forbidden check, QA scan (normalized) and server verification;
+  2000-file/64 MiB caps shared plan + both --check; woff2 allowed;
+  procedural-preview.html always excluded; expired sanction no longer
+  wedges moderation capacity; profanity derivatives blocked;
+  budgetAt reset on respawn/revive/match start; stale-position
+  spirit/melee/revive rejected; expanded mapped/loopback IP
+  canonicalization; peer locomotion anim allowlist-mapped; leaderboard
+  multiset merge; __proto__ flag own-key reads.
+- Deferred (named): subpath API/WS/cookie deployment model (hosting
+  decision), Adullam Defence arena override (design/balance), static
+  compression precompute (measured not worthwhile).
+- Still delight/human: hosting/multi-instance, character commission/
+  refs, P0-6, Android/signing/store, Yorùbá native review, human/
+  device/SR/balance, history, online launch. Online hidden/disabled;
+  nothing merged, deployed, signed, submitted, spent or contacted.

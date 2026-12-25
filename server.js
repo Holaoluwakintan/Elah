@@ -115,9 +115,18 @@ function canonicalOrigin(value) {
 }
 function canonicalIp(value) {
   if (typeof value !== 'string') return null;
-  let ip = value.trim().toLowerCase();
-  if (ip.startsWith('::ffff:') && net.isIP(ip.slice(7)) === 4) ip = ip.slice(7);
-  return net.isIP(ip) ? ip : null;
+  let ip = value.trim().toLowerCase().split('%')[0]; // strip zone id (§63)
+  if (!net.isIP(ip)) return null;
+  if (net.isIP(ip) === 6) {
+    // §63 canonicalize by parsed bytes: expanded IPv4-mapped forms
+    // (0:0:0:0:0:ffff:1.2.3.4) must equal dotted IPv4, else every
+    // mapped client shares one abuse bucket; expanded loopback too.
+    const b = ipBytes(ip);
+    if (b.slice(0, 10).every(x => x === 0) && b[10] === 255 && b[11] === 255) return b.slice(12).join('.');
+    if (b.slice(0, 15).every(x => x === 0) && b[15] === 1) return '::1';
+    if (b.every(x => x === 0)) return '::';
+  }
+  return ip;
 }
 function ipBytes(ip) {
   if (net.isIP(ip) === 4) return ip.split('.').map(Number);
@@ -241,7 +250,7 @@ function createElahServer(options = {}) {
         if (!entry || typeof entry.path !== 'string' || entry.path.length > 200 || expected.has(entry.path)) return null;
         if (/^(realism|dev-arena|character-compare|moderation-dev)|^js\/(realism|dev-arena|character-compare|moderation-dev|procedural-preview)|^js\/core\/procedural-actor|^assets\/(real|tex|mh|models|procedural|cc0-prototypes|realism-low|realism-med)\//i.test(entry.path)) return null; // dev/realism never in a public bundle, any flags
         const parts = entry.path.split('/');
-        if (!parts.length || parts.some(part => !part || part === '.' || part === '..' || part.startsWith('.'))) return null;
+        if (!parts.length || parts.some(part => !part || part === '.' || part === '..' || part.startsWith('.') || /[. ]$/.test(part))) return null;
         if (!(parts.length === 1 ? STATIC_ROOT_FILES.has(parts[0]) : STATIC_DIRS.has(parts[0]))) return null;
         // Directory+extension allowlist parity with the builder (§49/§56):
         // a stray same-origin HTML/JS/JSON in the wrong tree must fail
@@ -551,7 +560,7 @@ function createElahServer(options = {}) {
       if (limit === null || offset === null) return sendError(req, res, 400, 'Invalid pagination');
       const snap = moderation.snapshot(limit, offset);
       const leaderboard = store.adminListScores(limit, level, offset)
-        .map(row => ({ ...row, flagged: !!snap.scoreFlags[row.id] }));
+        .map(row => ({ ...row, flagged: Object.hasOwn(snap.scoreFlags, row.id) && !!snap.scoreFlags[row.id] }));
       const leaderboardTotal = store.adminCountScores(level);
       return sendJson(req, res, 200, {
         ...snap, leaderboard, leaderboardLevel: level,
@@ -724,7 +733,7 @@ function createElahServer(options = {}) {
   // ------------------------------------------------------------ static
   function staticPathAllowed(relPosix) {
     const parts = relPosix.split('/');
-    if (!parts.length || parts.some(part => !part || part === '.' || part === '..' || part.startsWith('.'))) return false;
+    if (!parts.length || parts.some(part => !part || part === '.' || part === '..' || part.startsWith('.') || /[. ]$/.test(part))) return false;
     const allowed = parts.length === 1 ? STATIC_ROOT_FILES.has(parts[0]) : STATIC_DIRS.has(parts[0]);
     if (!allowed) return false;
     const lower = relPosix.toLowerCase();
@@ -1338,7 +1347,7 @@ function createElahServer(options = {}) {
       player.hp = MP.RESPAWN_HP;
       player.pos = MP.spawnSlot(room.mode, player.spawnIndex);
       player.posAt = now();
-      player.moveBudget = MP.MOVE_SLACK;
+      player.moveBudget = MP.MOVE_SLACK; player.budgetAt = now(); // §63
       broadcast(room, { type: 'player_respawned', playerId: player.id, hp: player.hp, maxHp: player.maxHp, pos: player.pos });
       if (player.connected && player.client) sendWS(player.client, { type: 'correction', pos: player.pos, yaw: player.yaw, hp: player.hp, reason: 'respawn' });
     }, respawnMs);
@@ -1663,7 +1672,7 @@ function createElahServer(options = {}) {
           p.pos = MP.spawnSlot(room.mode, p.spawnIndex);
           p.yaw = room.mode === 'pvp' && p.spawnIndex === 1 ? 0 : Math.PI;
           p.posAt = now();
-          p.moveBudget = MP.MOVE_SLACK;
+          p.moveBudget = MP.MOVE_SLACK; p.budgetAt = now(); // §63
           p.cooldowns = {}; p.dmgMul = 1; p.blessings = [];
           if (p.respawnTimer) { clearTimeout(p.respawnTimer); p.respawnTimer = null; }
         }
@@ -1791,7 +1800,7 @@ function createElahServer(options = {}) {
       }
       case 'spirit': {
         if (room.state !== 'playing' || !hasOnlyKeys(msg, ['type', 'seq']) || limited('spirit', 20, 10_000)) return wsError(client, 'Invalid spirit event');
-        if (!player.pos) return wsError(client, 'Invalid spirit event');
+        if (!player.pos || now() - player.posAt > 3000) return wsError(client, 'Invalid spirit event'); // §63 stale position
         const seq = acceptSeq(msg.seq);
         if (seq === 'invalid') return wsError(client, 'Invalid sequence');
         if (seq === 'duplicate') return;
@@ -1821,6 +1830,7 @@ function createElahServer(options = {}) {
         const keys = isBossHit ? ['type', 'seq', 'atkType'] : ['type', 'seq', 'enemyId', 'atkType'];
         if ((room.mode !== 'coop' && room.mode !== 'coop-endless') || room.state !== 'playing' || !hasOnlyKeys(msg, keys) || limited('hit', 120, 10_000)) return wsError(client, 'Invalid hit');
         if (!['melee', 'melee_strong'].includes(msg.atkType)) return wsError(client, 'Ranged hits are server-simulated');
+        if (!player.pos || now() - player.posAt > 3000) return; // §63 stale position
         const enemy = isBossHit ? room.boss : (room.enemies || []).find(e => e.id === msg.enemyId);
         if (!enemy || !enemy.alive) return;
         const seq = acceptSeq(msg.seq);
@@ -1836,6 +1846,7 @@ function createElahServer(options = {}) {
             !hasOnlyKeys(msg, ['type', 'seq', 'targetId', 'atkType']) || limited('hit', 120, 10_000)) return wsError(client, 'Invalid hit');
         if (!['melee', 'melee_strong'].includes(msg.atkType)) return wsError(client, 'Ranged hits are server-simulated');
         const target = typeof msg.targetId === 'string' ? room.players.get(msg.targetId) : null;
+        if (!player.pos || now() - player.posAt > 3000) return; // §63 stale position
         if (!target || target.id === player.id || !target.alive || !target.pos) return;
         const seq = acceptSeq(msg.seq);
         if (seq === 'invalid') return wsError(client, 'Invalid sequence');
@@ -1873,7 +1884,7 @@ function createElahServer(options = {}) {
         if ((room.mode !== 'coop' && room.mode !== 'coop-endless') || room.state !== 'playing' ||
             !hasOnlyKeys(msg, ['type', 'seq', 'targetId']) || limited('revive', 20, 60_000)) return wsError(client, 'Invalid revive');
         const target = typeof msg.targetId === 'string' ? room.players.get(msg.targetId) : null;
-        if (!target || target.id === player.id || target.alive || !player.alive || !player.pos || !target.pos) return wsError(client, 'Cannot revive that player');
+        if (!target || target.id === player.id || target.alive || !player.alive || !player.pos || now() - player.posAt > 3000 || !target.pos) return wsError(client, 'Cannot revive that player'); // §63 stale position
         if (MP.dist2d(player.pos, target.pos) > 4.5) return wsError(client, 'Too far to revive');
         const seq = acceptSeq(msg.seq);
         if (seq === 'invalid') return wsError(client, 'Invalid sequence');
@@ -1881,7 +1892,7 @@ function createElahServer(options = {}) {
         if (target.respawnTimer) { clearTimeout(target.respawnTimer); target.respawnTimer = null; }
         target.alive = true;
         target.hp = Math.max(1, Math.round(target.maxHp * 0.5));
-        target.posAt = now(); target.moveBudget = MP.MOVE_SLACK;
+        target.posAt = now(); target.moveBudget = MP.MOVE_SLACK; target.budgetAt = now(); // §63
         room.revives = (room.revives || 0) + 1;
         broadcast(room, { type: 'player_revived', playerId: target.id, byId: player.id, hp: target.hp, maxHp: target.maxHp, pos: target.pos, score: roomScore(room) });
         if (target.connected && target.client) sendWS(target.client, { type: 'correction', pos: target.pos, yaw: target.yaw, hp: target.hp, reason: 'revive' });

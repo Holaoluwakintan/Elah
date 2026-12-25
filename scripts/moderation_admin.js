@@ -70,7 +70,7 @@ try {
           ...snap, leaderboardLevel: level, leaderboardLimit: limit,
           leaderboardOffset: offset, leaderboardTotal,
           totals: { ...snap.totals, leaderboard: leaderboardTotal },
-          leaderboard: store.adminListScores(limit, level, offset).map(row => ({ ...row, flagged: !!snap.scoreFlags[row.id] })),
+          leaderboard: store.adminListScores(limit, level, offset).map(row => ({ ...row, flagged: Object.hasOwn(snap.scoreFlags, row.id) && !!snap.scoreFlags[row.id] })),
         });
       } else if (cmd === 'resolve' || cmd === 'dismiss') {
         out(act({ action: cmd === 'resolve' ? 'resolve_report' : 'dismiss_report', reportId: arg }));
