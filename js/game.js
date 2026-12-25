@@ -3022,6 +3022,7 @@ function musicTick() {
   const fight = G.phase === 'play' && (G.stage === 'escape' || (G.enemies && G.enemies.some(e => e.alive && e.obj.visible)) || G.boss || G.fin);
   MUSIC.inten += ((fight ? (G.boss || G.fin ? 1 : 0.7) : 0.25) - MUSIC.inten) * 0.05;
   if (trackTick()) { motifTick(c); MUSIC.next = c.currentTime + 0.05; return; }   // recorded score + original chapter motif layer
+  if (!AU.on || !(SETTINGS.music > 0)) return; // §100 muted/zero-volume: do not schedule the inaudible synth score
   if (MUSIC.next < c.currentTime - 0.5) MUSIC.next = c.currentTime + 0.05;
   musicSchedule(cfg, st, c.currentTime + 0.3);
 }
@@ -7672,8 +7673,8 @@ const AQE = {
 // §97 web wake lock: native keeps the screen on (§87) but the PWA had
 // none, so story/cinema/gamepad play could dim mid-read. Request only
 // during active phases; sentinels auto-release on hide, re-acquire on show.
-let _wakeLock=null,_wakeWanted=false,_lastWakeSync=0,_lastMenuRenderAt=0,_menuProbeFrames=0;
-async function syncWakeLock(){ const want=!document.hidden&&!G.paused&&['play','adullam','cine','upgrade'].includes(G.phase); if(want===_wakeWanted&&(!want||_wakeLock))return; _wakeWanted=want; try{ if(want&&navigator.wakeLock&&!_wakeLock){ _wakeLock=await navigator.wakeLock.request('screen'); _wakeLock.addEventListener('release',()=>{_wakeLock=null;}); } else if(!want&&_wakeLock){ const w=_wakeLock; _wakeLock=null; await w.release(); } }catch(e){ _wakeLock=null; } }
+let _wakeLock=null,_wakeWanted=false,_wakeGen=0,_lastWakeSync=0,_lastMenuRenderAt=0,_menuProbeFrames=0;
+async function syncWakeLock(){ const want=!document.hidden&&!G.paused&&['play','adullam','cine','upgrade'].includes(G.phase); if(want===_wakeWanted&&(!want||_wakeLock))return; _wakeWanted=want; const gen=++_wakeGen; try{ if(want&&navigator.wakeLock&&!_wakeLock){ const w=await navigator.wakeLock.request('screen'); /* §100 recheck after the await: pause/hide during the pending request must not leak the lock, and a system auto-release before the listener attaches must not leave a stale sentinel */ if(gen!==_wakeGen||!_wakeWanted||w.released){ try{await w.release();}catch(e){} if(_wakeLock===w)_wakeLock=null; return; } _wakeLock=w; w.addEventListener('release',()=>{if(_wakeLock===w)_wakeLock=null;}); } else if(!want&&_wakeLock){ const w=_wakeLock; _wakeLock=null; await w.release(); } }catch(e){ if(gen===_wakeGen)_wakeLock=null; } }
 function frame() {
   requestAnimationFrame(frame);
   const rawDt = clock.getDelta(); let rdt = Math.min(rawDt, 0.05);
@@ -12459,7 +12460,7 @@ function updateCombatOverhaul(dt) {
       if (e.vulnerableT <= 0) {
         e.vulnerable = false;
         e.poise = e.maxPoise;
-        e.state = 'chase';
+        e.state = e.fleeing ? 'flee' : 'chase'; // §100 routed enemy stays routed when the vulnerable window expires
         e.stun = 0;
       } else {
         if (P.pos.distanceTo(e.pos) < 3.4) anyVuln = true;

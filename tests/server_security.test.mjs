@@ -1290,3 +1290,15 @@ test('§96 verified build-manifest served from snapshot; restored hero/date held
   const store = new LeaderboardStore(dir);
   assert.deepEqual(store.listScores({}).map(r => [r.hero, r.date]), [['david', '2026-12-20']], 'tampered hero/rollover/future rows dropped on restore');
 });
+
+test('§100 server parity: hash gate-probe spellings refused, #coop= allowed', async t => {
+  for (const src of [
+    "if (location.hash.slice(1) === 'online') {}\n",
+    "if (location.hash.endsWith('bot')) {}\n",
+  ]) {
+    const ctx = await startApp(t, { staticDir: makeBundle(t, { extraFiles: { 'js/extra.js': src } }) });
+    assert.equal((await fetch(ctx.base + '/index.html')).status, 503, src.trim());
+  }
+  const ctx = await startApp(t, { staticDir: makeBundle(t, { extraFiles: { 'js/extra.js': "if (location.hash.startsWith('#coop=')) {}\n" } }) });
+  assert.equal((await fetch(ctx.base + '/index.html')).status, 200, 'shipped #coop= probe stays allowed');
+});

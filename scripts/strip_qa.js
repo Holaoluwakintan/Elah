@@ -107,6 +107,11 @@ const EXTRA_FORBIDDEN = [
   /\bimport\s*\.\s*meta\b/, // §92 import.meta.url carries the query
   /\.(?:includes|indexOf|match|search)\s*\(\s*['"`]#?(?:bot|online|realism|dev|qaSpeed|qaRender|botMenu)\b/, // §92 gate-name probe on any alias (hash/nav/href); #coop= stays allowed
   /\.hash\s*===?\s*['"`]#(?:bot|online|realism|dev|qaSpeed|qaRender|botMenu)\b/, // §92 location.hash==='#bot'
+  /\.hash\s*\.\s*(?:slice|substring|substr|endsWith|includes|indexOf|match|search|split)\b/, // §100 hash.slice(1)==='online' / hash.endsWith('bot')
+  /\.hash\s*\.\s*startsWith\s*\(\s*(?!['"`]#coop=)/, // §100 only the shipped #coop= invite probe stays allowed
+  /\.(?:endsWith|startsWith)\s*\(\s*['"`]#?(?:bot|online|realism|dev|qaSpeed|qaRender|botMenu)\b/, // §100 alias h.endsWith('bot')
+  /\.(?:slice|substring|substr)\s*\([^)]{0,32}\)\s*===?\s*['"`]#?(?:bot|online|realism|dev|qaSpeed|qaRender|botMenu)\b/, // §100 alias h.slice(1)==='online'
+  /\.hash\s*===?\s*['"`]#['"`]\s*\+/, // §100 '#'+'online' concatenation
 ];
 // §87 destructured-location gate as a linear brace-segment scan: the
 // regex backtracked quadratically on '{search search search…' with no

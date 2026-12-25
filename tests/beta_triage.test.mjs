@@ -537,3 +537,9 @@ test('§86 boot reports parse build, screen, touch and S0', () => {
   assert.equal(legacy.feedback, '');
   assert.deepEqual(classify(legacy), { category: 'crash/softlock', severity: 'S0' });
 });
+
+test('§100 redact whole Authorization/Cookie header values', () => {
+  const out = redact('Authorization: Basic dXNlcjpoaW50ZXIy\nCookie: a=1; b=supersecretvalue\nSet-Cookie: elah_session=abc123; HttpOnly\nfeedback: ok');
+  for (const leak of ['dXNlcjpoaW50ZXIy', 'supersecretvalue', 'abc123']) assert.ok(!out.includes(leak), leak + ' leaked: ' + out);
+  assert.match(out, /feedback: ok/);
+});

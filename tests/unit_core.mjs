@@ -2126,3 +2126,11 @@ test('§99 remap merge conflict keeps stored map; parry identity; boss HUD key; 
   assert.match(pwa, /conn\.saveData/);
   assert.match(pwa, /bannerObserver\.disconnect\(\)/);
 });
+
+test('§100 routed vulnerable expiry, muted synth, wake-lock generation', () => {
+  const game = fs.readFileSync(new URL('../js/game.js', import.meta.url), 'utf8');
+  assert.match(game, /e\.state = e\.fleeing \? 'flee' : 'chase'; \/\/ §100 routed/);
+  assert.match(game, /if \(!AU\.on \|\| !\(SETTINGS\.music > 0\)\) return; \/\/ §100 muted/);
+  assert.match(game, /const gen=\+\+_wakeGen/);
+  assert.match(game, /if\(gen!==_wakeGen\|\|!_wakeWanted\|\|w\.released\)/);
+});

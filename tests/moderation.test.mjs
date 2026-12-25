@@ -1141,9 +1141,16 @@ test('§88 sanction minutes validated in shared path; filter precomputed', () =>
   const cli = fs.readFileSync(new URL('../scripts/moderation_admin.js', import.meta.url), 'utf8');
   assert.doesNotMatch(cli, /Math\.min\(525600/);
   const worst = 'h3ll0 br0th3r! st@nd f1rm, '.repeat(10).slice(0, 240);
-  const t0 = Date.now();
-  for (let i = 0; i < 500; i++) assert.equal(containsBlockedTerm(worst), false);
-  assert.ok(Date.now() - t0 < 1500, `filter must not recompute term data per message (${Date.now() - t0}ms/500)`);
+  // §100 best of 3 after warmup: parallel test files on a shared VM
+  // pushed a single timing run over the bound though the filter is
+  // precomputed; a recomputing filter is slow on every attempt.
+  let best = Infinity;
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const t0 = Date.now();
+    for (let i = 0; i < 500; i++) assert.equal(containsBlockedTerm(worst), false);
+    if (attempt > 0) best = Math.min(best, Date.now() - t0);
+  }
+  assert.ok(best < 1500, `filter must not recompute term data per message (best ${best}ms/500)`);
   assert.equal(containsBlockedTerm('f u c k'), true);
   assert.equal(isReservedName('AdminTeam'), true);
   assert.equal(isReservedName('Modupe'), false);
@@ -1320,4 +1327,13 @@ test('§98 unmute at cap: permanent then expired timed sanction is still active'
   const entry = store._applyAction({ action: 'unmute', targetName: 'Victim', at: now });
   assert.ok(store.data.actions.some(a => a.id === entry.id), 'real unmute is appended (expired entry trimmed), not a false no-op');
   assert.equal(store.isMuted({ name: 'Victim' }, now), false);
+});
+
+test('§100 live audit detail strips bidi spoof characters like note', (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'elah-mod100-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const store = new ModerationStore(dir);
+  const entry = store._auditEntry({ action: 'hide-score', detail: 'score ab\u202ecd', note: 'x\u202ey' });
+  assert.ok(!entry.detail.includes('\u202e'), 'detail bidi stripped: ' + JSON.stringify(entry.detail));
+  assert.ok(!entry.note.includes('\u202e'));
 });

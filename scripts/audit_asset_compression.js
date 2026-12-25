@@ -49,7 +49,7 @@ const TOP = topIdx >= 0 ? Math.max(1, parseInt(args[topIdx + 1], 10) || 20) : 20
 // silently bloats the public bundle fails loudly. Raise one only
 // with a measured reason recorded in docs/ASSET-COMPRESSION.md.
 const BUDGETS = {
-  publicRawBytes:        8787317, // §99 measured 8,787,217 on 2026-12-25, audit code only, no new assets
+  publicRawBytes:        8787905, // §100 measured 8,787,805 on 2026-12-25, audit code only, no new assets
   publicGzipBytes:       6200000, // measured 6,001,193 (gzip-6 of every public file)
   publicBrotliMixBytes:  6150000, // measured 5,947,362 // brotli-5 text/GLB + raw already-compressed media
   largestPublicBytes:    1800000, // assets/hero2.glb 1,706,612 (also in check_perf_budget.js)

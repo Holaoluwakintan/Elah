@@ -3082,3 +3082,35 @@ code, not a public-online launch.
   merged, deployed, signed, submitted, spent on, contacted about
   or enabled publicly. Evidence bot/headless/synthetic only; not
   premium, 10/10 or launch-ready.
+- §100 audit (2026-12-25, delight chose to keep audits going):
+  routed enemy stays routed when its vulnerable window expires
+  (was re-entering chase while counted cleared); muted or
+  zero music volume no longer schedules the inaudible synth
+  score; web wake-lock rechecks wanted state after the pending
+  request resolves (no leak on pause/hide, no stale sentinel
+  after system auto-release). Hash gate-probe spellings refused
+  in builder and server (hash.slice/endsWith, non-#coop=
+  startsWith, alias gate-name probes, '#'+concat; shipped
+  #coop= allowed). Beta-triage redacts whole Authorization/
+  Cookie/Set-Cookie header values (Basic and later cookies
+  leaked). Live moderation audit detail strips bidi spoof
+  characters like note. verify_boot parses every server/*.js
+  module. Dictionary 801 keys (Yorùbá draft, native review
+  pending). Ceilings measured +100 bytes, code only.
+- Deferred (named): first-session music/SFX service-worker
+  warm-up, Android Gradle cache in APK workflow, mobile bundle
+  web-only files (~126 KB), perf heuristic blind spots,
+  per-chapter leaderboard UI, remaining English toasts/summaries
+  in Yorùbá mode, subpath API/cookie hosting, static compression
+  precompute, builder/server parity remainder, Adullam Defence
+  arena size, Goliath periodic throws, growth Spirit redesign,
+  native share/filesystem plugin, PWA maskable/Apple icons,
+  beta/status doc refresh, hidden-online capacity performance,
+  Android supply-chain remainder and remaining audit false
+  passes, native keep-screen-on/immersive bars, boot
+  parse/precache weight, endless mastery laststand crediting,
+  Vercel sw.js cache-header live check before beta. Still
+  delight/human gates unchanged. Online hidden/disabled; nothing
+  merged, deployed, signed, submitted, spent on, contacted about
+  or enabled publicly. Evidence bot/headless/synthetic only; not
+  premium, 10/10 or launch-ready.

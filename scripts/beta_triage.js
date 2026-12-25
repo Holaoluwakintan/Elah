@@ -82,6 +82,7 @@ export function redact(text) {
     // Labelled secrets first: passwords, tokens, API keys, room/invite codes
     // (a room code is an invite credential — handbook §1: never collect codes).
     .replace(/\b(password|passwd|pwd|token|api[-_ ]?key|secret|invite code|room code|code)\s*[:=]\s*\S{1,200}/gi, '$1: [redacted]')
+    .replace(/\b(authorization|cookie|set-cookie)\s*[:=][^\n]{0,2000}/gi, '$1: [redacted]') // §100 whole header value: Basic credentials and later cookies leaked
     .replace(/\bBearer\s+[A-Za-z0-9._~+/-]{1,500}=*/gi, 'Bearer [redacted]')
     // JWT-shaped and long hex/base64 blobs (session/save dumps).
     .replace(/\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g, '[token redacted]')

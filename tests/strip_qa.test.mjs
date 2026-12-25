@@ -464,3 +464,15 @@ test('§99 attribute tokenizer: fake CSP in RCDATA, hidden external attrs, WHATW
   assert.doesNotThrow(() => stripQa.assertNoQa('index.html', csp + '<script src="js/pwa.js"></script><img src="og.jpg">'));
   assert.doesNotThrow(() => stripQa.assertNoQa('js/other.js', "fetch('/api/scores'); fetch('audio/x.ogg'); const ws = new WebSocket(url);"));
 });
+
+test('§100 hash gate-probe spellings refused; shipped #coop= allowed', () => {
+  for (const src of [
+    "if (location.hash.slice(1) === 'online') enable();",
+    "if (location.hash.endsWith('bot')) enable();",
+    "if (location.hash.startsWith('#online')) enable();",
+    "const h = location.hash; if (h.endsWith('bot')) enable();",
+    "const h = location.hash; if (h.slice(1) === 'online') enable();",
+    "if (location.hash === '#' + 'online') enable();",
+  ]) assert.throws(() => stripQa.assertNoQa('js/other.js', src), /forbidden/, src);
+  stripQa.assertNoQa('js/other.js', "if (location.hash.startsWith('#coop=')) join(); const h = location.hash; if (h.startsWith('#coop=')) join();");
+});

@@ -667,7 +667,7 @@ class ModerationStore {
       id: crypto.randomBytes(12).toString('base64url'),
       action: String(action || '').slice(0, 40),
       actor: stripSpoof(actor).slice(0, 40) || 'local-admin',
-      detail: String(detail || '').replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, 160),
+      detail: stripSpoof(detail).replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, 160), // §100 bidi spoof chars stripped like note (live/restored snapshots agree)
       note: stripSpoof(note).replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, 240),
       at: Number.isFinite(at) ? at : Date.now(),
     };
