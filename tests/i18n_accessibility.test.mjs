@@ -1195,11 +1195,27 @@ test('§83 stale beta draft, record card, War Map phase and recovery surface', (
   assert.match(game, /function guardBetaDraftCurrent\(\)/);
   assert.ok((game.match(/if\(!guardBetaDraftCurrent\(\)\)return;/g) || []).length >= 5, 'clear/copy/download/share all guard stale DOM');
   assert.match(game, /never overwrite a newer stored draft/);
-  assert.match(game, /let _recordCardSharing=false;/);
+  assert.match(game, /let _recordCardSharing=false,_challengeCopying=false;/); /* §84 shared summary-export guard */
   assert.match(game, /const score=endlessScore\(\!\!G\.extracted\),variant=endlessVariant\(G\.endlessVariant\),link=challengeLink\(\);/);
   assert.match(game, /leaving the summary discards the stale card/);
   assert.match(game, /action: \(\) => \{ clearGameplayInput\(\); G\.phase = 'title'; show\('title'\); renderTitle\(\); \}/);
   assert.match(game, /selecting a chapter never resumes hidden Adullam input/);
   assert.match(game, /one recovery surface only/);
   assert.match(pwa, /game recovery already owns this failure/);
+});
+
+test('§84 long-panel title focus, summary export guard, beta share, covenant tap-through', () => {
+  const game = readFileSync(new URL('../js/game.js', import.meta.url), 'utf8');
+  assert.match(game, /root\.id === 'liveops-modal' \|\| root\.id === 'feats-modal'\) \? root/);
+  assert.match(game, /long panels open at the title, not scrolled to the bottom gold close/);
+  assert.match(game, /pad move from a title-focused long panel enters its controls/);
+  assert.match(game, /let _recordCardSharing=false,_challengeCopying=false;/);
+  assert.match(game, /if\(_recordCardSharing\|\|_clipRecording\|\|_challengeCopying\)return;/);
+  assert.match(game, /if\(_challengeCopying\|\|_recordCardSharing\|\|_clipRecording\)return;/);
+  assert.match(game, /if\(_clipRecording\|\|_recordCardSharing\|\|_challengeCopying\)return;/);
+  assert.match(game, /analytics only after clipboard success/);
+  assert.match(game, /let _betaSharing=false;/);
+  assert.match(game, /if\(_betaSharing\)return;/);
+  assert.match(game, /entry double-tap must not tap through into a covenant pick/);
+  assert.match(game, /e\.detail > 0 && performance\.now\(\) - openedAt < 300/);
 });

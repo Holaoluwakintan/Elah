@@ -38,11 +38,50 @@ const FORBIDDEN = [
   /\blocation\.search\s*=(?!=)/, // §78 inline script must not rewrite the query into a gate (?online'+'=1)
   /\b(?:baseURI|documentURI)\b/, // §81 document.baseURI carries ?online=1
   /getEntriesByType\s*\(\s*['"`]navigation['"`]\s*\)[^\n;]*\.\s*name\b/, // §81 navigation entry name is full URL (duration stays allowed)
-  /Reflect\s*\.\s*get\s*\([^)]*\blocation\b/, // §81 Reflect.get(location,'search')
-  /getOwnPropertyDescriptor\s*\([^)]*\blocation\b/, // §81 descriptor getter spelling
+  /Reflect\s*\.\s*get\s*\([^)]{0,256}\blocation\b/, // §81 Reflect.get(location,'search'); §84 bounded (was quadratic on repeated Reflect.get(x,)
+  /getOwnPropertyDescriptor\s*\([^)]{0,256}\blocation\b/, // §81 descriptor getter spelling; §84 bounded
   /\[\s*['"`](?:baseURI|documentURI)['"`]\s*\]/,
 ];
 const QUERY_ALLOWLIST = new Set(['js/game.js', 'js/features.js']);
+
+// §84 quote-aware bounded tag scan (meta/base): the old [^>]* regexes
+// were quadratic on crafted repeated '<meta '/'<base ' input, hanging
+// the builder. An unclosed tag fails closed after 8 KiB.
+function scanTagAttrs(src, tag, label) {
+  const out = [];
+  for (const m of String(src).matchAll(new RegExp('<' + tag + '\\b', 'gi'))) {
+    let i = m.index + m[0].length, quote = null;
+    const tagEnd = Math.min(src.length, i + 8192);
+    while (i < tagEnd) {
+      const c = src[i];
+      if (quote) { if (c === quote) quote = null; }
+      else if (c === '"' || c === "'") quote = c;
+      else if (c === '>') break;
+      i++;
+    }
+    if (i >= tagEnd && src[i] !== '>') throw new Error(`strip_qa: unclosed ${tag} tag in ${label}`);
+    out.push(src.slice(m.index + m[0].length, i));
+  }
+  return out;
+}
+const decodeEntities = (s) => String(s).replace(/&#x([0-9a-f]+);?/gi, (_, h) => String.fromCodePoint(parseInt(h, 16)))
+  .replace(/&#(\d+);?/g, (_, d) => String.fromCodePoint(Number(d)))
+  .replace(/&(colon|sol|Tab|NewLine);/gi, (_, n) => ({ colon: ':', sol: '/', tab: '\t', newline: '\n' })[n.toLowerCase()]);
+// §84 linear CSS comment strip (regex replace was quadratic on
+// repeated unterminated '/*'); an unterminated comment eats the rest,
+// matching CSS tokenisation.
+function stripCssComments(src) {
+  const s = String(src); let out = '', i = 0;
+  while (i < s.length) {
+    const open = s.indexOf('/*', i);
+    if (open < 0) { out += s.slice(i); break; }
+    out += s.slice(i, open);
+    const close = s.indexOf('*/', open + 2);
+    if (close < 0) break;
+    i = close + 2;
+  }
+  return out;
+}
 
 function replaceExact(src, from, to, label) {
   if (!src.includes(from)) throw new Error(`strip_qa: expected source not found (${label}): ${from.slice(0, 80)}`);
@@ -122,7 +161,7 @@ function assertNoQa(label, src) {
     return;
   }
   if (/\.css$/i.test(label)) { // §81 @import/external url() load off-origin
-    const css = String(src).replace(/\/\*[\s\S]*?\*\//g, '');
+    const css = stripCssComments(src);
     if (/@import\b/i.test(css) || /url\(\s*['\"]?\s*(?:[a-z][a-z0-9+.-]*:)?\/\//i.test(css) || /url\(\s*['\"]?\s*(?!data:)[a-z][a-z0-9+.-]*:/i.test(css)) throw new Error(`strip_qa: external CSS reference in ${label}`);
     return;
   }
@@ -133,9 +172,10 @@ function assertNoQa(label, src) {
     const norm = decoded.replace(/[\t\r\n]/g, '');
     const spaced = decoded.replace(/[\t\r\n]/g, ' '); // §81 deleting newline joined <svg onload> into <svgonload>
     const bad = (re) => re.test(norm) || re.test(spaced);
+    const metaRefresh = scanTagAttrs(spaced, 'meta', label).some(attrs => /http-equiv\s*=\s*['"]?refresh/i.test(decodeEntities(attrs).replace(/[\t\r\n]/g, ''))); /* §84 bounded scan, was quadratic */
     if ((/\.svg$/i.test(label) && bad(/<script\b/i)) || bad(/[\s/]on[a-z]+\s*=/i)
       || bad(/(?:href|src|action)\s*=\s*['"]?\s*javascript:/i)
-      || bad(/<meta\b(?:[^>"']|"[^"]*"|'[^']*')*?http-equiv\s*=\s*['"]?refresh/i)
+      || metaRefresh
       || bad(/<(?:iframe|form|object|embed)\b/i)
       || (/\.svg$/i.test(label) && bad(/(?:href|xlink:href)\s*=\s*['"]?\s*(?:[a-z][a-z0-9+.-]*:)?\/\//i)))
       throw new Error(`strip_qa: inline handler/javascript:/refresh/frame/form or scripted SVG in ${label}`);
@@ -172,10 +212,8 @@ function assertNoQa(label, src) {
       const body = close < 0 ? '' : html.slice(i + 1, close);
       if (body.trim()) assertNoQa(label + '.js', body);
     }
-    for (const m of html.matchAll(/<base\b([^>]*)>/gi)) {
-      const decoded = m[1].replace(/&#x([0-9a-f]+);?/gi, (_, h) => String.fromCodePoint(parseInt(h, 16)))
-        .replace(/&#(\d+);?/g, (_, d) => String.fromCodePoint(Number(d)))
-        .replace(/&(colon|sol|Tab|NewLine);/gi, (_, n) => ({ colon: ':', sol: '/', tab: '\t', newline: '\n' })[n.toLowerCase()]);
+    for (const attrs of scanTagAttrs(html.replace(/[\t\r\n]/g, ' '), 'base', label)) { /* §84 bounded scan, was quadratic on repeated '<base ' */
+      const decoded = decodeEntities(attrs);
       const hrefMatch = decoded.match(/\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i);
       const href = hrefMatch ? (hrefMatch[1] ?? hrefMatch[2] ?? hrefMatch[3] ?? '').replace(/[\t\r\n]/g, '').trim() : '';
       if (/^(?:[a-z][a-z0-9+.-]*:)?\/\//i.test(href) || /^[a-z][a-z0-9+.-]*:/i.test(href)) throw new Error(`strip_qa: external base in ${label}`); // §73 <base> cannot repoint relative scripts

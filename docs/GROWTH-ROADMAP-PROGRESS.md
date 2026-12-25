@@ -2555,3 +2555,33 @@ code, not a public-online launch.
   merged, deployed, signed, submitted, spent on, contacted about or
   enabled publicly. Evidence bot/headless/synthetic only; not
   premium, 10/10 or launch-ready.
+
+## §84 audit (2026-12-25)
+- Gameplay: gamepad hold-to-sprint works in the L1 escape; Horn of
+  Joshua coins grant only in L2-L6 where a panel can spend them, and
+  a shrine vow the next chapter/variant cannot use is preserved
+  (Horn L7+, non-Elijah/Shield in Stephen/Lions' Den, sling
+  covenants in Dagon); Daniel Spirit is earned by evading a lion
+  strike, not dodge-spamming anywhere.
+- Client: LiveOps/Feats open at the title, not scrolled to the
+  bottom gold close (pad move/A enters controls); clip, card share
+  and copy-challenge share one summary-export guard; double-tap
+  SHARE REPORT cannot copy/mark exported after abort; entry
+  double-tap cannot tap through into a covenant pick; native install
+  dismissal snoozes 30 days, pending-prompt clicks do nothing.
+- Builders/server/moderation: QA-gate meta/base/script scans and CSS
+  comment stripping are bounded/linear in builder and server;
+  server parity is type-scoped (benign CSS .search/comment URLs and
+  bare params.toString() served; uppercase-hex escapes, manifest
+  screenshots and ?online=1 start_url refused); moderation trim
+  drops a sanction cancelled by a superset un-action first.
+- Deferred (named): per-chapter leaderboard UI, remaining English
+  toasts/damage text/settings summaries in Yorùbá mode as a
+  native-reviewed draft batch, subpath/hosting model, static
+  compression precompute/first-hit cost, builder/server bundle
+  parity remainder, Adullam Defence arena override, Goliath periodic
+  throws and growth-chapter Spirit redesign. Still delight/human
+  gates unchanged. Online hidden/disabled; nothing merged, deployed,
+  signed, submitted, spent on, contacted about or enabled publicly.
+  Evidence bot/headless/synthetic only; not premium, 10/10 or
+  launch-ready.

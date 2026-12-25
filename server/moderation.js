@@ -283,9 +283,13 @@ function trimActions(actions, cap = MAX_ACTIONS, now = Date.now()) {
           if(prev===undefined||drop.has(prev)||exp(a)>=exp(actions[prev]))bestPairByKey.set(id,i);}
       }
     }}
-  // Cancelled pairs (§83): an exact sanction/un-action pair that starts
-  // and ends inactive can leave together. Keeping only the un-action
-  // while evicting a unique active sanction silently lifts that sanction.
+  // Cancelled pairs (§83/§84): an exact sanction/un-action pair that
+  // starts and ends inactive can leave together; a sanction whose
+  // identity set is a subset of a later un-action's can leave alone
+  // (the superset un-action still cancels every channel it covered).
+  // Keeping only the un-action while evicting a unique active sanction
+  // silently lifts that sanction. The reverse subset must not drop:
+  // the uncovered channel would resurrect.
   if(excess>0){
     const state=new Map(),pending=new Map(),pairs=[];
     const overlaps=(a,b)=>a.action.replace(/^un/,'')===b.action.replace(/^un/,'')&&keys(a).some(k=>keys(b).includes(k));
@@ -300,18 +304,22 @@ function trimActions(actions, cap = MAX_ACTIONS, now = Date.now()) {
         pending.set(a.action+'|'+ks.join('|'),{index:i,beforeInactive,tainted:false});
         for(const k of ks)state.set(a.action+'|'+k,true);
       }else if(a.action==='unmute'||a.action==='unblock'){
-        const kind=a.action.slice(2),id=kind+'|'+ks.join('|'),p=pending.get(id);
-        for(const q of pending.values())if(q!==p&&overlaps(actions[q.index],a))q.tainted=true;
-        if(p&&p.beforeInactive&&!p.tainted)pairs.push([p.index,i]);
-        pending.delete(id);
+        const kind=a.action.slice(2);
+        const candidates=[...pending.entries()].filter(([,q])=>actions[q.index].action===kind&&keys(actions[q.index]).every(k=>ks.includes(k)));
+        const candidateSet=new Set(candidates.map(([,q])=>q));
+        for(const q of pending.values())if(!candidateSet.has(q)&&overlaps(actions[q.index],a))q.tainted=true;
+        for(const [id,q] of candidates){
+          if(q.beforeInactive&&!q.tainted)pairs.push([q.index,i,keys(actions[q.index]).length===ks.length]);
+          pending.delete(id);
+        }
         for(const k of ks)state.set(kind+'|'+k,false);
       }
     }
-    for(const [a,b] of pairs){
+    for(const [a,b,exact] of pairs){
       if(excess<=0)break;
       if(drop.has(a)||drop.has(b))continue;
       drop.add(a);excess--;
-      if(excess>0){drop.add(b);excess--;}
+      if(exact&&excess>0){drop.add(b);excess--;} /* §84 superset un-action stays: it still guards its extra channel */
     }
   }
   if(excess>0){const cand=actions.map((a,i)=>[a,i]).filter(([a,i])=>!drop.has(i))

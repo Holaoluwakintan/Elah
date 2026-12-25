@@ -1064,3 +1064,20 @@ test('§83 trim drops cancelled pair before unique active sanction', () => {
   ], 2, now).map(x => x.id);
   assert.ok(kept.includes('b') && kept.includes('un') && !kept.includes('m0') && !kept.includes('m1'), kept.join(','));
 });
+
+test('§84 trim superset un-action drops sanction alone, reverse subset does not', () => {
+  const a = (id, action, name, hash = '', expiresAt = null) => ({ id, action, targetNameKey: name, targetSessionHash: hash, expiresAt });
+  // Superset unblock still cancels name:a, so only the block leaves and
+  // both unique active mutes survive.
+  assert.deepEqual(trimActions([
+    a('0', 'mute', 'b', '', 2000), a('1', 'mute', 'c', '', 2000),
+    a('2', 'block', 'a'), a('3', 'unblock', 'a', 'h1'),
+  ], 3, 1000).map(x => x.id), ['0', '1', '3']);
+  // Reverse subset: dropping the name+hash block would resurrect the
+  // hash channel, so the pair is kept and the fallback evicts instead.
+  const kept = trimActions([
+    a('0', 'mute', 'b', '', 2000), a('1', 'mute', 'c', '', 2000),
+    a('2', 'block', 'a', 'h1'), a('3', 'unblock', 'a'),
+  ], 3, 1000).map(x => x.id);
+  assert.ok(kept.includes('2') && kept.includes('3'), kept.join(','));
+});

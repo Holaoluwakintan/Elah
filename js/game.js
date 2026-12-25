@@ -3485,7 +3485,7 @@ function pollGamepad(dt = 1 / 60) {
     const moveFocus = (dx, dy) => {
       if (!items.length) return;
       const cur = items.includes(document.activeElement) ? document.activeElement : null;
-      if (!cur) { focusFirstIn(root); return; }
+      if (!cur) { /* §84 pad move from a title-focused long panel enters its controls */ if ((root.id === 'liveops-modal' || root.id === 'feats-modal') && items[0]) focusVisible(items[0]); else focusFirstIn(root); return; }
       const r = cur.getBoundingClientRect(), cx = r.x + r.width / 2, cy = r.y + r.height / 2;
       let best = null, bestScore = Infinity;
       for (const el of items) {
@@ -3526,7 +3526,7 @@ function pollGamepad(dt = 1 / 60) {
     if (uiPressed[0]) {
       audioInit();
       if (!_graphicsLost && G.skipStory && !portraitCoverMq.matches) G.skipStory(); // §79 portrait-covered story cannot be skipped unseen
-      else { const cur = items.includes(document.activeElement) ? document.activeElement : null; if (cur) cur.click(); else if (ui) focusFirstIn(root); }
+      else { const cur = items.includes(document.activeElement) ? document.activeElement : null; if (cur) cur.click(); else if (ui && (root.id === 'liveops-modal' || root.id === 'feats-modal') && items[0]) focusVisible(items[0]); else if (ui) focusFirstIn(root); }
     }
     if (uiPressed[1]) {
       if (!_graphicsLost && G.skipStory && !portraitCoverMq.matches) { G.skipStory(); return; } // §79 portrait-covered story cannot be skipped unseen
@@ -3722,8 +3722,10 @@ function focusFirstIn(root) {
   const items = visibleFocusables(root);
   // Settings/Upgrade open at the top, not on DONE/NEXT WAVE (first gold).
   const target = (root.id === 'settings' || root.id === 'upgrade') ? (items[0] || root)
+    : (root.id === 'liveops-modal' || root.id === 'feats-modal') ? root /* §84 long panels open at the title, not scrolled to the bottom gold close */
     : root.id === 'paused' && $('btn-resume')?.disabled ? (items.find(el => el.id === 'btn-psettings') || items.find(el => el.id === 'btn-pause-report') || root) // §80 portrait: never land on RETURN TO ADULLAM
     : items.find(el => el.classList.contains('gold')) || items[0] || root;
+  if (target === root) { root.scrollTop = 0; const box = root.querySelector('.lo-box'); if (box) box.scrollTop = 0; root.focus({ preventScroll: true }); return target; }
   focusVisible(target);
   return target;
 }
@@ -3871,7 +3873,7 @@ function damagePlayer(dmg, from, opts = {}) {
   if (NET && NET.isMultiplayer) return; // Phase 8: server player_damaged owns HP/death
   haptic && haptic('damage');
   if (P.state === 'dead' || G.phase !== 'play') return;
-  if (!opts.environment && P.state === 'dodge' && P.st < 0.5) { dmgText(P.headPos(tmpV), 'DODGED', 'heal'); return; }
+  if (!opts.environment && P.state === 'dodge' && P.st < 0.5) { dmgText(P.headPos(tmpV), 'DODGED', 'heal'); if (LEVEL === 9 && G.nonCombat) gainSpirit(8); /* §84 Daniel prayer is earned by evading a lion, not dodge-spamming anywhere */ return; }
   if (P.bound || P.state === 'spirit' || (G.fin && G.fin.collapsing)) return;
   if (!opts.environment && P.state === 'parry' && P.st <= (P.parryWindow || 0.24)) { handlePerfectParry(from); return; } // furnace heat is not a strike: no perfect-parry rewards (§59)
   if (!opts.environment && P.state === 'parry' && G.covenant === 'shield') dmg *= 0.7; // Shield of Faith: late block still turns 30% of the blow
@@ -5223,12 +5225,13 @@ function covenantPanel(opts={}) { const grantRunCoins=opts.grantRunCoins!==false
   const flow = G.flowId || 0;
   return new Promise(res => {
     // Pick 3 unique covenants at random (or fewer if already has one — show upgrade/swap)
-    const useful = c => { if(dagonSamson()&&['abraham','david'].includes(c.id))return false; /* §78 sling covenants are dead picks for jawbone Samson */ if(c.id==='joshua'&&!shrine&&(LEVEL>12||LEVEL===9||(G.isEndless&&G.nonCombat)))return false; return !G.nonCombat || ['elijah','shield','joshua'].includes(c.id); }; // §72 Horn coins have no upgrade panel in growth chapters or Daniel (shrine vow keeps its warning); §70 Lions' Den likewise
+    const useful = c => { if(dagonSamson()&&['abraham','david'].includes(c.id))return false; /* §78 sling covenants are dead picks for jawbone Samson */ if(c.id==='joshua'&&!shrine&&(LEVEL>=7||(G.isEndless&&G.nonCombat)))return false; return !G.nonCombat || ['elijah','shield','joshua'].includes(c.id); }; // §72 Horn coins have no upgrade panel in growth chapters or Daniel (shrine vow keeps its warning); §70 Lions' Den likewise
     const pool = COVENANTS.filter(c => c.id !== G.covenant && useful(c));
     const picks = pool.sort(() => Math.random() - 0.5).slice(0, 3);
     if (G.covenant && useful(COVENANTS.find(c => c.id === G.covenant))) picks.unshift(COVENANTS.find(c => c.id === G.covenant)); // keep current as first option
 
     const el = $('covenant-screen');
+    const openedAt = performance.now();
     const cards = $('covenant-cards');
     cards.innerHTML = '';
     const entries=[];
@@ -5242,8 +5245,9 @@ function covenantPanel(opts={}) { const grantRunCoins=opts.grantRunCoins!==false
         <div class="cvc-ds"></div>
         ${cv.id === G.covenant ? '<div class="cvc-keep"></div>' : ''}`;
       entries.push({cv,ds:btn.querySelector('.cvc-ds'),keep:btn.querySelector('.cvc-keep')});
-      btn.onclick = () => {
+      btn.onclick = (e) => {
         if ((G.flowId || 0) !== flow) return;
+        if (e && e.detail > 0 && performance.now() - openedAt < 300) return; /* §84 entry double-tap must not tap through into a covenant pick (keyboard/pad/BOT detail=0 unaffected) */
         const _oldMax=STATS().maxHp; G.covenant = cv.id; { const _newMax=STATS().maxHp; if(typeof P!=='undefined'&&P&&Number.isFinite(P.hp))P.hp=Math.min(_newMax,P.hp+Math.max(0,_newMax-_oldMax)); } // §72 panel Shield heals its +50 like the shrine route starts full; swapping away clamps
         if(shrine){G.shrineCovenant=cv.id;if(['abraham','samson','david','joshua'].includes(cv.id))toastText(tx('covenant.shrineWarn','This vow blesses the next run only where that hero can use it — a hero who cannot strike may gain nothing from it.'),4200);} unlockFeat('covenant_vow'); // §68 shrine dead-pick warning
         if (cv.id === 'joshua' && grantRunCoins && !G._joshuaCoins) { G.coins += 30; G._joshuaBonus = (G._joshuaBonus || 0) + 30; G._joshuaCoins = true; } // run-start only; unspent bonus is never banked
@@ -5665,7 +5669,11 @@ function resetRun(full, consumeShrine=false) {
   if (P) { P._rage = false; P._rageFx = false; P.parryWindow = 0.24; P.counterCrit = null; }
   prompt('');
   if (G.jawItem) { scene.remove(G.jawItem.m); scene.remove(G.jawItem.gl); G.jawItem.m.geometry.dispose(); G.jawItem.gl.material.dispose(); G.jawItem = null; }
-  if (full) { exitEndless(); G.parries = 0; G.deaths = 0; G.activeSeconds = 0; G.resumed = false; G.coins = SAVE.coins; G.armour = SAVE.armour; G.up = Object.assign(UP0(), SAVE.up); updateHeroArmorVisuals(); G.kills = 0; G.covenant = consumeShrine ? (G.shrineCovenant || null) : null; if(consumeShrine)G.shrineCovenant=null; G.relics = []; G._joshuaCoins = false; G._joshuaBonus = 0; if(G.covenant==='joshua'&&LEVEL>=2&&LEVEL<=12&&LEVEL!==9){G.coins+=30;G._joshuaBonus=30;G._joshuaCoins=true;} G._jawKills = 0; G._chariotT = 0; G._brookStoneReady = false; updateRelicHUD && updateRelicHUD(); }
+  if (full) { exitEndless(); G.parries = 0; G.deaths = 0; G.activeSeconds = 0; G.resumed = false; G.coins = SAVE.coins; G.armour = SAVE.armour; G.up = Object.assign(UP0(), SAVE.up); updateHeroArmorVisuals(); G.kills = 0; /* §84 a shrine vow this chapter cannot use is preserved, not consumed:
+     Horn coins have no upgrade panel in L7-L12 and are filtered from
+     growth panels; Stephen's panel only offers Elijah/Shield. */
+  const _shrineUsable = consumeShrine && G.shrineCovenant && !(G.shrineCovenant==='joshua'&&LEVEL>=7) && !(LEVEL===34&&!['elijah','shield'].includes(G.shrineCovenant));
+  G.covenant = _shrineUsable ? G.shrineCovenant : null; if(_shrineUsable)G.shrineCovenant=null; G.relics = []; G._joshuaCoins = false; G._joshuaBonus = 0; if(G.covenant==='joshua'&&LEVEL>=2&&LEVEL<=6){G.coins+=30;G._joshuaBonus=30;G._joshuaCoins=true;} G._jawKills = 0; G._chariotT = 0; G._brookStoneReady = false; updateRelicHUD && updateRelicHUD(); }
   buildWorld(WORLD_OF(LEVEL), true); // replay/retry/title: stateful worlds (Jericho wall, Carmel storm/trench, heaps, lights) must not leak into the next run
   G.nonCombat=false;G.objective=null;G.growthBossRef=null;if(typeof clearObjectiveRing==='function')clearObjectiveRing();G.angelUsed = false; syncAngelIcon(); G.angel = null; if (ANGEL) ANGEL.obj.visible = false; FX.pillar.visible = false; if (FX.pillar.material) FX.pillar.material.opacity = 0; G.slow = 1; G.slowT = 0; G.hitstop = 0; G.fin = null; G.stage = null; G.wave = 0; G.spirit = 0; if (typeof setLockedTarget === 'function') setLockedTarget(null);
   if (LEVEL === 2 && WORLD !== 'lehi' && full) buildWorld('lehi');
@@ -5808,7 +5816,7 @@ function setEscapeUI(on) {
   if (on) { $('b-attack').innerHTML = ICON_RUN; $('b-sling').innerHTML = ICON_HIDE; $('b-attack').querySelector('span').textContent = tx('hud.sprint','SPRINT'); $('b-sling').querySelector('span').textContent = tx('hud.hide','HIDE'); $('b-attack').setAttribute('aria-label', tx('hud.sprint','SPRINT')); $('b-sling').setAttribute('aria-label', tx('hud.hide','HIDE')); $('b-dodge').querySelector('span').textContent = tx('hud.roll','ROLL'); $('b-dodge').setAttribute('aria-label', tx('hud.roll','ROLL')); $('sp-wrap').classList.remove('hidden'); $('sp-wrap').querySelector('.splabel').textContent = tx('hud.stamina','STAMINA'); $('goal').querySelector('span').textContent=tx('goal.cave','CAVE OF ADULLAM'); $('goal').classList.remove('hidden'); document.body.classList.add('escape'); syncLatchVisuals(); } // §73 localised escape goal
   else { clearSprintLatch(); $('b-dodge').querySelector('span').textContent = tx('hud.btnDodge','DODGE'); $('b-dodge').setAttribute('aria-label', tx('action.dodge','Dodge')); $('sp-wrap').querySelector('.splabel').textContent = tx('hud.spirit','SPIRIT'); document.body.classList.remove('escape'); setLevelUI(); syncLatchVisuals(); }
 }
-const sprintHeld = () => !!((SETTINGS.sprintMode === 'toggle' ? IN.sprintLatch : (IN.sprintBtn || IN.keys[SETTINGS.remap.attack])) || IN.keys.ShiftLeft || IN.keys.ShiftRight || (BOT && BOTI.sprint));
+const sprintHeld = () => !!((SETTINGS.sprintMode === 'toggle' ? IN.sprintLatch : (IN.sprintBtn || IN.attackPad || IN.keys[SETTINGS.remap.attack])) || IN.keys.ShiftLeft || IN.keys.ShiftRight || (BOT && BOTI.sprint)); /* §84 pad hold parity with touch/keyboard */
 async function runEscape(retry) {
   snapshotEconomy('L1:escape');
   G.resumeWave = 6; G.phase = 'cine'; G.stage = 'escape'; G.seq = 4; document.body.classList.add('cine'); clearSprintLatch();
@@ -7753,7 +7761,7 @@ async function startEndlessHorde(mode='laststand',seed=null,challenge=null,varia
   G.isEndless=true;G.endlessMode=mode;G.endlessSeed=seed||(mode==='daily'?dailySeed():mode==='weekly'?weeklyBoss().seed:`laststand-${Date.now()}`);
   { const wk=mode==='weekly'?weeklyBossForWeek(Number((String(G.endlessSeed).match(/elah-week-(-?\d+)/)||[])[1]??weeklyBoss().week)):null;
     G.weeklyBossKind=wk?wk.kind:null;G.weeklyModifier=wk?wk.modifier:null;G.weeklyBossName=wk?wk.name:null; }
-  G.hordeWave=1;G.scoreSeconds=0;G.scoreParries=0;G._waveScoreT=0;G._waveScoreParries=0;G._skirmishCount=0;window._skirmishT=0;$('boss-wrap').classList.add('hidden');G.kills=0;G.parries=0;G.deaths=0;G.relics=[];G.covenant=G.shrineCovenant||null;G.shrineCovenant=null;G.blessings=[];G.blessingMods={dmg:1,spirit:1,cd:1,parry:0,maxHp:0};G.extracted=false;G.endlessT0=now();G.endlessActive=0;G.t0=now();G.phase='cine';G.spirit=0;G.angelUsed=false;syncAngelIcon();G.angel=null;if(typeof ANGEL!=='undefined'&&ANGEL)ANGEL.obj.visible=false;if(typeof FX!=='undefined'&&FX.pillar){FX.pillar.visible=false;if(FX.pillar.material)FX.pillar.material.opacity=0;}G.slow=1;G.slowT=0;G.hitstop=0;G.boss=null;G.growthBossRef=null;clearDead();clearCaptives();for(const b of (G.extraBosses||[])){b.remove();if(b.marker)scene.remove(b.marker);}G.extraBosses=[];for(const x of spoils){x.live=false;x.count=0;x.m.visible=false;}for(const x of arrows){x.life=0;x.m.visible=false;}for(const x of stones){x.life=0;x.m.visible=false;}prompt('');
+  G.hordeWave=1;G.scoreSeconds=0;G.scoreParries=0;G._waveScoreT=0;G._waveScoreParries=0;G._skirmishCount=0;window._skirmishT=0;$('boss-wrap').classList.add('hidden');G.kills=0;G.parries=0;G.deaths=0;G.relics=[];/* §84 preserve a shrine vow this variant's panel cannot offer (Lions' Den non-combat pool, Dagon sling covenants) */ const _shrineUsable=G.shrineCovenant&&!(variant.nonCombat&&!['elijah','shield'].includes(G.shrineCovenant))&&!(variant.id==='dagon'&&['abraham','david'].includes(G.shrineCovenant));G.covenant=_shrineUsable?G.shrineCovenant:null;if(_shrineUsable)G.shrineCovenant=null;G.blessings=[];G.blessingMods={dmg:1,spirit:1,cd:1,parry:0,maxHp:0};G.extracted=false;G.endlessT0=now();G.endlessActive=0;G.t0=now();G.phase='cine';G.spirit=0;G.angelUsed=false;syncAngelIcon();G.angel=null;if(typeof ANGEL!=='undefined'&&ANGEL)ANGEL.obj.visible=false;if(typeof FX!=='undefined'&&FX.pillar){FX.pillar.visible=false;if(FX.pillar.material)FX.pillar.material.opacity=0;}G.slow=1;G.slowT=0;G.hitstop=0;G.boss=null;G.growthBossRef=null;clearDead();clearCaptives();for(const b of (G.extraBosses||[])){b.remove();if(b.marker)scene.remove(b.marker);}G.extraBosses=[];for(const x of spoils){x.live=false;x.count=0;x.m.visible=false;}for(const x of arrows){x.life=0;x.m.visible=false;}for(const x of stones){x.life=0;x.m.visible=false;}prompt('');
   if(!SAVE.growth)SAVE=normalizeSave(SAVE);SAVE.growth.runs++;SESSION.endless++;trackGrowth('endless_start',{mode,seed:G.endlessSeed});
   G.dailyKey=mode==='daily'?((String(G.endlessSeed).match(/\d{4}-\d{2}-\d{2}/)||[])[0]||dateKey()):null;clearBiomeOverlay();buildWorld(variant.world,true);makeHero();if(P.look!==variant.hero){P.remove();P=new Actor(variant.hero,1.02,variant.hero);P.pos.set(0,0,10);ground(P);P.yaw=Math.PI;P.play('Idle_Loop');}setLevelUI();$('who-name').textContent=mode==='daily'?`DAILY · ${variant.short}`:mode==='weekly'?'WEEKLY BOSS':variant.short;updateHeroArmorVisuals();P.hp=STATS().maxHp;P.state='idle';P.bound=false;P._rage=false;P._rageFx=false;P.parryWindow=0.24;P.counterCrit=null;/* §76 dummy parry must not farm endless (block comment: a // here swallowed spawnAllies/toast/announceSr in §75) */spawnAllies(variant.allies);toast(`<b>${variantName(variant).toUpperCase()}</b><br>${tx('endless.variant.'+variant.id+'.objective',variant.objective)}<br><i>${tx('endless.variant.'+variant.id+'.hazard',variant.hazard)}</i>`,4200);announceSr('announce.objective',{objective:tx('endless.variant.'+variant.id+'.objective',variant.objective)});
   $('hud').classList.remove('hidden');if(isTouch||BOT)$('touch').classList.remove('hidden');
@@ -7836,9 +7844,9 @@ async function shareFileOrDownload(file,shareData,blob,downloadedToast,revokeMs)
   }
   downloadBlob(blob,file.name,revokeMs);toastText(downloadedToast,3500);return 'downloaded';
 }
-let _recordCardSharing=false;
+let _recordCardSharing=false,_challengeCopying=false;
 async function shareRecordCard(){
-  if(_recordCardSharing)return; // §83 repeated clicks must not stack share sheets/downloads
+  if(_recordCardSharing||_clipRecording||_challengeCopying)return; // §83/§84 one summary export at a time: share sheets/clipboard must not interleave
   _recordCardSharing=true;
   try{
     const flow=G.flowId||0;
@@ -7853,7 +7861,7 @@ async function shareRecordCard(){
     await shareFileOrDownload(file,{files:[file],title:'ELAH Mighty Men: Last Stand',text},blob,tx('toast.recordCardDownloaded','Record card downloaded — share it on WhatsApp Status.'));
   }finally{_recordCardSharing=false;}
 }
-async function copyChallenge(){const text=tx('share.challengeText',`ELAH challenge: beat my ${endlessScore(!!G.extracted).toLocaleString()} in ${endlessVariant(G.endlessVariant).name}. ${challengeLink()}`,{score:endlessScore(!!G.extracted).toLocaleString(),variant:variantName(endlessVariant(G.endlessVariant)),link:challengeLink()});trackGrowth('copy_challenge',{score:endlessScore(!!G.extracted)});try{await navigator.clipboard.writeText(text);toastText(tx('toast.challengeCopied','Challenge link copied.'),3000);}catch{toastText(tx('toast.challengeCopyManual','Copy blocked — open Live-Ops and paste a friend challenge there, or try COPY CHALLENGE again.'),4200);}}
+async function copyChallenge(){if(_challengeCopying||_recordCardSharing||_clipRecording)return;_challengeCopying=true;try{const text=tx('share.challengeText',`ELAH challenge: beat my ${endlessScore(!!G.extracted).toLocaleString()} in ${endlessVariant(G.endlessVariant).name}. ${challengeLink()}`,{score:endlessScore(!!G.extracted).toLocaleString(),variant:variantName(endlessVariant(G.endlessVariant)),link:challengeLink()});try{await navigator.clipboard.writeText(text);trackGrowth('copy_challenge',{score:endlessScore(!!G.extracted)});toastText(tx('toast.challengeCopied','Challenge link copied.'),3000);}catch{toastText(tx('toast.challengeCopyManual','Copy blocked — open Live-Ops and paste a friend challenge there, or try COPY CHALLENGE again.'),4200);}}finally{_challengeCopying=false;}} /* §84 analytics only after clipboard success */
 let _betaReportId=null;
 let _betaExportedHash=null; // hash of the draft fields last exported under _betaReportId
 let _betaClearedWhileEditing=false; // §79 tombstone arrived while focused: export must not republish cleared fields
@@ -8025,11 +8033,16 @@ function downloadBetaReport(){
     toastText(tx('toast.betaDownloadBlocked','Download blocked — diagnostics selected; copy manually.'),3500);
   }
 }
+let _betaSharing=false;
 async function shareBetaReport(){
+  if(_betaSharing)return; /* §84 double-tap: second share rejects InvalidStateError and must not copy/mark exported after abort */
   if(!guardBetaDraftCurrent())return;
-  const text = betaDiagnostics(); const snap = betaExportSnapshot();
-  if (navigator.share) { try { await navigator.share({ title: 'ELAH beta report', text }); markBetaExported(snap); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
-  copyBetaReport();
+  _betaSharing=true;
+  try {
+    const text = betaDiagnostics(); const snap = betaExportSnapshot();
+    if (navigator.share) { try { await navigator.share({ title: 'ELAH beta report', text }); markBetaExported(snap); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
+    await copyBetaReport();
+  } finally { _betaSharing=false; }
 }
 // Beta draft survives reload/rotation: typed words are the valuable part.
 function initBetaDraft(){
@@ -8204,7 +8217,7 @@ function renderNextGoal(){
 }
 let _clipRecording=false;
 async function recordClip(){
-  if(_clipRecording)return;
+  if(_clipRecording||_recordCardSharing||_challengeCopying)return; /* §84 one summary export at a time */
   const canvas=renderer&&renderer.domElement;
   if(!canvas||!canvas.captureStream||typeof MediaRecorder==='undefined'){toastText(tx('endless.clipUnsupported','Clip recording is not supported on this device — share the record card instead.'),3600);return;}
   _clipRecording=true;let stream=null,rec=null; const clipFlow=G.flowId||0; const clipStillOpen=()=> (G.flowId||0)===clipFlow && $('horde-over-screen') && $('horde-over-screen').classList.contains('show') && !document.hidden; /* §81 leaving summary discards clip */
@@ -9723,7 +9736,6 @@ async function danielSurvivalSeq() {
       for (const [lx, lz] of lionWaves[waveIdx].lions) { const lion = spawnEnemy('captain', lx, lz, 0.15); lion.radius = 0.6; lion.maxHp = lion.hp = 220; }
       toast(lionWaves[waveIdx].msg, 2500); waveIdx++;
     }
-    if (P.state === 'dodge') gainSpirit(8);
   }
   if (playerDown()) return;
   await danielAngelSeq();

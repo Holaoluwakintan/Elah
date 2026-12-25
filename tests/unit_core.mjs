@@ -886,7 +886,7 @@ test('§50 audit: erase/WebGL/pause/resize/Joshua/non-combat', () => {
   assert.match(game, /SAVE\.coins = Math\.max\(0, G\.coins - \(G\._joshuaBonus/, 'bonus excluded from save');
   assert.match(game, /function expireJoshuaBonus/, 'bonus expires at run end');
   // Non-combat pools/copy/feedback.
-  assert.match(game, /LEVEL>12\|\|LEVEL===9\|\|\(G\.isEndless&&G\.nonCombat\)/, 'Stephen/Lions Den/growth/Daniel exclude dead Joshua covenant');
+  assert.match(game, /LEVEL>=7\|\|\(G\.isEndless&&G\.nonCombat\)/, 'panel-less/filtered chapters exclude dead Joshua covenant (§84)');
   assert.match(game, /toast\.nonCombatDaniel/, 'Daniel named in Lions Den');
   assert.match(game, /if \(G\.nonCombat\) \{ trySpirit\(\); break; \}/, 'sling press gives prayer feedback');
   for (let wave = 1; wave <= 12; wave++) {
@@ -1435,8 +1435,8 @@ test('§72 rout/shield/joshua/continue/upgrade/ephod + client guards', () => {
   assert.doesNotMatch(game, /spots\.forEach\(\(\[x, z\], j\) => \{ const e = spawnEnemy\(j === 2 \? 'archer' : 'phil', x, z, 0\); e\.state = 'flee'; e\.fleeing = true; e\.routed/);
   // Shield panel pick heals the max-HP delta; Joshua dead picks filtered.
   assert.match(game, /P\.hp=Math\.min\(_newMax,P\.hp\+Math\.max\(0,_newMax-_oldMax\)\)/);
-  assert.match(game, /c\.id==='joshua'&&!shrine&&\(LEVEL>12\|\|LEVEL===9/);
-  assert.match(game, /LEVEL<=12&&LEVEL!==9\)\{G\.coins\+=30/);
+  assert.match(game, /c\.id==='joshua'&&!shrine&&\(LEVEL>=7/); /* §84 */
+  assert.match(game, /LEVEL>=2&&LEVEL<=6\)\{G\.coins\+=30/); /* §84 grant only where a panel can spend it */
   // Continue restores campaign level; endless upgrade survives all relics.
   assert.match(game, /!G\.isEndless&&!\['play','cine','adullam','upgrade','blessing'\]\.includes\(G\.phase\)&&ORD\(SAVE\.level\)&&isOpen\(SAVE\.level\)\)LEVEL=SAVE\.level;/);
   assert.match(game, /if\(G\.hordeWave%3===0\)\{if\(G\.relics\.length<RELIC_DEFS\.length\)/);
@@ -1726,4 +1726,29 @@ test('§83 SW precache entries cannot escape or name directories', () => {
     fs.writeFileSync(path.join(dir, 'sw.js'), "const CACHE='elah-__ELAH_CACHE_HASH__'; const PRECACHE = ['./assets']; const PRECACHE_OPTIONAL = [];");
     assert.throws(() => stampSwCache(dir), /precache file missing/);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('§84 pad hold sprint, Horn shrine preservation, Daniel evade Spirit', () => {
+  const fs = require('node:fs');
+  const game = fs.readFileSync(new URL('../js/game.js', import.meta.url), 'utf8');
+  // Sprint: extract and table-test hold/toggle x pad/touch/key.
+  const sprintSrc = game.match(/const sprintHeld = [^\n]+/)[0];
+  const sprint = (SETTINGS, IN) => new Function('SETTINGS', 'IN', 'BOT', 'BOTI', sprintSrc + '; return sprintHeld();')(SETTINGS, IN, false, {});
+  const hold = { sprintMode: 'hold', remap: { attack: 'KeyJ' } };
+  assert.equal(sprint(hold, { attackPad: true, keys: {} }), true, 'pad hold sprints');
+  assert.equal(sprint(hold, { sprintBtn: true, keys: {} }), true, 'touch hold sprints');
+  assert.equal(sprint(hold, { keys: { KeyJ: true } }), true, 'key hold sprints');
+  assert.equal(sprint(hold, { keys: {} }), false);
+  assert.equal(sprint({ sprintMode: 'toggle', remap: { attack: 'KeyJ' } }, { sprintLatch: true, keys: {} }), true, 'toggle latch still works');
+  // Horn: grant only where an upgrade panel can spend it; vow preserved
+  // in panel-less/filtered chapters and unusable endless variants.
+  assert.match(game, /G\.covenant==='joshua'&&LEVEL>=2&&LEVEL<=6/);
+  assert.match(game, /_shrineUsable = consumeShrine && G\.shrineCovenant && !\(G\.shrineCovenant==='joshua'&&LEVEL>=7\)/);
+  assert.match(game, /LEVEL===34&&!\[.elijah.,.shield.\]\.includes\(G\.shrineCovenant\)/);
+  assert.match(game, /variant\.nonCombat&&!\[.elijah.,.shield.\]\.includes\(G\.shrineCovenant\)/);
+  assert.match(game, /variant\.id==='dagon'&&\[.abraham.,.david.\]\.includes\(G\.shrineCovenant\)/);
+  assert.match(game, /c\.id==='joshua'&&!shrine&&\(LEVEL>=7\|\|\(G\.isEndless&&G\.nonCombat\)\)/);
+  // Daniel: no dodge-spam poll; Spirit only on an actual evaded strike.
+  assert.doesNotMatch(game, /if \(P\.state === 'dodge'\) gainSpirit\(8\);/);
+  assert.match(game, /'DODGED', 'heal'\); if \(LEVEL === 9 && G\.nonCombat\) gainSpirit\(8\);/);
 });

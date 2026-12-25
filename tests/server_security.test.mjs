@@ -1170,7 +1170,7 @@ test('§72 per-peer cap wiring + shutdown lock order', async t => {
 test('§73 nonce cap covers sustained budget; server QA parity + preview atomicity', async t => {
   assert.ok(MAX_NONCES > 120 * 120, 'cap exceeds 120/min x 120min sustained need');
   const src = fs.readFileSync(new URL('../server.js', import.meta.url), 'utf8');
-  assert.match(src, /§73\/§78 parity with strip_qa FORBIDDEN/);
+  assert.match(src, /§73\/§78\/§84 parity with strip_qa FORBIDDEN/);
   assert.match(src, /htmlNorm/);
   assert.match(src, /external base/);
   assert.match(src, /for \(const k of \['q','challenge','nomusic','intro'\]\)/);
@@ -1230,4 +1230,24 @@ test('§81 server parity: baseURI probe, meta-refresh quote, external manifest/C
   assert.equal((await fetch(ctx.base + '/index.html')).status, 503, 'external manifest fails closed');
   ctx = await startApp(t, { staticDir: makeBundle(t, { extraFiles: { 'style.css': '@import "https://evil.example/x.css";' } }) });
   assert.equal((await fetch(ctx.base + '/index.html')).status, 503, 'external CSS fails closed');
+});
+
+test('§84 server parity: benign CSS served, uppercase escape and manifest screenshots refused', async t => {
+  let ctx = await startApp(t, { staticDir: makeBundle(t, { extraFiles: {
+    'style.css': '/* see url(https://example.invalid/x) */ .search .result{color:red}',
+    'js/extra.js': 'const s = params.toString();\n',
+  } }) });
+  assert.equal((await fetch(ctx.base + '/index.html')).status, 200, 'builder-accepted CSS/JS must not 503 the site');
+  ctx = await startApp(t, { staticDir: makeBundle(t, { extraFiles: {
+    'js/extra.js': "const u=location.href;if(u.includes('\\u006Fnline=1')){}\n",
+  } }) });
+  assert.equal((await fetch(ctx.base + '/index.html')).status, 503, 'uppercase-hex escape fails closed');
+  ctx = await startApp(t, { staticDir: makeBundle(t, { extraFiles: {
+    'manifest.webmanifest': JSON.stringify({ start_url: './?online=1', screenshots: [{ src: 'https://evil.example/x.png' }] }),
+  } }) });
+  assert.equal((await fetch(ctx.base + '/index.html')).status, 503, 'manifest screenshots/online start_url fails closed');
+  const t0 = Date.now();
+  ctx = await startApp(t, { staticDir: makeBundle(t, { extraFiles: { 'credits.html': '<base '.repeat(16000) } }) });
+  assert.equal((await fetch(ctx.base + '/index.html')).status, 503, 'crafted unclosed base fails closed');
+  assert.ok(Date.now() - t0 < 5000, 'crafted bundle must not hang startup verification');
 });

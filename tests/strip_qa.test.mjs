@@ -201,3 +201,19 @@ test('§81 meta-refresh quote, SVG handler spacing, manifest/CSS, baseURI gate',
   stripQa.assertNoQa('manifest.webmanifest', readFileSync(new URL('../manifest.webmanifest', import.meta.url), 'utf8'));
   stripQa.assertNoQa('style.css', readFileSync(new URL('../style.css', import.meta.url), 'utf8'));
 });
+
+test('§84 QA gate scans are bounded and type-scoped', () => {
+  const t0 = Date.now();
+  assert.throws(() => stripQa.assertNoQa('credits.html', '<base '.repeat(16000)), /unclosed base tag|CSP meta/);
+  assert.throws(() => stripQa.assertNoQa('credits.html', '<meta '.repeat(16000)), /unclosed meta tag|CSP meta|inline handler/);
+  stripQa.assertNoQa('js/extra.js', 'Reflect.get(x,'.repeat(16000));
+  stripQa.assertNoQa('style.css', '/*a'.repeat(32000));
+  assert.ok(Date.now() - t0 < 2000, 'crafted gate input must not hang the builder');
+  // Benign CSS the server used to refuse: comment URL + .search selector.
+  stripQa.assertNoQa('style.css', '/* see url(https://example.invalid/x) */ .search .result{color:red}');
+  stripQa.assertNoQa('js/extra.js', 'const s = params.toString();');
+  assert.throws(() => stripQa.assertNoQa('js/extra.js', "const u=location.href;if(u.includes('\\u006Fnline=1')){}"), /forbidden/);
+  assert.throws(() => stripQa.assertNoQa('manifest.webmanifest',
+    JSON.stringify({ start_url: './?online=1', screenshots: [{ src: 'https://evil.example/x.png' }] })), /external manifest|forbidden/);
+  assert.throws(() => stripQa.assertNoQa('index.html', '<meta data-x=">" http-equiv="refresh" content="0;url=https://evil.example/">'), /inline handler|CSP meta/);
+});

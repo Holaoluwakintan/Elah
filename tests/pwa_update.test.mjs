@@ -343,3 +343,11 @@ test('§70 precache heal waits for update recheck', () => {
   assert.match(pwa, /reg\.update\(\)\.then\(function \(\) \{[\s\S]*?if \(reg\.waiting[\s\S]*?ELAH_HEAL_PRECACHE/);
   assert.match(pwa, /\.catch\(function \(\) \{ lastUpdateCheck = 0; \}\); \/\/ failed check: do not heal blind/);
 });
+
+test('§84 install prompt in-flight guard and native dismissal snooze', () => {
+  const pwa = fs.readFileSync(new URL('../js/pwa.js', import.meta.url), 'utf8');
+  assert.match(pwa, /var installPrompting = false;/);
+  assert.match(pwa, /if \(installPrompting\) return;/);
+  assert.match(pwa, /outcome === 'dismissed'[\s\S]{0,120}snoozeInstall\(\)/);
+  assert.match(pwa, /failed prompt is not a dismissal/);
+});

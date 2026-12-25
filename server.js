@@ -163,6 +163,39 @@ const isLoopbackIp = ip => ip === '127.0.0.1' || ip === '::1';
 // inside its prefix, so exact-IP buckets would be trivially bypassed.
 function abuseIpKey(ip) { if (!ip || net.isIP(ip) !== 6) return ip || 'unknown'; return 'v6:' + ipBytes(ip).slice(0, 8).map(b => b.toString(16).padStart(2, '0')).join(''); }
 
+// §84 bounded quote-aware tag scan + linear CSS comment strip, parity
+// with scripts/strip_qa.js: crafted repeated '<meta '/'<base '/'/*'
+// input must not hang bundle verification at startup.
+function scanTagAttrsBounded(src, tag) {
+  const out = [];
+  for (const m of String(src).matchAll(new RegExp('<' + tag + '\\b', 'gi'))) {
+    let i = m.index + m[0].length, quote = null;
+    const tagEnd = Math.min(src.length, i + 8192);
+    while (i < tagEnd) {
+      const c = src[i];
+      if (quote) { if (c === quote) quote = null; }
+      else if (c === '"' || c === "'") quote = c;
+      else if (c === '>') break;
+      i++;
+    }
+    if (i >= tagEnd && src[i] !== '>') return null; // unclosed tag fails closed
+    out.push({ attrs: src.slice(m.index + m[0].length, i), end: i });
+  }
+  return out;
+}
+function stripCssCommentsBounded(src) {
+  const s = String(src); let out = '', i = 0;
+  while (i < s.length) {
+    const open = s.indexOf('/*', i);
+    if (open < 0) { out += s.slice(i); break; }
+    out += s.slice(i, open);
+    const close = s.indexOf('*/', open + 2);
+    if (close < 0) break; // unterminated comment eats the rest (CSS rules)
+    i = close + 2;
+  }
+  return out;
+}
+
 function envConfig(env = process.env) {
   const secret = env.ELAH_HMAC_SECRET || '';
   return {
@@ -327,17 +360,31 @@ function createElahServer(options = {}) {
         if (rel === 'sw.js' && data.toString('utf8').includes('__ELAH_CACHE_HASH__')) return null;
         if (/\.(?:js|html?|svg|css|webmanifest)$/i.test(rel)) { /* §81 CSS/manifest parity */
           const js = data.toString('utf8');
-          if (/window(?:\.__elah|\[['"]__elah['"]\])|\.(?:get|has)\s*(?:\?\.)?\s*\(\s*['"`](?:bot|online|realism|dev|l|hd|shotx|qaSpeed|qaRender|botMenu)['"`]\s*\)|['"](?:qaSpeed|qaRender|botMenu)['"]|(?:location|document\.location|window\.location)\.search\s*(?:\.|\[)|\blocation\s*(?:\.href\s*\.\s*(?:includes|indexOf|match|search)|\[\s*['"](?:search|href)['"]\s*\])|\bdocument\.URL\b|\.(?:get|has)\s*\[|\[\s*['"](?:get|has)['"]\s*\]\s*\(|['"](?:bo|onli|real|de|qaSpe|qaRen|botMe)['"]\s*\+|(?:globalThis|self|window)\s*(?:\.__elah|\[\s*['"]__elah['"]\s*\])|\.search\s*(?:\.|\[|\?\.)|\{\s*[^{}]*\b(?:search|searchParams|href)\b[^{}]*\}\s*=\s*(?:window\.|document\.)?location\b|\b(?:params|Q)\s*\.\s*toString\s*\(\s*\)|['"`](?:bot|online|realism|dev|qaSpeed|qaRender|botMenu)=|\\u00(?:62|6c|6f|72|64)|\[\s*['"`](?:__el|__ela)['"`]\s*\+|=\s*(?:window\.|document\.)?location\.search\b|\.(?:get|has)\s*\.\s*bind\s*\(|\b(?:window|document|globalThis|self)\s*\[\s*['"\x60][^'"\x60]*['"\x60]\s*\+|\[\s*['"\x60](?:loc|loca|locat|sear|searc|href)['"\x60]\s*\+|['"\x60](?:onl|rea|qaS|qaR|botM)['"\x60]\s*\+|\[\s*`(?:get|has|__elah)`\s*\]|\.(?:get|has)\s*(?:\?\.)?\s*\(\s*`[^`]*\$\{|['"`](?:b|o|on|onlin|r|re|reali|realis|d|q|qa|qaSp|qaSpe|qaSpee|qaRe|qaRen|qaRend|qaRende|botMe|botMen)['"`]\s*\+|\blocation\.search\s*=(?!=)|\b(?:baseURI|documentURI)\b|getEntriesByType\s*\(\s*['\x60]navigation['\x60]\s*\)[^\n;]*\.\s*name\b|Reflect\s*\.\s*get\s*\([^)]*\blocation\b|getOwnPropertyDescriptor\s*\([^)]*\blocation\b/.test(js)) return null; // §73/§78 parity with strip_qa FORBIDDEN
+          const isJs = /\.js$/i.test(rel), isHtml = /\.html?$/i.test(rel);
+          const forbiddenJs = (src) => /\\u00(?:62|6c|6f|72|64)/i.test(src) || /window(?:\.__elah|\[['"]__elah['"]\])|\.(?:get|has)\s*(?:\?\.)?\s*\(\s*['"`](?:bot|online|realism|dev|l|hd|shotx|qaSpeed|qaRender|botMenu)['"`]\s*\)|['"](?:qaSpeed|qaRender|botMenu)['"]|(?:location|document\.location|window\.location)\.search\s*(?:\.|\[)|\blocation\s*(?:\.href\s*\.\s*(?:includes|indexOf|match|search)|\[\s*['"](?:search|href)['"]\s*\])|\bdocument\.URL\b|\.(?:get|has)\s*\[|\[\s*['"](?:get|has)['"]\s*\]\s*\(|['"](?:bo|onli|real|de|qaSpe|qaRen|botMe)['"]\s*\+|(?:globalThis|self|window)\s*(?:\.__elah|\[\s*['"]__elah['"]\s*\])|\.search\s*(?:\.|\[|\?\.)|\{\s*[^{}]*\b(?:search|searchParams|href)\b[^{}]*\}\s*=\s*(?:window\.|document\.)?location\b|\b(?:params|Q)\s*\.\s*toString\s*\(\s*\)\s*\.\s*(?:includes|indexOf|match|search)\b|['"`](?:bot|online|realism|dev|qaSpeed|qaRender|botMenu)=|\[\s*['"`](?:__el|__ela)['"`]\s*\+|=\s*(?:window\.|document\.)?location\.search\b|\.(?:get|has)\s*\.\s*bind\s*\(|\b(?:window|document|globalThis|self)\s*\[\s*['"\x60][^'"\x60]*['"\x60]\s*\+|\[\s*['"\x60](?:loc|loca|locat|sear|searc|href)['"\x60]\s*\+|['"\x60](?:onl|rea|qaS|qaR|botM)['"\x60]\s*\+|\[\s*`(?:get|has|__elah)`\s*\]|\.(?:get|has)\s*(?:\?\.)?\s*\(\s*`[^`]*\$\{|['"`](?:b|o|on|onlin|r|re|reali|realis|d|q|qa|qaSp|qaSpe|qaSpee|qaRe|qaRen|qaRend|qaRende|botMe|botMen)['"`]\s*\+|\blocation\.search\s*=(?!=)|\b(?:baseURI|documentURI)\b|getEntriesByType\s*\(\s*['\x60]navigation['\x60]\s*\)[^\n;]*\.\s*name\b|Reflect\s*\.\s*get\s*\([^)]{0,256}\blocation\b|getOwnPropertyDescriptor\s*\([^)]{0,256}\blocation\b/.test(src); /* §73/§78/§84 parity with strip_qa FORBIDDEN, type-scoped like the builder: CSS .search selectors / comment URLs and bare params.toString() are not JS gate probes */
+          if (isJs && forbiddenJs(js)) return null;
+          if ((isHtml || /\.svg$/i.test(rel) || /\.webmanifest$/i.test(rel)) && /online=1|__elah|qaSpeed|botMenu/.test(js)) return null;
           const htmlDecoded = js.replace(/&#x([0-9a-f]+);?/gi, (_, h) => String.fromCodePoint(parseInt(h, 16))).replace(/&#(\d+);?/g, (_, d) => String.fromCodePoint(Number(d))).replace(/&(colon|sol|Tab|NewLine);/gi, (_, n) => ({ colon: ':', sol: '/', tab: '\t', newline: '\n' })[n.toLowerCase()]).replace(/[\t\r\n]/g, ' '); const htmlNorm = htmlDecoded.replace(/ /g,'') + '\n' + htmlDecoded; /* §81 dual norm: deleted-ws joins <svg onload>, spaced keeps handler boundary */
-          if (/<script\b(?:[^>"']|"[^"]*"|'[^']*')*?\bsrc\s*=\s*['"]?\s*(?:[a-z][a-z0-9+.-]*:)?\/\//i.test(htmlNorm)) return null; // §73 external script, entity/space/tab-normalised
-          if (/<script\b(?:[^>"']|"[^"]*"|'[^']*')*?\bsrc\s*=\s*['"]?\s*[a-z][a-z0-9+.-]*:/i.test(htmlNorm)) return null;
-          if (/<base\b(?:[^>"']|"[^"]*"|'[^']*')*?\bhref\s*=\s*['"]?\s*(?:[a-z][a-z0-9+.-]*:)?\/\//i.test(htmlNorm)) return null; // §73 external base
-          if (/<base\b(?:[^>"']|"[^"]*"|'[^']*')*?\bhref\s*=\s*['"]?\s*[a-z][a-z0-9+.-]*:/i.test(htmlNorm)) return null;
-          if (/\.(?:html?|svg)$/i.test(rel) && ((/\.svg$/i.test(rel) && /<script\b/i.test(htmlNorm)) || /[\s/]on[a-z]+\s*=/i.test(htmlNorm) || /(?:href|src|action)\s*=\s*['"]?\s*javascript:/i.test(htmlNorm) || /<meta\b[^>]*http-equiv\s*=\s*['"]?refresh/i.test(htmlNorm) || /<(?:iframe|form|object|embed)\b/i.test(htmlNorm) || (/\.svg$/i.test(rel) && /(?:href|xlink:href)\s*=\s*['"]?\s*(?:[a-z][a-z0-9+.-]*:)?\/\//i.test(htmlNorm)))) return null; // §80 inline handlers/javascript:/refresh/frame/form + scripted SVG refused (CSP meta is not the only gate)
+          if (isHtml) { /* §84 bounded tag scans (regexes were quadratic on repeated '<script '/'<base ') */
+            const scripts = scanTagAttrsBounded(htmlDecoded, 'script');
+            const bases = scanTagAttrsBounded(htmlDecoded, 'base');
+            if (!scripts || !bases) return null;
+            const attrUrl = (attrs, name) => { const m = attrs.match(new RegExp('\\b' + name + '\\s*=\\s*(?:"([^"]*)"|' + "'([^']*)'" + '|([^\\s>]+))', 'i')); return m ? (m[1] ?? m[2] ?? m[3] ?? '').replace(/ /g, '').trim() : ''; };
+            const external = (u) => /^(?:[a-z][a-z0-9+.-]*:)?\/\//i.test(u) || /^[a-z][a-z0-9+.-]*:/i.test(u);
+            if (scripts.some(t => external(attrUrl(t.attrs, 'src')))) return null; // §73 external script
+            if (bases.some(t => external(attrUrl(t.attrs, 'href')))) return null; // §73 external base
+            let nextClose = -2; const lower = htmlDecoded.toLowerCase();
+            for (const t of scripts) { // inline script bodies get the JS gate, as in the builder
+              if (nextClose !== -1 && nextClose < t.end) nextClose = lower.indexOf('</script>', t.end);
+              const body = nextClose < 0 ? '' : htmlDecoded.slice(t.end + 1, nextClose);
+              if (body.trim() && forbiddenJs(body)) return null;
+            }
+          }
+          if (/\.(?:html?|svg)$/i.test(rel) && ((/\.svg$/i.test(rel) && /<script\b/i.test(htmlNorm)) || /[\s/]on[a-z]+\s*=/i.test(htmlNorm) || /(?:href|src|action)\s*=\s*['"]?\s*javascript:/i.test(htmlNorm) || (() => { const metas = scanTagAttrsBounded(htmlDecoded, 'meta'); return !metas || metas.some(t => /http-equiv\s*=\s*['\"]?refresh/i.test(t.attrs.replace(/ /g, ''))); })() || /<(?:iframe|form|object|embed)\b/i.test(htmlNorm) || (/\.svg$/i.test(rel) && /(?:href|xlink:href)\s*=\s*['"]?\s*(?:[a-z][a-z0-9+.-]*:)?\/\//i.test(htmlNorm)))) return null; // §80 inline handlers/javascript:/refresh/frame/form + scripted SVG refused (CSP meta is not the only gate)
           if ((rel === 'index.html' || rel === 'credits.html') && !js.includes("http-equiv=\"Content-Security-Policy\" content=\"default-src 'self'; script-src 'self' 'sha256-ysRZfogXlxawiIWfKBuUvk70uo71lbSjpW3k4AQhWl8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self' data:; connect-src 'self' blob:; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-src 'none'\"")) return null; // §80 CSP meta pinned (preview/Capacitor have no header CSP)
-          if (/\.css$/i.test(rel) && (/@import\b/i.test(js.replace(/\/\*[\s\S]*?\*\//g,'')) || /url\(\s*['"]?\s*(?:[a-z][a-z0-9+.-]*:)?\/\//i.test(js) || /url\(\s*['"]?\s*(?!data:)[a-z][a-z0-9+.-]*:/i.test(js))) return null; /* §81 external CSS */
-          if (/\.webmanifest$/i.test(rel)) { let m; try { m = JSON.parse(js); } catch { return null; } const urls=[m.start_url,m.scope,m.id,...(Array.isArray(m.icons)?m.icons.map(i=>i&&i.src):[])].filter(v=>typeof v==='string'); if (urls.some(u=>/^(?:[a-z][a-z0-9+.-]*:)?\/\//i.test(u.trim())||/^[a-z][a-z0-9+.-]*:/i.test(u.trim()))) return null; } /* §81 external manifest */
-          if (rel !== 'js/game.js' && rel !== 'js/features.js' && (js.includes('URLSearchParams') || /\bsearchParams\b/.test(js))) return null; // §66/§78
+          if (/\.css$/i.test(rel)) { const css = stripCssCommentsBounded(js); if (/@import\b/i.test(css) || /url\(\s*['"]?\s*(?:[a-z][a-z0-9+.-]*:)?\/\//i.test(css) || /url\(\s*['"]?\s*(?!data:)[a-z][a-z0-9+.-]*:/i.test(css)) return null; } /* §81/§84 external CSS, comment-stripped like the builder */
+          if (/\.webmanifest$/i.test(rel)) { let m; try { m = JSON.parse(js); } catch { return null; } const urls=[m.start_url,m.scope,m.id,...(Array.isArray(m.icons)?m.icons.map(i=>i&&i.src):[]),...(Array.isArray(m.screenshots)?m.screenshots.map(i=>i&&i.src):[])] /* §84 screenshots parity */.filter(v=>typeof v==='string'); if (urls.some(u=>/^(?:[a-z][a-z0-9+.-]*:)?\/\//i.test(u.trim())||/^[a-z][a-z0-9+.-]*:/i.test(u.trim()))) return null; } /* §81 external manifest */
+          if (isJs && rel !== 'js/game.js' && rel !== 'js/features.js' && (js.includes('URLSearchParams') || /\bsearchParams\b/.test(js))) return null; // §66/§78
           /* §78 parity with strip_qa: gate checks run on comment-stripped
              code; duplicate gate properties/constants and non-stripped
              gate values are refused (block comments satisfied §77). */

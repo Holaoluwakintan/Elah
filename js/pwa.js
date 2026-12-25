@@ -99,32 +99,42 @@
     if (installBtn) installBtn.textContent = 'GOT IT';
     showWhenSafe(installBanner);
   }
+  var installPrompting = false;
+  function snoozeInstall() {
+    try {
+      localStorage.setItem('elah-pwa-dismissed-at', String(Date.now()));
+      localStorage.removeItem('elah-pwa-dismissed');
+    } catch (e) { /* private mode */ }
+  }
   window.addEventListener('appinstalled', function () {
     deferredInstall = null;
+    installPrompting = false;
     cancelBanner(installBanner);
   });
   if (installBtn) installBtn.addEventListener('click', function () {
+    if (installPrompting) return; /* §84 extra clicks while the native prompt is pending do nothing */
     if (!deferredInstall) {
       // Guidance acknowledgement counts as dismissal (30-day rule),
       // so iOS players are not nagged every launch.
       cancelBanner(installBanner);
-      try {
-        localStorage.setItem('elah-pwa-dismissed-at', String(Date.now()));
-        localStorage.removeItem('elah-pwa-dismissed');
-      } catch (e) { /* private mode */ }
+      snoozeInstall();
       return;
     }
     var promptEvent = deferredInstall;
     deferredInstall = null;
+    installPrompting = true;
     var prompted;
-    try { prompted = promptEvent.prompt(); } catch (e) { cancelBanner(installBanner); return; } /* §82 failed prompt is not a dismissal: no 30-day timestamp */
-    if (prompted && prompted.catch) prompted.catch(function () { cancelBanner(installBanner); });
+    try { prompted = promptEvent.prompt(); } catch (e) { installPrompting = false; cancelBanner(installBanner); return; } /* §82 failed prompt is not a dismissal: no 30-day timestamp */
+    if (prompted && prompted.catch) prompted.catch(function () { installPrompting = false; cancelBanner(installBanner); });
     promptEvent.userChoice.then(function (choice) {
+      installPrompting = false;
       cancelBanner(installBanner);
       if (choice && choice.outcome === 'accepted') {
         document.dispatchEvent(new CustomEvent('elah:installed'));
+      } else if (choice && choice.outcome === 'dismissed') {
+        snoozeInstall(); /* §84 native dismissal snoozes like the banner dismiss button */
       }
-    }).catch(function () { cancelBanner(installBanner); });
+    }).catch(function () { installPrompting = false; cancelBanner(installBanner); });
   });
   if (dismissBtn) dismissBtn.addEventListener('click', function () {
     cancelBanner(installBanner);
