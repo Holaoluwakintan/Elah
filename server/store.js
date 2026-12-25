@@ -3,6 +3,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { isDeepStrictEqual } = require('util');
+const { cleanDisplayName } = require('./security'); // §94 restored names meet creation rules
 
 // Atomic JSON leaderboard store (Phase 7 foundation).
 //
@@ -74,7 +75,7 @@ class LeaderboardStore {
     data.scores = retainScores(data.scores.flatMap(s => {
       if (!s || typeof s !== 'object' || typeof s.id !== 'string' || !s.id || s.id.length > 64 ||
         /[\u0000-\u001f\u007f]/.test(s.id) ||
-        typeof s.name !== 'string' || !s.name || s.name.length > 40 ||
+        typeof s.name !== 'string' || (cleanDisplayName(s.name, null) !== s.name && !/^\p{L}$/u.test(s.name)) || // §94 Admin<bidi><script> restored verbatim; legacy single letter stays
         typeof s.hero !== 'string' || !/^[a-z]{1,24}$/.test(s.hero) ||
         !Number.isInteger(s.level) || s.level < 1 || s.level > 36 ||
         !Number.isInteger(s.kills) || s.kills < 0 || s.kills > 1000 ||

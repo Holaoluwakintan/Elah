@@ -75,13 +75,16 @@ function audit() {
   const workflowCode = workflow.split('\n').filter(l => !/^\s*#/.test(l)).join('\n');
   const ciCode = ci.split('\n').filter(l => !/^\s*#/.test(l)).join('\n'); // §91 stripped views for every check
   const gradleCode = gradle.split('\n').filter(l => !/^\s*\/\//.test(l)).join('\n');
+  const variablesCode = variables.split('\n').filter(l => !/^\s*\/\//.test(l)).join('\n'); // §94 commented SDK/version lines satisfied raw reads
+  const attr = (tag, name) => { const m = tag.match(new RegExp('android:' + name + '="([^"]*)"')); return m ? m[1] : null; }; // §94 attribute order must not matter
   const manifestCode = manifest.replace(/<!--[\s\S]*?-->/g, '');
   const add = (id, ok, detail, severity = ok ? 'pass' : 'blocker') => checks.push({ id, status: ok ? 'pass' : severity, detail });
 
   add('workflow-file', exists('.github/workflows/build-apk.yml'), 'Build Android APK workflow exists.');
-  add('workflow-trigger', /workflow_dispatch:/.test(workflowCode) && /branches: \[ main \]/.test(workflowCode) &&
-    !/pull_request_target\s*:|pull_request\s*:|schedule\s*:|release\s*:/.test(workflowCode),
-    'Manual dispatch + push to main only; no pull_request_target or other triggers.'); /* §89 presence regex gave false passes */
+  { const onBlock = (workflowCode.match(/^on:\n((?:[ \t]+.*\n?)+)/m) || [])[1] || '';
+    const triggers = [...onBlock.matchAll(/^ {2}([a-z_]+):/gm)].map(m => m[1]).sort();
+    add('workflow-trigger', JSON.stringify(triggers) === '["push","workflow_dispatch"]' && /branches: \[ main \]/.test(workflowCode),
+      'Manual dispatch + push to main only; trigger allowlist, no workflow_run or other triggers.'); } /* §89/§94 denylist missed workflow_run */
   add('workflow-permissions', /permissions:\s*\n\s+contents: read/.test(workflowCode) && !/:\s*write\b/.test(workflowCode) &&
     (workflowCode.match(/uses:\s*actions\/checkout@/g) || []).length > 0 &&
     (workflowCode.match(/uses:\s*actions\/checkout@/g) || []).length ===
@@ -89,8 +92,9 @@ function audit() {
     !/persist-credentials:\s*true/.test(workflowCode), /* §91 every checkout, not just one */
     'Least-privilege contents: read; no write permission or persisted checkout credentials.');
   add('java-node-android', /setup-java@v4/.test(workflowCode) && /java-version: '21'/.test(workflowCode) &&
-    /setup-android@v3/.test(workflowCode) && /setup-node@v4/.test(workflowCode),
-    'Java 21, Android SDK and Node setup steps present.');
+    /setup-android@v3/.test(workflowCode) && /setup-node@v4/.test(workflowCode) &&
+    !/^\s*(?:if:\s*false|continue-on-error:\s*true)\s*$/m.test(workflowCode), // §94 disabled setup/upload step went green with no APK
+    'Java 21, Android SDK and Node setup steps present and no step is disabled or continue-on-error.');
   { const at = (re) => { const m = re.exec(workflowCode); return m ? m.index : -1; };
     const iCi = at(/^\s*run:\s*npm ci\s*$/m), iTest = at(/^\s*run:\s*npm test\s*$/m),
       iBundle = at(/^\s*run:\s*npm run build:mobile\s*$/m), iGradle = at(/\.\/gradlew assembleDebug bundleRelease/);
@@ -107,18 +111,18 @@ function audit() {
     'APK/AAB artifact paths are explicit and missing files fail the job.');
   add('ci-bundle-gate', /build_web\.js --check/.test(ciCode) && /dist-web\/realism\.html/.test(ciCode),
     'Main CI verifies reproducible public bundle and realism exclusion.');
-  add('sdk-levels', /minSdkVersion = 24/.test(variables) && /compileSdkVersion = 36/.test(variables) && /targetSdkVersion = 36/.test(variables),
+  add('sdk-levels', /minSdkVersion = 24/.test(variablesCode) && /compileSdkVersion = 36/.test(variablesCode) && /targetSdkVersion = 36/.test(variablesCode) && !/minSdkVersion = (?!24\b)\d+/.test(variablesCode),
     'minSdk 24, compile/target SDK 36.');
-  add('version-sync', gradle.includes(`versionName "${pkg.version}"`), `Android versionName matches package.json ${pkg.version}.`);
-  { const vc = Number((gradle.match(/versionCode\s+(\d+)/) || [])[1] || 0);
+  add('version-sync', gradleCode.includes(`versionName "${pkg.version}"`) && ![...gradleCode.matchAll(/versionName "([^"]+)"/g)].some(m => m[1] !== pkg.version), `Android versionName matches package.json ${pkg.version}.`);
+  { const vc = Number((gradleCode.match(/versionCode\s+(\d+)/) || [])[1] || 0);
     add('version-code', vc > 1,
       vc > 1 ? `versionCode is ${vc}; bump before every Play upload.` : 'versionCode is still 1; bump before every Play upload. This is expected before first submission, not a CI blocker.', 'warning'); } /* §87 computed, not hardcoded */
-  { const consistent = cap.appId === 'com.blossom.elahwarrior' && cap.webDir === 'www' && cap.appName === 'Elah Warrior' && !(cap.server && cap.server.hostname) && /applicationId "com\.blossom\.elahwarrior"/.test(gradle) && /namespace\s*=\s*"com\.blossom\.elahwarrior"/.test(gradle); /* §90 webDir/appName/hostname/namespace identity */ /* §88 evaluate consistency; warning only for delight confirmation */
+  { const consistent = cap.appId === 'com.blossom.elahwarrior' && cap.webDir === 'www' && cap.appName === 'Elah Warrior' && !(cap.server && cap.server.hostname) && /applicationId "com\.blossom\.elahwarrior"/.test(gradleCode) && /namespace\s*=\s*"com\.blossom\.elahwarrior"/.test(gradleCode); /* §90 webDir/appName/hostname/namespace identity */ /* §88 evaluate consistency; warning only for delight confirmation */
     add('package-id', false, consistent
       ? 'Package id is consistent, but delight must confirm it before first Play publication because it becomes permanent.'
       : 'Package id diverges between capacitor.config.json and Gradle applicationId; fix before building.', consistent ? 'warning' : 'blocker'); }
-  { const hasSigning = /signingConfig|storeFile|keyAlias/.test(gradle);
-    const hardcodedSecret = /(?:storePassword|keyPassword)\s*(?:=|\s)\s*['"][^'"]+['"]/.test(gradle);
+  { const hasSigning = /signingConfig|storeFile|keyAlias/.test(gradleCode);
+    const hardcodedSecret = /(?:storePassword|keyPassword)\s*(?:=|\s)\s*['"][^'"]+['"]/.test(gradleCode);
     add('signing-absent', hasSigning && !hardcodedSecret,
       hardcodedSecret ? 'Hardcoded signing password in gradle: remove it; secrets stay out of repo.'
         : hasSigning ? 'Signing config present in gradle (keystore itself must stay out of repo).' : 'No signing config/keystore in repo. CI can only produce debug APK + unsigned AAB until delight provides signing through a secure route.',
@@ -130,12 +134,16 @@ function audit() {
     add('android-hardening', /allowBackup="false"/.test(manifestCode) && !/allowBackup="true"/.test(manifestCode) && /usesCleartextTraffic="false"/.test(manifestCode) && netOk &&
       cap.server.cleartext === false && !cap.server.url && !(cap.server.allowNavigation || []).length &&
       cap.android.allowMixedContent === false && cap.android.webContentsDebuggingEnabled === false &&
-      /<activity[\s\S]*?android:name="\.MainActivity"[\s\S]*?android:screenOrientation="sensorLandscape"[\s\S]*?android:exported="true"/.test(manifestCode) && /* §90 launcher activity identity */
-      JSON.stringify([...manifestCode.matchAll(/<(?:activity|activity-alias|service|receiver|provider)\b[^>]*?android:name="([^"]+)"[^>]*?android:exported="true"/g)].map(m => m[1])) === '[".MainActivity"]' && /* §91 exact exported set */
+      [...manifestCode.matchAll(/<activity\b[^>]*>/g)].some(m => attr(m[0], 'name') === '.MainActivity' && attr(m[0], 'screenOrientation') === 'sensorLandscape' && attr(m[0], 'exported') === 'true') && /* §90/§94 launcher identity, any attribute order */
+      JSON.stringify([...manifestCode.matchAll(/<(?:activity|activity-alias|service|receiver|provider)\b[^>]*>/g)].filter(m => attr(m[0], 'exported') === 'true').map(m => attr(m[0], 'name'))) === '[".MainActivity"]' && /* §91/§94 exact exported set, any attribute order */
+      !/android:(?:debuggable|testOnly)="true"/.test(manifestCode) &&
+      /android:networkSecurityConfig="@xml\/network_security_config"/.test(manifestCode) &&
+      !/setWebContentsDebuggingEnabled\s*\(\s*true\s*\)/.test(read('android/app/src/main/java/com/blossom/elahwarrior/MainActivity.java')) &&
+      /-keep class com\.getcapacitor\.\*\*/.test(read('android/app/proguard-rules.pro')) && /* §94 native debugging, manifest flags, config target, Capacitor keep rule */
       (() => { const rel = (gradleCode.match(/release\s*\{([^}]*)\}/) || [])[1] || '';
         return /minifyEnabled\s+true/.test(rel) && !/debuggable\s+true/.test(rel); })(), /* §91 release not debuggable, minified */
       'Backup/cleartext/mixed-content/WebView debugging are off; only MainActivity exported; release minified and not debuggable; no remote Capacitor server.'); } /* §89 content, not presence */
-  add('permissions-minimal', JSON.stringify([...manifestCode.matchAll(/<uses-permission\s+android:name="([^"]+)"/g)].map(m => m[1]).sort()) ===
+  add('permissions-minimal', JSON.stringify([...manifestCode.matchAll(/<uses-permission\b[^>]*>/g)].map(m => attr(m[0], 'name')).sort()) ===
     JSON.stringify(['android.permission.INTERNET', 'android.permission.VIBRATE']), /* §90 exact permission set, comments stripped */
     'Only INTERNET and VIBRATE Android permissions.');
   add('mobile-bundle-exclusions', /assets\/realism-low\//.test(read('scripts/bundle_exclusions.js')) &&

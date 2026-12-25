@@ -2877,3 +2877,24 @@ code, not a public-online launch.
   hidden/disabled; nothing merged, deployed, signed, submitted,
   spent on, contacted about or enabled publicly. Evidence
   bot/headless/synthetic only; not premium, 10/10 or launch-ready.
+- §94 audit (2026-12-25, delight chose to keep audits going):
+  endless summary Back/Escape/gamepad B exit to the main menu and
+  MAIN MENU resets phase/run without rolling back banked spoils;
+  recorded music honours Save-Data/2g and retries transient track
+  failures after a minute or on reconnect; SW range responses slice
+  the cached blob and skip the background full-track fetch on
+  Save-Data/2g. Builders/server refuse expression-position
+  location/document aliases, aliased navigation-entry name, and
+  precache alias/spread-add outside shipped literal read uses, with
+  server parity including realism-gate and the six realism vendor
+  modules. Moderation blocks five-plus-chunk split evasion, treats
+  unmute of a never-muted name at capacity as a no-op, bounds
+  restored future dates, strips bidi/control characters from audit
+  detail and flag notes, and requires restored leaderboard names to
+  meet creation rules. Android audit mutation false passes closed:
+  attribute-order-insensitive manifest parsing, comment-stripped
+  gradle/variables, trigger allowlist, disabled steps anywhere,
+  debuggable/testOnly, network config target, MainActivity WebView
+  debugging and ProGuard keep rule. Dictionary 799 keys (Yorùbá
+  draft, native review pending). Ceilings measured +100 bytes,
+  code only.

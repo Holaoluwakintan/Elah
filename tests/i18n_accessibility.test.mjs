@@ -1243,8 +1243,8 @@ test('§93 focus occlusion, boot read-failure notices, level/defeat/delete focus
   // Defeat/victory Back, Escape and pad B exit to the main menu;
   // choice panels remain swallowed (no close mapping for them).
   assert.match(game, /function goMainMenu\(fromWin = false\)/);
-  assert.ok((game.match(/goMainMenu\(top\.id === 'win'\)/g) || []).length >= 2, 'Escape and popstate wired');
-  assert.match(game, /goMainMenu\(root\.id === 'win'\)/, 'gamepad B wired');
+  assert.ok((game.match(/goMainMenu\(top\.id !== 'lose'\)/g) || []).length >= 2, 'Escape and popstate wired (§94 horde-over too)');
+  assert.match(game, /goMainMenu\(root\.id !== 'lose'\)/, 'gamepad B wired');
   assert.doesNotMatch(game, /'covenant-screen': '[^']+'/, 'choice panels stay swallowed');
   // Preserved-save deletion focuses same-index DELETE, else summary.
   assert.match(game, /deleteBtns\[deletedIndex\]/);

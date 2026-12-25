@@ -203,9 +203,9 @@ const isPinned = url => [...PRECACHE, ...PRECACHE_OPTIONAL]
 // and a cached full 200 must be sliced into a proper 206 (Safari seeking).
 async function rangeResponse(cached, rangeHeader) {
   const m = /^bytes=(\d*)-(\d*)$/.exec(rangeHeader || '');
-  if (!m || (!m[1] && !m[2]) || !cached || typeof cached.arrayBuffer !== 'function') return null;
-  const buf = await cached.arrayBuffer();
-  const size = buf.byteLength;
+  if (!m || (!m[1] && !m[2]) || !cached || typeof cached.blob !== 'function') return null;
+  const blob = await cached.blob(); // §94 blob slice, not a full-track arrayBuffer copy per range request
+  const size = blob.size;
   let start = m[1] ? parseInt(m[1], 10) : Math.max(0, size - parseInt(m[2], 10));
   let end = m[1] && m[2] ? Math.min(parseInt(m[2], 10), size - 1) : size - 1;
   if (start > end || start >= size) {
@@ -215,7 +215,7 @@ async function rangeResponse(cached, rangeHeader) {
   headers.set('Content-Range', `bytes ${start}-${end}/${size}`);
   headers.set('Accept-Ranges', 'bytes');
   headers.set('Content-Length', String(end - start + 1));
-  return new Response(buf.slice(start, end + 1), { status: 206, headers });
+  return new Response(blob.slice(start, end + 1), { status: 206, headers });
 }
 const runtimeFetchInFlight = new Map(); // §88 one background full-file fetch per canonical URL
 self.addEventListener('fetch', e => {
@@ -274,7 +274,7 @@ self.addEventListener('fetch', e => {
         if (fg.status === 200 || (m && +m[1] === 0 && +m[2] === +m[3] - 1)) {
           const body = fg.clone ? fg.clone() : fg;
           e.waitUntil((async () => { try { const blob = await body.blob(); await cache.put(key, new Response(blob, { status: 200, headers: { 'Content-Type': (fg.headers.get && fg.headers.get('content-type')) || 'application/octet-stream' } })); await trimRuntimeCache(cache); } catch (err) {} })());
-        } else {
+        } else if (!(self.navigator && self.navigator.connection && (self.navigator.connection.saveData || /^(?:slow-)?2g$/.test(self.navigator.connection.effectiveType || '')))) { // §94 no background full-track download on Save-Data/2g
           let bg = runtimeFetchInFlight.get(key);
           if (!bg) {
             bg = fetch(key).then(async res => {

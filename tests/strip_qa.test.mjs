@@ -331,6 +331,26 @@ test('§92 two-step alias, import.meta, hash/nav gate probes refused; whitespace
   assert.ok(Date.now() - t0 < 2000, 'crafted whitespace scan stays fast');
   const { precacheLists } = swCache;
   const t1 = Date.now();
-  assert.throws(() => precacheLists('const PRECACHE = ['.repeat(8000)), /not found/);
+  assert.throws(() => precacheLists('const PRECACHE = ['.repeat(8000)), /PRECACHE/); // §94 alias scan refuses first, still fast
   assert.ok(Date.now() - t1 < 2000, 'crafted precache scan stays fast');
+});
+
+test('§94 expression-position alias and precache alias/spread refused', () => {
+  for (const src of [
+    'const L = true && location; const q = L.search;',
+    'const [L] = [location]; const q = L.search;',
+    'const L = 1 ? location : null;',
+    'const L = location || null;',
+    'const [d] = [document]; if (d.URL) enable();',
+    "const e = performance.getEntriesByType('navigation'); if (e[0].name) enable();",
+  ]) assert.throws(() => stripQa.assertNoQa('js/other.js', src), /forbidden/, src);
+  stripQa.assertNoQa('js/other.js', 'location.reload(); const o = { location: 1 }; announce(o.location);');
+  const { precacheLists } = swCache;
+  const base = "const PRECACHE = ['./index.html'];\nconst PRECACHE_OPTIONAL = [];\nObject.freeze(PRECACHE); Object.freeze(PRECACHE_OPTIONAL);\ncache.addAll(PRECACHE.map(p => p)); const pinned = [...PRECACHE, ...PRECACHE_OPTIONAL]; for (const path of PRECACHE) use(path);";
+  assert.deepEqual(precacheLists(base).critical, ['index.html']);
+  for (const mut of [
+    base.replace('Object.freeze', "const P = true && PRECACHE; P.push('./js/net.js'); Object.freeze"),
+    base.replace('cache.addAll(PRECACHE.map', "cache.addAll([...PRECACHE, './js/net.js'].map"),
+    base.replace('Object.freeze', "PRECACHE.push('./js/net.js'); Object.freeze"),
+  ]) assert.throws(() => precacheLists(mut), /PRECACHE/, mut);
 });

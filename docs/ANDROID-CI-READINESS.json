@@ -16,7 +16,7 @@
     {
       "id": "workflow-trigger",
       "status": "pass",
-      "detail": "Manual dispatch + push to main only; no pull_request_target or other triggers."
+      "detail": "Manual dispatch + push to main only; trigger allowlist, no workflow_run or other triggers."
     },
     {
       "id": "workflow-permissions",
@@ -26,7 +26,7 @@
     {
       "id": "java-node-android",
       "status": "pass",
-      "detail": "Java 21, Android SDK and Node setup steps present."
+      "detail": "Java 21, Android SDK and Node setup steps present and no step is disabled or continue-on-error."
     },
     {
       "id": "install-test-bundle",

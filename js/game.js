@@ -2981,17 +2981,19 @@ function musicTick() {
   musicSchedule(cfg, st, c.currentTime + 0.3);
 }
 // ---- recorded score (CC0, see credits): one loop per level and one for the menu, streamed, cross-faded; the synth score is the fallback
-const TRACK = { el: null, g: null, cur: '', failed: {} };
+const TRACK = { el: null, g: null, cur: '', failed: {} }; // §94 failed values are timestamps: transient offline failure retries, never session-permanent
+addEventListener('online', () => { for (const k of Object.keys(TRACK.failed)) TRACK.failed[k] = 0; });
 function trackTick() {
   if (Q.has('nosong')) return false;
   const MUSIC_BY_RUN = { 1:'l1', 2:'l2', 3:'l3', 4:'l4', 5:'l5', 6:'l6', 7:'l1', 8:'l2', 9:'l4', 10:'l3', 11:'l6', 12:'l5', 13:'l3', 14:'l5', 15:'l3', 16:'l1', 17:'l2', 18:'l6', 19:'l4', 20:'l2', 21:'l1', 22:'l6', 23:'l2', 24:'l5', 25:'l4', 26:'l6', 27:'l1', 28:'l3', 29:'l5', 30:'l2', 31:'l4', 32:'l5', 33:'l2', 34:'l6', 35:'l3', 36:'l6' }; const c = AU.ctx, want = (G.phase === 'title' || G.phase === 'loading') ? 'menu' : (MUSIC_BY_RUN[LEVEL] || 'l1');
   if (!AU.on || !(SETTINGS.music > 0)) { if (TRACK.el && !TRACK.el.paused) TRACK.el.pause(); return false; } // §91 muted players must not stream/download tracks
-  if (TRACK.failed[want]) { if (TRACK.g) TRACK.g.gain.setTargetAtTime(0, c.currentTime, 0.3); MUSIC.bus.gain.setTargetAtTime(AU.on ? 0.58 : 0, c.currentTime, 0.4); return false; }
+  const conn = navigator.connection; if (conn && (conn.saveData || /^(?:slow-)?2g$/.test(conn.effectiveType || ''))) { if (TRACK.el && !TRACK.el.paused) TRACK.el.pause(); return false; } // §94 Save-Data/2g: synth score, no recorded-track download on metered data
+  if (TRACK.failed[want] !== undefined) { if (Date.now() - TRACK.failed[want] < 60000) { if (TRACK.g) TRACK.g.gain.setTargetAtTime(0, c.currentTime, 0.3); MUSIC.bus.gain.setTargetAtTime(AU.on ? 0.58 : 0, c.currentTime, 0.4); return false; } delete TRACK.failed[want]; if (TRACK.cur === want) TRACK.cur = ''; } // §94 retry after a minute or on reconnect
   if (TRACK.cur !== want) {
     if (TRACK.el) { const oel = TRACK.el, og = TRACK.g; oel.dataset.dead = '1'; og.gain.setTargetAtTime(0, c.currentTime, 0.45); setTimeout(() => { try { oel.pause(); oel.removeAttribute('src'); oel.load(); } catch (e) { } }, 2500); }
     const el = new Audio(); el.loop = true; el.preload = 'metadata'; el.crossOrigin = 'anonymous'; el.src = 'audio/music_' + want + '.mp3';
-    const g = c.createGain(); g.gain.value = 0; try { c.createMediaElementSource(el).connect(g); g.connect(AU.musicOut); } catch (e) { TRACK.failed[want] = true; return false; }
-    el.addEventListener('error', () => { if (el.dataset.dead) return; TRACK.failed[want] = true; LOG('track_fail', { want }); });
+    const g = c.createGain(); g.gain.value = 0; try { c.createMediaElementSource(el).connect(g); g.connect(AU.musicOut); } catch (e) { TRACK.failed[want] = Date.now(); return false; }
+    el.addEventListener('error', () => { if (el.dataset.dead) return; TRACK.failed[want] = Date.now(); LOG('track_fail', { want }); });
     el.play().catch(() => { });
     Object.assign(TRACK, { el, g, cur: want }); LOG('track', { want });
   }
@@ -3549,7 +3551,7 @@ function pollGamepad(dt = 1 / 60) {
       if (!_graphicsLost && G.skipStory && !portraitCoverMq.matches) { G.skipStory(); return; } // §79 portrait-covered story cannot be skipped unseen
       const banner = document.activeElement?.closest?.('.pwa-banner:not(.hidden)');
       if (banner && items.includes(document.activeElement)) { banner.querySelector('[id$="-dismiss-btn"]')?.click(); return; } // §73 B dismisses the banner, not the screen behind it
-      if (root.id === 'lose' || root.id === 'win') { goMainMenu(root.id === 'win'); return; } // §93 pad B exits defeat/victory to menu
+      if (root.id === 'lose' || root.id === 'win' || root.id === 'horde-over-screen') { goMainMenu(root.id !== 'lose'); renderGrowthSummary(); return; } // §93/§94 pad B exits result screens to menu; endless spoils already banked, no economy rollback
       const back = { settings: (typeof settingsSetup !== 'undefined' && settingsSetup) ? null : 'set-done', 'feats-modal': 'feats-close', 'liveops-modal': 'lo-close', paused: 'btn-resume', title: 'btn-back', 'confirm-dialog': 'confirm-cancel', card: null, 'lb-modal': 'lb-close', 'mp-modal': 'mp-btn-close' }[root.id];
       if (back && $(back)) $(back).click();
     }
@@ -3880,7 +3882,7 @@ document.addEventListener('keydown', (e) => {
     // close action, otherwise swallow it — never stack pause over a
     // blessing/covenant/card choice, never close two layers at once.
     e.preventDefault(); e.stopPropagation();
-    if (top.id === 'lose' || top.id === 'win') { goMainMenu(top.id === 'win'); return; } // §93 defeat/victory Escape exits to menu; choice panels below stay swallowed
+    if (top.id === 'lose' || top.id === 'win' || top.id === 'horde-over-screen') { goMainMenu(top.id !== 'lose'); renderGrowthSummary(); return; } // §93/§94 result-screen Escape exits to menu; choice panels below stay swallowed
     const close = { settings: (typeof settingsSetup !== 'undefined' && settingsSetup) ? null : 'set-done', 'feats-modal': 'feats-close', 'liveops-modal': 'lo-close', paused: 'btn-resume', 'lb-modal': 'lb-close', 'mp-modal': 'mp-btn-close', 'confirm-dialog': 'confirm-cancel' }[top.id];
     if (close && $(close)) $(close).click();
   }
@@ -8301,7 +8303,7 @@ if($('ho-btn-share'))$('ho-btn-share').onclick=()=>shareRecordCard().catch(()=>t
 if($('ho-btn-clip'))$('ho-btn-clip').onclick=()=>recordClip();
 if($('ho-btn-copy'))$('ho-btn-copy').onclick=copyChallenge;
 if($('ho-btn-adullam'))$('ho-btn-adullam').onclick=()=>{requestPlayDisplay();show('horde-over-screen',false);enterAdullam(false);};
-if($('ho-btn-menu'))$('ho-btn-menu').onclick=()=>{show('horde-over-screen',false);renderMenu();renderGrowthSummary();show('menu');};
+if($('ho-btn-menu'))$('ho-btn-menu').onclick=()=>{goMainMenu(true);renderGrowthSummary();}; // §94 reset phase/run like campaign results; spoils banked in finishEndless
 
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 // PILLAR 5: LIVE-OPS & RELIC WAR BONDS ("CHRONICLES OF THE COVENANT")
@@ -8802,7 +8804,7 @@ if (backSentinelEnabled()) {
     if (!inGame) { const t=$('title'); if (t && t.classList.contains('show')) { armBackSentinel(); $('btn-back')?.click(); } return; } // §67 level-select Back returns to menu; main menu exits
     armBackSentinel();
     if (top) {
-      if (top.id === 'lose' || top.id === 'win') { goMainMenu(top.id === 'win'); return; } // §93 Back exits defeat/victory to menu, not a dead end
+      if (top.id === 'lose' || top.id === 'win' || top.id === 'horde-over-screen') { goMainMenu(top.id !== 'lose'); renderGrowthSummary(); return; } // §93/§94 Back exits result screens to menu, not a dead end
       const close = { settings: (typeof settingsSetup !== 'undefined' && settingsSetup) ? null : 'set-done', 'feats-modal': 'feats-close', 'liveops-modal': 'lo-close', paused: 'btn-resume', 'lb-modal': 'lb-close', 'mp-modal': 'mp-btn-close', 'confirm-dialog': 'confirm-cancel' }[top.id];
       if (close && $(close)) { $(close).click(); return; }
       if (top.id !== 'paused') return; // choice panels: swallow Back, never stack pause

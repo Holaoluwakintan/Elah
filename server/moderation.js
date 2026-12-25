@@ -129,7 +129,7 @@ function containsBlockedTerm(value) {
   const chunks = new Set();
   for (let i = 0; i < tokens.length; i++) {
     let acc = '';
-    for (let j = i; j < Math.min(tokens.length, i + 4); j++) {
+    for (let j = i; j < Math.min(tokens.length, i + 8); j++) { // §94 five-plus chunk split (ki ll yo ur se lf) evaded the 4-token window; 16-char bound unchanged
       acc += tokens[j];
       if (acc.length > 16) break;
       if (j > i) chunks.add(acc);
@@ -388,7 +388,7 @@ function trimScoreFlags(flags, cap = MAX_SCORE_FLAGS, now = Date.now()) {
   const entries = Object.entries(flags)
     .filter(([id, f]) => id.length >= 1 && id.length <= 64 && !/[\u0000-\u001f\u007f]/.test(id) &&
       f && typeof f === 'object' && Number.isFinite(f.flaggedAt) && f.flaggedAt <= now + 5 * 60 * 1000) /* §89 future flags must not evict every new flag */
-    .map(([id, f]) => [id, { flaggedAt: f.flaggedAt, note: stripSpoof(f.note).slice(0, 240) }])
+    .map(([id, f]) => [id, { flaggedAt: f.flaggedAt, note: stripSpoof(f.note).replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, 240) }]) // §94 controls too
     .sort((a, b) => a[1].flaggedAt - b[1].flaggedAt);
   return Object.fromEntries(entries.slice(-cap)); // fromEntries keeps __proto__ an own key
 }
@@ -416,7 +416,7 @@ function _validIntent(a) {
   return a && typeof a.id === 'string' && a.id.length >= 1 && a.id.length <= 64 &&
     (a.action === 'hide_score' || a.action === 'restore_score') &&
     typeof a.scoreId === 'string' && a.scoreId.length >= 1 && a.scoreId.length <= 64 &&
-    typeof a.hidden === 'boolean' && a.hidden === (a.action === 'hide_score') && Number.isFinite(a.at) && // §67
+    typeof a.hidden === 'boolean' && a.hidden === (a.action === 'hide_score') && Number.isFinite(a.at) && a.at <= Date.now() + 5 * 60 * 1000 && // §67; §94 future intent idempotency pruned instantly, replay could re-apply
     (a.fingerprint === undefined || a.fingerprint === '' || /^[a-f0-9]{64}$/.test(a.fingerprint || '')) &&
     (a.idempotencyKeyHash === undefined || a.idempotencyKeyHash === '' || /^[a-f0-9]{64}$/.test(a.idempotencyKeyHash || ''));
 }
@@ -433,7 +433,8 @@ const _boundedField = (v, max) => (typeof v === 'string' ? stripSpoof(v).replace
 const _hashOrEmpty = v => (typeof v === 'string' && /^[a-f0-9]{64}$/.test(v) ? v : '');
 function _normalizeReport(r) {
   if (!r || typeof r.id !== 'string' || !r.id || r.id.length > 64 ||
-      !['open', 'resolved', 'dismissed'].includes(r.status) || !Number.isFinite(r.at)) return null;
+      !['open', 'resolved', 'dismissed'].includes(r.status) || !Number.isFinite(r.at) ||
+      r.at > Date.now() + 5 * 60 * 1000) return null; // §94 future report must not pin the queue head
   return { id: r.id, status: r.status, roomCode: _boundedField(r.roomCode, 16),
     reporterId: _boundedField(r.reporterId, 64), reporterName: _boundedField(r.reporterName, 40),
     reporterSessionHash: _hashOrEmpty(r.reporterSessionHash),
@@ -469,10 +470,10 @@ function _normalizeAction(a, now = Date.now()) {
     expiresAt: minutes > 0 ? a.at + minutes * 60000 : null }; // §67 derive expiry, restored value cannot extend
 }
 function _normalizeAudit(a) {
-  if (!a || typeof a.action !== 'string' || !Number.isFinite(a.at)) return null;
+  if (!a || typeof a.action !== 'string' || !Number.isFinite(a.at) || a.at > Date.now() + 5 * 60 * 1000) return null; // §94
   return { id: typeof a.id === 'string' ? a.id.slice(0, 64) : '',
     action: a.action.slice(0, 40), actor: stripSpoof(a.actor).slice(0, 40) || 'local-admin',
-    detail: String(a.detail || '').replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, 160),
+    detail: stripSpoof(a.detail).replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, 160), // §94 bidi controls in detail too
     note: stripSpoof(a.note).replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, 240), at: a.at };
 }
 function _activeSanctionState(actions, at) {
@@ -892,6 +893,17 @@ class ModerationStore {
       at,
       expiresAt: entryMinutes > 0 ? at + entryMinutes * 60000 : null,
     };
+    if (this.data.actions.length >= MAX_ACTIONS) { // §94 desired state already holds: audited no-op, not a capacity refusal loop
+      const kind = action.replace(/^un/, ''), isUn = action.startsWith('un');
+      const channels = [entry.targetNameKey && ['n', entry.targetNameKey], entry.targetSessionHash && ['h', entry.targetSessionHash]].filter(Boolean);
+      const covered = ([ch, key]) => this.data.actions.some(a => a.action === kind &&
+        (ch === 'n' ? a.targetNameKey === key : a.targetSessionHash === key) &&
+        (!a.expiresAt || a.expiresAt > at) &&
+        (isUn || (!entry.expiresAt ? !a.expiresAt : a.expiresAt >= entry.expiresAt)) &&
+        !this.data.actions.some(u => u.action === 'un' + kind && u.at >= a.at &&
+          (ch === 'n' ? u.targetNameKey === key : u.targetSessionHash === key)));
+      if (isUn && channels.length && channels.every(c => !covered(c))) return entry; // duplicate sanction keeps §89 refusal
+    }
     const candidate = [...this.data.actions, entry];
     const trimmed = trimActions(candidate, MAX_ACTIONS, at);
     if (!trimmed.some(a => a.id === entry.id)) { /* §89 duplicate at capacity: never audit a discarded sanction as new */

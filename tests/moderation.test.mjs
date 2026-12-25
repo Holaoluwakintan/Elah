@@ -1245,3 +1245,20 @@ test('§93 trim pair sanction covered per-channel frees capacity', () => {
     assert.ok(store.data.actions.some(a => a.id === 'cover-name') && store.data.actions.some(a => a.id === 'cover-hash'), 'covers kept');
   }
 });
+
+test('§94 five-chunk split evasion, capacity no-op, restored future records', () => {
+  assert.equal(containsBlockedTerm('ki ll yo ur se lf'), true);
+  assert.equal(containsBlockedTerm('stand firm, brother'), false);
+  const now = Date.now();
+  const store = new ModerationStore(fs.mkdtempSync(path.join(os.tmpdir(), 'elah-mod94-cap-')));
+  store.data.actions = Array.from({ length: MAX_ACTIONS }, (_, i) => ({
+    id: 'u' + i, action: 'mute', targetName: 'User' + i, targetNameKey: 'user' + i,
+    targetSessionHash: '', minutes: 0, note: '', actor: 'mod', at: now - 10000, expiresAt: null,
+  }));
+  // Unmute of a never-muted name is a no-op at capacity, not a 503
+  // refusal loop; duplicate sanction keeps the §89 refusal.
+  assert.ok(store._applyAction({ action: 'unmute', targetName: 'NeverMuted', minutes: 0, at: now }).id);
+  assert.equal(store.data.actions.length, MAX_ACTIONS);
+  assert.throws(() => store._applyAction({ action: 'mute', targetName: 'BrandNew', minutes: 0, at: now }),
+    e => e.code === 'MODERATION_CAPACITY');
+});

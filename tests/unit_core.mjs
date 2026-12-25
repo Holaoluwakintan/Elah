@@ -1875,7 +1875,7 @@ test('§89 escape buffering, slam telegraph, boss badge, win upgrades, save/sett
   assert.ok(JSON.stringify(normalizeSettings(futureMany, {})).length < 200000, 'future unknown aggregate capped');
   assert.equal(normalizeSettings({ _v: 2, modestFuture: 'ok' }, {}).modestFuture, 'ok');
   const auditSrc = fs.readFileSync(new URL('../scripts/audit_android_ci.js', import.meta.url), 'utf8');
-  assert.match(auditSrc, /pull_request_target/);
+  assert.match(auditSrc, /trigger allowlist/); // §94
   assert.match(auditSrc, /maxOutputLength/);
   assert.match(auditSrc, /dimen\|bool\|integer\|array\|plurals\|font/);
   assert.match(auditSrc, /hardcodedSecret/);
@@ -1982,4 +1982,18 @@ test('§92 execution win guard, comment-swallowed code, durable shares, relic sk
   assert.match(game, /const elahDataRemains=/);
   assert.match(game, /if\(elahDataRemains\(\)\)\{_erasing=false/);
   assert.match(game, /settings\.eraseFailed/);
+});
+
+test('§94 endless summary exits and recorded-track retry/save-data', async () => {
+  const fs = await import('node:fs');
+  const game = fs.readFileSync(new URL('../js/game.js', import.meta.url), 'utf8');
+  // Escape, gamepad B and Back all treat horde-over like win/lose, and
+  // MAIN MENU resets phase through goMainMenu without economy rollback.
+  assert.equal((game.match(/horde-over-screen'\) \{ goMainMenu\(/g) || []).length, 3);
+  assert.ok(game.includes("$('ho-btn-menu').onclick=()=>{goMainMenu(true);renderGrowthSummary();}"));
+  assert.match(game, /TRACK\.failed\[want\] = Date\.now\(\)/);
+  assert.match(game, /conn\.saveData/);
+  const sw = fs.readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
+  assert.match(sw, /blob\.slice\(start, end \+ 1\)/);
+  assert.match(sw, /connection\.saveData/);
 });

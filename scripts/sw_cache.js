@@ -14,6 +14,22 @@ function precacheLists(swSource) {
   if (/\bPRECACHE(?:_OPTIONAL)?\s*(?:\.\s*(?:push|pop|shift|unshift|splice|sort|reverse|fill|copyWithin)\b|\[[^\]]{0,64}\]\s*=(?!=)|\.\s*length\s*=(?!=))/.test(swSource) ||
       /\bObject\.assign\s*\(\s*PRECACHE(?:_OPTIONAL)?\b/.test(swSource))
     throw new Error('sw.js: PRECACHE lists must not be mutated after their literal definitions');
+  { // §94 alias/spread-add: const P=true&&PRECACHE;P.push(...) and
+    // [...PRECACHE,'./js/net.js'] precached outside the literal contract
+    // while builder and server accepted. Only the shipped read uses stay.
+    let rest = swSource.replace(/(^|\s)\/\/[^\n]*/gm, '$1'); // entry paths contain //
+    for (const name of ['PRECACHE', 'PRECACHE_OPTIONAL']) {
+      const marker = `const ${name} = [`;
+      const s = rest.indexOf(marker), e = s < 0 ? -1 : rest.indexOf('];', s + marker.length);
+      if (s >= 0 && e >= 0) rest = rest.slice(0, s) + rest.slice(e + 2);
+    }
+    rest = rest.replace(/Object\.freeze\(PRECACHE(?:_OPTIONAL)?\);?/g, '')
+      .replace(/\[\.\.\.PRECACHE, \.\.\.PRECACHE_OPTIONAL\]/g, '[]')
+      .replace(/\bPRECACHE(?:_OPTIONAL)?\.map\b/g, 'LIST.map')
+      .replace(/for \(const path of PRECACHE\)/g, 'for (const path of LIST)');
+    if (/\bPRECACHE(?:_OPTIONAL)?\b/.test(rest))
+      throw new Error('sw.js: PRECACHE lists may only be read through the shipped literal uses');
+  }
   const lists = { PRECACHE: [], PRECACHE_OPTIONAL: [] };
   for (const name of ['PRECACHE', 'PRECACHE_OPTIONAL']) {
     /* §92 linear marker scan: the lazy regex rescanned from every

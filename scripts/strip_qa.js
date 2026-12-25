@@ -80,8 +80,11 @@ const EXTRA_FORBIDDEN = [
   /getEntries(?:ByType)?\s*\([^)]{0,128}\)\s*(?:\[[^\]]{0,32}\]\s*)?\.\s*name\b/,
   /\blocation\s*\.\s*href\b/, // §91 bare href read outside exact shipped constructions
   /\blocation\s*\[\s*`[^`]*\$\{/, // §91 template member on location that did not fold
-  /(?:^|[=(:,;]|\breturn\s+|\bcase\s+)\s*(?:window\s*\.\s*|document\s*\.\s*|self\s*\.\s*|top\s*\.\s*|parent\s*\.\s*|globalThis\s*\.\s*)?location\s*(?=[;,)\]}])/, // §92 const L=location two-step alias (property names/cp.location stay allowed)
-  /(?:^|[=(:,;]|\breturn\s+|\bcase\s+)\s*document\s*(?=[;,)\]}])/, // §92 const d=document; d.URL alias
+  /(?:^|[=(:,;]|\breturn\s+|\bcase\s+)\s*(?:window\s*\.\s*|document\s*\.\s*|self\s*\.\s*|top\s*\.\s*|parent\s*\.\s*|globalThis\s*\.\s*)?location\s*(?=[;,)\]}]|\|\||&&|\?)/, // §92 const L=location two-step alias (property names/cp.location stay allowed)
+  /(?:^|[=(:,;]|\breturn\s+|\bcase\s+)\s*document\s*(?=[;,)\]}]|\|\||&&|\?)/, // §92 const d=document; d.URL alias
+  /(?:&&|\|\||\?\?|\?|\[)\s*(?:window\s*\.\s*|document\s*\.\s*|self\s*\.\s*|top\s*\.\s*|parent\s*\.\s*|globalThis\s*\.\s*)?location\s*(?=[;,)\]}?:]|&&|\|\|)/, // §94 expression-position alias: true&&location, 1?location:null, [location], location||null
+  /(?:&&|\|\||\?\?|\?|\[)\s*document\s*(?=[;,)\]}?:]|&&|\|\|)/, // §94 [document] / true&&document alias
+  /\b\w+\s*\[\s*\d+\s*\]\s*\.\s*name\b/, // §94 aliased navigation entry e[0].name is the full query URL
   /\bimport\s*\.\s*meta\b/, // §92 import.meta.url carries the query
   /\.(?:includes|indexOf|match|search)\s*\(\s*['"`]#?(?:bot|online|realism|dev|qaSpeed|qaRender|botMenu)\b/, // §92 gate-name probe on any alias (hash/nav/href); #coop= stays allowed
   /\.hash\s*===?\s*['"`]#(?:bot|online|realism|dev|qaSpeed|qaRender|botMenu)\b/, // §92 location.hash==='#bot'
