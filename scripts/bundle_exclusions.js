@@ -244,6 +244,36 @@ function copyPlannedFile(src, dest, expectedSize, rel) {
     } finally { fs.closeSync(out); }
   } finally { fs.closeSync(fd); }
 }
+// §80 strip/stamp/manifest writes must not follow a symlink swapped into
+// TMP after copying: open no-follow + nonblock, verify regular/single-link
+// on the fd, then truncate+write through that fd only.
+function readRegularFileSync(file, rel = file, maxBytes = 64 * 1024 * 1024) {
+  let fd;
+  try { fd = fs.openSync(file, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0) | (fs.constants.O_NONBLOCK || 0)); }
+  catch { throw new Error(`bundle temp file is not regular (refusing): ${rel}`); }
+  try {
+    const st = fs.fstatSync(fd);
+    if (!st.isFile() || st.nlink > 1 || st.size > maxBytes) throw new Error(`bundle temp file is not regular (refusing): ${rel}`);
+    const buf = Buffer.alloc(st.size); let done = 0;
+    while (done < st.size) { const n = fs.readSync(fd, buf, done, st.size - done, done); if (n <= 0) throw new Error(`bundle temp file shrank (refusing): ${rel}`); done += n; }
+    return buf;
+  } finally { fs.closeSync(fd); }
+}
+function writeRegularFileSync(file, data, rel = file, { create = false } = {}) {
+  const flags = fs.constants.O_WRONLY | (fs.constants.O_NOFOLLOW || 0) | (fs.constants.O_NONBLOCK || 0)
+    | (create ? fs.constants.O_CREAT | fs.constants.O_EXCL : 0);
+  let fd;
+  try { fd = fs.openSync(file, flags, 0o644); }
+  catch { throw new Error(`bundle temp file is not regular (refusing): ${rel}`); }
+  try {
+    const st = fs.fstatSync(fd);
+    if (!st.isFile() || st.nlink > 1) throw new Error(`bundle temp file is not regular (refusing): ${rel}`);
+    const buf = Buffer.isBuffer(data) ? data : Buffer.from(String(data));
+    fs.ftruncateSync(fd, 0);
+    let done = 0;
+    while (done < buf.length) done += fs.writeSync(fd, buf, done, buf.length - done, done);
+  } finally { fs.closeSync(fd); }
+}
 // Atomic output: build into a sibling temp dir, swap into place only on
 // success — a failed build never destroys the previous good bundle.
 function prepareTmpOut(out) {
@@ -436,7 +466,7 @@ function verifyBundleTree(out, manifest, { label = 'bundle', assertNoQa = null, 
   }
   if (assertNoQa) {
     for (const entry of manifest.files) {
-      if (!/\.(?:js|html?)$/i.test(entry.path)) continue; // §71 HTML too
+      if (!/\.(?:js|html?|svg)$/i.test(entry.path)) continue; // §71 HTML too; §80 SVG too
       const data = readFileBounded(path.join(out, ...entry.path.split('/')), entry.bytes);
       if (data === null) throw new Error(`hash mismatch: ${entry.path}`);
       assertNoQa(entry.path, data.toString('utf8'));
@@ -448,4 +478,4 @@ function verifyBundleTree(out, manifest, { label = 'bundle', assertNoQa = null, 
   return { total, files: manifest.files.length };
 }
 
-module.exports = { REALISM_EXCLUDE_PREFIXES, REALISM_ONLY_PREFIXES, ALWAYS_EXCLUDE_PREFIXES, EXCLUDE_FILES, ALLOWED_EXTENSIONS, REQUIRED_SHELL_FILES, excluded, forbiddenInBundle, unsafeBundlePath, planBundleSource, copyPlannedFile, validateBundleManifest, verifyBundleTree, prepareTmpOut, commitTmpOut, discardTmpOut, assertRegularTree };
+module.exports = { REALISM_EXCLUDE_PREFIXES, REALISM_ONLY_PREFIXES, ALWAYS_EXCLUDE_PREFIXES, EXCLUDE_FILES, ALLOWED_EXTENSIONS, REQUIRED_SHELL_FILES, excluded, forbiddenInBundle, unsafeBundlePath, planBundleSource, copyPlannedFile, validateBundleManifest, verifyBundleTree, prepareTmpOut, commitTmpOut, discardTmpOut, assertRegularTree, readRegularFileSync, writeRegularFileSync };

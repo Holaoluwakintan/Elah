@@ -1513,7 +1513,7 @@ test('§74 dummy training, iOS guidance, cross-tab panels, invite ack', () => {
   assert.ok(!game.includes('triggerPostureBreak(d); d.poise = d.maxPoise; d.vulnerable = false'),
     'posture break no longer self-cancels the same frame');
   assert.match(game, /function tryTrainingExecute\(\)/);
-  assert.match(game, /if \(G\.phase === 'adullam'\) return tryTrainingExecute\(\);/);
+  assert.match(game, /if \(G\.phase === 'adullam'\) return \(P\.state === 'idle' \|\| P\.state === 'move'\) && tryTrainingExecute\(\);/); // §80
   assert.match(game, /if \(d\.st >= 3\.6 && !d\.warned\)/);
   assert.match(game, /P\.st <= \(P\.parryWindow \|\| 0\.24\)/);
   assert.match(game, /never spend Spirit on a hub Execute press/);
@@ -1629,7 +1629,7 @@ test('§79 Continue hero restore, Lions Daniel loadout, spoil banking', () => {
   const fs = require('node:fs');
   const game = fs.readFileSync(new URL('../js/game.js', import.meta.url), 'utf8');
   // Continue after endless/Adullam Jael restores campaign hero/table/HUD.
-  assert.match(game, /exitEndless\(\); makeHero\(\); setLevelUI\(\); \/\/ §79 Continue/);
+  assert.match(game, /exitEndless\(\); makeHero\(\); setLevelUI\(\); \/\* §79 Continue/); // §80 block comment (// swallowed first-fight toast)
   assert.match(game, /makeHero\(\); setLevelUI\(\); \/\/ §79 hub labels/);
   // Lions' Den Daniel: own stats and UPG9, not David/UPG1.
   assert.match(game, /const lionsDaniel = /);
@@ -1638,4 +1638,31 @@ test('§79 Continue hero restore, Lions Daniel loadout, spoil banking', () => {
   // Aged spoils get a magnet collect window; win banks fresh spoils.
   assert.match(game, /spoils\.every\(s => !s\.live \|\| s\.t > 8\)/);
   assert.match(game, /§79 fresh spoils from adds killed beside the boss are banked/);
+});
+
+test('§80 dead player cannot execute/Spirit-resurrect; first-fight toast executable; nonCombat labels reset', () => {
+  const fs = require('node:fs');
+  const game = fs.readFileSync(new URL('../js/game.js', import.meta.url), 'utf8');
+  // Behavioural extraction of tryExecute/trySpirit guards.
+  const execSrc = game.match(/function tryExecute\(\) \{[\s\S]*?\n\}/)[0];
+  const makeExec = (G, P, vuln) => new Function('G', 'P', 'targets', 'tryTrainingExecute', 'triggerExecution',
+    execSrc + '; return tryExecute();')(G, P, () => vuln ? [{ alive: true, vulnerable: true, pos: { distanceTo: () => 1 } }] : [], () => true, () => {});
+  assert.equal(makeExec({ phase: 'play', nonCombat: false }, { hp: 0, state: 'dead', bound: false, pos: {} }, true), false, 'dead cannot execute');
+  assert.equal(makeExec({ phase: 'play', nonCombat: false }, { hp: 50, state: 'attack', bound: false, pos: {} }, true), false, 'gamepad cannot cancel attack into execute');
+  assert.equal(makeExec({ phase: 'play', nonCombat: false }, { hp: 50, state: 'idle', bound: false, pos: {} }, true), true, 'idle execute still works');
+  assert.equal(makeExec({ phase: 'adullam', nonCombat: false }, { hp: 50, state: 'idle', bound: false, pos: {} }, false), true, 'training execute still works');
+  const spiritSrc = game.match(/function trySpirit\(\) \{[\s\S]*?\n\}/)[0];
+  const makeSpirit = (G, P) => new Function('G', 'P', 'LEVEL', 'spiritCost', 'spendSpirit', 'spiritDanielPrayer', 'tx', 'toastText', 'STATS', 'arrows', 'flashAt', 'effortVoice', 'LOG', 'tryJaelMilk', 'now', 'dmgText', 'SFX', 'ring', 'POWERS', 'camShake', 'flashSky', 'pushPlayer',
+    spiritSrc + '; return trySpirit();')(G, P, 9, () => 100, () => true, () => { P.hp += 30; }, (k, f) => f, () => {}, () => ({ maxHp: 100 }), [], () => {}, () => {}, () => {}, () => true, () => 0, () => {}, { spirit: () => {} }, () => {}, {}, () => {}, () => {}, () => {});
+  const deadDaniel = { hp: 0, state: 'dead', bound: false, pos: { clone: () => ({ setY: () => ({}) }) } };
+  assert.equal(makeSpirit({ phase: 'play', nonCombat: true, isEndless: false, spirit: 100 }, deadDaniel), false, 'Daniel prayer cannot revive');
+  assert.equal(deadDaniel.hp, 0);
+  const boundSamson = { hp: 50, state: 'bound', bound: true, look: 'samson', pos: { clone: () => ({ setY: () => ({}) }) }, dur: () => 1, play: () => {} };
+  // Bound Samson Spirit path reaches spend (generic branch sets state spirit).
+  assert.equal(makeSpirit({ phase: 'play', nonCombat: false, isEndless: false, spirit: 100, covenant: null }, boundSamson), true, 'bound Samson Spirit still works');
+  // First-fight toast executable, not behind //.
+  const line = game.split('\n').find(l => l.includes('objective.firstFight'));
+  assert.ok(line && !line.replace(/\/\*[\s\S]*?\*\//g, '').includes('//'), 'first-fight toast not comment-swallowed');
+  assert.match(game, /G\.isEndless=false;G\.nonCombat=false;/);
+  assert.match(game, /resetRun cleared nonCombat after setLevelUI/);
 });

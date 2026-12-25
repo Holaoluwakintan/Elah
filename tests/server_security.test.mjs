@@ -23,9 +23,10 @@ function makeBundle(t, { qaStripped = true, gameJs = "for (const k of ['q','chal
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'elah-bundle-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const files = {
-    'index.html': '<!doctype html><title>ELAH fixture</title>',
+    'index.html': '<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src \'self\'; script-src \'self\' \'sha256-ysRZfogXlxawiIWfKBuUvk70uo71lbSjpW3k4AQhWl8=\'; style-src \'self\' \'unsafe-inline\'; img-src \'self\' data: blob:; media-src \'self\' blob:; font-src \'self\' data:; connect-src \'self\' blob:; worker-src \'self\'; object-src \'none\'; base-uri \'none\'; form-action \'self\'; frame-src \'none\'"><title>ELAH fixture</title>',
     'js/game.js': gameJs,
     'js/features.js': 'const params = new URLSearchParams(); const devOnline = false; export const FEATURES = Object.freeze({online: devOnline, multiplayer: devOnline, leaderboard: devOnline, proceduralArena: false, realismPreview: false,}); // stripped\n',
+    'credits.html': '<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src \'self\'; script-src \'self\' \'sha256-ysRZfogXlxawiIWfKBuUvk70uo71lbSjpW3k4AQhWl8=\'; style-src \'self\' \'unsafe-inline\'; img-src \'self\' data: blob:; media-src \'self\' blob:; font-src \'self\' data:; connect-src \'self\' blob:; worker-src \'self\'; object-src \'none\'; base-uri \'none\'; form-action \'self\'; frame-src \'none\'"><title>credits</title>',
     'sw.js': 'const CACHE_BASE = "elah-__ELAH_CACHE_HASH__-fixture";\nconst PRECACHE = [];\nconst PRECACHE_OPTIONAL = [];\n',
   };
   // Full required shell (parity with build_web --check): placeholders
@@ -1208,4 +1209,14 @@ test('§75 favicon/credits parity and empty-file range', async t => {
     assert.equal(r.headers.get('content-range'), 'bytes */0');
     await r.arrayBuffer();
   }
+});
+
+test('§80 server parity: double-quoted concat probe, scripted SVG, weakened CSP refused', async t => {
+  const evil = "for (const k of ['q','challenge','nomusic','intro']) {} const BOT = false; const QA_SPEED = 1; const BOT_MENU = false; const QA_RENDER = 1; const HD = 0; const LQ = null, LQO = null; const SHOT_X = 1; const v = new URLSearchParams(window[\"loc\"+\"ation\"][\"sea\"+\"rch\"]).get(atob(\"b25saW5l\"));\n";
+  let ctx = await startApp(t, { staticDir: makeBundle(t, { gameJs: evil }) });
+  assert.equal((await fetch(ctx.base + '/js/game.js')).status, 503, 'double-quoted concat gate probe fails closed');
+  ctx = await startApp(t, { staticDir: makeBundle(t, { extraFiles: { 'assets/card.svg': '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>' } }) });
+  assert.equal((await fetch(ctx.base + '/index.html')).status, 503, 'scripted SVG fails closed');
+  ctx = await startApp(t, { staticDir: makeBundle(t, { extraFiles: { 'index.html': '<!doctype html><title>no csp</title>' } }) });
+  assert.equal((await fetch(ctx.base + '/index.html')).status, 503, 'weakened/missing CSP meta fails closed');
 });

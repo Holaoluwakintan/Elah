@@ -61,9 +61,9 @@ function makeFixture() {
   fs.mkdirSync(outside, { recursive: true });
   const w = (rel, body) => fs.writeFileSync(path.join(root, rel), body);
   w('package.json', JSON.stringify({ name: 'elah-fixture', version: '0.0.1' }));
-  w('index.html', '<!doctype html><title>fixture</title>');
+  w('index.html', '<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src \'self\'; script-src \'self\' \'sha256-ysRZfogXlxawiIWfKBuUvk70uo71lbSjpW3k4AQhWl8=\'; style-src \'self\' \'unsafe-inline\'; img-src \'self\' data: blob:; media-src \'self\' blob:; font-src \'self\' data:; connect-src \'self\' blob:; worker-src \'self\'; object-src \'none\'; base-uri \'none\'; form-action \'self\'; frame-src \'none\'"><title>fixture</title>'); // §80 CSP meta pinned
   w('style.css', 'body{}');
-  w('credits.html', '<!doctype html>credits');
+  w('credits.html', '<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src \'self\'; script-src \'self\' \'sha256-ysRZfogXlxawiIWfKBuUvk70uo71lbSjpW3k4AQhWl8=\'; style-src \'self\' \'unsafe-inline\'; img-src \'self\' data: blob:; media-src \'self\' blob:; font-src \'self\' data:; connect-src \'self\' blob:; worker-src \'self\'; object-src \'none\'; base-uri \'none\'; form-action \'self\'; frame-src \'none\'">credits');
   w('sw.js', SW_JS);
   w('manifest.webmanifest', '{}');
   w('icon.svg', '<svg xmlns="http://www.w3.org/2000/svg"></svg>');

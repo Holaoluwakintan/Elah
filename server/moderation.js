@@ -42,6 +42,7 @@ const CONFUSABLES = {
   '\u03b1':'a','\u03b5':'e','\u03bf':'o','\u03c1':'p','\u03c4':'t','\u03c7':'x','\u03ba':'k','\u03bd':'v','\u03bc':'u','\u03b9':'i','\u03c5':'u','\u13aa':'a','\uab7a':'a', // §76 upsilon; §77 Cherokee Ꭺ (Ꭺdmin passed as reserved-name evasion)
   '\u0561':'a','\u0565':'e','\u0585':'o','\u0578':'n','\u057d':'u','\u057f':'t','\u0570':'h','\u0571':'j',
   '\u13b7':'m','\uab87':'m','\u1946':'o','\u15b4':'f', // §79 Cherokee/Tai Le/Canadian lookalikes (adᎷin, m᥆d, ᖴuck)
+  '\u13a2':'i','\u13a3':'o','\u13a4':'u','\u1403':'i','\u1405':'o','\u140a':'a','\uab72':'i','\uab73':'o','\uab74':'u', // §80 Cherokee/Canadian I/O/U/A lookalikes (admᎢn, mᎣd, sᎤpport, admᐃn)
 };
 // Invisible filler letters render as blank but are \p{L}: Ade+U+3164
 // looked identical to Ade with a different identity key (§79).

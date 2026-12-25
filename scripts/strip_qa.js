@@ -109,6 +109,22 @@ function stripFeaturesJs(src) {
 }
 
 function assertNoQa(label, src) {
+  if (/\.(?:html?|svg)$/i.test(label)) { // §80 CSP meta is not the only gate (preview/Capacitor have no header CSP)
+    const norm = String(src).replace(/&#x([0-9a-f]+);?/gi, (_, h) => String.fromCodePoint(parseInt(h, 16)))
+      .replace(/&#(\d+);?/g, (_, d) => String.fromCodePoint(Number(d)))
+      .replace(/&(colon|sol|Tab|NewLine);/gi, (_, n) => ({ colon: ':', sol: '/', tab: '\t', newline: '\n' })[n.toLowerCase()])
+      .replace(/[\t\r\n]/g, '');
+    if ((/\.svg$/i.test(label) && /<script\b/i.test(norm)) || /\son[a-z]+\s*=/i.test(norm)
+      || /(?:href|src|action)\s*=\s*['"]?\s*javascript:/i.test(norm)
+      || /<meta\b[^>]*http-equiv\s*=\s*['"]?refresh/i.test(norm)
+      || /<(?:iframe|form|object|embed)\b/i.test(norm)
+      || (/\.svg$/i.test(label) && /(?:href|xlink:href)\s*=\s*['"]?\s*(?:[a-z][a-z0-9+.-]*:)?\/\//i.test(norm)))
+      throw new Error(`strip_qa: inline handler/javascript:/refresh/frame/form or scripted SVG in ${label}`);
+    if (/\.svg$/i.test(label)) {
+      if (/online=1|__elah|qaSpeed|botMenu/.test(src)) throw new Error(`strip_qa: forbidden QA pattern in ${label}`);
+      return;
+    }
+  }
   if (/\.html?$/i.test(label)) { // §71 inline/added scripts in HTML scanned too
     // Quote-aware tag scan: src may be unquoted, and a quoted attribute
     // may contain '>' before src (both bypassed the old [^>]* regex).
@@ -146,6 +162,9 @@ function assertNoQa(label, src) {
       if (/^(?:[a-z][a-z0-9+.-]*:)?\/\//i.test(href) || /^[a-z][a-z0-9+.-]*:/i.test(href)) throw new Error(`strip_qa: external base in ${label}`); // §73 <base> cannot repoint relative scripts
     }
     if (/online=1|__elah|qaSpeed|botMenu/.test(src)) throw new Error(`strip_qa: forbidden QA pattern in ${label}`);
+    if ((label === 'index.html' || label === 'credits.html')
+      && !String(src).includes(`http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-ysRZfogXlxawiIWfKBuUvk70uo71lbSjpW3k4AQhWl8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self' data:; connect-src 'self' blob:; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-src 'none'"`))
+      throw new Error(`strip_qa: CSP meta missing/weakened in ${label}`);
     return;
   }
   for (const re of FORBIDDEN) {

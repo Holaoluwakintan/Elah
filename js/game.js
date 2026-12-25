@@ -3721,6 +3721,7 @@ function focusFirstIn(root) {
   const items = visibleFocusables(root);
   // Settings/Upgrade open at the top, not on DONE/NEXT WAVE (first gold).
   const target = (root.id === 'settings' || root.id === 'upgrade') ? (items[0] || root)
+    : root.id === 'paused' && $('btn-resume')?.disabled ? (items.find(el => el.id === 'btn-psettings') || items.find(el => el.id === 'btn-pause-report') || root) // §80 portrait: never land on RETURN TO ADULLAM
     : items.find(el => el.classList.contains('gold')) || items[0] || root;
   focusVisible(target);
   return target;
@@ -4165,6 +4166,7 @@ function tryJaelMilk() {
 }
 
 function trySpirit() {
+  if (!P || P.hp <= 0 || P.state === 'dead' || G.phase !== 'play') return false; // §80 gamepad Execute fallback must not resurrect the dead (Daniel prayer heals)
   if ((LEVEL===9 || (G.isEndless && G.endlessVariant==='lions')) && G.nonCombat) { /* §78 Lions' Den Daniel gets his prayer, not the generic one (spiritBlast branch was unreachable) */ if (G.spirit < spiritCost()) { toastText(tx('toast.prayerGathering','Prayer is gathering — endure a little longer.'),1600); return false; } spendSpirit(); spiritDanielPrayer(); return true; }
   if (G.nonCombat) { if (G.spirit < spiritCost()) { toastText(tx('toast.prayerGathering','Prayer is gathering — endure a little longer.'),1600); return false; } spendSpirit(); P.hp=Math.min(STATS().maxHp,P.hp+18); if(G.objective)G.objective.composure=Math.min(100,(G.objective.composure||60)+35); for(const a of arrows)if(a.life>0&&a.m.position.distanceTo(P.pos)<9){a.life=0;a.m.visible=false;} flashAt(P.pos.clone().setY(P.pos.y+1.2),3.2,.5,0xffe9a8); effortVoice('rally',.35); toastText(tx('toast.prayerRestored','Prayer: composure restored, arrows turned aside.'),2200); LOG('noncombat_prayer',{level:LEVEL}); return true; }
   if (P && P.look === 'jael') return tryJaelMilk();
@@ -5680,6 +5682,7 @@ function resetRun(full, consumeShrine=false) {
   if (LEVEL === 2 && P.cords) { P.hasJaw = true; P.weapon.visible = true; P.cords.forEach(c => c.visible = false); }
   P.hp = STATS().maxHp; P.state = 'idle'; P.pos.set(0, 0, LEVEL === 3 ? 11 : LEVEL === 2 ? 6 : 10); if (WORLD === 'temple') P.pos.set(0, 0, 5); ground(P); P.yaw = Math.PI; P.play('Idle_Loop', { restart: true }); CAM.yaw = 0;
   if (LEVEL === 3) spawnAllies(LOWQ ? 3 : 4); else if (LEVEL === 5) spawnAllies(LOWQ ? 2 : 3); else if (LEVEL === 6) spawnAllies(3); else if (LEVEL === 7) spawnAllies(4); else if (LEVEL === 8) spawnAllies(3); else if (LEVEL>=13&&!growthChapter(LEVEL)?.nonCombat) spawnAllies(3); else clearAllies();
+  if(typeof syncCombatLabels==='function')syncCombatLabels(); // §80 resetRun cleared nonCombat after setLevelUI (Daniel→Elijah labels)
 }
 function fade(on, color = '#000', ms = 650) { const f = $('fade'); f.style.background = color; f.style.transitionDuration = ms + 'ms'; f.style.opacity = on ? 1 : 0; return sleep(ms + 30); }
 // ====================================================================================================
@@ -7787,7 +7790,7 @@ function exitEndless(){
   // Leaving endless (campaign start, Adullam, title) must not leak
   // run-scoped power into the next mode: blessings/mods, parry count,
   // variant bonus/modifier and Samson rage all end with the run.
-  G.isEndless=false;G.challengeTarget=null;G.dailyKey=null;
+  G.isEndless=false;G.nonCombat=false;G.challengeTarget=null;G.dailyKey=null; // §80 WITNESS/PRAYER labels must not leak into campaign
   G.blessings=[];G.blessingMods={dmg:1,spirit:1,cd:1,parry:0,maxHp:0};
   G.parries=0;G.variantBonus=0;G.waveModifier=null;G.weeklyBossKind=null;G.weeklyModifier=null;G.extracted=false;
   if(typeof P!=='undefined'&&P){P._rage=false;P._rageFx=false;P.parryWindow=0.24;}
@@ -8378,6 +8381,7 @@ let _cinemaSkipped = false;
 
 async function cinemaIntro() {
   if (SAVE.done && SAVE.done[1] && !Q.has('intro')) return; // only on first play
+  document.querySelectorAll('#cinema-overlay').forEach(el => el.remove()); // §80 a superseded intro must not leak a black/invisible blocker
   _cinemaSkipped = false; G.skipStory = () => { _cinemaSkipped = true; }; // §71 gamepad A/B
 
   // Build overlay
@@ -8462,8 +8466,7 @@ async function cinemaIntro() {
   // Cleanup
   document.removeEventListener('keydown', skipHandler);
   overlay.removeEventListener('pointerdown', skipHandler);
-  G.skipStory = null; G.cine = null;
-  document.body.removeChild(overlay);
+  if (overlay.isConnected) { G.skipStory = null; G.cine = null; overlay.remove(); } // §80 superseded overlay already removed by the newer intro
 }
 
 let BOOK2_OVERLAY=null;
@@ -8606,14 +8609,16 @@ function startLevel() {
   requestRunToken();
   show('title', false); show('win', false); $('hud').classList.remove('hidden'); if (isTouch || BOT) $('touch').classList.remove('hidden');
   SAVE.level = LEVEL; writeSave(); G.cine = null;
-  exitEndless(); makeHero(); setLevelUI(); // §79 Continue after endless/Adullam Jael must restore campaign hero, UPG table and HUD, not the previous mode's if(LEVEL===1&&!Object.keys(SAVE.done||{}).length&&!BOT)after(900,()=>toast(`<b>${tx('objective.firstFight','Your first fight: move, strike, dodge. David stands with you.')}</b>`,4200));
+  exitEndless(); makeHero(); setLevelUI(); /* §79 Continue restores campaign hero/table/HUD; §80 block comment: the // form swallowed the first-fight toast */ if(LEVEL===1&&!Object.keys(SAVE.done||{}).length&&!BOT)after(900,()=>toast(`<b>${tx('objective.firstFight','Your first fight: move, strike, dodge. David stands with you.')}</b>`,4200));
   resetRun(true,true); snapshotEconomy(`L${LEVEL}:chapter`,true); if(LEVEL<=12)book1Dressing(); MOSES.play('Idle_Loop'); MOSES.obj.visible = true; SESSION.tried.add(LEVEL); SESSION.attempts++; LOG('level_start', { level: LEVEL });
   if (LEVEL === 2 && BOT && Q.get('dev') === 'temple') { resetRun(false); finale(true); } else if (LEVEL === 3 && BOT && Q.get('dev') === 'king') { G.t0 = now(); kingFight(); } else if (LEVEL === 3 && BOT && Q.get('dev') === 'end') { G.t0 = now(); endingL3(); } else if (LEVEL === 3) flow3(); else if (LEVEL === 4 && BOT && Q.get('dev') === 'pit') { G.t0 = now(); pitFight(); } else if (LEVEL === 4 && BOT && Q.get('dev') === 'egypt') { G.t0 = now(); egyptFight(); } else if (LEVEL === 4) flow4(); else if (LEVEL === 5 && BOT && Q.get('dev') === 'chariots') { G.t0 = now(); chariotSeq(); } else if (LEVEL === 5 && BOT && Q.get('dev') === 'river') { G.t0 = now(); riverSeq(); } else if (LEVEL === 5 && BOT && Q.get('dev') === 'pursue') { G.t0 = now(); pursueSisera(); } else if (LEVEL === 5) flow5(); else if (LEVEL === 6 && BOT && Q.get('dev') === 'barley') { G.t0 = now(); barleySeq(); } else if (LEVEL === 6 && BOT && Q.get('dev') === 'lentil') { G.t0 = now(); lentilSeq(); } else if (LEVEL === 6 && BOT && Q.get('dev') === 'well') { G.t0 = now(); wellSeq(); } else if (LEVEL === 6) flow6(); else if (LEVEL>=13) flowGrowthChapter(); else if (LEVEL === 7) flow7(); else if (LEVEL === 11) flow11(); else if (LEVEL === 12) flow12(); else if (LEVEL === 10) flow10(); else if (LEVEL === 9) flow9(); else if (LEVEL === 8) flow8(); else if (LEVEL === 2) flow2(); else if (BOT && Q.get('dev') === 'escape') { G.t0 = now(); runEscape(false); } else if (BOT && Q.get('dev') === 'jub') { G.t0 = now(); afterGoliath(); } else { cinemaIntro().then(() => flow()); }
 }
 async function requestPlayDisplay(){ if(!isTouch||BOT)return; try{ if(!document.fullscreenElement)await document.documentElement.requestFullscreen({navigationUI:'hide'}); await screen.orientation.lock('landscape'); }catch(e){} } // §72 lock attempted even when already fullscreen; every gameplay entry, user-gesture only
-$('btn-start').onclick = async () => { audioInit(); await requestPlayDisplay(); startLevel(); };
-$('btn-again').onclick = async () => { await requestPlayDisplay(); buildWorld(WORLD_OF(LEVEL)); startLevel(); };
-$('btn-next').onclick = async () => { const nx = NEXT_RUN(LEVEL); if (nx) { await requestPlayDisplay(); switchLevel(nx); startLevel(); } else goTitle(); };
+let _entryBusy = false; // §80 double-tap during fullscreen/orientation await started two runs/intros
+async function entryOnce(fn) { if (_entryBusy) return; _entryBusy = true; try { await fn(); } finally { _entryBusy = false; } }
+$('btn-start').onclick = () => entryOnce(async () => { audioInit(); await requestPlayDisplay(); startLevel(); });
+$('btn-again').onclick = () => entryOnce(async () => { await requestPlayDisplay(); buildWorld(WORLD_OF(LEVEL)); startLevel(); });
+$('btn-next').onclick = () => entryOnce(async () => { const nx = NEXT_RUN(LEVEL); if (nx) { await requestPlayDisplay(); switchLevel(nx); startLevel(); } else goTitle(); });
 $('btn-retry').onclick = () => { requestPlayDisplay(); bumpFlow(); G.resumed=true; G.matchToken=''; G.matchTokenPromise=null; SESSION.tried.add(LEVEL); SESSION.attempts++; const esc = LEVEL === 1 && G.stage === 'escape'; show('lose', false); resetRun(false); if (esc) { runEscape(true); return; } G.phase = 'play'; if (LEVEL <= 6 && (G.resumeWave ?? 0) < curWaves().length) runWaves(G.resumeWave ?? 0); else if (LEVEL === 4) { if (G.resumeWave >= 4) egyptFight(); else pitFight(); } else if (LEVEL === 5) { if (G.resumeWave >= 4) pursueSisera(); else if (G.resumeWave >= 3) riverSeq(); else chariotSeq(); } else if (LEVEL === 6) { if (G.resumeWave >= 4) wellSeq(); else if (G.resumeWave >= 3) lentilSeq(); else barleySeq(); } else if (LEVEL>=13) { flowGrowthChapter(true); return; } else if (LEVEL === 11) { flow11(); return; } else if (LEVEL === 12) { flow12(); return; } else if (LEVEL === 10) { flow10(); return; } else if (LEVEL === 9) { flow9(); return; } else if (LEVEL === 8) { flow8(); return; } else if (LEVEL === 7) { flow7(); return; } else if (LEVEL === 2) finale(true); else if (LEVEL === 3) { if (G.resumeWave >= 4) chaseToHobah(); else kingFight(); } else { G.bossRetrying = true; bossFight(true); } };
 $('btn-pause').onclick = e => { togglePause(); if(e&&e.detail>0)e.currentTarget.blur(); };
 $('btn-resume').onclick = () => togglePause(false);
@@ -12058,8 +12063,9 @@ function tryTrainingExecute() {
   return true;
 }
 function tryExecute() {
-  if (G.phase === 'adullam') return tryTrainingExecute();
-  if (G.nonCombat) return false;
+  if (!P || P.hp <= 0 || P.state === 'dead' || P.bound) return false; // §80 direct gamepad path bypassed idle/move queue and resurrected the dead
+  if (G.phase === 'adullam') return (P.state === 'idle' || P.state === 'move') && tryTrainingExecute();
+  if (G.phase !== 'play' || G.nonCombat || (P.state !== 'idle' && P.state !== 'move')) return false;
   const vulnEnemy = targets().find(e => e.alive && !e.isBoss && !e.growthBoss && e.vulnerable && e.pos.distanceTo(P.pos) < 3.4);
   if (vulnEnemy) {
     triggerExecution(vulnEnemy);

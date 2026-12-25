@@ -25,7 +25,7 @@ const ROOT_FILES = ['index.html', 'style.css', 'credits.html', ...(INCLUDE_REALI
 const DIRS = ['js', 'audio', 'assets', 'vendor'];
 
 function assertNoSymlink(p, rel) { const st = fs.lstatSync(p); if (st.isSymbolicLink()) { console.error(`✗ symlink in web bundle source (refusing to follow): ${rel}`); process.exit(1); } if (!st.isFile() && !st.isDirectory()) { console.error(`✗ special file in web bundle source: ${rel}`); process.exit(1); } }
-function sha256(file) { return crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex'); }
+function sha256(file, rel = file) { return crypto.createHash('sha256').update(bundleExclusions.readRegularFileSync(file, rel)).digest('hex'); } // §80 no-follow manifest hash
 function listFiles(dir, base = dir) {
   const out = [];
   for (const e of fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0)) {
@@ -72,20 +72,21 @@ try {
     fs.mkdirSync(path.dirname(dest), { recursive: true });
     bundleExclusions.copyPlannedFile(path.join(ROOT, rel), dest, plan.fileSizes.get(rel), rel); files++; bytes += plan.fileSizes.get(rel); // §76 no plan->copy race
   }
+  bundleExclusions.assertRegularTree(TMP); // §80 guard before any strip/stamp read-write, not only before manifest
   if (!DEV_QA) {
     for (const rel of ['js/game.js', 'js/features.js']) {
       const dest = path.join(TMP, rel);
       const before = fs.statSync(dest).size;
-      fs.writeFileSync(dest, stripBundleFile(rel, fs.readFileSync(dest, 'utf8')));
+      bundleExclusions.writeRegularFileSync(dest, stripBundleFile(rel, bundleExclusions.readRegularFileSync(dest, rel).toString('utf8')), rel); // §80 no-follow strip write
       assertFileParses(dest); // stripped bundle must still parse
-      assertNoQa(rel, fs.readFileSync(dest, 'utf8')); // and carry no QA gates
+      assertNoQa(rel, bundleExclusions.readRegularFileSync(dest, rel).toString('utf8')); // and carry no QA gates
       bytes += fs.statSync(dest).size - before;
     }
   }
   { const before = fs.statSync(path.join(TMP, 'sw.js')).size; stampSwCache(TMP); bytes += fs.statSync(path.join(TMP, 'sw.js')).size - before; }
   // Defence in depth: nothing server-side may ever enter the web bundle.
   for (const rel of listFiles(TMP)) {
-    if (!DEV_QA && /\.(?:js|html?)$/.test(rel.toLowerCase().replace(/[. ]+$/,''))) assertNoQa(rel, fs.readFileSync(path.join(TMP, rel), 'utf8'));
+    if (!DEV_QA && /\.(?:js|html?|svg)$/.test(rel.toLowerCase().replace(/[. ]+$/,''))) assertNoQa(rel, bundleExclusions.readRegularFileSync(path.join(TMP, rel), rel).toString('utf8'));
     if (bundleExclusions.forbiddenInBundle(rel, { includeRealismDev: INCLUDE_REALISM_DEV })) {
       throw new Error(`forbidden file in web bundle: ${rel}`);
     }
@@ -93,9 +94,9 @@ try {
   bundleExclusions.assertRegularTree(TMP); // §79 inner symlink swap refuses before manifest scan
   const manifest = {
     name: pkg.name, version: pkg.version, totalBytes: bytes, realismIncluded: INCLUDE_REALISM_DEV, qaStripped: !DEV_QA,
-    files: listFiles(TMP).map(rel => ({ path: rel, bytes: fs.statSync(path.join(TMP, rel)).size, sha256: sha256(path.join(TMP, rel)) })),
+    files: listFiles(TMP).map(rel => ({ path: rel, bytes: fs.statSync(path.join(TMP, rel)).size, sha256: sha256(path.join(TMP, rel), rel) })),
   };
-  { const manifestText = JSON.stringify(manifest, null, 2) + '\n'; if (Buffer.byteLength(manifestText) > 1024 * 1024) throw new Error('build manifest exceeds the 1 MiB server cap'); fs.writeFileSync(path.join(TMP, 'build-manifest.json'), manifestText); }
+  { const manifestText = JSON.stringify(manifest, null, 2) + '\n'; if (Buffer.byteLength(manifestText) > 1024 * 1024) throw new Error('build manifest exceeds the 1 MiB server cap'); bundleExclusions.writeRegularFileSync(path.join(TMP, 'build-manifest.json'), manifestText, 'build-manifest.json', { create: true }); /* §80 manifest write cannot follow a planted symlink */ }
   bundleExclusions.assertRegularTree(TMP);
   if (!DEV_QA) bundleExclusions.verifyBundleTree(TMP, manifest, { label: 'dist-web', assertNoQa, verifySwCache }); // §79 final-verify before commit
   bundleExclusions.commitTmpOut(TMP, OUT); // previous bundle survives any failure above

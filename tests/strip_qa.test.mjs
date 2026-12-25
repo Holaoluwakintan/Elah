@@ -73,7 +73,7 @@ test('§71 strip rejects alias/escaped/HTML QA spellings', () => {
     assert.throws(()=>stripQa.assertNoQa('js/net.js',src),/forbidden/,src);
   assert.throws(()=>stripQa.assertNoQa('index.html',"<script>window.__elah={}</script>"),/forbidden/);
   assert.throws(()=>stripQa.assertNoQa('index.html','<script src="https://evil.example/x.js"></script>'),/external script/);
-  stripQa.assertNoQa('index.html','<script src="js/game.js"></script>');
+  stripQa.assertNoQa('page.html' /* §80 benign snippet, CSP pin applies to index/credits */,'<script src="js/game.js"></script>');
 });
 
 test('§72 strip rejects bound-alias/concat/external-script spellings', () => {
@@ -84,7 +84,7 @@ test('§72 strip rejects bound-alias/concat/external-script spellings', () => {
   assert.throws(()=>stripQa.assertNoQa('index.html','<script src=https://evil.example/x.js></script>'),/external script/);
   assert.throws(()=>stripQa.assertNoQa('index.html','<script data-x=">" src="https://evil.example/x.js"></script>'),/external script/);
   assert.throws(()=>stripQa.assertNoQa('index.html',"<script data-x='>' src='//evil.example/x.js'></script>"),/external script/);
-  stripQa.assertNoQa('index.html','<script data-x=">" src="js/game.js"></script>');
+  stripQa.assertNoQa('page.html' /* §80 benign snippet, CSP pin applies to index/credits */,'<script data-x=">" src="js/game.js"></script>');
   stripQa.assertNoQa('js/extra.js',"const o={}; o['lo'+'cal']=1;");
 });
 
@@ -110,7 +110,7 @@ test('§73 strip removes query surface + rejects backtick/concat/entity/base spe
     '<base href="https://evil.example/"><script src="js/game.js"></script>',
     '<base href="//evil.example/"><script src="js/game.js"></script>',
   ]) assert.throws(() => stripQa.assertNoQa('index.html', html), /external (script|base)/, html);
-  stripQa.assertNoQa('index.html', '<base href="./"><script src="js/game.js"></script>');
+  stripQa.assertNoQa('page.html' /* §80 benign snippet, CSP pin applies to index/credits */, '<base href="./"><script src="js/game.js"></script>');
 });
 
 test('§75 strip rejects rewired FEATURES fields (Object.fromEntries query)', () => {
@@ -131,7 +131,7 @@ test('§77 comment cannot satisfy gate checks; QA scan is not quadratic', () => 
   assert.throws(() => stripQa.assertNoQa('js/features.js', evil), /expected stripped assignment|forbidden enabled gate/);
   const t0 = Date.now();
   stripQa.assertNoQa('js/extra.js', '{ search '.repeat(1000));
-  stripQa.assertNoQa('index.html', '<script>'.repeat(20000));
+  stripQa.assertNoQa('page.html' /* §80 benign snippet, CSP pin applies to index/credits */, '<script>'.repeat(20000));
   assert.ok(Date.now() - t0 < 2000, 'crafted inputs scan in bounded time');
   assert.throws(() => stripQa.assertNoQa('js/extra.js', 'const {search} = location;'), /forbidden/);
   assert.throws(() => stripQa.assertNoQa('js/extra.js', 'const {href, search} = window.location;'), /forbidden/);
@@ -161,4 +161,24 @@ test('§79 computed/spread/quoted FEATURES duplicates cannot enable gates', () =
     good.replace('online: devOnline,', "online: devOnline, 'online': true,"),
     good.replace('Object.freeze({', '{').replace('});', '};'),
   ]) assert.throws(() => stripQa.assertNoQa('js/features.js', evil), /exact frozen gate shape|exactly once/, evil);
+});
+
+test('§80 HTML/SVG script surface and CSP meta pinned', () => {
+  const index = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const credits = readFileSync(new URL('../credits.html', import.meta.url), 'utf8');
+  stripQa.assertNoQa('index.html', index);
+  stripQa.assertNoQa('credits.html', credits);
+  stripQa.assertNoQa('icon.svg', readFileSync(new URL('../icon.svg', import.meta.url), 'utf8'));
+  for (const [label, src] of [
+    ['index.html', index.replace('</body>', '<body onload="alert(1)"></body>')],
+    ['index.html', index.replace("script-src 'self'", "script-src 'unsafe-inline'")],
+    ['credits.html', '<!doctype html>credits'],
+    ['assets/card.svg', '<svg><script>alert(1)</script></svg>'],
+    ['assets/card.svg', '<svg><a href="https://evil.example/">x</a></svg>'],
+    ['index.html', index + '<a href="javascript:alert(1)">x</a>'],
+    ['index.html', index + '<meta http-equiv="refresh" content="0;url=https://evil.example/">'],
+    ['index.html', index + '<iframe src="https://evil.example/"></iframe>'],
+  ]) assert.throws(() => stripQa.assertNoQa(label, src), /inline handler|CSP meta/, label + src.slice(0, 40));
+  // Double-quoted concatenation spelling refused by builder (server parity).
+  assert.throws(() => stripQa.assertNoQa('js/extra.js', 'const v = window["loc"+"ation"]["sea"+"rch"];'), /forbidden/);
 });

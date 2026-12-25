@@ -74,15 +74,16 @@ try {
     bundleExclusions.copyPlannedFile(path.join(ROOT, rel), dest, plan.fileSizes.get(rel), rel); // §76 no plan->copy race
     copiedFiles++; copiedBytes += fs.statSync(dest).size;
   }
+  bundleExclusions.assertRegularTree(TMP); // §80 guard before any strip/stamp read-write, not only before manifest
   for (const f of ROOT_FILES) console.log(`✓ Copied ${f}`);
   for (const d of DIRS) console.log(`✓ Copied directory: ${d}/`);
   if (!DEV_QA) {
     for (const rel of ['js/game.js', 'js/features.js']) {
       const dest = path.join(TMP, rel);
       const before = fs.statSync(dest).size;
-      fs.writeFileSync(dest, stripBundleFile(rel, fs.readFileSync(dest, 'utf8')));
+      bundleExclusions.writeRegularFileSync(dest, stripBundleFile(rel, bundleExclusions.readRegularFileSync(dest, rel).toString('utf8')), rel); // §80 no-follow strip write
       assertFileParses(dest); // stripped bundle must still parse
-      assertNoQa(rel, fs.readFileSync(dest, 'utf8')); // and carry no QA gates
+      assertNoQa(rel, bundleExclusions.readRegularFileSync(dest, rel).toString('utf8')); // and carry no QA gates
       copiedBytes += fs.statSync(dest).size - before;
     }
   }
@@ -100,19 +101,19 @@ try {
     for (const e of fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0)) {
       const p = path.join(dir, e.name);
       if (e.isDirectory()) walk(p, base);
-      else manifestFiles.push({ path: path.relative(base, p).split(path.sep).join('/'), bytes: fs.statSync(p).size, sha256: crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex') });
+      else { const rel = path.relative(base, p).split(path.sep).join('/'); const data = bundleExclusions.readRegularFileSync(p, rel); manifestFiles.push({ path: rel, bytes: data.length, sha256: crypto.createHash('sha256').update(data).digest('hex') }); } // §80 no-follow manifest hash
     }
   })(TMP, TMP);
   // Defence in depth (parity with build_web): scan the WHOLE finished tree,
   // not a named few — nothing server-side, secret-shaped, hidden, realism/
   // dev, or internal may ship however it got into www/.
   for (const { path: rel } of manifestFiles) {
-    if (!DEV_QA && /\.(?:js|html?)$/.test(rel.toLowerCase().replace(/[. ]+$/,''))) assertNoQa(rel, fs.readFileSync(path.join(TMP, rel), 'utf8'));
+    if (!DEV_QA && /\.(?:js|html?|svg)$/.test(rel.toLowerCase().replace(/[. ]+$/,''))) assertNoQa(rel, bundleExclusions.readRegularFileSync(path.join(TMP, rel), rel).toString('utf8'));
     if (bundleExclusions.forbiddenInBundle(rel)) throw new Error(`forbidden file in mobile bundle: ${rel}`);
   }
-  if (fs.readFileSync(path.join(TMP, 'sw.js'), 'utf8').includes('__ELAH_CACHE_HASH__')) throw new Error('sw.js cache hash was not stamped');
+  if (bundleExclusions.readRegularFileSync(path.join(TMP, 'sw.js'), 'sw.js').toString('utf8').includes('__ELAH_CACHE_HASH__')) throw new Error('sw.js cache hash was not stamped');
   const manifest = { name: pkg.name, version: pkg.version, totalBytes: copiedBytes, qaStripped: !DEV_QA, files: manifestFiles };
-  { const manifestText = JSON.stringify(manifest, null, 2) + '\n'; if (Buffer.byteLength(manifestText) > 1024 * 1024) throw new Error('build manifest exceeds the 1 MiB cap'); fs.writeFileSync(path.join(TMP, 'build-manifest.json'), manifestText); }
+  { const manifestText = JSON.stringify(manifest, null, 2) + '\n'; if (Buffer.byteLength(manifestText) > 1024 * 1024) throw new Error('build manifest exceeds the 1 MiB cap'); bundleExclusions.writeRegularFileSync(path.join(TMP, 'build-manifest.json'), manifestText, 'build-manifest.json', { create: true }); /* §80 manifest write cannot follow a planted symlink */ }
   bundleExclusions.assertRegularTree(TMP);
   if (!DEV_QA) bundleExclusions.verifyBundleTree(TMP, manifest, { label: 'www', assertNoQa, verifySwCache }); // §79 final-verify before commit
   bundleExclusions.commitTmpOut(TMP, WWW); // previous bundle survives any failure above

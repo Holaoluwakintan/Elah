@@ -1147,3 +1147,14 @@ test('§79 share fallback, portrait pause note/skip gates, beta tombstone, modal
   // MP/leaderboard boxes touch-scroll at short landscape.
   assert.match(css, /\.mp-box,\.mp-rooms-list,#lb-modal>div\{touch-action:auto/);
 });
+
+test('§80 double-tap entry guard, cinema overlay cleanup, portrait pause safe focus', () => {
+  const game = readFileSync(new URL('../js/game.js', import.meta.url), 'utf8');
+  assert.match(game, /let _entryBusy = false;/);
+  assert.equal((game.match(/entryOnce\(async/g) || []).length, 3, 'start/again/next share in-flight guard');
+  assert.match(game, /querySelectorAll\('#cinema-overlay'\)\.forEach\(el => el\.remove\(\)\)/);
+  assert.match(game, /if \(overlay\.isConnected\)/);
+  assert.match(game, /root\.id === 'paused' && \$\('btn-resume'\)\?\.disabled/);
+  assert.match(game, /el\.id === 'btn-psettings'/);
+  assert.ok(!/focusFirstIn[\s\S]{0,600}btn-pause-adullam/.test(game), 'portrait pause focus never targets RETURN TO ADULLAM');
+});

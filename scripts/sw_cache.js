@@ -28,7 +28,8 @@ function precachePaths(swSource) {
 
 function stampSwCache(outDir) {
   const swPath = path.join(outDir, 'sw.js');
-  const source = fs.readFileSync(swPath, 'utf8');
+  const { readRegularFileSync, writeRegularFileSync } = require('./bundle_exclusions.js'); // §80 no-follow stamp
+  const source = readRegularFileSync(swPath, 'sw.js').toString('utf8');
   if (!source.includes(TOKEN)) throw new Error('sw.js: cache hash token missing');
   const hash = crypto.createHash('sha256');
   // Hash SW logic itself plus every bundle file (runtime audio/net.js
@@ -43,14 +44,14 @@ function stampSwCache(outDir) {
       const rel = base ? `${base}/${e.name}` : e.name;
       if (e.isDirectory()) walk(path.join(dir, e.name), rel);
       else if (e.isFile() && rel !== 'sw.js' && rel !== 'build-manifest.json') {
-        hash.update(rel).update('\0').update(fs.readFileSync(path.join(dir, e.name))).update('\0');
+        hash.update(rel).update('\0').update(readRegularFileSync(path.join(dir, e.name), rel)).update('\0');
       }
     }
   };
   walk(outDir);
   const digest = hash.digest('hex').slice(0, 12);
   const stamped = source.replaceAll(TOKEN, digest);
-  fs.writeFileSync(swPath, stamped);
+  writeRegularFileSync(swPath, stamped, 'sw.js');
   return digest;
 }
 

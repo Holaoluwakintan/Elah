@@ -2430,3 +2430,40 @@ code, not a public-online launch.
   merged, deployed, signed, submitted, spent on, contacted about or
   enabled publicly. Evidence bot/headless/synthetic only; not
   premium, 10/10 or launch-ready.
+
+## §80 audit (2026-12-25)
+- Gameplay: gamepad Execute/Spirit can no longer resurrect a dead
+  player during the 2.2s death window (tryExecute/trySpirit reject
+  dead/zero-HP, bound and non-idle/move states, aligning the direct
+  gamepad path with the keyboard/touch queue; Adullam training,
+  bound Samson Spirit and pillar-push Spirit still work). The §79
+  line comment that swallowed the Level 1 first-fight toast is a
+  block comment, so the toast is executable again. exitEndless and
+  resetRun clear/resync nonCombat, so WITNESS/PRAYER labels no
+  longer leak from Daniel/Lions' Den into the next combat chapter.
+- Client: TAP TO BEGIN / AGAIN / NEXT share an in-flight entry
+  guard, so a double-tap during the fullscreen/orientation await
+  cannot start two runs or leak a black/invisible cinema overlay;
+  cinemaIntro also removes any superseded overlay. Portrait pause
+  initial focus lands on SETTINGS/REPORT, never RETURN TO ADULLAM,
+  so a confirm press cannot abandon the run.
+- Server/builders/moderation: server QA-gate parity now rejects
+  double-quoted concatenation spellings; HTML/SVG script surface is
+  gated in builder and server (inline handlers, javascript: URLs,
+  meta refresh, iframe/form/object/embed and scripted/external SVG
+  refused) and the exact CSP meta is pinned for index/credits,
+  since preview/Capacitor have no header CSP. Builders assert the
+  regular tree immediately after copying and strip/stamp/hash/
+  manifest through no-follow, nonblocking, single-link fd helpers,
+  so a swapped symlink/FIFO refuses instead of redirecting writes
+  or hanging. Moderation folds Cherokee/Canadian I/O/U/A
+  lookalikes (admᎢn, mᎣd, sᎤpport, admᐃn) without false positives.
+- Deferred (named): per-chapter leaderboard UI, remaining English
+  toasts/damage text/settings summaries in Yorùbá mode as a
+  native-reviewed draft batch, subpath/hosting model, static
+  compression precompute, Adullam Defence arena override, Goliath
+  periodic throws and growth-chapter Spirit redesign. Still
+  delight/human gates unchanged. Online hidden/disabled; nothing
+  merged, deployed, signed, submitted, spent on, contacted about or
+  enabled publicly. Evidence bot/headless/synthetic only; not
+  premium, 10/10 or launch-ready.

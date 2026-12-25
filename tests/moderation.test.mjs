@@ -1025,3 +1025,10 @@ test('§79 confusable and invisible-filler evasions blocked, ordinary names pass
   assert.equal(cleanDisplayName('Olaoluwa'), 'Olaoluwa');
   assert.equal(containsBlockedTerm('stand firm, brother'), false);
 });
+
+test('§80 Cherokee/Canadian I/O/U/A lookalikes blocked, ordinary names pass', () => {
+  for (const n of ['adm\u13a2n', 'm\u13a3d', 's\u13a4pport', 'adm\u1403n', 'm\u1405d', '\u1405fficial']) assert.equal(isReservedName(n), true, n);
+  for (const t of ['sh\u13a2t', 'b\u13a2tch', 'f\u13a4ck']) assert.equal(containsBlockedTerm(t), true, t);
+  assert.equal(identityNameKey('adm\u13a2n'), identityNameKey('admin'));
+  for (const ok of ['Modupe', 'Olaoluwa', 'Gideon']) assert.equal(isReservedName(ok), false, ok);
+});
