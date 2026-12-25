@@ -1874,3 +1874,45 @@ code, not a public-online launch.
   refs, P0-6, Android/signing/store, Yorùbá native review, human/
   device/SR/balance, history, online launch. Online hidden/disabled;
   nothing merged, deployed, signed, submitted, spent or contacted.
+
+### §66 — audit batch: recovery modal, panel relocalisation, shrine/challenge/boss/season, server hardening (2026-12-25)
+- Client/accessibility/i18n: WebGL create/context-loss and boot failure
+  share one recovery surface — alertdialog, aria-modal, focus on
+  Reload, assertive announcement, underlying UI inert, Tab trapped to
+  Reload/Copy, Escape/remapped pause/gamepad/Back cannot resume the
+  battle unseen, simulation/story timers/FPS sampling held in every
+  phase until reload. Recovery copy localised (9 new keys, 768 total,
+  Yorùbá DRAFT) and relocalises in place. Covenant/relic/upgrade
+  panels relocalise open cards in place (picks/order/focus preserved);
+  upgrade panel also refreshes purse/cards/aria/reason on cross-tab
+  economy adoption with focus preserved.
+- Gameplay/economy: Adullam Covenant Shrine vow is now consumed by the
+  next campaign or Last Stand run (keep/swap panel where one exists;
+  Joshua coins once at run start, including no-panel chapters 2–12).
+  Crafted daily/weekly challenge codes can no longer swap variant or
+  pre-record a future trial: variant derives from the seed date/week,
+  invalid/future seeds refused. Jericho/Gideon/Hezekiah boss phases
+  2–3 now mechanically scale stalk speed, slam/charge damage and
+  cooldowns. Season "Finish 12 chapters" counts only numeric chapters
+  1–36, not the Adullam forge marker.
+- Hidden-online server/builders: HTTP connections capped (default 512,
+  ELAH_MAX_HTTP_CONNECTIONS 16–10000); lobby rooms have a 2-hour
+  absolute lifetime so keepalives cannot squat capacity; trickled
+  incomplete WebSocket frames/messages expire (60s) and only complete
+  frames refresh liveness; permanent mute/block requires explicit
+  minutes:0 in API, admin actions and CLI; leaderboard/moderation
+  backups are fsynced via temp+rename+directory fsync before main is
+  replaced; QA-strip verification rejects alternate query-gate
+  spellings, direct location.search probing and URLSearchParams
+  outside the two gate files, and asserts exact stripped gate values
+  in builders and server bundle verification.
+- Deferred (named): report-queue prioritisation/trust limits and
+  nonce-cap exhaustion (identity/hosting decisions), rate-limiter
+  eviction policy (refusing new keys would deny legitimate clients),
+  subpath API/WS/cookie deployment model (hosting decision), Adullam
+  Defence arena override (design/balance), static compression
+  precompute (measured not worthwhile).
+- Still delight/human: hosting/multi-instance, character commission/
+  refs, P0-6, Android/signing/store, Yorùbá native review, human/
+  device/SR/balance, history, online launch. Online hidden/disabled;
+  nothing merged, deployed, signed, submitted, spent or contacted.

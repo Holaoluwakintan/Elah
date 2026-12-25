@@ -19,13 +19,13 @@ const SECRET = 'test-secret-that-is-at-least-32-chars-long';
 
 // Minimal QA-stripped public bundle fixture: the server must serve this
 // (not the repo source) unless dev-source is explicitly opted into.
-function makeBundle(t, { qaStripped = true, gameJs = 'const BOT = false; // stripped\n', omit = null, extraFiles = {} } = {}) {
+function makeBundle(t, { qaStripped = true, gameJs = 'const BOT = false; const QA_SPEED = 1; const BOT_MENU = false; const QA_RENDER = 1; const HD = 0; const LQ = null, LQO = null; const SHOT_X = 1; // stripped\n', omit = null, extraFiles = {} } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'elah-bundle-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const files = {
     'index.html': '<!doctype html><title>ELAH fixture</title>',
     'js/game.js': gameJs,
-    'js/features.js': 'const devOnline = false; // stripped\n',
+    'js/features.js': 'const devOnline = false; const F={proceduralArena: false, realismPreview: false,}; // stripped\n',
     'sw.js': 'const CACHE_BASE = "elah-__ELAH_CACHE_HASH__-fixture";\nconst PRECACHE = [];\nconst PRECACHE_OPTIONAL = [];\n',
   };
   // Full required shell (parity with build_web --check): placeholders
@@ -746,7 +746,7 @@ test('instance lock stale takeover cannot steal a rival fresh lock', t => {
 });
 
 test('static compression honours Accept-Encoding q values, HEAD and ETag lists', async t => {
-  const big = 'x'.repeat(5000) + '\n';
+  const big = 'const BOT = false; const QA_SPEED = 1; const BOT_MENU = false; const QA_RENDER = 1; const HD = 0; const LQ = null, LQO = null; const SHOT_X = 1;\n' + 'x'.repeat(5000) + '\n';
   const ctx = await startApp(t, { staticDir: makeBundle(t, { gameJs: big }) });
   const get = (headers, method = 'GET') => fetch(ctx.base + '/js/game.js', { headers, method });
   // br refused by q=0: gzip is used, never Brotli.
@@ -1019,4 +1019,17 @@ test('§65 store: hasUsedNonce peek, single stringify per mutation, no-op keeps 
   }), /refused/);
   assert.ok(!store.data.scores.some(s => s.id === 'phantom-65'));
   assert.equal(store.hasUsedNonce('nonce-phantom'), false);
+});
+
+
+test('§66 HTTP connection cap, lobby absolute lifetime, WS frame deadline wiring', async t => {
+  const ctx = await startApp(t, { maxHttpConnections: 64 });
+  assert.equal(ctx.app.server.maxConnections, 64);
+  const src = fs.readFileSync(new URL('../server.js', import.meta.url), 'utf8');
+  assert.match(src, /lobbyRoomMaxMs/);
+  assert.match(src, /lobbyAgeMs > lobbyMaxMs/);
+  assert.match(src, /wsFrameTimeoutMs/);
+  assert.match(src, /incompleteFrameSince/);
+  assert.match(src, /only a complete frame proves liveness/);
+  assert.match(src, /ELAH_MAX_HTTP_CONNECTIONS/);
 });

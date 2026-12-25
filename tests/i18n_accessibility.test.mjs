@@ -854,7 +854,7 @@ test('§41 instruction i18n + hold/auto-lock + setup + text scale + one-hand+lar
   const css = fs.readFileSync(new URL('../style.css', import.meta.url), 'utf8');
   const groups = ['prompt.', 'toast.', 'liveops.', 'feats.', 'feat.', 'upgrade.'];
   for (const g of groups) assert.ok(Object.keys(STRINGS.en).some(k => k.startsWith(g)), g);
-  assert.equal(Object.keys(STRINGS.en).length, 759); // 756 before §65 + save-export honesty notices
+  assert.equal(Object.keys(STRINGS.en).length, 768); // 759 before §66 + recovery copy
   assert.deepEqual(Object.keys(STRINGS.yo).sort(), Object.keys(STRINGS.en).sort());
   for (const k of ['settings.play','settings.controls','settings.graphicsSound','settings.setupBanner','settings.textScale','settings.holdAttack','settings.autoLock','settings.touchOneRightLarge','settings.touchOneLeftLarge','liveops.title','feats.title','upgrade.title','toast.lockOff','prompt.slingForeheadNow']) {
     assert.ok(STRINGS.en[k] && STRINGS.yo[k] && STRINGS.yo[k] !== STRINGS.en[k], k);
@@ -1107,7 +1107,7 @@ test('§55 audit: language/save/settings/liveops/HUD/pad/beta client guards', as
   assert.match(game, /\.find\(b=>b&&b\.alive&&b\.obj&&b\.obj\.visible\)/);
   // FPS sampling only unpaused visible play/Adullam without modal hold,
   // with gap reset.
-  assert.match(game, /const fpsSampling = !document\.hidden && !G\.paused\s+&& \(G\.phase === 'play' \|\| G\.phase === 'adullam'\)\s+&& !\(typeof modalHoldOpen === 'function' && modalHoldOpen\(\)\);/);
+  assert.match(game, /const fpsSampling = !_graphicsLost && !document\.hidden && !G\.paused\s+&& \(G\.phase === 'play' \|\| G\.phase === 'adullam'\)\s+&& !\(typeof modalHoldOpen === 'function' && modalHoldOpen\(\)\);/);
   assert.match(game, /if \(fpsSampling && rawDt <= 0\.5\) \{/);
   assert.match(game, /frames = 0; fpsAcc = 0; fpsT = 0; \/\/ gap \/ non-gameplay: reset the window/);
   // Beta draft cross-tab adoption + persisted report ID + export rotation.

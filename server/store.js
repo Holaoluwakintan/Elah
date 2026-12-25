@@ -149,7 +149,17 @@ class LeaderboardStore {
       fs.writeFileSync(fd, payload);
       fs.fsyncSync(fd);
     } finally { fs.closeSync(fd); }
-    if (!this._recoveredFromBackup) { try { fs.copyFileSync(this.file, this.backup); fs.chmodSync(this.backup, 0o600); } catch (e) { if (e.code !== 'ENOENT') throw e; } }
+    if (!this._recoveredFromBackup) {
+      // §66 backup must be durable before main is replaced: copy via
+      // temp file, fsync it, rename into place, fsync the directory.
+      const bakTmp = `${this.backup}.tmp-${process.pid}-${crypto.randomBytes(6).toString('hex')}`;
+      try {
+        fs.copyFileSync(this.file, bakTmp); fs.chmodSync(bakTmp, 0o600);
+        const bakFd = fs.openSync(bakTmp, 'r'); try { fs.fsyncSync(bakFd); } finally { fs.closeSync(bakFd); }
+        fs.renameSync(bakTmp, this.backup);
+        try { const d = fs.openSync(this.dir, 'r'); try { fs.fsyncSync(d); } finally { fs.closeSync(d); } } catch { /* best-effort */ }
+      } catch (e) { try { fs.unlinkSync(bakTmp); } catch { /* gone */ } if (e.code !== 'ENOENT') throw e; }
+    }
     fs.renameSync(tmp, this.file);
     try {
       const dirFd = fs.openSync(this.dir, 'r');

@@ -180,6 +180,7 @@ function envConfig(env = process.env) {
     moderationAdmin: env.ELAH_MODERATION_ADMIN === '1',
     devArena: env.ELAH_DEV_ARENA === '1',
     adminToken: env.ELAH_ADMIN_TOKEN || '',
+    maxHttpConnections: env.ELAH_MAX_HTTP_CONNECTIONS,
   };
 }
 
@@ -302,8 +303,13 @@ function createElahServer(options = {}) {
         if (data.length !== entry.bytes) return null;
         if (crypto.createHash('sha256').update(data).digest('hex') !== entry.sha256) return null;
         if (rel === 'sw.js' && data.toString('utf8').includes('__ELAH_CACHE_HASH__')) return null;
-        if (rel.toLowerCase().endsWith('.js') &&
-            /window(?:\.__elah|\[['"]__elah['"]\])|\.has\(['"]bot['"]\)|['"](?:qaSpeed|qaRender|botMenu)['"]|\.get\(['"](?:online|realism|dev|l|hd|shotx)['"]\)/.test(data.toString('utf8'))) return null;
+        if (rel.toLowerCase().endsWith('.js')) {
+          const js = data.toString('utf8');
+          if (/window(?:\.__elah|\[['"]__elah['"]\])|\.(?:get|has)\(\s*['"`](?:bot|online|realism|dev|l|hd|shotx|qaSpeed|qaRender|botMenu)['"`]\s*\)|['"](?:qaSpeed|qaRender|botMenu)['"]|(?:location|document\.location|window\.location)\.search\s*(?:\.|\[)/.test(js)) return null;
+          if (rel !== 'js/game.js' && rel !== 'js/features.js' && js.includes('URLSearchParams')) return null; // §66
+          if (rel === 'js/game.js' && !['const BOT = false;', 'const QA_SPEED = 1;', 'const BOT_MENU = false;', 'const QA_RENDER = 1;', 'const HD = 0;', 'const LQ = null,', 'const SHOT_X = 1;'].every(x => js.includes(x))) return null;
+          if (rel === 'js/features.js' && !['const devOnline = false;', 'proceduralArena: false,', 'realismPreview: false,'].every(x => js.includes(x))) return null;
+        }
         snapshot.set(rel, { data, sha256: entry.sha256 });
       }
       { const sw=snapshot.get('sw.js').data.toString('utf8');
@@ -617,8 +623,12 @@ function createElahServer(options = {}) {
       }
       const note = cleanNote(body.note);
       if (note === null) return sendError(req, res, 400, 'Invalid note');
-      const minutes = body.minutes === undefined || !['mute', 'unmute', 'block', 'unblock'].includes(body.action)
-        ? 0 : intIn(body.minutes, 0, 525600);
+      // §66 permanent mute/block requires an explicit minutes:0;
+      // omitting duration must not silently create a permanent sanction.
+      const minutes = ['mute', 'block'].includes(body.action) && body.minutes === undefined
+        ? null
+        : !['mute', 'unmute', 'block', 'unblock'].includes(body.action) || body.minutes === undefined
+          ? 0 : intIn(body.minutes, 0, 525600);
       if (minutes === null) return sendError(req, res, 400, 'Invalid duration');
       try {
         // Mutation + audit (+ idempotency) commit atomically; see
@@ -980,6 +990,10 @@ function createElahServer(options = {}) {
       if (!res.headersSent) sendError(req, res, 400, 'Bad request');
     }
   });
+  const maxHttpConnections = Number.isInteger(config.maxHttpConnections) && config.maxHttpConnections >= 16 && config.maxHttpConnections <= 10000
+    ? config.maxHttpConnections
+    : (Number.isInteger(Number(config.maxHttpConnections)) && Number(config.maxHttpConnections) >= 16 && Number(config.maxHttpConnections) <= 10000 ? Number(config.maxHttpConnections) : 512);
+  server.maxConnections = maxHttpConnections; // §66 bound FDs even while online is disabled
   server.headersTimeout = 15_000;
   server.requestTimeout = 30_000;
   server.keepAliveTimeout = 5_000;
@@ -1411,7 +1425,11 @@ function createElahServer(options = {}) {
         const idleMs = t - (room.lastActivityAt || room.createdAt || t);
         const ttl = room.state === 'finished' ? (config.finishedRoomTtlMs ?? 600000)
           : room.state === 'lobby' ? (config.lobbyRoomTtlMs ?? 1800000) : Infinity;
-        if (idleMs > ttl) {
+        // §66 keepalive messages cannot squat lobby capacity forever:
+        // a lobby also has an absolute lifetime from creation.
+        const lobbyAgeMs = room.state === 'lobby' ? t - (room.createdAt || t) : 0;
+        const lobbyMaxMs = config.lobbyRoomMaxMs ?? 7200000;
+        if (idleMs > ttl || lobbyAgeMs > lobbyMaxMs) {
           for (const player of [...room.players.values()]) {
             const c = player.client;
             removePlayer(room, player, 'expired');
@@ -2015,6 +2033,7 @@ function createElahServer(options = {}) {
     client.heartbeat = setInterval(() => {
       if (!onlineReady()) return closeWS(client, 1013);
       const t = now();
+      if (client.incompleteFrameSince && t - client.incompleteFrameSince > (config.wsFrameTimeoutMs ?? 60000)) return closeWS(client, 1008); // §66 trickled partial frame/message deadline
       // Guest-session expiry applies to open sockets too: holding a
       // socket open must not retain the identity past its 30-day TTL.
       if (t >= client.sessionExp) return closeWS(client, 1008);
@@ -2024,7 +2043,7 @@ function createElahServer(options = {}) {
         client.awaitingPongSince = t;
         if (!socket.destroyed && socket.writable) socket.write(wsFrame(9, Buffer.from('hb')));
       }
-    }, 30_000);
+    }, config.wsHeartbeatMs ?? 30_000);
     client.heartbeat.unref();
 
     let buffer = Buffer.alloc(0);
@@ -2034,7 +2053,7 @@ function createElahServer(options = {}) {
 
     socket.on('data', chunk => {
       if (client.closed) return;
-      client.lastSeen = now();
+      if (!buffer.length && !fragments.length && !client.incompleteFrameSince) client.incompleteFrameSince = now();
       buffer = Buffer.concat([buffer, chunk]);
       // A TCP chunk may coalesce many legal small frames; cap each frame
       // (and fragmented message) below, not the aggregate chunk. An
@@ -2065,6 +2084,7 @@ function createElahServer(options = {}) {
         if (payloadLen > MAX_WS_MESSAGE_BYTES) return closeWS(client, 1009);
         if (opcode >= 8 && (!fin || payloadLen > 125)) return closeWS(client, 1002);
         if (buffer.length < offset + 4 + payloadLen) return;
+        client.lastSeen = now(); // §66 only a complete frame proves liveness
         const maskKey = buffer.subarray(offset, offset + 4);
         offset += 4;
         const payload = Buffer.from(buffer.subarray(offset, offset + payloadLen));
@@ -2114,6 +2134,8 @@ function createElahServer(options = {}) {
         catch (e) { log.error('WS handler error:', e && e.message); wsError(client, 'Internal error'); }
         if (client.closed) return;
       }
+      if (!buffer.length && !fragments.length) client.incompleteFrameSince = 0;
+      else if (!client.incompleteFrameSince) client.incompleteFrameSince = now();
     });
     if (head && head.length) socket.emit('data', head); // pipelined first frame (§60)
     socket.on('end', () => { cleanupClient(client); socket.end(); }); // half-close must not leave a ghost slot

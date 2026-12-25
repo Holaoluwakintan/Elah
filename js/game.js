@@ -25,7 +25,8 @@ import { createFlowTimers, createSerialQueue } from './core/timers.js';
 import { QP, PITH, PITD, ARENA_BY, MUSIC_CFG } from './data/config.js';
 import { UPG1, WAVES6, upgradeTableForRun, wavesForRun } from './data/tables.js';
 import { BIOMES, biomeFor, chapterCardArt, motifFor, STRINGS, t as tr, nextGoal, masteryTitle } from './core/growth2.js';
-let I18N=null,I18N_LOAD=null;const i18n=(lang,key,params)=>I18N?I18N.translate(lang,key,params):key;
+let I18N=null,I18N_LOAD=null;
+let _covenantRender=null,_relicRender=null,_upgradeRender=null,_recoveryRender=null,_graphicsLost=false,_recoverySpec=null;const i18n=(lang,key,params)=>I18N?I18N.translate(lang,key,params):key;
 function ensureI18n(){
   // Failure clears the cache: later calls retry; no null recursion.
   if(!I18N_LOAD)I18N_LOAD=import('./core/i18n.js').then(m=>{I18N=m;applyLanguage();return m;})
@@ -56,7 +57,7 @@ function toast(html,ms=2600){toastQueue.push({key:'h:'+html,html:String(html),ms
 // User-supplied strings (names, chat) must never reach innerHTML (Phase 7).
 function toastText(text,ms=2600){toastQueue.push({key:'t:'+text,text:String(text),ms:Math.max(1200,Math.min(8000,ms||2600))});}
 function clearToasts(){toastQueue.clear();}
-import { blessingChoices, dailySeed, dateKey, endlessWavePlan, runScore, masteryStars, encodeChallenge, decodeChallenge, weeklyBoss, weeklyBossForWeek, seasonFor, sortGroupScores, analyticsEvent, BOOK2_CHAPTERS, BOOK3_CHAPTERS, GROWTH_CHAPTERS, growthChapter, ENDLESS_VARIANTS, endlessVariant, dailyVariant, seasonObjectives, cosmeticTitle, chapterStages, BOSS_PROFILES, encodeGroup, decodeGroup, mergeGroupScores, analyticsFunnel, objectiveSpec, objectiveTick, bossPatternFor, effortProfile, perfSummary } from './core/growth.js';
+import { blessingChoices, dailySeed, dateKey, endlessWavePlan, runScore, masteryStars, encodeChallenge, decodeChallenge, weeklyBoss, weeklyBossForWeek, seasonFor, sortGroupScores, analyticsEvent, BOOK2_CHAPTERS, BOOK3_CHAPTERS, GROWTH_CHAPTERS, growthChapter, ENDLESS_VARIANTS, endlessVariant, dailyVariant, seasonObjectives, cosmeticTitle, canonicalChallengeVariant, finishedChapterCount, chapterStages, BOSS_PROFILES, encodeGroup, decodeGroup, mergeGroupScores, analyticsFunnel, objectiveSpec, objectiveTick, bossPatternFor, effortProfile, perfSummary } from './core/growth.js';
 
 // ------------------------------------------------------------------ setup
 const Q = new URLSearchParams(location.search);
@@ -73,7 +74,68 @@ function captureLocalError(kind,err){try{const msg=String((err&&err.message)||er
 // the WebGL-failure screen must still copy a useful report (§50).
 function earlyBootReport(){return ['ELAH WARRIOR early boot report',`version: ${BUILD_VERSION}`,`date/time: ${new Date().toISOString()}`,`page: ${location.pathname} · screen: ${innerWidth}x${innerHeight} · touch: ${matchMedia('(pointer:coarse)').matches}`,`ua: ${navigator.userAgent}`,`errors: ${ERROR_RING.length?ERROR_RING.slice(-20).map(e=>`${e.at} ${e.kind}: ${e.msg}${e.stack?' | '+e.stack:''}`).join(' || '):'none captured'}`].join('\n');}
 function bootReportText(){try{return betaDiagnostics()}catch(_){return earlyBootReport()}}
-async function copyBootReport(btn,text){try{if(!navigator.clipboard||!navigator.clipboard.writeText)throw new Error('clipboard unavailable');await navigator.clipboard.writeText(text);btn.textContent='REPORT COPIED ✓';}catch(_){btn.textContent='COPY BLOCKED — REPORT DOWNLOADED';try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'text/plain'}));a.download='elah-error-report.txt';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),2000);}catch(__){btn.textContent='COPY BLOCKED — SCREENSHOT THIS SCREEN';}}}
+async function copyBootReport(btn,text){try{if(!navigator.clipboard||!navigator.clipboard.writeText)throw new Error('clipboard unavailable');await navigator.clipboard.writeText(text);btn.dataset.recoveryState='copied';btn.textContent=tx('recovery.reportCopied','REPORT COPIED ✓');}catch(_){btn.dataset.recoveryState='downloaded';btn.textContent=tx('recovery.copyBlockedDownloaded','COPY BLOCKED — REPORT DOWNLOADED');try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'text/plain'}));a.download='elah-error-report.txt';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),2000);}catch(__){btn.dataset.recoveryState='screenshot';btn.textContent=tx('recovery.copyBlockedScreenshot','COPY BLOCKED — SCREENSHOT THIS SCREEN');}}}
+// §66: graphics/boot recovery is the sole operable surface until reload.
+// The latch holds simulation/story timers, traps keyboard/gamepad/Back,
+// makes underlying UI inert, and relocalises in place without losing focus.
+function showRecovery(spec){
+  _graphicsLost=true;_recoverySpec=spec;
+  const loading=document.getElementById('loading'),lt=document.getElementById('ltext');
+  if(!loading||!lt)return;
+  loading.setAttribute('role','alertdialog');loading.setAttribute('aria-modal','true');
+  loading.setAttribute('aria-labelledby','recovery-message');loading.tabIndex=-1;
+  loading.classList.add('show');loading.style.zIndex='4000';
+  for(const el of document.body.children){
+    if(el===loading||el.id==='toast'||el.id==='sr-announce'||el.id==='sr-alert'||el.tagName==='SCRIPT')continue;
+    try{el.inert=true;}catch(_){}
+  }
+  const render=()=>{
+    let msg=document.getElementById('recovery-message');
+    let retry=document.getElementById('recovery-reload');
+    let copy=document.getElementById('recovery-copy');
+    if(!msg||!retry||!copy){
+      lt.innerHTML='';
+      msg=document.createElement('div');msg.id='recovery-message';
+      retry=document.createElement('button');retry.id='recovery-reload';retry.className='gold';retry.onclick=()=>location.reload();
+      copy=document.createElement('button');copy.id='recovery-copy';copy.className='ghost';
+      copy.onclick=()=>copyBootReport(copy,spec.report());
+      lt.append(msg,retry,copy);
+    }
+    msg.textContent=tx(spec.key,spec.fallback,spec.params);
+    retry.textContent=tx(spec.retryKey||'recovery.reload',spec.retryFallback||'RELOAD GAME');
+    const state=copy.dataset.recoveryState;
+    copy.textContent=state==='copied'?tx('recovery.reportCopied','REPORT COPIED ✓')
+      :state==='downloaded'?tx('recovery.copyBlockedDownloaded','COPY BLOCKED — REPORT DOWNLOADED')
+      :state==='screenshot'?tx('recovery.copyBlockedScreenshot','COPY BLOCKED — SCREENSHOT THIS SCREEN')
+      :tx('recovery.copyErrorReport','COPY ERROR REPORT');
+  };
+  _recoveryRender=render;render();
+  if(!I18N)ensureI18n().then(()=>{if(_graphicsLost&&_recoverySpec===spec)render();});
+  const retry=document.getElementById('recovery-reload');
+  try{retry&&retry.focus({preventScroll:true});}catch(_){}
+  const alert=document.getElementById('sr-alert');
+  if(alert){const text=document.getElementById('recovery-message')?.textContent||'';alert.textContent='';requestAnimationFrame(()=>{alert.textContent=text;});}
+  try{
+    const installed=DISPLAY_MODE_AT_BOOT!=='browser'||!!(window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform());
+    if(installed&&!history.state?.elahRecovery)history.pushState({elah:'back-sentinel',elahRecovery:true},'');
+  }catch(_){}
+}
+document.addEventListener('keydown',e=>{
+  if(!_graphicsLost)return;
+  if(e.ctrlKey||e.metaKey||e.altKey)return;
+  if(e.key==='Tab'){
+    const items=[document.getElementById('recovery-reload'),document.getElementById('recovery-copy')].filter(Boolean);
+    if(items.length){const i=items.indexOf(document.activeElement);const next=e.shiftKey?items[(i<=0?items.length:i)-1]:items[(i+1)%items.length];next.focus({preventScroll:true});}
+    e.preventDefault();e.stopImmediatePropagation();return;
+  }
+  if(e.key==='Enter'||e.key===' '){e.stopImmediatePropagation();return;} // native activation only; no remap/gameplay handler underneath
+  e.preventDefault();e.stopImmediatePropagation();
+},true);
+addEventListener('popstate',e=>{
+  if(!_graphicsLost)return;
+  e.stopImmediatePropagation();
+  try{history.pushState({elah:'back-sentinel',elahRecovery:true},'');}catch(_){}
+},true);
 addEventListener('error',e=>captureLocalError('error',e.error||e.message));
 addEventListener('unhandledrejection',e=>captureLocalError('unhandledrejection',e.reason));
 // ---- settings (localStorage 'elah-settings'): graphics quality, music + sound volume, vibration
@@ -244,6 +306,7 @@ addEventListener('storage',e=>{try{
     if(typeof renderMenu==='function')renderMenu(); else if(typeof renderGrowthSummary==='function')renderGrowthSummary();
     if(typeof renderRecovery==='function')renderRecovery();
     if(typeof updateRelicHUD==='function')updateRelicHUD();
+    if(_upgradeRender&&document.querySelector('#upgrade.show'))_upgradeRender(); // §66 purse/cards/aria follow cross-tab economy
   }
   else if(e.key===SAVE_BACKUP_KEY||e.key===SAVE_PRESERVED_META_KEY||(e.key&&e.key.startsWith(SAVE_KEY+'-quarantine'))){ if(typeof renderRecovery==='function')renderRecovery(); }
   else if(e.key===SAVE_KEY_V1){
@@ -540,14 +603,14 @@ let LEVEL = LQO ? LQO.run : (BOT ? 1 : (ORD(SAVE.level) && isOpen(SAVE.level) ? 
 const $ = (id) => document.getElementById(id);
 const isTouch = matchMedia('(pointer:coarse)').matches || 'ontouchstart' in window;
 const canvas = $('c');
-let renderer; try { renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false }); } catch (e) { captureLocalError('webgl-create-failed', e); const lt=$('ltext'); if(lt){lt.innerHTML='';const msg=document.createElement('div');msg.textContent='Graphics could not start on this device (WebGL unavailable). Your progress save is kept in this browser. Try reloading, or copy an error report for support.';const retry=document.createElement('button');retry.className='gold';retry.textContent='RELOAD GAME';retry.onclick=()=>location.reload();const copy=document.createElement('button');copy.className='ghost';copy.textContent='COPY ERROR REPORT';copy.onclick=()=>copyBootReport(copy,bootReportText());lt.append(msg,retry,copy);} throw e; }
+let renderer; try { renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false }); } catch (e) { captureLocalError('webgl-create-failed', e); showRecovery({key:'recovery.graphicsUnavailable',fallback:'Graphics could not start on this device (WebGL unavailable). Your progress save is kept in this browser. Try reloading, or copy an error report for support.',report:()=>bootReportText()}); throw e; }
 let DPR = Math.min(window.devicePixelRatio || 1, QP[QUALITY].dpr);
 renderer.setPixelRatio(DPR);
 renderer.setSize(innerWidth, innerHeight, false);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.05;
 renderer.info.autoReset = false;
-canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();captureLocalError('webgl-context-lost',new Error('WebGL context lost'));if(typeof G!=='undefined'&&(G.phase==='play'||G.phase==='adullam')&&!G.paused&&typeof togglePause==='function')togglePause(true);const lt=$('ltext');if(lt){lt.innerHTML='';const msg=document.createElement('div');msg.textContent='Graphics were interrupted on this device. Your progress save is kept in this browser; reload to continue.';const retry=document.createElement('button');retry.className='gold';retry.textContent='RELOAD GAME';retry.onclick=()=>location.reload();const copy=document.createElement('button');copy.className='ghost';copy.textContent='COPY ERROR REPORT';copy.onclick=()=>copyBootReport(copy,bootReportText());lt.append(msg,retry,copy);const loading=$('loading');if(loading){loading.classList.add('show');loading.style.zIndex='4000';}try{retry.focus({preventScroll:true});}catch(_){}if(typeof announceSrText==='function')announceSrText(msg.textContent,true);}}); // §63 recovery on top, focused, announced
+canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();captureLocalError('webgl-context-lost',new Error('WebGL context lost'));showRecovery({key:'recovery.graphicsInterrupted',fallback:'Graphics were interrupted on this device. Your progress save is kept in this browser; reload to continue.',report:()=>bootReportText()});try{if(typeof clearGameplayInput==='function')clearGameplayInput();}catch(_){}try{if((G.phase==='play'||G.phase==='adullam')&&!G.paused)togglePause(true);}catch(_){}}); // §66 recovery modal latch; battle cannot resume unseen
 canvas.addEventListener('webglcontextrestored',()=>{captureLocalError('webgl-context-restored',new Error('WebGL context restored; reload recommended'));});
 renderer.shadowMap.enabled = QP[QUALITY].shadow > 0;
 renderer.shadowMap.type = QUALITY === 'high' ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
@@ -2949,7 +3012,7 @@ function bossPatternTrigger(e,phase){
   LOG('boss_pattern',{pattern:pattern.id,action,phase,level:LEVEL});
 }
 function bossPhase(e,phase,name){
-  if(!e||e._phaseShown>=phase)return; if(phase===3&&(e._phaseShown||1)<2)bossPhase(e,2,name); // burst cannot skip phase 2 pattern/multipliers (§64)e._phaseShown=phase;e.speed=(e.speed||3)*(phase===2?1.07:1.12);e.dmg=(e.dmg||10)*(phase===2?1.08:1.14);bossPatternTrigger(e,phase);
+  if(!e||e._phaseShown>=phase)return; if(phase===3&&(e._phaseShown||1)<2)bossPhase(e,2,name); // burst cannot skip phase 2 pattern/multipliers (§64)e._phaseShown=phase;e.speed=(e.speed||3)*(phase===2?1.07:1.12);e.dmg=(e.dmg||10)*(phase===2?1.08:1.14);e._phaseSpeedMult=(e._phaseSpeedMult||1)*(phase===2?1.07:1.12);e._phaseDmgMult=(e._phaseDmgMult||1)*(phase===2?1.08:1.14);bossPatternTrigger(e,phase); // §66 generic bosses read multipliers in updateBoss
   SFX.horn&&SFX.horn();shake(reducedMotion()?.1:.4);flashAt(e.pos.clone().setY(e.pos.y+2.3),3.6,.55,phase===2?0xffd98a:0xff7a40);
   toast(`<b>${tx('boss.phase',(name||e.kind||'BOSS').toUpperCase()+' · PHASE '+phase,{name:(name||e.kind||'BOSS').toUpperCase(),phase})}</b><br><i>${phase===2?tx('boss.phase2Tell','He presses harder — watch the tell.'):tx('boss.phase3Tell','Final fury — dodge, parry, finish him.')}</i>`,3200);
   LOG('boss_phase',{kind:e.kind,phase}); announceSr('announce.bossPhase',{name:name||e.kind||'Boss',phase},true); soundCaption('caption.bossPhase',{name:name||e.kind||'Boss',phase}); soundCaption('caption.horn');
@@ -3102,7 +3165,7 @@ const SFX = {
 };
 
 // ------------------------------------------------------------------ game state
-const G = { flowId: 0, captives: [], divided: false, phase: 'loading', covenant: null, relics: [], wave: 0, coins: 0, armour: 0, kills: 0, t0: 0, angelUsed: false, up: UP0(), spirit: 0, fin: null, stage: null, jawItem: null, slow: 1, slowT: 0, hitstop: 0, shake: 0, paused: false, cine: null, boss: null, extraBosses: [], enemies: [], log: [], fpsLog: [] };
+const G = { flowId: 0, captives: [], divided: false, phase: 'loading', covenant: null, shrineCovenant: null, relics: [], wave: 0, coins: 0, armour: 0, kills: 0, t0: 0, angelUsed: false, up: UP0(), spirit: 0, fin: null, stage: null, jawItem: null, slow: 1, slowT: 0, hitstop: 0, shake: 0, paused: false, cine: null, boss: null, extraBosses: [], enemies: [], log: [], fpsLog: [] };
 const LOG = (type, data = {}) => { G.log.push({ t: +(performance.now() / 1000).toFixed(2), type, ...data }); if (G.log.length > 400) G.log.shift(); };
 let P, MOSES, ANGEL, MELCH;
 const CAM = { yaw: 0, pitch: 0.33, pitchOff: 0, dist: 6.9, tgt: new THREE.Vector3(), lastDrag: -10, pos: new THREE.Vector3(0, 6, 14) };
@@ -3235,7 +3298,7 @@ function setupInput() {
   document.addEventListener('visibilitychange', () => { if (document.hidden) resetTouch(); });
   addEventListener('keydown', (e) => {
     if (isTypingTarget(e)) return; // typing a name/chat/room code must not attack/dodge/pause
-    if (G.skipStory && (e.code === 'Space' || e.code === 'Enter' || e.code === 'Escape') && !(typeof anyDialogOpen === 'function' && anyDialogOpen())) { _suppressedKeys.add(e.code); G.skipStory(); e.preventDefault(); return; }
+    if (!_graphicsLost && G.skipStory && (e.code === 'Space' || e.code === 'Enter' || e.code === 'Escape') && !(typeof anyDialogOpen === 'function' && anyDialogOpen())) { _suppressedKeys.add(e.code); G.skipStory(); e.preventDefault(); return; }
     // Dialog owns keyboard: Enter/Space activate buttons, never attack.
     if (!e.repeat && G.paused && e.code === SETTINGS.remap.pause && typeof topDialogEl === 'function' && topDialogEl() && topDialogEl().id === 'paused') { _suppressedKeys.add(e.code); e.preventDefault(); togglePause(false); return; }
     // Focused HUD buttons (pause/mute) keep native Enter/Space
@@ -3431,11 +3494,11 @@ function pollGamepad(dt = 1 / 60) {
     if (root.id === 'paused' && SETTINGS.padRemap.pause !== 0 && SETTINGS.padRemap.pause !== 1 && uiPressed[SETTINGS.padRemap.pause]) { togglePause(false); return; }
     if (uiPressed[0]) {
       audioInit();
-      if (G.skipStory) G.skipStory();
+      if (!_graphicsLost && G.skipStory) G.skipStory();
       else { const cur = items.includes(document.activeElement) ? document.activeElement : null; if (cur) cur.click(); else if (ui) focusFirstIn(root); }
     }
     if (uiPressed[1]) {
-      if (G.skipStory) { G.skipStory(); return; }
+      if (!_graphicsLost && G.skipStory) { G.skipStory(); return; }
       const back = { settings: (typeof settingsSetup !== 'undefined' && settingsSetup) ? null : 'set-done', 'feats-modal': 'feats-close', 'liveops-modal': 'lo-close', paused: 'btn-resume', title: 'btn-back', 'confirm-dialog': 'confirm-cancel', card: null, 'lb-modal': 'lb-close', 'mp-modal': 'mp-btn-close' }[root.id];
       if (back && $(back)) $(back).click();
     }
@@ -3586,9 +3649,10 @@ const _focusReturn = {};
 const _dialogStack = [];
 const _dialogVisible=id=>{const el=$(id);if(!el)return false;
   return HIDDEN_DIALOG_IDS.includes(id)?!el.classList.contains('hidden'):el.classList.contains('show');};
-function anyDialogOpen(){return [...DIALOG_IDS,...HIDDEN_DIALOG_IDS].some(_dialogVisible);}
+function anyDialogOpen(){return _graphicsLost||[...DIALOG_IDS,...HIDDEN_DIALOG_IDS].some(_dialogVisible);}
 function anyUiScreenOpen(){return anyDialogOpen()||!!document.querySelector('.screen.show');}
 function topDialogEl(){
+  if(_graphicsLost)return $('loading'); // §66 recovery outranks every dialog beneath it
   for(let i=_dialogStack.length-1;i>=0;i--)if(_dialogVisible(_dialogStack[i]))return $(_dialogStack[i]);
   return [...HIDDEN_DIALOG_IDS,...DIALOG_IDS].map(id=>$(id)).find(el=>el&&_dialogVisible(el.id))||null;
 }
@@ -3596,6 +3660,7 @@ function topDialogEl(){
 // paused have their own handling).
 const MODAL_HOLD_IDS=['settings','card','liveops-modal','feats-modal','upgrade','covenant-screen','relic-screen','blessing-screen','confirm-dialog'];
 function modalHoldOpen(){
+  if(_graphicsLost)return true; // §66 frozen in every phase until reload
   if(typeof NET!=='undefined'&&NET&&NET.isMultiplayer)return false;
   return ['play','adullam','upgrade'].includes(G.phase)&&MODAL_HOLD_IDS.some(_dialogVisible);
 }
@@ -4730,7 +4795,7 @@ function updateBoss(b, dt) {
     case 'intro': b.pos.z += 2.7 * dt; b.play('Walk_Loop', { ts: 0.85 }); if (b.pos.z > -14) { b.pos.z = -14; b.play('Idle_Loop'); } break;
     case 'stalk': {
       b.yaw = turnTo(b.yaw, face, dt * 2.2); b.chargeCd -= dt; b.atkCd -= dt; b.stalkT = (b.stalkT || 0) + dt;
-      if (!pd && d > (MEL ? 2.6 : 3.6)) { const sp = b.isLion ? 3.0 : MEL ? 2.3 : 1.9; b.pos.x += dx / d * sp * dt; b.pos.z += dz / d * (b.isLion ? sp : 1.9) * dt; b.play('Walk_Loop', { ts: 0.75 }); } else b.play('Sword_Idle');
+      if (!pd && d > (MEL ? 2.6 : 3.6)) { const sp = (b.isLion ? 3.0 : MEL ? 2.3 : 1.9) * (b._phaseSpeedMult || 1); b.pos.x += dx / d * sp * dt; b.pos.z += dz / d * sp * dt; b.play('Walk_Loop', { ts: 0.75 }); } else b.play('Sword_Idle');
       if (pd) break;
       if (d < (b.slamOff ? b.slamOff + 1.7 : MEL ? 3.8 : 5.2) && b.atkCd <= 0) { b.stalkT = 0; b.state = 'slamWind'; b.st = 0; const sts = b.isLion ? 1.05 : MEL ? 0.62 : 0.5; b.play('Sword_Attack', { loop: false, ts: sts, restart: true, fade: 0.2 }); b.slamDur = b.dur('Sword_Attack') / sts; b.slamT = b.slamDur * 0.5; SFX.roar(); LOG('boss_slam_wind'); }
       else if ((d > 7.5 || (b.stalkT > 4 && d > 4.5)) && b.chargeCd <= 0) { b.stalkT = 0; b.state = 'chargeWind'; b.st = 0; b.play('Idle_Talking_Loop', { fade: 0.2 }); SFX.roar(); promptKey('prompt.heCharges',{},'HE CHARGES — DODGE!',true); LOG('boss_charge_wind'); }
@@ -4750,8 +4815,8 @@ function updateBoss(b, dt) {
       if (b.st >= b.slamT) {
         FX.hideSlamRing(b); SFX.slam(); shake(1.0); dustRing(c, 24, 7.5, 6.5); if (gradePass && gradePass.uniforms.uChroma) gradePass.uniforms.uChroma.value = 0.8; flashAt(c.clone().setY(c.y + 0.4), 5, 0.35, 0xffc890);
         for (let i = 0; i < 3; i++) blood(c.clone(), new THREE.Vector3(Math.random() - 0.5, 0, Math.random() - 0.5), 0, 0);
-        const pdx = P.pos.x - c.x, pdz = P.pos.z - c.z; if (Math.hypot(pdx, pdz) < RR) damagePlayer(b.isLion ? 28 : L3 ? 30 : 34, c); if (b.isLion) { b.pos.x = c.x; b.pos.z = c.z; } if (L3) for (const a of ALLIES) if (!a.down && Math.hypot(a.pos.x - c.x, a.pos.z - c.z) < RR) hurtAlly(a, 30, c);
-        b.state = 'stunned'; b.st = 0; b.play('Idle_Loop', { ts: 0.35, fade: 0.4 }); if(b.isLion)promptKey('prompt.strikeNow',{},'NOW — STRIKE!',true);else if(MEL)promptKey('prompt.strikeHim',{},'NOW — STRIKE HIM!',true);else promptKey('prompt.slingForeheadNow',{},'NOW — SLING HIS FOREHEAD!',true); LOG('boss_window', { why: 'slam' }); b.atkCd = 2.2;
+        const slamDmg=(b.isLion ? 28 : L3 ? 30 : 34) * (b._phaseDmgMult || 1); const pdx = P.pos.x - c.x, pdz = P.pos.z - c.z; if (Math.hypot(pdx, pdz) < RR) damagePlayer(slamDmg, c); if (b.isLion) { b.pos.x = c.x; b.pos.z = c.z; } if (L3) for (const a of ALLIES) if (!a.down && Math.hypot(a.pos.x - c.x, a.pos.z - c.z) < RR) hurtAlly(a, slamDmg, c);
+        b.state = 'stunned'; b.st = 0; b.play('Idle_Loop', { ts: 0.35, fade: 0.4 }); if(b.isLion)promptKey('prompt.strikeNow',{},'NOW — STRIKE!',true);else if(MEL)promptKey('prompt.strikeHim',{},'NOW — STRIKE HIM!',true);else promptKey('prompt.slingForeheadNow',{},'NOW — SLING HIS FOREHEAD!',true); LOG('boss_window', { why: 'slam' }); b.atkCd = 2.2 / (b._phaseSpeedMult || 1);
       }
       break;
     }
@@ -4763,9 +4828,9 @@ function updateBoss(b, dt) {
     }
     case 'charge': {
       b.pos.addScaledVector(b.cdir, (MEL ? 10.5 : 12) * dt); shake(0.12);
-      if (!b.hitP && Math.hypot(P.pos.x - b.pos.x, P.pos.z - b.pos.z) < 1.7) { b.hitP = true; damagePlayer(25, b.pos); P.vel.addScaledVector(b.cdir, 10); }
+      if (!b.hitP && Math.hypot(P.pos.x - b.pos.x, P.pos.z - b.pos.z) < 1.7) { b.hitP = true; damagePlayer(25 * (b._phaseDmgMult || 1), b.pos); P.vel.addScaledVector(b.cdir, 10); }
       const out = b.pos.x < ARENA.x0 + 1.5 || b.pos.x > ARENA.x1 - 1.5 || b.pos.z < ARENA.z0 + 1.5 || b.pos.z > ARENA.z1 - 1.5 || collide(b.pos, 0.9);
-      if (b.st > 1.5 || out) { b.state = 'dazed'; b.st = 0; b.chargeCd = 4.6 + Math.random() * 2; SFX.slam(); shake(0.5); flashAt(b.pos.clone().setY(b.pos.y + 1), 3, 0.3, 0xffd6a0); b.play('Hit_Head', { loop: false, ts: 0.5, restart: true, fade: 0.1 }); if(!b.isLion&&!MEL)promptKey('prompt.slingForehead',{},'HE STUMBLES — SLING HIS FOREHEAD!',true);else if(b.isLion)promptKey('prompt.dazedStrike',{},'IT IS DAZED — STRIKE!',true);else promptKey('prompt.stumblesStrikeHim',{},'HE STUMBLES — STRIKE HIM!',true); LOG('boss_window', { why: 'charge' }); }
+      if (b.st > 1.5 || out) { b.state = 'dazed'; b.st = 0; b.chargeCd = (4.6 + Math.random() * 2) / (b._phaseSpeedMult || 1); SFX.slam(); shake(0.5); flashAt(b.pos.clone().setY(b.pos.y + 1), 3, 0.3, 0xffd6a0); b.play('Hit_Head', { loop: false, ts: 0.5, restart: true, fade: 0.1 }); if(!b.isLion&&!MEL)promptKey('prompt.slingForehead',{},'HE STUMBLES — SLING HIS FOREHEAD!',true);else if(b.isLion)promptKey('prompt.dazedStrike',{},'IT IS DAZED — STRIKE!',true);else promptKey('prompt.stumblesStrikeHim',{},'HE STUMBLES — STRIKE HIM!',true); LOG('boss_window', { why: 'charge' }); }
       break;
     }
     case 'dazed': if (b.st > 1.1 && b.curName !== 'Idle_Loop') b.play('Idle_Loop', { ts: 0.35, fade: 0.4 }); if (b.st > 2.9 * (b.winK || 1)) { b.state = 'stalk'; prompt(''); } break;
@@ -5075,7 +5140,7 @@ function relicOnWaveStart(){for(const r of activeRelics())if(r.onWaveStart)r.onW
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 // COVENANT SELECTION PANEL
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-function covenantPanel(opts={}) { const grantRunCoins=opts.grantRunCoins!==false;
+function covenantPanel(opts={}) { const grantRunCoins=opts.grantRunCoins!==false; const shrine=!!opts.shrine;
   const flow = G.flowId || 0;
   return new Promise(res => {
     // Pick 3 unique covenants at random (or fewer if already has one — show upgrade/swap)
@@ -5087,24 +5152,29 @@ function covenantPanel(opts={}) { const grantRunCoins=opts.grantRunCoins!==false
     const el = $('covenant-screen');
     const cards = $('covenant-cards');
     cards.innerHTML = '';
+    const entries=[];
     picks.forEach(cv => {
       const btn = document.createElement('button');
       btn.className = 'cvc' + (cv.id === G.covenant ? ' cvc-active' : '');
+      btn.dataset.covenant=cv.id;
       btn.innerHTML = `<div class="cvc-ic">${cv.ic}</div>
         <div class="cvc-nm">${cv.name}</div>
         <div class="cvc-verse">${cv.verse}<span>${cv.ref}</span></div>
-        <div class="cvc-ds">${tx('covenant.'+cv.id+'.desc',cv.desc)}</div>
-        ${cv.id === G.covenant ? `<div class="cvc-keep">${tx('covenant.keep','KEEP (CURRENT)')}</div>` : ''}`;
+        <div class="cvc-ds"></div>
+        ${cv.id === G.covenant ? '<div class="cvc-keep"></div>' : ''}`;
+      entries.push({cv,ds:btn.querySelector('.cvc-ds'),keep:btn.querySelector('.cvc-keep')});
       btn.onclick = () => {
         if ((G.flowId || 0) !== flow) return;
-        G.covenant = cv.id; unlockFeat('covenant_vow');
+        G.covenant = cv.id; if(shrine)G.shrineCovenant=cv.id; unlockFeat('covenant_vow');
         if (cv.id === 'joshua' && grantRunCoins && !G._joshuaCoins) { G.coins += 30; G._joshuaBonus = (G._joshuaBonus || 0) + 30; G._joshuaCoins = true; } // run-start only; unspent bonus is never banked
-        show('covenant-screen', false);
+        _covenantRender=null; show('covenant-screen', false);
         updateRelicHUD();
         res();
       };
       cards.appendChild(btn);
     });
+    const render=()=>{for(const {cv,ds,keep} of entries){if(ds)ds.textContent=tx('covenant.'+cv.id+'.desc',cv.desc);if(keep)keep.textContent=tx('covenant.keep','KEEP (CURRENT)');}};
+    _covenantRender=render;render(); // §66 open panel relocalises in place, picks/focus preserved
     show('covenant-screen');
     if (BOT) after(800, () => picks[0] && picks[0].ic && $('covenant-cards').firstChild && $('covenant-cards').firstChild.click());
   });
@@ -5124,17 +5194,20 @@ function relicPanel() {
     const el = $('relic-screen');
     const cards = $('relic-cards');
     cards.innerHTML = '';
+    const entries=[];
     picks.forEach(r => {
       const btn = document.createElement('button');
       btn.className = 'rlc';
+      btn.dataset.relic=r.id;
       btn.innerHTML = `<div class="rlc-ic">${r.ic}</div>
         <div class="rlc-nm">${r.name}</div>
         <div class="rlc-ref">${r.ref}</div>
-        <div class="rlc-ds">${tx('relic.'+r.id+'.desc',r.desc)}</div>`;
+        <div class="rlc-ds"></div>`;
+      entries.push({r,ds:btn.querySelector('.rlc-ds')});
       btn.onclick = () => {
         if ((G.flowId || 0) !== flow) return;
         G.relics.push(r.id); unlockFeat('relic_keeper');
-        show('relic-screen', false);
+        _relicRender=null; show('relic-screen', false);
         toastText(tx('relic.acquired',`Relic acquired: ${r.ic} ${r.name}`,{icon:r.ic,name:r.name}), 2800);
         bloomPulse(1.3, 0.8); godRayPulse(0.18);
         updateRelicHUD();
@@ -5142,8 +5215,10 @@ function relicPanel() {
       };
       cards.appendChild(btn);
     });
+    const render=()=>{for(const {r,ds} of entries)if(ds)ds.textContent=tx('relic.'+r.id+'.desc',r.desc);};
+    _relicRender=render;render(); // §66 open panel relocalises in place
     // Skip button
-    $('relic-skip').onclick = () => { if ((G.flowId || 0) !== flow) return; show('relic-screen', false); res(); };
+    $('relic-skip').onclick = () => { if ((G.flowId || 0) !== flow) return; _relicRender=null; show('relic-screen', false); res(); };
     show('relic-screen');
     if (BOT) after(900, () => $('relic-cards').firstChild && $('relic-cards').firstChild.click());
   });
@@ -5224,6 +5299,9 @@ function upgradePanel(nextLabel) {
     const box = $('upcards');
     const choices = G.nonCombat ? UPG.filter(u => !['staff','sling','sword','bow','jaw','men'].includes(u.k)) : UPG;
     const render = () => {
+      const ae=document.activeElement;
+      const focusIdx=ae&&box.contains(ae)?[...box.children].indexOf(ae):-1;
+      const focusGo=ae===$('up-go');
       $('u-coins').textContent = G.coins; $('u-armour').textContent = G.armour; box.innerHTML = '';
       for (const u of choices) {
         const maxed = G.up[u.k] >= (u.max || 3), affordable = canBuy(u);
@@ -5237,9 +5315,13 @@ function upgradePanel(nextLabel) {
         c.onclick = () => { if ((G.flowId || 0) !== flow) return; if (buy(u)) { const idx = choices.indexOf(u); render(); const card = box.children[idx]; card.classList.add('bought'); card.focus({ preventScroll: true }); } else if (reason) { toastText(reason, 2200); announceSrText(reason, true); } };
         box.appendChild(c);
       }
+      $('up-go').textContent = typeof nextLabel==='object'&&nextLabel?tx(nextLabel.key,nextLabel.fallback,nextLabel.params):nextLabel;
+      if(focusGo)$('up-go').focus({preventScroll:true});
+      else if(focusIdx>=0&&box.children[focusIdx])box.children[focusIdx].focus({preventScroll:true});
     };
-    render(); $('up-go').textContent = typeof nextLabel==='object'&&nextLabel?tx(nextLabel.key,nextLabel.fallback,nextLabel.params):nextLabel; show('upgrade'); const prevPhase = G.phase; G.phase = 'upgrade';
-    const go = () => { if ((G.flowId || 0) !== flow) return; show('upgrade', false); $('up-go').onclick = null; if (G.phase === 'upgrade') G.phase = prevPhase === 'upgrade' ? 'play' : prevPhase; saveProgress(); res(); };
+    _upgradeRender=render; // §66 cross-tab economy + language refresh, focus preserved
+    render(); show('upgrade'); const prevPhase = G.phase; G.phase = 'upgrade';
+    const go = () => { if ((G.flowId || 0) !== flow) return; _upgradeRender=null; show('upgrade', false); $('up-go').onclick = null; if (G.phase === 'upgrade') G.phase = prevPhase === 'upgrade' ? 'play' : prevPhase; saveProgress(); res(); };
     $('up-go').onclick = go;
     if (BOT) { let n = 0; const tick = () => { const u = choices.find(canBuy); if (u && n++ < 6) { buy(u); render(); after(250, tick); } else after(500, go); }; after(400, tick); }
   });
@@ -5273,7 +5355,7 @@ async function flow() {
   await card(STORY_L1.counsel);
   MOSES.play('Idle_Loop'); MOSES.yaw = Math.PI * 0.92; G.cine = null; document.body.classList.remove('cine');
   seqBanner(1);
-  G.relics = []; G.covenant = null; G._joshuaCoins = false; G._joshuaBonus = 0;
+  G.relics = []; // §66 shrine covenant survives into the keep/swap panel
   await covenantPanel();
   cvOnWaveStart();
   await runWaves(0);
@@ -5475,7 +5557,7 @@ async function submitScore() {
     }
   } catch (e) { /* silent fail — leaderboard is optional */ }
 }
-function resetRun(full) {
+function resetRun(full, consumeShrine=false) {
   if(full)clearEconomyCheckpoint();else restoreEconomy(); // §65 death-retry respawns segment, not its spoils
   clearDead(); if (G.boss) { G.boss.remove(); if (G.boss.marker) scene.remove(G.boss.marker); G.boss = null; } for (const b of (G.extraBosses || [])) { b.remove(); if (b.marker) scene.remove(b.marker); } G.extraBosses = []; $('boss-wrap').classList.add('hidden'); FX.ring.visible = FX.ringFill.visible = false;
   for (const s of spoils) { s.live = false; s.count = 0; s.m.visible = false; } for (const a of arrows) { a.life = 0; a.m.visible = false; a.netSeq = a.netProjectileId = a.netOwnerId = null; }
@@ -5483,7 +5565,7 @@ function resetRun(full) {
   if (P) { P._rage = false; P._rageFx = false; P.parryWindow = 0.24; P.counterCrit = null; }
   prompt('');
   if (G.jawItem) { scene.remove(G.jawItem.m); scene.remove(G.jawItem.gl); G.jawItem.m.geometry.dispose(); G.jawItem.gl.material.dispose(); G.jawItem = null; }
-  if (full) { exitEndless(); G.parries = 0; G.deaths = 0; G.activeSeconds = 0; G.resumed = false; G.coins = SAVE.coins; G.armour = SAVE.armour; G.up = Object.assign(UP0(), SAVE.up); updateHeroArmorVisuals(); G.kills = 0; G.covenant = null; G.relics = []; G._joshuaCoins = false; G._joshuaBonus = 0; G._jawKills = 0; G._chariotT = 0; G._brookStoneReady = false; updateRelicHUD && updateRelicHUD(); }
+  if (full) { exitEndless(); G.parries = 0; G.deaths = 0; G.activeSeconds = 0; G.resumed = false; G.coins = SAVE.coins; G.armour = SAVE.armour; G.up = Object.assign(UP0(), SAVE.up); updateHeroArmorVisuals(); G.kills = 0; G.covenant = consumeShrine ? (G.shrineCovenant || null) : null; if(consumeShrine)G.shrineCovenant=null; G.relics = []; G._joshuaCoins = false; G._joshuaBonus = 0; if(G.covenant==='joshua'&&LEVEL>=2&&LEVEL<=12){G.coins+=30;G._joshuaBonus=30;G._joshuaCoins=true;} G._jawKills = 0; G._chariotT = 0; G._brookStoneReady = false; updateRelicHUD && updateRelicHUD(); }
   buildWorld(WORLD_OF(LEVEL), true); // replay/retry/title: stateful worlds (Jericho wall, Carmel storm/trench, heaps, lights) must not leak into the next run
   G.nonCombat=false;G.objective=null;G.growthBossRef=null;if(typeof clearObjectiveRing==='function')clearObjectiveRing();G.angelUsed = false; syncAngelIcon(); G.angel = null; if (ANGEL) ANGEL.obj.visible = false; FX.pillar.visible = false; if (FX.pillar.material) FX.pillar.material.opacity = 0; G.slow = 1; G.slowT = 0; G.hitstop = 0; G.fin = null; G.stage = null; G.wave = 0; G.spirit = 0; if (typeof setLockedTarget === 'function') setLockedTarget(null);
   if (LEVEL === 2 && WORLD !== 'lehi' && full) buildWorld('lehi');
@@ -6863,6 +6945,7 @@ async function collapse() {
 function hideRunDialogs() {
   const hp=$('hub-prompt'); if(hp){hp.classList.add('hidden');hp.onclick=null;} // §63 stale hub prompt never survives a flow change
   for (const id of ['blessing-screen','covenant-screen','relic-screen','horde-over-screen','lose','win','upgrade','card','paused']) show(id, false);
+  _covenantRender=null;_relicRender=null;_upgradeRender=null; // §66 stale panel hooks never fire after flow change
   G.paused = false;
 }
 function goTitle() {
@@ -6878,12 +6961,13 @@ function goTitle() {
 // previous run can never fire into the new one. Purely cosmetic timers (flash,
 // combo colour, audio cleanup, copy-button text) intentionally stay direct.
 function bumpFlow() { G.flowId = (G.flowId || 0) + 1; G.paused = false; show('paused', false); G.seqOn = false; G.seqTok = (G.seqTok || 0) + 1; promptHeld = false; return G.flowId; }
-const _timersHeld = () => G.paused || (!BOT && typeof document !== 'undefined' && document.hidden) ||
+const _timersHeld = () => _graphicsLost || G.paused || (!BOT && typeof document !== 'undefined' && document.hidden) ||
   (!BOT && typeof modalHoldOpen === 'function' && modalHoldOpen()); // story timers wait with the simulation; BOT panel clicks use after()
 const { sleep, until, after } = createFlowTimers({ getFlow: () => G.flowId || 0, isHeld: _timersHeld });
 function renderPauseRecap(){const obj=$('pause-objective'),ctl=$('pause-controls');if(!obj||!ctl)return;const key=code=>({Semicolon:';',Comma:',',Period:'.',Slash:'/',BracketLeft:'[',BracketRight:']',Quote:"'",Backquote:'`',Minus:'-',Equal:'=',Backslash:'\\'}[code]||String(code||'').replace('Key','').replace('Digit','').replace('Numpad','Num').replace('Space','SPACE').replace('Arrow',''));const objective=promptWant||G.objectiveText||'';if(!I18N)ensureI18n().then(()=>{if(G.paused)renderPauseRecap()});obj.textContent=objective?(I18N?i18n(SETTINGS.lang||'en','pause.objective',{objective}):'Objective: '+objective):(I18N?i18n(SETTINGS.lang||'en','pause.noObjective'):'Objective: stand firm and watch for the next prompt.');const rm=SETTINGS.remap;ctl.textContent=I18N?i18n(SETTINGS.lang||'en','pause.controls',{forward:key(rm.forward),left:key(rm.left),back:key(rm.back),right:key(rm.right),cameraLeft:key(rm.cameraLeft),cameraRight:key(rm.cameraRight),attack:key(rm.attack),sling:key(rm.sling),dodge:key(rm.dodge),parry:key(rm.parry)}):`Move ${key(rm.forward)}${key(rm.left)}${key(rm.back)}${key(rm.right)} · Camera ${key(rm.cameraLeft)}/${key(rm.cameraRight)} · Attack ${key(rm.attack)} · Sling ${key(rm.sling)} · Dodge ${key(rm.dodge)} · Parry ${key(rm.parry)}`;}
 const portraitCoverMq = matchMedia('(orientation: portrait) and (pointer: coarse)');
 function togglePause(force) {
+  if (_graphicsLost && force !== true) return; // §66 recovery cannot be resumed underneath
   if (G.phase !== 'play' && G.phase !== 'adullam' && !G.paused) return;
   if (G.paused && force !== true && portraitCoverMq.matches && (G.phase === 'play' || G.phase === 'adullam')) return; // never resume under the rotate prompt
   G.paused = force ?? !G.paused; if(G.paused){_holdAttackWas=false;_holdAttackArmed=false;renderPauseRecap();} show('paused', G.paused); LOG('pause_toggle', { paused: G.paused, hidden: document.hidden }); announceSr(G.paused?'announce.paused':'announce.resumed');
@@ -6916,7 +7000,7 @@ function finisherCam(dt) {
   if (k >= 1) finisherEnd();
 }
 addEventListener('pointerdown', () => { if (FIN.on) FIN.t = FIN.dur; }, true);
-addEventListener('keydown', (ev) => { if (isTypingTarget(ev)) return; if (FIN.on && (ev.key === 'Escape' || ev.key === ' ' || ev.key === 'Enter')) FIN.t = FIN.dur; }, true);
+addEventListener('keydown', (ev) => { if (_graphicsLost || isTypingTarget(ev)) return; if (FIN.on && (ev.key === 'Escape' || ev.key === ' ' || ev.key === 'Enter')) FIN.t = FIN.dur; }, true);
 
 function updateCamera(dt) {
   if (FIN.on) { if (G.cine || G.phase !== 'play') finisherEnd(); else { finisherCam(dt); return; } }
@@ -7305,7 +7389,7 @@ function frame() {
   // choice panels must not inflate or tank the beta/AQE numbers, and a
   // long gap (tab switch, sleep, breakpoint) discards the partial
   // window instead of counting as one very slow second.
-  const fpsSampling = !document.hidden && !G.paused
+  const fpsSampling = !_graphicsLost && !document.hidden && !G.paused
     && (G.phase === 'play' || G.phase === 'adullam')
     && !(typeof modalHoldOpen === 'function' && modalHoldOpen());
   const _frameAt = performance.now();
@@ -7339,6 +7423,7 @@ function frame() {
     AQE.renderHud();
   }
   if (document.hidden) return;
+  if (_graphicsLost) { clearGameplayInput(); pollGamepad(rdt); return; } // §66 no unseen simulation/render after context loss
   if (!BOT && !G.paused && (G.phase==='play'||G.phase==='adullam') && typeof portraitCoverMq!=='undefined' && portraitCoverMq.matches) togglePause(true); // §63 never simulate unseen under rotate cover (start/retry/cine-to-play)
   if (G.paused) { pollGamepad(rdt); if(_resizeRenderPending){_resizeRenderPending=false;renderer.info.reset();if(POST&&composer)composer.render();else renderer.render(scene,camera);} return; }
   // Modal panels hold single-player simulation and input: enemies,
@@ -7524,12 +7609,12 @@ async function startEndlessHorde(mode='laststand',seed=null,challenge=null,varia
   bumpFlow();armBackSentinel();audioInit();show('menu',false);show('title',false);hideRunDialogs();
   if(!challenge&&!seed&&!startEndlessHorde._urlChallengeUsed){startEndlessHorde._urlChallengeUsed=true;challenge=decodeChallenge(Q.get('challenge')||'');try{const u=new URL(location.href);u.searchParams.delete('challenge');history.replaceState(null,'',u)}catch(e){}} // a friend link applies once; later menu starts are the player's own
   if(challenge&&!['laststand','daily','weekly',...ENDLESS_VARIANTS.map(v=>v.id)].includes(challenge.mode))challenge=null;
-  if(challenge){mode=challenge.mode;seed=challenge.seed;variantId=challenge.variant||variantId;G.challengeTarget=challenge;}else G.challengeTarget=null; if(ENDLESS_VARIANTS.some(v=>v.id===mode)){variantId=mode;mode='laststand';} const variant=mode==='daily'&&!variantId?dailyVariant():endlessVariant(variantId||'laststand'); G.endlessVariant=variant.id; G.nonCombat=!!variant.nonCombat; G.variantBonus=0;
+  if(challenge){mode=challenge.mode;seed=challenge.seed;variantId=challenge.variant||variantId;G.challengeTarget=challenge;}else G.challengeTarget=null; if(ENDLESS_VARIANTS.some(v=>v.id===mode)){variantId=mode;mode='laststand';} const canonicalSeed=seed||(mode==='daily'?dailySeed():mode==='weekly'?weeklyBoss().seed:null); if(mode==='daily'||mode==='weekly')variantId=canonicalChallengeVariant(mode,canonicalSeed,variantId)||dailyVariant().id; const variant=mode==='daily'&&!variantId?dailyVariant():endlessVariant(variantId||'laststand'); G.endlessVariant=variant.id; G.nonCombat=!!variant.nonCombat; G.variantBonus=0;
   LEVEL=1;UPG=UPG1;G.coins=SAVE.coins;G.armour=SAVE.armour;G.up=Object.assign(UP0(),SAVE.up);G._joshuaCoins=false;G._joshuaBonus=0;G._jawKills=0;G._chariotT=0;G._brookStoneReady=false;
   G.isEndless=true;G.endlessMode=mode;G.endlessSeed=seed||(mode==='daily'?dailySeed():mode==='weekly'?weeklyBoss().seed:`laststand-${Date.now()}`);
   { const wk=mode==='weekly'?weeklyBossForWeek(Number((String(G.endlessSeed).match(/elah-week-(-?\d+)/)||[])[1]??weeklyBoss().week)):null;
     G.weeklyBossKind=wk?wk.kind:null;G.weeklyModifier=wk?wk.modifier:null;G.weeklyBossName=wk?wk.name:null; }
-  G.hordeWave=1;G._skirmishCount=0;window._skirmishT=0;$('boss-wrap').classList.add('hidden');G.kills=0;G.parries=0;G.deaths=0;G.relics=[];G.covenant=null;G.blessings=[];G.blessingMods={dmg:1,spirit:1,cd:1,parry:0,maxHp:0};G.extracted=false;G.endlessT0=now();G.endlessActive=0;G.t0=now();G.phase='cine';G.spirit=0;G.angelUsed=false;syncAngelIcon();G.angel=null;if(typeof ANGEL!=='undefined'&&ANGEL)ANGEL.obj.visible=false;if(typeof FX!=='undefined'&&FX.pillar){FX.pillar.visible=false;if(FX.pillar.material)FX.pillar.material.opacity=0;}G.slow=1;G.slowT=0;G.hitstop=0;G.boss=null;G.growthBossRef=null;clearDead();clearCaptives();for(const b of (G.extraBosses||[])){b.remove();if(b.marker)scene.remove(b.marker);}G.extraBosses=[];for(const x of spoils){x.live=false;x.count=0;x.m.visible=false;}for(const x of arrows){x.life=0;x.m.visible=false;}for(const x of stones){x.life=0;x.m.visible=false;}prompt('');
+  G.hordeWave=1;G._skirmishCount=0;window._skirmishT=0;$('boss-wrap').classList.add('hidden');G.kills=0;G.parries=0;G.deaths=0;G.relics=[];G.covenant=G.shrineCovenant||null;G.shrineCovenant=null;G.blessings=[];G.blessingMods={dmg:1,spirit:1,cd:1,parry:0,maxHp:0};G.extracted=false;G.endlessT0=now();G.endlessActive=0;G.t0=now();G.phase='cine';G.spirit=0;G.angelUsed=false;syncAngelIcon();G.angel=null;if(typeof ANGEL!=='undefined'&&ANGEL)ANGEL.obj.visible=false;if(typeof FX!=='undefined'&&FX.pillar){FX.pillar.visible=false;if(FX.pillar.material)FX.pillar.material.opacity=0;}G.slow=1;G.slowT=0;G.hitstop=0;G.boss=null;G.growthBossRef=null;clearDead();clearCaptives();for(const b of (G.extraBosses||[])){b.remove();if(b.marker)scene.remove(b.marker);}G.extraBosses=[];for(const x of spoils){x.live=false;x.count=0;x.m.visible=false;}for(const x of arrows){x.life=0;x.m.visible=false;}for(const x of stones){x.life=0;x.m.visible=false;}prompt('');
   if(!SAVE.growth)SAVE=normalizeSave(SAVE);SAVE.growth.runs++;SESSION.endless++;trackGrowth('endless_start',{mode,seed:G.endlessSeed});
   G.dailyKey=mode==='daily'?((String(G.endlessSeed).match(/\d{4}-\d{2}-\d{2}/)||[])[0]||dateKey()):null;clearBiomeOverlay();buildWorld(variant.world,true);makeHero();if(P.look!==variant.hero){P.remove();P=new Actor(variant.hero,1.02,variant.hero);P.pos.set(0,0,10);ground(P);P.yaw=Math.PI;P.play('Idle_Loop');}setLevelUI();$('who-name').textContent=mode==='daily'?`DAILY · ${variant.short}`:mode==='weekly'?'WEEKLY BOSS':variant.short;updateHeroArmorVisuals();P.hp=STATS().maxHp;P.state='idle';P.bound=false;P._rage=false;P._rageFx=false;P.parryWindow=0.24;spawnAllies(variant.allies);toast(`<b>${variantName(variant).toUpperCase()}</b><br>${tx('endless.variant.'+variant.id+'.objective',variant.objective)}<br><i>${tx('endless.variant.'+variant.id+'.hazard',variant.hazard)}</i>`,4200);announceSr('announce.objective',{objective:tx('endless.variant.'+variant.id+'.objective',variant.objective)});
   $('hud').classList.remove('hidden');if(isTouch||BOT)$('touch').classList.remove('hidden');
@@ -7843,6 +7928,10 @@ function applyLanguage(){
   safe(()=>{if(_confirmRender)_confirmRender();});
   safe(()=>{if(_cardRender&&$('card').classList.contains('show'))_cardRender();});
   safe(()=>{if(_blessingRender&&$('blessing-screen').classList.contains('show'))_blessingRender();});
+  safe(()=>{if(_covenantRender&&$('covenant-screen').classList.contains('show'))_covenantRender();});
+  safe(()=>{if(_relicRender&&$('relic-screen').classList.contains('show'))_relicRender();});
+  safe(()=>{if(_upgradeRender&&$('upgrade').classList.contains('show'))_upgradeRender();});
+  safe(()=>{if(_graphicsLost&&_recoveryRender)_recoveryRender();}); // §66
   safe(()=>{if(_promptSpec&&promptWant)prompt(tx(_promptSpec.key,_promptSpec.fallback,_promptSpec.params),_promptSpec.urgent,true,true);});
   if(!_applyLangDynamic){
     _applyLangDynamic=true;
@@ -7966,7 +8055,7 @@ function renderSocialPanel(){
   const weekly=document.createElement('button');weekly.id='lo-weekly';weekly.textContent=tx('liveops.fightWeekly',`FIGHT WEEKLY BOSS · ${wb.name.toUpperCase()} · ${endlessVariant(wb.variant).short}`,{name:wb.name.toUpperCase(),variant:curLang()==='yo'&&I18N?i18n('yo','endless.variant.'+wb.variant+'.name'):endlessVariant(wb.variant).short})+' · '+wb.modifier+' · WAVE 5';weekly.onclick=()=>{show('liveops-modal',false);startEndlessHorde('weekly',wb.seed,null,wb.variant)};row.appendChild(weekly);
   const board=document.createElement('div');board.id='lo-board';const rows=sortGroupScores(g.groupScores||[]);board.textContent=rows.length?tx('liveops.boardTitle','Local leaderboard: '+rows.slice(0,10).map((r,i)=>`${i+1}. ${r.name} — ${r.score.toLocaleString()} (wave ${r.wave})`).join(' · '),{rows:rows.slice(0,10).map((r,i)=>tx('liveops.boardRow',`${i+1}. ${r.name} — ${r.score.toLocaleString()} (wave ${r.wave})`,{rank:i+1,name:r.name,score:r.score.toLocaleString(),wave:r.wave})).join(' · ')}):tx('liveops.boardEmpty','Local leaderboard: finish a Last Stand run to place your first record.');box.appendChild(board);
   const best=document.createElement('div');{const time=`${Math.floor(g.bestSeconds/60)}:${String(g.bestSeconds%60).padStart(2,'0')}`;best.textContent=tx('liveops.personalBestLine',`Personal best ${g.bestScore.toLocaleString()} · longest ${time} · perfect parries ${g.bestParries} · runs ${g.runs} · extractions ${g.extractions} · local analytics events ${g.analytics.length} (never sent automatically).`,{score:g.bestScore.toLocaleString(),time,parries:g.bestParries,runs:g.runs,extractions:g.extractions,events:g.analytics.length});}box.appendChild(best);
-  const funnel=analyticsFunnel(g.analytics||[]);const stats={chapters:Object.keys(SAVE.done||{}).length,runs:g.runs,bestScore:g.bestScore,bestParries:g.bestParries,extractions:g.extractions,shares:funnel.shares};
+  const funnel=analyticsFunnel(g.analytics||[]);const stats={chapters:finishedChapterCount(SAVE.done||{}),runs:g.runs,bestScore:g.bestScore,bestParries:g.bestParries,extractions:g.extractions,shares:funnel.shares};
   const seasonBox=document.createElement('div');seasonBox.id='lo-season-objectives';{const objectives=seasonObjectives(stats).map(o=>`${o.done?'✓':'○'} ${o.name} (${o.progress.toLocaleString()}/${o.target.toLocaleString()}) → ${o.title}`).join(' · ');seasonBox.textContent=tx('liveops.cosmeticObjectives',`Cosmetic title: ${cosmeticTitle(stats)} · Season objectives: ${objectives}`,{title:cosmeticTitle(stats),objectives});}box.appendChild(seasonBox);
   const funnelBox=document.createElement('div');funnelBox.id='lo-funnel';funnelBox.textContent=tx('liveops.funnelLine',`Local funnel (this device only): chapter clears ${funnel.chapterClears} · endless starts ${funnel.endlessStarts} · finishes ${funnel.endlessFinishes} (${funnel.finishRate}%) · extractions ${funnel.extractions} · shares/challenges ${funnel.shares} (${funnel.shareRate}% of finishes) · challenge imports ${funnel.challengeImports} · group saves ${funnel.groupSaves}.`,{clears:funnel.chapterClears,starts:funnel.endlessStarts,finishes:funnel.endlessFinishes,finishRate:funnel.finishRate,extractions:funnel.extractions,shares:funnel.shares,shareRate:funnel.shareRate,imports:funnel.challengeImports,groupSaves:funnel.groupSaves});box.appendChild(funnelBox);
   const groupData=mk(tx('liveops.groupDataLabel','Group export / import code'),encodeGroup(g),'ELAHG1.…');groupData.id='lo-group-data';groupData.maxLength=16384;
@@ -8304,7 +8393,7 @@ function startLevel() {
   requestRunToken();
   show('title', false); show('win', false); $('hud').classList.remove('hidden'); if (isTouch || BOT) $('touch').classList.remove('hidden');
   SAVE.level = LEVEL; writeSave(); G.cine = null; if(LEVEL===1&&!Object.keys(SAVE.done||{}).length&&!BOT)after(900,()=>toast(`<b>${tx('objective.firstFight','Your first fight: move, strike, dodge. David stands with you.')}</b>`,4200));
-  resetRun(true); snapshotEconomy(`L${LEVEL}:chapter`,true); if(LEVEL<=12)book1Dressing(); MOSES.play('Idle_Loop'); MOSES.obj.visible = true; SESSION.tried.add(LEVEL); SESSION.attempts++; LOG('level_start', { level: LEVEL });
+  resetRun(true,true); snapshotEconomy(`L${LEVEL}:chapter`,true); if(LEVEL<=12)book1Dressing(); MOSES.play('Idle_Loop'); MOSES.obj.visible = true; SESSION.tried.add(LEVEL); SESSION.attempts++; LOG('level_start', { level: LEVEL });
   if (LEVEL === 2 && BOT && Q.get('dev') === 'temple') { resetRun(false); finale(true); } else if (LEVEL === 3 && BOT && Q.get('dev') === 'king') { G.t0 = now(); kingFight(); } else if (LEVEL === 3 && BOT && Q.get('dev') === 'end') { G.t0 = now(); endingL3(); } else if (LEVEL === 3) flow3(); else if (LEVEL === 4 && BOT && Q.get('dev') === 'pit') { G.t0 = now(); pitFight(); } else if (LEVEL === 4 && BOT && Q.get('dev') === 'egypt') { G.t0 = now(); egyptFight(); } else if (LEVEL === 4) flow4(); else if (LEVEL === 5 && BOT && Q.get('dev') === 'chariots') { G.t0 = now(); chariotSeq(); } else if (LEVEL === 5 && BOT && Q.get('dev') === 'river') { G.t0 = now(); riverSeq(); } else if (LEVEL === 5 && BOT && Q.get('dev') === 'pursue') { G.t0 = now(); pursueSisera(); } else if (LEVEL === 5) flow5(); else if (LEVEL === 6 && BOT && Q.get('dev') === 'barley') { G.t0 = now(); barleySeq(); } else if (LEVEL === 6 && BOT && Q.get('dev') === 'lentil') { G.t0 = now(); lentilSeq(); } else if (LEVEL === 6 && BOT && Q.get('dev') === 'well') { G.t0 = now(); wellSeq(); } else if (LEVEL === 6) flow6(); else if (LEVEL>=13) flowGrowthChapter(); else if (LEVEL === 7) flow7(); else if (LEVEL === 11) flow11(); else if (LEVEL === 12) flow12(); else if (LEVEL === 10) flow10(); else if (LEVEL === 9) flow9(); else if (LEVEL === 8) flow8(); else if (LEVEL === 2) flow2(); else if (BOT && Q.get('dev') === 'escape') { G.t0 = now(); runEscape(false); } else if (BOT && Q.get('dev') === 'jub') { G.t0 = now(); afterGoliath(); } else { cinemaIntro().then(() => flow()); }
 }
 $('btn-start').onclick = async () => {
@@ -11834,7 +11923,7 @@ function updateCombatOverhaul(dt) {
 
 
 
-boot().catch((e) => { console.error(e); captureLocalError('boot',e); const lt=$('ltext'); lt.innerHTML=''; const msg=document.createElement('div'); msg.textContent='Could not load ELAH v'+BUILD_VERSION+': '+e.message; const retry=document.createElement('button'); retry.className='gold'; retry.textContent='RETRY'; retry.onclick=()=>location.reload(); const copy=document.createElement('button'); copy.className='ghost'; copy.textContent='COPY ERROR REPORT'; copy.onclick=()=>copyBootReport(copy,'ELAH '+BUILD_VERSION+' boot error\n'+ERROR_RING.map(x=>x.at+' '+x.msg+' '+x.stack).join('\n')); lt.append(msg,retry,copy); });
+boot().catch((e) => { console.error(e); captureLocalError('boot',e); showRecovery({key:'recovery.bootFailed',fallback:'Could not load ELAH v'+BUILD_VERSION+': '+e.message,params:{version:BUILD_VERSION,error:e.message},retryKey:'recovery.retry',retryFallback:'RETRY',report:()=>'ELAH '+BUILD_VERSION+' boot error\n'+ERROR_RING.map(x=>x.at+' '+x.msg+' '+x.stack).join('\n')}); });
 
 
 
@@ -12021,7 +12110,7 @@ function buildAdullam() {
       desc: tx('adullam.zone.ark.desc','Commune with the Almighty and choose your active covenant vow.'),
       pos: new THREE.Vector3(-8, 0, 5.5),
       dist: 3.2,
-      action: async () => { await covenantPanel({ grantRunCoins: false }); } // shrine sets the vow only; coins come at run start
+      action: async () => { await covenantPanel({ grantRunCoins: false, shrine: true }); } // §66 shrine vow is consumed by the next run; coins come at run start
     },
     {
       id: 'dummy',

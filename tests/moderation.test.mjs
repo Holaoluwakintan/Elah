@@ -621,7 +621,7 @@ test('§61 exact-session sanctions, channel un-actions, trim identity sets', t =
   const moderation = new ModerationStore(dir);
   const store = new LeaderboardStore(dir);
   const hash = require('node:crypto').createHash('sha256').update('offender-session').digest('hex');
-  const out = executeAdminAction({ moderation, store, action: 'mute', targetName: '', targetSessionHash: hash, at: 1000, idempotencyKey: 'exact-mute-61' });
+  const out = executeAdminAction({ moderation, store, action: 'mute', targetName: '', targetSessionHash: hash, minutes: 0, at: 1000, idempotencyKey: 'exact-mute-61' });
   assert.equal(out.status, 201);
   assert.equal(moderation.isMuted({ name: 'Bob', sessionId: 'offender-session' }, 2000), true);
   assert.equal(moderation.isMuted({ name: 'Bob', sessionId: 'innocent-session' }, 2000), false);
@@ -894,4 +894,21 @@ test('§65 moderation store: single stringify per mutation, no-op keeps inode', 
   finally { JSON.stringify = realStringify; }
   assert.equal(stringifyCalls, 1, 'one stringify per _mutate');
   assert.notEqual(fs.statSync(file).ino, inoBefore, 'real mutation persists via rename');
+});
+
+
+test('§66 permanent sanction requires explicit minutes; backup fsync wiring', t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'elah-mod66-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const moderation = new ModerationStore(dir);
+  const store = new LeaderboardStore(dir);
+  assert.throws(() => executeAdminAction({ moderation, store, action: 'mute', targetName: 'Bob', at: 1000 }), /minutes is required/);
+  assert.throws(() => executeAdminAction({ moderation, store, action: 'block', targetName: 'Bob', at: 1000 }), /minutes is required/);
+  const out = executeAdminAction({ moderation, store, action: 'mute', targetName: 'Bob', minutes: 0, at: 1000, idempotencyKey: 'perm-mute-66' });
+  assert.equal(out.status, 201);
+  assert.equal(moderation.isMuted({ name: 'Bob', sessionId: 'x' }, 999999999), true, 'explicit 0 is permanent');
+  for (const f of ['../server/store.js', '../server/moderation.js']) {
+    const src = fs.readFileSync(new URL(f, import.meta.url), 'utf8');
+    assert.match(src, /bakTmp/); assert.match(src, /fsyncSync\(bakFd\)/); assert.match(src, /renameSync\(bakTmp, this\.backup\)/);
+  }
 });

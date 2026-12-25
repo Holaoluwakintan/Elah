@@ -82,10 +82,13 @@ try {
           minutes = Math.min(525600, Number(rest[0]));
           actionNote = cleanNote(rest.slice(1).join(' '));
           if (actionNote === null) throw new Error('Invalid note');
+        } else if (cmd === 'mute-session' || cmd === 'block-session') {
+          throw new Error('minutes is required for mute/block; use 0 for permanent');
         }
         out(act({ action: cmd.replace('-session', ''), targetSessionHash: arg, minutes, note: actionNote }));
       } else if (['mute', 'unmute', 'block', 'unblock'].includes(cmd)) {
-        // Usage: mute <name> [minutes] [note...]. Name is one shell argument.
+        // Usage: mute <name> <minutes> [note...] (0 = permanent, explicit).
+        // Name is one shell argument.
         const name = cleanDisplayName(arg, null);
         if (!name) throw new Error('invalid warrior name');
         let minutes = 0;
@@ -94,6 +97,8 @@ try {
           minutes = Math.min(525600, Number(rest[0]));
           actionNote = cleanNote(rest.slice(1).join(' '));
           if (actionNote === null) throw new Error('Invalid note');
+        } else if (cmd === 'mute' || cmd === 'block') {
+          throw new Error('minutes is required for mute/block; use 0 for permanent');
         }
         out(act({ action: cmd, targetName: name, minutes, note: actionNote }));
       } else if (cmd === 'hide-score' || cmd === 'restore-score') {
@@ -101,7 +106,7 @@ try {
       } else if (cmd === 'flag-score' || cmd === 'unflag-score') {
         out(act({ action: cmd === 'flag-score' ? 'flag_score' : 'unflag_score', scoreId: arg }));
       } else {
-        console.error('Usage: list [level] [limit] [offset] | resolve <reportId> [note] | dismiss <reportId> [note] | mute|unmute|block|unblock <name> [minutes] [note] | mute-session|unmute-session|block-session|unblock-session <sha256> [minutes] [note] | hide-score|restore-score|flag-score|unflag-score <scoreId> [note]');
+        console.error('Usage: list [level] [limit] [offset] | resolve <reportId> [note] | dismiss <reportId> [note] | mute|block <name> <minutes> [note] | unmute|unblock <name> [note] | mute-session|block-session <sha256> <minutes> [note] | unmute-session|unblock-session <sha256> [note] | hide-score|restore-score|flag-score|unflag-score <scoreId> [note]');
         exitCode = 2;
       }
     }

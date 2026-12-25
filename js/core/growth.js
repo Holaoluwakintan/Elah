@@ -58,12 +58,35 @@ export function runScore({kills=0,wave=1,seconds=0,parries=0,extracted=false}={}
 export function masteryStars({done=false,seconds=0,kills=0,deaths=0}={}){if(!done)return 0;let s=1;if(fin(seconds)>0&&seconds<=900)s++;if(fin(deaths,-1)===0||fin(kills)>=20)s++;return Math.min(3,s)}
 const b64url=s=>{const b=typeof btoa==='function'?btoa(unescape(encodeURIComponent(s))):Buffer.from(s,'utf8').toString('base64');return b.replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')};
 const unb64url=s=>{s=String(s).replace(/-/g,'+').replace(/_/g,'/');while(s.length%4)s+='=';return typeof atob==='function'?decodeURIComponent(escape(atob(s))):Buffer.from(s,'base64').toString('utf8')};
-export function encodeChallenge(c={}){return 'ELAH1.'+b64url(JSON.stringify({v:1,mode:['laststand','daily','weekly'].includes(c.mode)?c.mode:'laststand',variant:/^[a-z0-9_-]{1,24}$/i.test(c.variant||'')?c.variant:'laststand',seed:String(c.seed||'').slice(0,64),score:capInt(c.score,0,100000000),wave:capInt(c.wave,1,100000),kills:capInt(c.kills,0,1000000),seconds:capInt(c.seconds,0,1000000),name:cleanName(c.name)||'A Mighty Man'}))}
+export function encodeChallenge(c={}){const seed=String(c.seed||'').slice(0,64);let mode=['laststand','daily','weekly'].includes(c.mode)?c.mode:'laststand';let variant=canonicalChallengeVariant(mode,seed,c.variant);if(variant===null){mode='laststand';variant=canonicalChallengeVariant(mode,seed,c.variant);}return 'ELAH1.'+b64url(JSON.stringify({v:1,mode,variant,seed,score:capInt(c.score,0,100000000),wave:capInt(c.wave,1,100000),kills:capInt(c.kills,0,1000000),seconds:capInt(c.seconds,0,1000000),name:cleanName(c.name)||'A Mighty Man'}))}
 // Shared challenge/group names: strip full zero-width/bidi spoof set
 // (cf. server/moderation.js stripSpoof), not just bidi overrides.
 export const cleanName=(v,max=24)=>String(v??'').replace(/[\u0000-\u001f\u007f]/g,' ').replace(/[<>\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g,'').replace(/\s+/g,' ').trim().slice(0,max);
 const capInt=(v,min,max)=>typeof v==='number'&&Number.isFinite(v)?Math.min(max,Math.max(min,Math.floor(v))):min;
-export function decodeChallenge(code){try{if(!String(code).startsWith('ELAH1.')||String(code).length>2048)return null;const c=JSON.parse(unb64url(String(code).slice(6)));if(!c||typeof c!=='object'||Array.isArray(c)||c.v!==1||typeof c.seed!=='string'||!c.seed||c.seed.length>64)return null;const mode=['laststand','daily','weekly'].includes(c.mode)?c.mode:'laststand';const variant=/^[a-z0-9_-]{1,24}$/i.test(c.variant||'')?c.variant:'laststand';return {v:1,mode,variant,seed:c.seed.slice(0,64),score:capInt(c.score,0,100000000),wave:capInt(c.wave,1,100000),kills:capInt(c.kills,0,1000000),seconds:capInt(c.seconds,0,1000000),name:cleanName(c.name)||'A Mighty Man'}}catch{return null}}
+// Daily/weekly trials are defined by their seed: a crafted code must
+// not keep the named date/week while swapping in an easier or
+// higher-multiplier variant (§66). Future daily/weekly seeds are also
+// refused, so a code cannot pre-record a trial that has not opened.
+export function canonicalChallengeVariant(mode,seed,variant,now=new Date()){
+  const known=['laststand','adullam','valley','lions','jericho','dagon'];
+  if(mode==='daily'){
+    const m=/^elah-daily-(\d{4})-(\d{2})-(\d{2})$/.exec(String(seed||''));
+    if(!m)return null;
+    const date=new Date(Date.UTC(+m[1],+m[2]-1,+m[3]));
+    if(date.getUTCFullYear()!==+m[1]||date.getUTCMonth()!==+m[2]-1||date.getUTCDate()!==+m[3])return null;
+    if(date.getTime()>Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),now.getUTCDate()))return null;
+    return dailyVariant(date).id;
+  }
+  if(mode==='weekly'){
+    const m=/^elah-week-(\d{1,9})$/.exec(String(seed||''));
+    if(!m)return null;
+    const week=Number(m[1]);
+    if(week>weeklyBoss(now).week)return null;
+    return weeklyBossForWeek(week).variant;
+  }
+  return known.includes(variant)?variant:'laststand';
+}
+export function decodeChallenge(code){try{if(!String(code).startsWith('ELAH1.')||String(code).length>2048)return null;const c=JSON.parse(unb64url(String(code).slice(6)));if(!c||typeof c!=='object'||Array.isArray(c)||c.v!==1||typeof c.seed!=='string'||!c.seed||c.seed.length>64)return null;const mode=['laststand','daily','weekly'].includes(c.mode)?c.mode:'laststand';const variant=canonicalChallengeVariant(mode,c.seed,c.variant);if(variant===null)return null;return {v:1,mode,variant,seed:c.seed.slice(0,64),score:capInt(c.score,0,100000000),wave:capInt(c.wave,1,100000),kills:capInt(c.kills,0,1000000),seconds:capInt(c.seconds,0,1000000),name:cleanName(c.name)||'A Mighty Man'}}catch{return null}}
 export function weeklyBossForWeek(week){week=Math.floor(fin(week));const bosses=[['goliath','Goliath of Gath'],['ched','Chedorlaomer'],['egypt','The Egyptian Champion'],['captain','Captain of the Host']];const [kind,name]=bosses[Math.abs(week)%bosses.length];const variants=['adullam','valley','lions','jericho','dagon'];const modifiers=ENDLESS_MODIFIERS.slice(1);return {week,kind,name,seed:`elah-week-${week}`,variant:variants[Math.abs(week)%variants.length],modifier:modifiers[Math.abs(week)%modifiers.length]}}
 export function weeklyBoss(date=new Date()){const week=Math.floor(Date.UTC(date.getUTCFullYear(),date.getUTCMonth(),date.getUTCDate())/604800000);return weeklyBossForWeek(week)}
 export function seasonFor(date=new Date()){const start=Date.UTC(2026,11,23);const n=Math.max(1,Math.floor((date.getTime()-start)/(90*86400000))+1);return {id:n,name:n===1?'Season 1 · The Sifting of Gideon':`Season ${n} · Chronicles of the Covenant`,ends:new Date(start+n*90*86400000).toISOString().slice(0,10)}}
@@ -185,6 +208,9 @@ export const ENDLESS_VARIANTS=[
 export const endlessVariant=id=>ENDLESS_VARIANTS.find(v=>v.id===id)||ENDLESS_VARIANTS[0];
 export function dailyVariant(date=new Date()){const day=Math.floor(Date.UTC(date.getUTCFullYear(),date.getUTCMonth(),date.getUTCDate())/86400000);return ENDLESS_VARIANTS[Math.abs(day)%ENDLESS_VARIANTS.length]}
 
+// SAVE.done also carries hub markers such as adullam_forge; only the
+// 36 numeric campaign chapters count toward chapter objectives (§66).
+export function finishedChapterCount(done={}){if(!done||typeof done!=='object')return 0;return Object.keys(done).filter(k=>/^(?:[1-9]|[12]\d|3[0-6])$/.test(k)&&done[k]).length}
 export function seasonObjectives(stats={}){const st=(stats&&typeof stats==='object')?stats:{};const chapters=Math.max(0,fin(st.chapters)),runs=Math.max(0,fin(st.runs)),best=Math.max(0,fin(st.bestScore)),parries=Math.max(0,fin(st.bestParries)),extractions=Math.max(0,fin(st.extractions)),shares=Math.max(0,fin(st.shares));return [
  {id:'chapters',name:'Finish 12 chapters',progress:Math.min(chapters,12),target:12,title:'Keeper of the Chronicles'},
  {id:'runs',name:'Complete 10 endless runs',progress:Math.min(runs,10),target:10,title:'Mighty Man of the Valley'},

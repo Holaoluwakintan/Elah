@@ -6,11 +6,17 @@
 // --dev-qa to retain the source behaviour for local QA builds only.
 'use strict';
 
+// §66: verification must not depend on one spelling. Any shipped JS
+// reading a known QA/dev query key, or probing location.search directly,
+// fails the public build. URLSearchParams itself is allowed only in the
+// two gate files whose exact stripped assignments are asserted below.
 const FORBIDDEN = [
-  /\.has\(['"]bot['"]\)/, /['"]qaSpeed['"]/, /['"]qaRender['"]/, /['"]botMenu['"]/,
+  /\.(?:get|has)\(\s*['"`](?:bot|online|realism|dev|l|hd|shotx|qaSpeed|qaRender|botMenu)['"`]\s*\)/,
+  /['"]qaSpeed['"]/, /['"]qaRender['"]/, /['"]botMenu['"]/,
   /window(?:\.__elah|\[['"]__elah['"]\])/,
-  /\.get\(['"](?:online|realism|dev|l|hd|shotx)['"]\)/,
+  /(?:location|document\.location|window\.location)\.search\s*(?:\.|\[)/,
 ];
+const QUERY_ALLOWLIST = new Set(['js/game.js', 'js/features.js']);
 
 function replaceExact(src, from, to, label) {
   if (!src.includes(from)) throw new Error(`strip_qa: expected source not found (${label}): ${from.slice(0, 80)}`);
@@ -80,6 +86,22 @@ function stripFeaturesJs(src) {
 function assertNoQa(label, src) {
   for (const re of FORBIDDEN) {
     if (re.test(src)) throw new Error(`strip_qa: forbidden QA pattern ${re} still present in ${label}`);
+  }
+  const rel = String(label).replace(/\\/g, '/');
+  if (!QUERY_ALLOWLIST.has(rel) && /URLSearchParams/.test(src)) {
+    throw new Error(`strip_qa: URLSearchParams query access outside gate files in ${label}`);
+  }
+  // Exact stripped gate values, not just absence of known spellings.
+  if (rel === 'js/game.js') {
+    for (const exact of ['const BOT = false;', 'const QA_SPEED = 1;', 'const BOT_MENU = false;',
+      'const QA_RENDER = 1;', 'const HD = 0;', 'const LQ = null,', 'const SHOT_X = 1;']) {
+      if (!src.includes(exact)) throw new Error(`strip_qa: expected stripped assignment ${exact} in ${label}`);
+    }
+  }
+  if (rel === 'js/features.js') {
+    for (const exact of ['const devOnline = false;', 'proceduralArena: false,', 'realismPreview: false,']) {
+      if (!src.includes(exact)) throw new Error(`strip_qa: expected stripped assignment ${exact} in ${label}`);
+    }
   }
 }
 

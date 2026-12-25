@@ -232,7 +232,7 @@ test('upgrade/wave tables: run mapping preserved, runs 7-12 have no waves', () =
   for (let run = 1; run <= 6; run++) assert.ok(wavesForRun(run).length >= 2);
 });
 
-import { blessingChoices, dailySeed, endlessWavePlan, runScore, masteryStars, encodeChallenge, decodeChallenge, weeklyBoss, weeklyBossForWeek, ENDLESS_MODIFIERS, seasonFor, sortGroupScores, analyticsEvent, BOOK2_CHAPTERS, BOOK3_CHAPTERS, GROWTH_CHAPTERS, ENDLESS_VARIANTS, dailyVariant, endlessVariant, seasonObjectives, cosmeticTitle, encodeGroup, decodeGroup, mergeGroupScores, analyticsFunnel, OBJECTIVE_SPECS, objectiveSpec, objectiveTick, bossPatternFor, effortProfile, perfSummary } from '../js/core/growth.js';
+import { blessingChoices, dailySeed, endlessWavePlan, runScore, masteryStars, encodeChallenge, decodeChallenge, weeklyBoss, weeklyBossForWeek, ENDLESS_MODIFIERS, seasonFor, sortGroupScores, analyticsEvent, BOOK2_CHAPTERS, BOOK3_CHAPTERS, GROWTH_CHAPTERS, ENDLESS_VARIANTS, dailyVariant, endlessVariant, seasonObjectives, cosmeticTitle, canonicalChallengeVariant, finishedChapterCount, encodeGroup, decodeGroup, mergeGroupScores, analyticsFunnel, OBJECTIVE_SPECS, objectiveSpec, objectiveTick, bossPatternFor, effortProfile, perfSummary } from '../js/core/growth.js';
 test('growth: deterministic daily/endless/blessings and scoring', () => {
   assert.equal(dailySeed(new Date('2026-12-23T12:00:00Z')), 'elah-daily-2026-12-23');
   assert.deepEqual(endlessWavePlan('seed',5), endlessWavePlan('seed',5));
@@ -243,7 +243,7 @@ test('growth: deterministic daily/endless/blessings and scoring', () => {
 });
 test('growth: challenge/social/season/analytics/book2 data', () => {
   const code=encodeChallenge({mode:'daily',seed:'elah-daily-2026-12-23',score:1234,wave:5,kills:40,seconds:300,name:'Tester'});
-  assert.equal(decodeChallenge(code).score,1234); assert.equal(ENDLESS_VARIANTS.length,6); assert.equal(endlessVariant('lions').nonCombat,true); assert.ok(dailyVariant(new Date('2026-12-23')).id); assert.equal(decodeChallenge(encodeChallenge({mode:'daily',variant:'jericho',seed:'x',score:1})).variant,'jericho'); assert.equal(decodeChallenge('bad'),null);const crafted='ELAH1.'+Buffer.from(JSON.stringify({v:1,mode:'evil',variant:{x:1},seed:'s',score:1e308,wave:1e9,kills:-5,seconds:'x',name:'<b>A</b>'})).toString('base64url');const dec=decodeChallenge(crafted);assert.equal(dec.score,100000000);assert.equal(dec.wave,100000);assert.equal(dec.mode,'laststand');assert.equal(dec.variant,'laststand');assert.ok(!dec.name.includes('<'));assert.equal(sortGroupScores([{name:'x',score:1e308,wave:1e9}])[0].score,100000000);
+  assert.equal(decodeChallenge(code).score,1234); assert.equal(ENDLESS_VARIANTS.length,6); assert.equal(endlessVariant('lions').nonCombat,true); assert.ok(dailyVariant(new Date('2026-12-23')).id); assert.equal(decodeChallenge(encodeChallenge({mode:'daily',variant:'jericho',seed:'x',score:1})).mode,'laststand'); // §66 invalid daily seed cannot keep daily identity assert.equal(decodeChallenge('bad'),null);const crafted='ELAH1.'+Buffer.from(JSON.stringify({v:1,mode:'evil',variant:{x:1},seed:'s',score:1e308,wave:1e9,kills:-5,seconds:'x',name:'<b>A</b>'})).toString('base64url');const dec=decodeChallenge(crafted);assert.equal(dec.score,100000000);assert.equal(dec.wave,100000);assert.equal(dec.mode,'laststand');assert.equal(dec.variant,'laststand');assert.ok(!dec.name.includes('<'));assert.equal(sortGroupScores([{name:'x',score:1e308,wave:1e9}])[0].score,100000000);
   assert.ok(weeklyBoss(new Date('2026-12-23')).variant); assert.equal(seasonObjectives({chapters:12})[0].done,true); assert.equal(cosmeticTitle({chapters:12}),'Keeper of the Chronicles'); const grp=decodeGroup(encodeGroup({groupName:'Blossom',groupCode:'B-1',groupScores:[{name:'A',score:5,wave:2}]})); assert.equal(grp.groupScores[0].score,5); assert.equal(mergeGroupScores([{name:'A',score:3,wave:9}],grp.groupScores)[0].wave,2); assert.equal(analyticsFunnel([{type:'endless_start'},{type:'endless_extract'},{type:'share_record'}]).shareRate,100); assert.equal(seasonFor(new Date('2026-12-23')).id,1);
   assert.deepEqual(sortGroupScores([{name:'b',score:2},{name:'a',score:9}]).map(r=>r.name),['a','b']);
   assert.equal(sortGroupScores([...Array.from({length:500},(_,i)=>({name:'p'+i,score:1,wave:1})),{name:'champion',score:99,wave:7}])[0].name,'champion');
@@ -862,7 +862,7 @@ test('§50 audit: erase/WebGL/pause/resize/Joshua/non-combat', () => {
   // Early error capture is TDZ-safe and boot report needs no G.
   assert.match(game, /try\{phase=G\.phase\}catch/, 'phase read guarded');
   assert.match(game, /function earlyBootReport/, 'early boot report exists');
-  assert.match(game, /copyBootReport\(copy,bootReportText\(\)\)/, 'WebGL copy uses boot report');
+  assert.match(game, /report:\(\)=>bootReportText\(\)/, 'WebGL copy uses boot report');
   // Portrait cover + window blur pause; resume blocked under prompt.
   assert.match(game, /portraitCoverMq\.addEventListener\('change'/, 'portrait pause listener');
   assert.match(game, /addEventListener\('blur', pauseForCover\)/, 'blur pause listener');
@@ -1305,4 +1305,31 @@ test('§65 economy checkpoint, fullscreen Back, flash guards, export/banner hone
   for(const k of ['settings.saveExportFuture','settings.saveExportRaw','settings.saveExportUnavailable']){
     assert.ok(I18N_STRINGS.en[k],k); assert.ok(I18N_STRINGS.yo[k],k);
   }
+});
+
+
+test('§66 challenge canonicalisation, season count, shrine/boss/panel/recovery wiring', () => {
+  const craft = obj => 'ELAH1.' + Buffer.from(JSON.stringify(obj)).toString('base64url');
+  const daily = decodeChallenge(craft({v:1,mode:'daily',variant:'lions',seed:'elah-daily-2020-01-01',score:1}));
+  assert.equal(daily.variant, dailyVariant(new Date(Date.UTC(2020,0,1))).id);
+  assert.notEqual(daily.variant, 'lions');
+  const weekly = decodeChallenge(craft({v:1,mode:'weekly',variant:'lions',seed:'elah-week-2900',score:1}));
+  assert.equal(weekly.variant, weeklyBossForWeek(2900).variant);
+  assert.equal(decodeChallenge(craft({v:1,mode:'daily',variant:'lions',seed:'elah-daily-2999-01-01'})), null);
+  assert.equal(decodeChallenge(craft({v:1,mode:'weekly',variant:'lions',seed:'elah-week-999999'})), null);
+  assert.equal(decodeChallenge(craft({v:1,mode:'daily',variant:'lions',seed:'elah-daily-2020-02-31'})), null);
+  assert.equal(canonicalChallengeVariant('laststand','s','nope'), 'laststand');
+  const done11 = {}; for (let i=1;i<=11;i++) done11[i]=true; done11.adullam_forge=true;
+  assert.equal(finishedChapterCount(done11), 11);
+  assert.equal(seasonObjectives({chapters:finishedChapterCount(done11)})[0].done, false);
+  done11[12]=true; assert.equal(finishedChapterCount(done11), 12);
+  const game = fs.readFileSync(new URL('../js/game.js', import.meta.url), 'utf8');
+  assert.match(game, /shrineCovenant/);
+  assert.match(game, /covenantPanel\(\{ grantRunCoins: false, shrine: true \}\)/);
+  assert.match(game, /resetRun\(true,true\)/);
+  assert.match(game, /_phaseSpeedMult/); assert.match(game, /_phaseDmgMult/);
+  assert.match(game, /function showRecovery/); assert.match(game, /_graphicsLost/);
+  assert.match(game, /alertdialog/); assert.match(game, /_covenantRender/);
+  assert.match(game, /_relicRender/); assert.match(game, /_upgradeRender/);
+  assert.match(game, /finishedChapterCount\(SAVE\.done/);
 });

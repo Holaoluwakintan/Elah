@@ -6,6 +6,21 @@ every store upload and never decreases. The service-worker cache name
 embeds the version so PWA updates cannot be trapped on a stale build.
 
 ## 2.0.0 — unreleased (roadmap Phases 0–10 + growth build, 2026-12-23)
+- Audit batch §66 (2026-12-25): graphics/boot recovery is now a true
+  modal alertdialog — focus trapped to Reload/Copy, underlying UI
+  inert, Escape/gamepad/Back cannot resume the battle unseen, and the
+  simulation stays frozen until reload; recovery copy is localised.
+  Open covenant/relic/upgrade panels relocalise in place, and the
+  upgrade panel refreshes on cross-tab economy changes. The Adullam
+  shrine covenant now reaches the next run; crafted daily/weekly
+  challenge codes cannot swap variant or pre-record future trials;
+  Jericho/Gideon/Hezekiah boss phases mechanically scale speed,
+  damage and cooldowns; season chapter count ignores the forge
+  marker. Hidden-online: HTTP connection cap, absolute lobby
+  lifetime, WebSocket incomplete-frame deadline, explicit permanent
+  sanction duration, fsynced store backups, and QA-strip verification
+  that rejects alternate query-gate spellings. Nine i18n keys added
+  (768 total, Yorùbá still DRAFT). Online remains hidden/disabled.
 - Audit batch §65 (2026-12-25): death-retry and pause-to-Adullam
   abandonment now roll back to a segment economy checkpoint (coins,
   armour, upgrades, kills/parries, covenant, relics, Joshua bonus,

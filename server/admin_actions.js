@@ -31,7 +31,11 @@ function mapIdempotencyError(e) {
   throw e;
 }
 
-function executeAdminAction({ moderation, store, action, reportId, scoreId, targetName, targetSessionHash, minutes = 0, note = '', at = Date.now(), actor = 'local-admin', idempotencyKey = '' }) {
+function executeAdminAction({ moderation, store, action, reportId, scoreId, targetName, targetSessionHash, minutes, note = '', at = Date.now(), actor = 'local-admin', idempotencyKey = '' }) {
+  if ((action === 'mute' || action === 'block') && minutes === undefined) {
+    throw Object.assign(new Error('minutes is required for mute/block; use 0 for permanent'), { status: 400 }); // §66
+  }
+  if (minutes === undefined) minutes = 0;
   try {
     if (action === 'resolve_report' || action === 'dismiss_report') {
       if (typeof reportId !== 'string' || !reportId) throw adminError(400, 'Invalid report');

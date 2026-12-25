@@ -25,6 +25,13 @@ test('public features.js keeps online/realism/dev hidden', () => {
   assert.match(out, /proceduralArena: false,/);
 });
 
+test('§66 alternate query-gate spellings fail verification', () => {
+  assert.throws(() => stripQa.assertNoQa('js/extra.js', "const q=new URLSearchParams(location.search); if(q.get(`online`)==='1'){}"), /forbidden QA pattern|URLSearchParams/);
+  assert.throws(() => stripQa.assertNoQa('js/extra.js', "if(location.search.includes('bot')){}"), /forbidden QA pattern/);
+  assert.throws(() => stripQa.assertNoQa('js/extra.js', "const q=new URLSearchParams(location.href);"), /URLSearchParams/);
+  assert.throws(() => stripQa.assertNoQa('js/features.js', 'const devOnline = true; proceduralArena: false, realismPreview: false,'), /expected stripped assignment/);
+});
+
 test('strip fails loudly if source drifts', () => {
   assert.throws(() => stripQa.stripGameJs('const BOT = true;'), /expected source not found/);
 });

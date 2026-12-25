@@ -24,7 +24,7 @@ speaker / pastor / hymn-Bible wording check. Watch diacritics (tone
 marks and underdots ẹ ọ ṣ change meaning), loanwords, and Bible/hymn
 phrasing delight wants echoed.
 
-## All 759 keys
+## All 768 keys
 
 | Key | English | Yorùbá (draft) | Delight decision |
 |---|---|---|---|
@@ -523,6 +523,15 @@ phrasing delight wants echoed.
 | `rank.400` | MIGHTY MAN OF VALOUR | AKÍKANJÚ ALÁGBÁRA |  |
 | `rank.50` | ARMOUR-BEARER <redacted> THE HOST | OLÙGBÉ OHUN-ÌJÀ FÚN OGUN |  |
 | `rank.5000` | RULER OVER ISRAEL | ALÁKÒÓSO LÓRÍ ISRAELI |  |
+| `recovery.bootFailed` | Could not load ELAH v{version}: {error} | A kò lè gbé ELAH v{version} wọlé: {error} |  |
+| `recovery.copyBlockedDownloaded` | COPY BLOCKED — REPORT DOWNLOADED | DÍDÀKỌ KÒ ṢIṢẸ́ — A TI GBÀ ÌRÒYÌN NÁÀ SÍLẸ̀ |  |
+| `recovery.copyBlockedScreenshot` | COPY BLOCKED — SCREENSHOT THIS SCREEN | DÍDÀKỌ KÒ ṢIṢẸ́ — YA ÀWÒRÁN OJÚ-ÌWÉ YÌÍ |  |
+| `recovery.copyErrorReport` | COPY ERROR REPORT | DA ÌRÒYÌN ÀṢÌṢE KỌ |  |
+| `recovery.graphicsInterrupted` | Graphics were interrupted on this device. Your progress save is kept in this browser; reload to continue. | Àwòrán ti dádúró lórí ẹ̀rọ yìí. Ìtẹ̀síwájú rẹ wà ní ààbò nínú aṣàwákiri yìí; tún gbé e wọlé láti tẹ̀síwájú. |  |
+| `recovery.graphicsUnavailable` | Graphics could not start on this device (WebGL unavailable). Your progress save is kept in this browser. Try reloading, or copy an error report for support. | Àwòrán kò lè bẹ̀rẹ̀ lórí ẹ̀rọ yìí (WebGL kò sí). Ìtẹ̀síwájú rẹ wà ní ààbò nínú aṣàwákiri yìí. Gbìyànjú láti tún gbé e wọlé, tàbí da ìròyìn àṣìṣe kọ fún ìrànlọ́wọ́. |  |
+| `recovery.reload` | RELOAD GAME | TÚN ERÈ NÁÀ GBÉ WỌLÉ |  |
+| `recovery.reportCopied` | REPORT COPIED ✓ | A TI DA ÌRÒYÌN NÁÀ KỌ ✓ |  |
+| `recovery.retry` | RETRY | GBÌYÀNJÚ LẸ́Ẹ̀KAN SÍ |  |
 | `relic.acquired` | Relic acquired: {icon} {name} | A ti gba ohun mímọ́: {icon} {name} |  |
 | `relic.angels_bread.desc` | Heal 15 HP on every enemy kill. | Wo ìlera 15 sàn ní ìṣẹ́gun ọ̀tá kọ̀ọ̀kan. |  |
 | `relic.armor_light.desc` | Each perfect parry restores 8 HP. | Ìdènà pípé kọ̀ọ̀kan ń mú ìlera 8 padà. |  |
@@ -792,7 +801,7 @@ phrasing delight wants echoed.
 
 - **Status: DRAFT — shipped as labelled draft, pending delight /
   native-speaker review. Not approved, not final.**
-- Coverage: all 759 dictionary keys listed above.
+- Coverage: all 768 dictionary keys listed above.
 - Next step: delight corrects/approves each row (or marks rows for a
   second native reviewer); approved wording lands in `js/core/i18n.js`
   in a separate reviewed change, then this sheet is regenerated.
