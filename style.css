@@ -647,6 +647,7 @@ body.post:not(.vision):not(.dark) #vignette{background:none}
   font-style: normal;
 }
 .cinema-skip {
+  background:none;border:0;cursor:pointer;font:inherit;
   position: absolute;
   bottom: 16vh;
   left: 50%;

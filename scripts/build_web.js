@@ -85,7 +85,7 @@ try {
   { const before = fs.statSync(path.join(TMP, 'sw.js')).size; stampSwCache(TMP); bytes += fs.statSync(path.join(TMP, 'sw.js')).size - before; }
   // Defence in depth: nothing server-side may ever enter the web bundle.
   for (const rel of listFiles(TMP)) {
-    if (!DEV_QA && rel.toLowerCase().replace(/[. ]+$/,'').endsWith('.js')) assertNoQa(rel, fs.readFileSync(path.join(TMP, rel), 'utf8'));
+    if (!DEV_QA && /\.(?:js|html?)$/.test(rel.toLowerCase().replace(/[. ]+$/,''))) assertNoQa(rel, fs.readFileSync(path.join(TMP, rel), 'utf8'));
     if (bundleExclusions.forbiddenInBundle(rel, { includeRealismDev: INCLUDE_REALISM_DEV })) {
       throw new Error(`forbidden file in web bundle: ${rel}`);
     }

@@ -202,7 +202,8 @@ test('duplicate open reports dedupe; spoofing characters are stripped; snapshot 
   assert.equal(cleanChatText('hi\u202ethere\u200b warrior'), 'hithere warrior');
   assert.equal(cleanChatText('\u200b\u202e'), null);
   assert.equal(cleanNote('look\u2066here'), 'lookhere');
-  assert.deepEqual(parseCookies('elah_session=real; elah_session=planted'), { elah_session: 'real' });
+  assert.deepEqual(parseCookies('elah_session=real; elah_session=planted'), {}); // §71 duplicate dropped
+  assert.equal(parseCookies('x='+'a'.repeat(5000)+'; elah_session=real').elah_session,'real');
   const limiter = new RateLimiter({ now: () => 1000 });
   assert.equal(limiter.hit('k', 1, NaN).ok, true); // NaN window cannot wedge the bucket
   assert.equal(limiter.hit('k', 1, NaN).ok, false);

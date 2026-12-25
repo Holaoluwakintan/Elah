@@ -130,16 +130,17 @@ function verifySigned(secret, token, expectedType, nowMs) {
 
 function parseCookies(header) {
   const out = {};
-  if (typeof header !== 'string' || header.length > 4096) return out;
+  if (typeof header !== 'string' || header.length > 65536) return out; // §71 long unrelated cookies must not hide session
   for (const part of header.split(';')) {
     const i = part.indexOf('=');
     if (i <= 0) continue;
     const k = part.slice(0, i).trim();
     const v = part.slice(i + 1).trim();
-    // First value wins: a duplicated session cookie (proxy smuggling or
-    // a planted second cookie) must not override the real one.
-    if (/^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/.test(k) && v.length <= 1024 && !(k in out)) out[k] = v;
+    // §71 duplicate names are ambiguous (subdomain tossing): drop the name
+    // entirely rather than trusting whichever value arrived first.
+    if (/^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/.test(k) && v.length <= 1024) { if (k in out) out[k] = null; else out[k] = v; }
   }
+  for (const k of Object.keys(out)) if (out[k] === null) delete out[k];
   return out;
 }
 

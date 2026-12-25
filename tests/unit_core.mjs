@@ -44,6 +44,10 @@ test('save migration: legacy/future/corrupt shapes stay strict-lock safe', () =>
   assert.equal(future._v,2);assert.equal(future.done[36],true);assert.equal(future.growth.bestScore,0);
   assert.deepEqual(normalizeSettings({difficulty:'easy',cameraSens:NaN,remap:null},{}).difficulty,'warrior');
 });
+test('§71 normalizeSave preserves bounded unknown fields', () => {
+  const s=normalizeSave({_v:2,futureField:{x:1},growth:{futureGrowth:2},__proto__:{polluted:true}});
+  assert.deepEqual(s.futureField,{x:1}); assert.equal(s.growth.futureGrowth,2); assert.equal({}.polluted,undefined);
+});
 test('save text codec round-trips unicode', () => {
   const save = normalizeSave({ coins: 42, activeHero: 'david' });
   assert.deepEqual(decodeSaveText(encodeSaveText(save)), save);
@@ -844,7 +848,7 @@ test('§49 audit: Adullam movement/teardown, audio/WebGL, flash/SR, erase/invite
   assert.match(game, /G\.phase === 'play' \|\| G\.phase === 'adullam'/, 'hub movement input allowed');
   assert.match(game, /Full combat teardown: abandoned enemies/, 'enterAdullam tears down combat');
   assert.match(game, /webgl-create-failed/, 'WebGL creation failure has UI/report path');
-  assert.match(game, /AU\.ctx\.state === 'suspended'\) AU\.ctx\.resume/, 'audioInit resumes suspended ctx');
+  assert.match(game, /AU\.ctx\.state === 'suspended' \|\| AU\.ctx\.state === 'interrupted'\)\) AU\.ctx\.resume/, 'audioInit resumes suspended ctx');
   assert.match(game, /KISHON\.lightning\.intensity = SETTINGS\.flashReduction/, 'Kishon honours flash reduction');
   assert.match(game, /_lastPromptAnnounceAt/, 'volatile prompt SR announcements throttled');
   assert.match(game, /fetch\('\/api\/session',\{method:'DELETE'/, 'erase-all deletes session cookie server-side');

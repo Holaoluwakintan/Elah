@@ -291,8 +291,8 @@ const shellGzip = shell.reduce((n, f) => n + gzipBytes(f), 0);
 // +§54 audit batch: spawn visibility, Jericho/Adullam caps, results
 // spoils and dialog guards: +~0.6KB raw/+~0.1KB gzip shell/precache.
 // No new assets/requests/draw calls. Minimal raise to measured +~100B.
-budget('initial shell+code raw', shellRaw, 2053221); // §70 measured 2,053,121 stagger/champion/input/portrait/PWA, code only
-budget('initial shell+code gzip', shellGzip, 574008); // §70 measured 573,908 as above
+budget('initial shell+code raw', shellRaw, 2055036); // §71 measured 2,054,936 sprint/angel/wall/cinema/display/save, code only
+budget('initial shell+code gzip', shellGzip, 574578); // §71 measured 574,478 as above
 budget('initial static modules', graph.size, 20, 'files');
 if ([...graph].some(f => f.includes('postprocessing'))) { console.error('  ✗ post-processing leaked into static import graph (Low must not download it)'); errors++; }
 else console.log('  ✓ post-processing is dynamic-import only (Low initial graph excludes it)');
@@ -324,7 +324,7 @@ function swList(name) {
   return block ? [...block[1].matchAll(/'\.\/([^']+)'/g)].map(m => m[1]).filter(f => fs.existsSync(path.join(ROOT, f))) : [];
 }
 const precache = swList('PRECACHE');
-budget('service-worker critical precache raw', precache.reduce((n, f) => n + fileBytes(f), 0), 3956499); // §70 measured 3,956,399 audit batch (see above)
+budget('service-worker critical precache raw', precache.reduce((n, f) => n + fileBytes(f), 0), 3958314); // §71 measured 3,958,214 audit batch (see above)
 budget('service-worker critical precache files', precache.length, 33, 'files'); // §44 +hero/post chain
 const precacheOptional = swList('PRECACHE_OPTIONAL');
 budget('service-worker optional precache raw (icons/credits, post-load)', precacheOptional.reduce((n, f) => n + fileBytes(f), 0), 51000); // §44 tightened: hero/post now critical

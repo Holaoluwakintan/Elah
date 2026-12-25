@@ -305,9 +305,9 @@ function createElahServer(options = {}) {
         if (data.length !== entry.bytes) return null;
         if (crypto.createHash('sha256').update(data).digest('hex') !== entry.sha256) return null;
         if (rel === 'sw.js' && data.toString('utf8').includes('__ELAH_CACHE_HASH__')) return null;
-        if (rel.toLowerCase().endsWith('.js')) {
+        if (/\.(?:js|html?)$/i.test(rel)) { // §71 HTML scanned too
           const js = data.toString('utf8');
-          if (/window(?:\.__elah|\[['"]__elah['"]\])|\.(?:get|has)\s*(?:\?\.)?\s*\(\s*['"`](?:bot|online|realism|dev|l|hd|shotx|qaSpeed|qaRender|botMenu)['"`]\s*\)|['"](?:qaSpeed|qaRender|botMenu)['"]|(?:location|document\.location|window\.location)\.search\s*(?:\.|\[)|\blocation\s*(?:\.href\s*\.\s*(?:includes|indexOf|match|search)|\[\s*['"](?:search|href)['"]\s*\])|\bdocument\.URL\b|\.(?:get|has)\s*\[|\[\s*['"](?:get|has)['"]\s*\]\s*\(|['"](?:bo|onli|real|de|qaSpe|qaRen|botMe)['"]\s*\+|(?:globalThis|self|window)\s*(?:\.__elah|\[\s*['"]__elah['"]\s*\])|\.search\s*(?:\.|\[|\?\.)|\{\s*[^}]*\b(?:search|searchParams|href)\b[^}]*\}\s*=\s*(?:window\.|document\.)?location\b/.test(js)) return null; // §70 parity with strip_qa FORBIDDEN
+          if (/window(?:\.__elah|\[['"]__elah['"]\])|\.(?:get|has)\s*(?:\?\.)?\s*\(\s*['"`](?:bot|online|realism|dev|l|hd|shotx|qaSpeed|qaRender|botMenu)['"`]\s*\)|['"](?:qaSpeed|qaRender|botMenu)['"]|(?:location|document\.location|window\.location)\.search\s*(?:\.|\[)|\blocation\s*(?:\.href\s*\.\s*(?:includes|indexOf|match|search)|\[\s*['"](?:search|href)['"]\s*\])|\bdocument\.URL\b|\.(?:get|has)\s*\[|\[\s*['"](?:get|has)['"]\s*\]\s*\(|['"](?:bo|onli|real|de|qaSpe|qaRen|botMe)['"]\s*\+|(?:globalThis|self|window)\s*(?:\.__elah|\[\s*['"]__elah['"]\s*\])|\.search\s*(?:\.|\[|\?\.)|\{\s*[^}]*\b(?:search|searchParams|href)\b[^}]*\}\s*=\s*(?:window\.|document\.)?location\b|\b(?:params|Q)\s*\.\s*toString\s*\(\s*\)|['"`](?:bot|online|realism|dev|qaSpeed|qaRender|botMenu)=|\\u00(?:62|6c|6f|72|64)|\[\s*['"`](?:__el|__ela)['"`]\s*\+|=\s*(?:window\.|document\.)?location\.search\b/.test(js)) return null; // §71 parity with strip_qa FORBIDDEN
           if (rel !== 'js/game.js' && rel !== 'js/features.js' && js.includes('URLSearchParams')) return null; // §66
           if (rel === 'js/game.js' && !['const BOT = false;', 'const QA_SPEED = 1;', 'const BOT_MENU = false;', 'const QA_RENDER = 1;', 'const HD = 0;', 'const LQ = null,', 'const SHOT_X = 1;'].every(x => js.includes(x))) return null;
           if (rel === 'js/features.js' && !['const devOnline = false;', 'proceduralArena: false,', 'realismPreview: false,'].every(x => js.includes(x))) return null;
@@ -503,7 +503,8 @@ function createElahServer(options = {}) {
   // ------------------------------------------------------------ sessions
   function sessionFromRequest(req) {
     if (!config.secretOk) return null;
-    const token = parseCookies(req.headers.cookie)[SESSION_COOKIE];
+    const cookies = parseCookies(req.headers.cookie);
+    const token = cookies['__Host-' + SESSION_COOKIE] || cookies[SESSION_COOKIE]; // §71 secure deployments use __Host-
     const payload = verifySigned(config.secret, token, 'guest-session', now());
     if (!payload || typeof payload.sid !== 'string' || !/^[A-Za-z0-9_-]{16,64}$/.test(payload.sid)) return null;
     return payload;
@@ -512,11 +513,12 @@ function createElahServer(options = {}) {
     const t = now();
     const payload = { v: 1, typ: 'guest-session', sid: crypto.randomBytes(24).toString('base64url'), iat: t, exp: t + SESSION_TTL_MS };
     const token = issueSigned(config.secret, payload);
-    const attrs = [
-      `${SESSION_COOKIE}=${token}`, 'Path=/', 'HttpOnly', 'SameSite=Lax',
+    const secure = isHttps(req) || (config.publicOrigin && config.publicOrigin.startsWith('https:')) || config.allowedOrigins.some(o => o.startsWith('https:'));
+    const attrs = [ // §71 __Host- prefix blocks subdomain cookie tossing when Secure
+      `${secure ? '__Host-' : ''}${SESSION_COOKIE}=${token}`, 'Path=/', 'HttpOnly', 'SameSite=Lax',
       `Max-Age=${Math.floor(SESSION_TTL_MS / 1000)}`,
     ];
-    if (isHttps(req) || (config.publicOrigin && config.publicOrigin.startsWith('https:')) || config.allowedOrigins.some(o => o.startsWith('https:'))) attrs.push('Secure');
+    if (secure) attrs.push('Secure');
     res.setHeader('Set-Cookie', attrs.join('; '));
     return payload;
   }
@@ -1001,6 +1003,19 @@ function createElahServer(options = {}) {
     ? config.maxHttpConnections
     : (Number.isInteger(Number(config.maxHttpConnections)) && Number(config.maxHttpConnections) >= 16 && Number(config.maxHttpConnections) <= 10000 ? Number(config.maxHttpConnections) : 512);
   server.maxConnections = maxHttpConnections; // §66 bound FDs even while online is disabled
+  { // §71 per-peer HTTP cap: one source cannot exhaust every slot with
+    // partial headers; loopback (health/admin/local tests) is exempt.
+    const perIpCap = Math.max(16, Math.floor(maxHttpConnections / 8));
+    const httpConnectionsByIp = new Map();
+    server.on('connection', socket => {
+      const ip = socket.remoteAddress || '?';
+      if (ip === '127.0.0.1' || ip === '::1' || ip === '::ffff:127.0.0.1') return;
+      const n = (httpConnectionsByIp.get(ip) || 0) + 1;
+      if (n > perIpCap) { socket.destroy(); return; }
+      httpConnectionsByIp.set(ip, n);
+      socket.on('close', () => { const c = (httpConnectionsByIp.get(ip) || 1) - 1; if (c <= 0) httpConnectionsByIp.delete(ip); else httpConnectionsByIp.set(ip, c); });
+    });
+  }
   server.headersTimeout = 15_000;
   server.requestTimeout = 30_000;
   server.keepAliveTimeout = 5_000;

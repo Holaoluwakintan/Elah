@@ -326,7 +326,7 @@ function verifyBundleTree(out, manifest, { label = 'bundle', assertNoQa = null, 
   }
   if (assertNoQa) {
     for (const entry of manifest.files) {
-      if (!entry.path.toLowerCase().endsWith('.js')) continue;
+      if (!/\.(?:js|html?)$/i.test(entry.path)) continue; // §71 HTML too
       assertNoQa(entry.path, fs.readFileSync(path.join(out, ...entry.path.split('/')), 'utf8'));
     }
   }

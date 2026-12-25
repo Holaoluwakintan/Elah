@@ -2041,6 +2041,37 @@ code, not a public-online launch.
   launch. Online hidden/disabled; nothing merged, deployed, signed,
   submitted, spent or contacted. Evidence bot/headless/synthetic only.
 
+### §71 — audit batch: sprint/angel/wall, cinema/display/save, connection/cookie/QA guards (2026-12-25)
+- Gameplay: Carmel chariot sprint anchored at z>=6 (pre-positioning
+  north cannot skip or shrink it; caught reset returns there); angel
+  rescue heal/ordinary control kept but growth/endless champions no
+  longer hard-stunned/knocked back; Jerusalem wall and conduit edge
+  dense colliders along full length (no walk-through, cover tops set).
+- Client/accessibility/save: story/cinema timers hold under portrait
+  cover; cinema skip is a real button, gamepad A/B via skipStory,
+  panels announced, touch wording; one fullscreen/landscape helper
+  called from campaign/endless/daily/variant/Adullam/again/next
+  entries (user gesture, touch only, BOT excluded); hub prompt
+  accessible name follows visible zone, Enter/Space native activation;
+  storage-failure suppression clears per recovered kind only; HUD
+  refreshes in Adullam; AudioContext resumes from interrupted too;
+  normalizeSave preserves bounded unknown top-level/growth fields.
+- Hidden-online server/builders: per-peer HTTP connection cap
+  (max/8, min 16, loopback exempt) so partial-header floods cannot
+  exhaust all slots; QA scanner rejects params/Q.toString probes,
+  gate= strings, unicode-escaped gate letters, bracket-concat
+  __elah and location.search alias, and scans HTML inline/external
+  scripts in builders, bundle verify and server parity; duplicate
+  cookie names dropped, long unrelated cookie headers still parse,
+  __Host- session cookie issued/read when Secure. Perf/asset
+  ceilings moved to measured +100B, code only. Dictionary 774 keys.
+- Deferred (named): level-select arrow nav, PWA banner gamepad,
+  iOS manual install guidance, beta download exported marking,
+  vibration settings rerender, cross-tab dynamic panel relocalisation,
+  plus §70 deferred list. Still delight/human gates unchanged.
+  Online hidden/disabled; nothing merged, deployed, signed, submitted,
+  spent on, contacted about or enabled publicly.
+
 ### §70 — audit batch: stagger/champion/input/portrait/PWA, room/admin/builder guards (2026-12-25)
 - Gameplay: stagger and stun now run concurrently (control lasts the
   longer of the two, not their sum; Joshua shofar 3s+3s was ~6s);

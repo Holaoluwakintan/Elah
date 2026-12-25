@@ -66,3 +66,12 @@ test('§70 strip rejects search/searchParams/destructured-location spellings', (
   // Ordinary navigation / String.search stay allowed.
   stripQa.assertNoQa('js/extra.js', "location.href = location.pathname; const u = new URL(location.href); const ok = uri.search(/x/);");
 });
+
+test('§71 strip rejects alias/escaped/HTML QA spellings', () => {
+  for (const src of ["params.toString().includes('online=1')","const s=location.search; s.includes('online=1')",
+    "params.get('on\\u006cine')","window['__el'+'ah']={}"])
+    assert.throws(()=>stripQa.assertNoQa('js/net.js',src),/forbidden/,src);
+  assert.throws(()=>stripQa.assertNoQa('index.html',"<script>window.__elah={}</script>"),/forbidden/);
+  assert.throws(()=>stripQa.assertNoQa('index.html','<script src="https://evil.example/x.js"></script>'),/external script/);
+  stripQa.assertNoQa('index.html','<script src="js/game.js"></script>');
+});

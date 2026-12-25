@@ -106,7 +106,7 @@ try {
   // not a named few — nothing server-side, secret-shaped, hidden, realism/
   // dev, or internal may ship however it got into www/.
   for (const { path: rel } of manifestFiles) {
-    if (!DEV_QA && rel.toLowerCase().replace(/[. ]+$/,'').endsWith('.js')) assertNoQa(rel, fs.readFileSync(path.join(TMP, rel), 'utf8'));
+    if (!DEV_QA && /\.(?:js|html?)$/.test(rel.toLowerCase().replace(/[. ]+$/,''))) assertNoQa(rel, fs.readFileSync(path.join(TMP, rel), 'utf8'));
     if (bundleExclusions.forbiddenInBundle(rel)) throw new Error(`forbidden file in mobile bundle: ${rel}`);
   }
   if (fs.readFileSync(path.join(TMP, 'sw.js'), 'utf8').includes('__ELAH_CACHE_HASH__')) throw new Error('sw.js cache hash was not stamped');

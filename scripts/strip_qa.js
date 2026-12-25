@@ -23,6 +23,11 @@ const FORBIDDEN = [
   /(?:globalThis|self|window)\s*(?:\.__elah|\[\s*['"]__elah['"]\s*\])/,
   /\.search\s*(?:\.|\[|\?\.)/, // §70 u.search.includes('online=1') (uri.search(regex) stays allowed)
   /\{\s*[^}]*\b(?:search|searchParams|href)\b[^}]*\}\s*=\s*(?:window\.|document\.)?location\b/, // §70 const {search}=location
+  /\b(?:params|Q)\s*\.\s*toString\s*\(\s*\)\s*\.\s*(?:includes|indexOf|match|search)\b/, // §71 alias query probe
+  /['"`](?:bot|online|realism|dev|qaSpeed|qaRender|botMenu)=/, // §71 includes('online=1') any receiver
+  /\\u00(?:62|6c|6f|72|64)/i, // §71 unicode-escaped gate letters in shipped JS
+  /\[\s*['"`](?:__el|__ela)['"`]\s*\+/, // §71 window['__el'+'ah']
+  /=\s*(?:window\.|document\.)?location\.search\b/, // §71 const s=location.search
 ];
 const QUERY_ALLOWLIST = new Set(['js/game.js', 'js/features.js']);
 
@@ -92,6 +97,14 @@ function stripFeaturesJs(src) {
 }
 
 function assertNoQa(label, src) {
+  if (/\.html?$/i.test(label)) { // §71 inline/added scripts in HTML scanned too
+    for (const m of String(src).matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) {
+      if (/\bsrc\s*=\s*['"](?:https?:)?\/\//i.test(m[1])) throw new Error(`strip_qa: external script in ${label}`);
+      if (m[2].trim()) assertNoQa(label + '.js', m[2]);
+    }
+    if (/online=1|__elah|qaSpeed|botMenu/.test(src)) throw new Error(`strip_qa: forbidden QA pattern in ${label}`);
+    return;
+  }
   for (const re of FORBIDDEN) {
     if (re.test(src)) throw new Error(`strip_qa: forbidden QA pattern ${re} still present in ${label}`);
   }

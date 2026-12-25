@@ -167,7 +167,7 @@ function applyReducedMotion() {
   if (SETTINGS.reducedMotion && typeof G !== 'undefined') { G.shake = 0; G.flashV = Math.min(G.flashV || 0, 0.03); G.hitstop = Math.min(G.hitstop || 0, 0.03); }
 }
 const _storageWarned=new Set();function storageFailed(kind,err){if(_storageWarned.has(kind))return;_storageWarned.add(kind);captureLocalError(kind,err);if(_storageWarned.size>1)return; /* §70 repeated failures must not flood the beta error ring */ const msg=()=>{try{const v=i18n(SETTINGS.lang||'en','storage.failed');return v==='storage.failed'?'This browser could not save progress. Export your save from Settings before closing.':v}catch(e){return 'This browser could not save progress. Export your save from Settings before closing.'}};toastText(msg(),6000);}
-function saveSettings() { if (SETTINGS_FUTURE || (typeof SETTINGS._v==='number' && SETTINGS._v>1)) return false; try { localStorage.setItem(SET_KEY, JSON.stringify(SETTINGS)); _storageWarned.clear(); return true; } catch (e) { storageFailed('settings-storage',e); return false; } }
+function saveSettings() { if (SETTINGS_FUTURE || (typeof SETTINGS._v==='number' && SETTINGS._v>1)) return false; try { localStorage.setItem(SET_KEY, JSON.stringify(SETTINGS)); _storageWarned.delete('settings-storage'); return true; } catch (e) { storageFailed('settings-storage',e); return false; } }
 if (!SETTINGS.auto) { SETTINGS.auto = detectQuality(); if(!SETTINGS_BOOT_UNPRESERVED)saveSettings(); } // never overwrite an unpreserved corrupt blob just to persist auto quality (§62)
 const QQ = Q.get('q');
 let QUALITY = ['low', 'med', 'high'].includes(QQ) ? QQ : SETTINGS.q !== 'auto' ? SETTINGS.q : SETTINGS.auto;
@@ -275,7 +275,7 @@ let SAVE = loadSave();
 let _persistState='unknown',_persistAsked=false;
 function requestPersistentStorage(){if(_persistAsked)return;_persistAsked=true;try{const st=navigator.storage;if(!st||!st.persist){_persistState='unsupported';return}st.persisted?.().then(p=>{if(p){_persistState='persisted';return}return st.persist().then(ok=>{_persistState=ok?'persisted':'denied'})}).catch(()=>{_persistState='denied'})}catch(e){_persistState='unsupported'}}
 let _saveReloadPending=false; // §67 import/restore latch: old in-memory state must not overwrite imported save
-function writeSave() { if (_saveReloadPending) return false; if (SAVE_READ_ONLY) { storageFailed('save-read-only', new Error('future/corrupt save preserved read-only')); return false; } try { SAVE._v = 2; localStorage.setItem(SAVE_KEY, JSON.stringify(SAVE)); _storageWarned.clear(); requestPersistentStorage(); return true; } catch (e) { storageFailed('save-storage',e); return false; } }
+function writeSave() { if (_saveReloadPending) return false; if (SAVE_READ_ONLY) { storageFailed('save-read-only', new Error('future/corrupt save preserved read-only')); return false; } try { SAVE._v = 2; localStorage.setItem(SAVE_KEY, JSON.stringify(SAVE)); _storageWarned.delete('save-storage'); _storageWarned.delete('save-read-only'); requestPersistentStorage(); return true; } catch (e) { storageFailed('save-storage',e); return false; } }
 // Cross-tab: adopt other tabs' save/settings so stale tabs never clobber/resurrect.
 addEventListener('storage',e=>{try{
   if(e.key===null||e.key==='elah-erase-epoch'){location.reload();return;} // clear()/erase-all in another tab: no stale resurrection
@@ -2851,7 +2851,7 @@ function updateDmg(dt) {
 // ------------------------------------------------------------------ audio (synthesised, no files)
 const AU = { ctx: null, on: (() => { try { return localStorage.getItem('elah-mute') !== '1'; } catch (e) { return true; } })(), master: null };
 function audioInit() {
-  if (AU.ctx) { if (AU.ctx.state === 'suspended') AU.ctx.resume().catch(() => {}); return; }
+  if (AU.ctx) { if ((AU.ctx.state === 'suspended' || AU.ctx.state === 'interrupted')) AU.ctx.resume().catch(() => {}); return; }
   if (BOT && !Q.has('sound')) return; try { AU.ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return; }
   const c = AU.ctx; AU.master = c.createGain(); AU.master.gain.value = 0.6 * SETTINGS.sfx; AU.master.connect(c.destination);
   AU.musicOut = c.createGain(); AU.musicOut.gain.value = SETTINGS.music; AU.musicOut.connect(c.destination); ensureNarrationManifest(); if (window.requestIdleCallback) requestIdleCallback(loadSamples, { timeout: 2000 }); else setTimeout(loadSamples, 800);
@@ -3310,7 +3310,7 @@ function setupInput() {
     // keydown preventDefault cancelling the button. Held Enter must
     // not toggle repeatedly; Space still activates once on keyup.
     const ae = document.activeElement;
-    if ((e.code === 'Enter' || e.code === 'Space') && ae && (ae.id === 'btn-pause' || ae.id === 'btn-mute') && !$('hud').classList.contains('hidden')) {
+    if ((e.code === 'Enter' || e.code === 'Space') && ae && (ae.id === 'btn-pause' || ae.id === 'btn-mute' || ae.id === 'hub-prompt') && !$('hud').classList.contains('hidden')) {
       _suppressedKeys.add(e.code); IN.keys[e.code] = false;
       if (e.repeat && e.code === 'Enter') e.preventDefault();
       return;
@@ -4922,7 +4922,7 @@ function updateAngel(dt) {
   a.mat.userData.u.uGlow.value = 0.8 + Math.sin(A.t * 6) * 0.15;
   if (!A.healed && A.t > 1.1) {
     A.healed = true; const st = STATS(); const gain = st.maxHp - P.hp; P.hp = st.maxHp; dmgText(P.pos.clone().setY(P.pos.y + 2.3), '+' + Math.round(gain), 'heal'); flashAt(P.pos.clone().setY(P.pos.y + 1.2), 6, 0.6, 0xfff0c0); SFX.win();
-    for (const e of G.enemies) if (e.alive) { const dir = e.pos.clone().sub(P.pos).setY(0).normalize(); e.vel.addScaledVector(dir, 12); e.state = 'hit'; e.st = 0; e.stun = 2.2; e.play('Hit_Chest', { loop: false, restart: true }); releaseAttackToken(e); }
+    for (const e of G.enemies) if (e.alive && !e.growthBoss) { const dir = e.pos.clone().sub(P.pos).setY(0).normalize(); e.vel.addScaledVector(dir, 12); e.state = 'hit'; e.st = 0; e.stun = 2.2; e.play('Hit_Chest', { loop: false, restart: true }); releaseAttackToken(e); }
     if (G.boss && G.boss.alive && G.boss.state !== 'intro') { const b = G.boss; b.vel.addScaledVector(b.pos.clone().sub(P.pos).setY(0).normalize(), 6); b.state = 'dazed'; b.st = 0; b.play('Hit_Head', { loop: false, ts: 0.5, restart: true }); if(LEVEL===3)promptKey('prompt.stumblesStrikeHim',{},'HE STUMBLES — STRIKE HIM!',true);else promptKey('prompt.slingForehead',{},'HE STUMBLES — SLING HIS FOREHEAD!',true); }
     if (P.state === 'hit' || P.state === 'dead') P.state = 'idle';
     for (const a of ALLIES) if (a.down) a.st = 99;
@@ -6981,7 +6981,7 @@ function goTitle() {
 // previous run can never fire into the new one. Purely cosmetic timers (flash,
 // combo colour, audio cleanup, copy-button text) intentionally stay direct.
 function bumpFlow() { G.flowId = (G.flowId || 0) + 1; G.paused = false; show('paused', false); G.seqOn = false; G.seqTok = (G.seqTok || 0) + 1; promptHeld = false; return G.flowId; }
-const _timersHeld = () => _graphicsLost || G.paused || (!BOT && typeof document !== 'undefined' && document.hidden) ||
+const _timersHeld = () => _graphicsLost || G.paused || (!BOT && typeof matchMedia!=='undefined' && matchMedia('(orientation: portrait) and (pointer: coarse)').matches) || (!BOT && typeof document !== 'undefined' && document.hidden) ||
   (!BOT && typeof modalHoldOpen === 'function' && modalHoldOpen()); // story timers wait with the simulation; BOT panel clicks use after()
 const { sleep, until, after } = createFlowTimers({ getFlow: () => G.flowId || 0, isHeld: _timersHeld });
 function renderPauseRecap(){const obj=$('pause-objective'),ctl=$('pause-controls');if(!obj||!ctl)return;const key=code=>({Semicolon:';',Comma:',',Period:'.',Slash:'/',BracketLeft:'[',BracketRight:']',Quote:"'",Backquote:'`',Minus:'-',Equal:'=',Backslash:'\\'}[code]||String(code||'').replace('Key','').replace('Digit','').replace('Numpad','Num').replace('Space','SPACE').replace('Arrow',''));const objective=promptWant||G.objectiveText||'';if(!I18N)ensureI18n().then(()=>{if(G.paused)renderPauseRecap()});obj.textContent=objective?(I18N?i18n(SETTINGS.lang||'en','pause.objective',{objective}):'Objective: '+objective):(I18N?i18n(SETTINGS.lang||'en','pause.noObjective'):'Objective: stand firm and watch for the next prompt.');const rm=SETTINGS.remap;ctl.textContent=I18N?i18n(SETTINGS.lang||'en','pause.controls',{forward:key(rm.forward),left:key(rm.left),back:key(rm.back),right:key(rm.right),cameraLeft:key(rm.cameraLeft),cameraRight:key(rm.cameraRight),attack:key(rm.attack),sling:key(rm.sling),dodge:key(rm.dodge),parry:key(rm.parry)}):`Move ${key(rm.forward)}${key(rm.left)}${key(rm.back)}${key(rm.right)} · Camera ${key(rm.cameraLeft)}/${key(rm.cameraRight)} · Attack ${key(rm.attack)} · Sling ${key(rm.sling)} · Dodge ${key(rm.dodge)} · Parry ${key(rm.parry)}`;}
@@ -7504,7 +7504,7 @@ function frame() {
     sun.position.copy(P.pos).addScaledVector(SUN_DIR, 40); sun.target.position.copy(P.pos);
     // dust follows the camera area
     dust.position.set(Math.round(P.pos.x / 25) * 25, P.pos.y, Math.round(P.pos.z / 25) * 25); dust.rotation.y += dt * 0.01;
-    updateCamera(rdt*QA_SPEED); updateDmg(rdt*QA_SPEED); if (G.phase === 'play') updateHud();
+    updateCamera(rdt*QA_SPEED); updateDmg(rdt*QA_SPEED); if (G.phase === 'play' || G.phase === 'adullam') updateHud();
   }
   const _t1 = performance.now();
   G.qaFrame=(G.qaFrame||0)+1; if(QA_RENDER>1 && G.qaFrame%QA_RENDER!==0){G.cpuU=(G.cpuU||0)*.95+(_t1-_t0)*.05;return;}
@@ -7540,7 +7540,7 @@ const TIPS = [
 ];
 { const t = TIPS[(Math.random() * TIPS.length) | 0]; $('ltip').innerHTML = `${t[0]}<span>${t[1]} (KJV)</span>`; }
 // Cave of Adullam UI hooks
-if ($('btn-adullam')) $('btn-adullam').onclick = () => enterAdullam(false);
+if ($('btn-adullam')) $('btn-adullam').onclick = () => { requestPlayDisplay(); enterAdullam(false); };
 if ($('btn-pause-adullam')) $('btn-pause-adullam').onclick = () => enterAdullam(false);
 if ($('btn-win-adullam')) $('btn-win-adullam').onclick = () => enterAdullam(true);
 
@@ -7974,7 +7974,7 @@ function applyLanguage(){
   safe(()=>preserveFocus(()=>{renderRemap();renderPadRemap();renderSettings();}));
   const skip=$('story-skip');if(skip)skip.textContent=i18n(lang,'prompt.tapToSkip');
   let escUI=false;try{escUI=G.stage==='escape';}catch(_){}
-  for(const[id,k]of[['hub-prompt','action.interact'],['b-parry','action.parry'],['b-exec','action.execute'],['b-lock','action.lockOn'],['btn-pause','action.pause'],['btn-mute','action.sound'],['c','hud.gameView'],['endless-variants','menu.endlessVariants'],['set-music','settings.musicVolume'],['set-sfx','settings.soundVolume'],['set-camera','settings.cameraSensitivity'],['set-hudscale','settings.hudScale'],['set-textscale','settings.textScale'],['set-touch-opacity','settings.touchOpacity'],['set-gyrosens','settings.gyroSensitivity'],['sp-bar',escUI?'hud.staminaBar':'hud.spiritBar']])aria(id,k);safe(()=>syncAngelIcon());
+  for(const[id,k]of[['b-parry','action.parry'],['b-exec','action.execute'],['b-lock','action.lockOn'],['btn-pause','action.pause'],['btn-mute','action.sound'],['c','hud.gameView'],['endless-variants','menu.endlessVariants'],['set-music','settings.musicVolume'],['set-sfx','settings.soundVolume'],['set-camera','settings.cameraSensitivity'],['set-hudscale','settings.hudScale'],['set-textscale','settings.textScale'],['set-touch-opacity','settings.touchOpacity'],['set-gyrosens','settings.gyroSensitivity'],['sp-bar',escUI?'hud.staminaBar':'hud.spiritBar']])aria(id,k);safe(()=>syncAngelIcon());
   if(escUI){setI('spirit-label','hud.stamina');}
   safe(()=>syncCombatLabels()); safe(()=>{lastHud='';});
   {const bs=$('beta-summary');if(bs)bs.textContent=lang==='yo'?i18n(lang,'settings.feedback')+' & '+i18n(lang,'settings.diagnostics'):'BETA FEEDBACK & DIAGNOSTICS';const bc=$('beta-checklist');if(bc&&bc.querySelector('b'))bc.querySelector('b').textContent=lang==='yo'?i18n(lang,'settings.betaChecklist'):'Beta checklist';}
@@ -8048,8 +8048,8 @@ async function recordClip(){
   finally{_clipRecording=false;try{if(rec&&rec.state!=='inactive')rec.stop();}catch(e){}if(stream)stream.getTracks().forEach(t=>t.stop());}
 }
 function renderGrowthSummary(){applyLanguage();renderNextGoal();const el=$('growth-summary');if($('btn-liveops'))$('btn-liveops').textContent='📜 '+seasonFor().name.toUpperCase();if(!el)return;if(!SAVE.growth)SAVE=normalizeSave(SAVE);const wb=weeklyBoss();const lang=SETTINGS.lang||'en';const summary=I18N?i18n(lang,'menu.bestSummary',{score:SAVE.growth.bestScore.toLocaleString(),wave:SAVE.highWave||0,dailyBest:(SAVE.growth.dailyBest[dateKey()]||0).toLocaleString()}):`LAST STAND BEST ${SAVE.growth.bestScore.toLocaleString()} · WAVE ${SAVE.highWave||0} · DAILY BEST ${(SAVE.growth.dailyBest[dateKey()]||0).toLocaleString()}`;el.textContent=`${summary} · ${dailyVariant().short} · WEEKLY BOSS ${wb.name.toUpperCase()}`;}
-if($('btn-endless'))$('btn-endless').onclick=()=>startEndlessHorde('laststand');
-if($('btn-daily'))$('btn-daily').onclick=()=>startEndlessHorde('daily');document.querySelectorAll('[data-variant]').forEach(b=>b.onclick=()=>startEndlessHorde(b.dataset.variant));
+if($('btn-endless'))$('btn-endless').onclick=()=>{requestPlayDisplay();startEndlessHorde('laststand');};
+if($('btn-daily'))$('btn-daily').onclick=()=>{requestPlayDisplay();startEndlessHorde('daily');};document.querySelectorAll('[data-variant]').forEach(b=>b.onclick=()=>{requestPlayDisplay();startEndlessHorde(b.dataset.variant);});
 if($('btn-liveops'))$('btn-liveops').onclick=openLiveOpsModal;
 if($('lo-close'))$('lo-close').onclick=()=>{show('liveops-modal',false);};
 if($('btn-feats'))$('btn-feats').onclick=openFeatsModal;
@@ -8227,7 +8227,7 @@ let _cinemaSkipped = false;
 
 async function cinemaIntro() {
   if (SAVE.done && SAVE.done[1] && !Q.has('intro')) return; // only on first play
-  _cinemaSkipped = false;
+  _cinemaSkipped = false; G.skipStory = () => { _cinemaSkipped = true; }; // §71 gamepad A/B
 
   // Build overlay
   const overlay = document.createElement('div');
@@ -8237,7 +8237,7 @@ async function cinemaIntro() {
     <div class="cinema-bars-top"></div>
     <div class="cinema-bars-bot"></div>
     <div id="cinema-panel" class="cinema-panel"></div>
-    <div class="cinema-skip">PRESS ANY KEY TO SKIP</div>
+    <button type="button" class="cinema-skip" aria-label="Skip introduction">${isTouch?'TAP TO SKIP':'PRESS ANY KEY TO SKIP'}</button>
   `;
   document.body.appendChild(overlay);
 
@@ -8275,7 +8275,7 @@ async function cinemaIntro() {
       <blockquote class="cinema-verse">${cp.verse}</blockquote>
       <cite class="cinema-ref">${cp.ref}</cite>
     `;
-    panel.classList.remove('cinema-panel-visible');
+    panel.setAttribute('role','status'); announceSrText([cp.location,cp.verse,cp.ref].filter(Boolean).join('. ')); panel.classList.remove('cinema-panel-visible');
     await sleep(80);
     panel.classList.add('cinema-panel-visible');
 
@@ -8311,7 +8311,7 @@ async function cinemaIntro() {
   // Cleanup
   document.removeEventListener('keydown', skipHandler);
   overlay.removeEventListener('pointerdown', skipHandler);
-  G.cine = null;
+  G.skipStory = null; G.cine = null;
   document.body.removeChild(overlay);
 }
 
@@ -8458,13 +8458,10 @@ function startLevel() {
   resetRun(true,true); snapshotEconomy(`L${LEVEL}:chapter`,true); if(LEVEL<=12)book1Dressing(); MOSES.play('Idle_Loop'); MOSES.obj.visible = true; SESSION.tried.add(LEVEL); SESSION.attempts++; LOG('level_start', { level: LEVEL });
   if (LEVEL === 2 && BOT && Q.get('dev') === 'temple') { resetRun(false); finale(true); } else if (LEVEL === 3 && BOT && Q.get('dev') === 'king') { G.t0 = now(); kingFight(); } else if (LEVEL === 3 && BOT && Q.get('dev') === 'end') { G.t0 = now(); endingL3(); } else if (LEVEL === 3) flow3(); else if (LEVEL === 4 && BOT && Q.get('dev') === 'pit') { G.t0 = now(); pitFight(); } else if (LEVEL === 4 && BOT && Q.get('dev') === 'egypt') { G.t0 = now(); egyptFight(); } else if (LEVEL === 4) flow4(); else if (LEVEL === 5 && BOT && Q.get('dev') === 'chariots') { G.t0 = now(); chariotSeq(); } else if (LEVEL === 5 && BOT && Q.get('dev') === 'river') { G.t0 = now(); riverSeq(); } else if (LEVEL === 5 && BOT && Q.get('dev') === 'pursue') { G.t0 = now(); pursueSisera(); } else if (LEVEL === 5) flow5(); else if (LEVEL === 6 && BOT && Q.get('dev') === 'barley') { G.t0 = now(); barleySeq(); } else if (LEVEL === 6 && BOT && Q.get('dev') === 'lentil') { G.t0 = now(); lentilSeq(); } else if (LEVEL === 6 && BOT && Q.get('dev') === 'well') { G.t0 = now(); wellSeq(); } else if (LEVEL === 6) flow6(); else if (LEVEL>=13) flowGrowthChapter(); else if (LEVEL === 7) flow7(); else if (LEVEL === 11) flow11(); else if (LEVEL === 12) flow12(); else if (LEVEL === 10) flow10(); else if (LEVEL === 9) flow9(); else if (LEVEL === 8) flow8(); else if (LEVEL === 2) flow2(); else if (BOT && Q.get('dev') === 'escape') { G.t0 = now(); runEscape(false); } else if (BOT && Q.get('dev') === 'jub') { G.t0 = now(); afterGoliath(); } else { cinemaIntro().then(() => flow()); }
 }
-$('btn-start').onclick = async () => {
-  audioInit();
-  if (isTouch && !BOT) { try { await document.documentElement.requestFullscreen({ navigationUI: 'hide' }); await screen.orientation.lock('landscape'); } catch (e) { } }
-  startLevel();
-};
-$('btn-again').onclick = () => { buildWorld(WORLD_OF(LEVEL)); startLevel(); };
-$('btn-next').onclick = () => { const nx = NEXT_RUN(LEVEL); if (nx) { switchLevel(nx); startLevel(); } else goTitle(); };
+async function requestPlayDisplay(){ if(isTouch && !BOT && !document.fullscreenElement){ try{ await document.documentElement.requestFullscreen({navigationUI:'hide'}); await screen.orientation.lock('landscape'); }catch(e){} } } // §71 every gameplay entry, user-gesture only
+$('btn-start').onclick = async () => { audioInit(); await requestPlayDisplay(); startLevel(); };
+$('btn-again').onclick = async () => { await requestPlayDisplay(); buildWorld(WORLD_OF(LEVEL)); startLevel(); };
+$('btn-next').onclick = async () => { const nx = NEXT_RUN(LEVEL); if (nx) { await requestPlayDisplay(); switchLevel(nx); startLevel(); } else goTitle(); };
 $('btn-retry').onclick = () => { bumpFlow(); G.resumed=true; G.matchToken=''; G.matchTokenPromise=null; SESSION.tried.add(LEVEL); SESSION.attempts++; const esc = LEVEL === 1 && G.stage === 'escape'; show('lose', false); resetRun(false); if (esc) { runEscape(true); return; } G.phase = 'play'; if (LEVEL <= 6 && (G.resumeWave ?? 0) < curWaves().length) runWaves(G.resumeWave ?? 0); else if (LEVEL === 4) { if (G.resumeWave >= 4) egyptFight(); else pitFight(); } else if (LEVEL === 5) { if (G.resumeWave >= 4) pursueSisera(); else if (G.resumeWave >= 3) riverSeq(); else chariotSeq(); } else if (LEVEL === 6) { if (G.resumeWave >= 4) wellSeq(); else if (G.resumeWave >= 3) lentilSeq(); else barleySeq(); } else if (LEVEL>=13) { flowGrowthChapter(true); return; } else if (LEVEL === 11) { flow11(); return; } else if (LEVEL === 12) { flow12(); return; } else if (LEVEL === 10) { flow10(); return; } else if (LEVEL === 9) { flow9(); return; } else if (LEVEL === 8) { flow8(); return; } else if (LEVEL === 7) { flow7(); return; } else if (LEVEL === 2) finale(true); else if (LEVEL === 3) { if (G.resumeWave >= 4) chaseToHobah(); else kingFight(); } else { G.bossRetrying = true; bossFight(true); } };
 $('btn-pause').onclick = e => { togglePause(); if(e&&e.detail>0)e.currentTarget.blur(); };
 $('btn-resume').onclick = () => togglePause(false);
@@ -8482,7 +8479,7 @@ function adoptMuteSetting(newValue) {
   if (btn) { btn.classList.toggle('off', !AU.on); btn.setAttribute('aria-pressed', String(!AU.on)); }
   if (AU.wind) AU.wind.g.gain.value = AU.on ? 0.05 : 0;
   if (AU.ctx && typeof musicMute === 'function') musicMute(AU.on);
-  if (AU.on && AU.ctx && AU.ctx.state === 'suspended' && !document.hidden) AU.ctx.resume().catch(() => {});
+  if (AU.on && AU.ctx && (AU.ctx.state === 'suspended' || AU.ctx.state === 'interrupted') && !document.hidden) AU.ctx.resume().catch(() => {});
 }
 // Cross-tab Settings adoption must run the same live side effects as the
 // local controls, not just store the values: audio gains, latch resets
@@ -8515,7 +8512,7 @@ function lifecycleHide() {
   if (AU.ctx && AU.ctx.state === 'running') AU.ctx.suspend().catch(() => {});
 }
 function lifecycleShow() {
-  if (AU.ctx && AU.ctx.state === 'suspended') AU.ctx.resume().catch(() => {}); // gains enforce mute; a suspended clock must never strand unmute
+  if (AU.ctx && (AU.ctx.state === 'suspended' || AU.ctx.state === 'interrupted')) AU.ctx.resume().catch(() => {}); // gains enforce mute; a suspended clock must never strand unmute
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden) lifecycleHide(); else lifecycleShow(); });
 // Rotating to portrait covers the game with the rotate prompt and
@@ -9817,7 +9814,7 @@ async function carmelChariotSprintSeq() {
   // Sprint objective: progress is Elijah's furthest northward ground,
   // not elapsed time. Standing still lets Ahab's chariot catch up and
   // resets the run; only actually outrunning it to the far ground wins.
-  const startZ = P.pos.z, TARGET_Z = Math.max(ARENA.z0 + 4, startZ - 34);
+  const startZ = Math.max(P.pos.z, 6), TARGET_Z = Math.max(ARENA.z0 + 4, startZ - 34); if (P.pos.z < startZ) { P.pos.z = startZ; ground(P); } // §71 pre-positioning north cannot skip/shrink sprint
   let furthestZ = startZ;
   while (furthestZ > TARGET_Z && G.phase !== 'lost') {
     await sleep(350);
@@ -10172,7 +10169,7 @@ function buildJerusalem() {
   const wallMat = new THREE.MeshStandardMaterial({ color: 0x9a8870, roughness: 0.82 });
   const mainWall = new THREE.Mesh(new THREE.BoxGeometry(46, 5.5, 3.2), wallMat);
   mainWall.position.set(0, 2.75, 16); mainWall.castShadow = true; mainWall.receiveShadow = true; W.add(mainWall);
-  COL.push({ x: 0, z: 16, r: 2.2 });
+  for (let x = -22; x <= 22; x += 1.7) COL.push({ x, z: 16, r: 1.7, top: 5.5 }); // §71 wall solid along full length
 
   // Crenellations on the wall
   for (let x = -20; x <= 20; x += 3.5) {
@@ -10186,7 +10183,7 @@ function buildJerusalem() {
   conduitWater.position.set(-16, 0.1, -2); W.add(conduitWater);
   const conduitEdge = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.8, 28), wallMat);
   conduitEdge.position.set(-13.8, 0.3, -2); conduitEdge.castShadow = true; W.add(conduitEdge);
-  COL.push({ x: -13.8, z: -2, r: 1.2 });
+  for (let z = -15; z <= 11; z += 1.4) COL.push({ x: -13.8, z, r: 1.0, top: 0.8 }); // §71 conduit edge solid
 
   // Two Great Siege Towers on the Assyrian front (z = -24)
   const woodMat = new THREE.MeshStandardMaterial({ color: 0x3a2614, roughness: 0.9 });
@@ -12286,7 +12283,7 @@ function updateAdullam(dt) {
   const textEl = $('hp-text');
   if (nearZone) {
     promptEl.classList.remove('hidden');
-    textEl.textContent = ['table','altar','ark','dummy'].includes(nearZone.id) ? tx('adullam.zone.'+nearZone.id+'.name',nearZone.name) : nearZone.name;
+    textEl.textContent = ['table','altar','ark','dummy'].includes(nearZone.id) ? tx('adullam.zone.'+nearZone.id+'.name',nearZone.name) : nearZone.name; promptEl.setAttribute('aria-label', textEl.textContent);
     const hpKey = promptEl.querySelector('.hp-key'); if (hpKey) hpKey.textContent = SETTINGS.remap.interact.replace('Key', '').replace('Space', '␣').replace('Arrow', '');
     // Handle E key or tap
     if (take('interact') || (IN && IN.q && IN.q.KeyE)) {
