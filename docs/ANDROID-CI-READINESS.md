@@ -24,7 +24,7 @@ Summary: **17 pass, 4 warnings, 1 blocker**.
 | `mobile-bundle-exclusions` | pass | Mobile bundle excludes realism and procedural-prototype assets (shared exclusions module). |
 | `launcher-splash-branding` | pass | Android launcher and splash use the ELAH gold diamond on the dark app background, not Capacitor template branding. |
 | `instrumented-test-package` | pass | Instrumented test package and assertion match the Android applicationId. |
-| `resource-references` | pass | Every @color/@drawable/@mipmap/@string/@style/@layout reference in res/ and the manifest resolves to a defined resource. |
+| `resource-references` | pass | Every @color/@drawable/@mipmap/@string/@style/@layout/@xml reference in res/ and the manifest resolves to a defined resource. |
 | `splash-api31` | pass | Android 12+ splash background, animated icon and post-splash theme are pinned to the dark ELAH theme. |
 | `dispatch-permission` | blocker | Stored GitHub token lacks Actions: Read and write, so Kit must not dispatch this workflow. Delight can add that permission or dispatch manually. |
 | `device-evidence` | warning | No target-device install/FPS/update evidence yet; CI success alone would not prove phone performance. |

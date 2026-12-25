@@ -174,11 +174,20 @@
     document.getElementById('elah-boot-reload').addEventListener('click', function () { location.reload(); });
     document.getElementById('elah-boot-repair').addEventListener('click', function () {
       var done = function () { location.reload(); };
-      if (!window.caches) return done();
+      if (navigator.onLine === false) { /* §88 deleting the shell offline leaves no shell at all */
+        bar.firstChild.textContent = 'ELAH is taking unusually long to start. Reconnect to the internet first, then repair the offline copy. Your save is kept in this browser.';
+        document.getElementById('elah-boot-repair').textContent = 'Reconnect first';
+        return;
+      }
+      var unregister = function () {
+        if (!('serviceWorker' in navigator) || !navigator.serviceWorker.getRegistration) return Promise.resolve();
+        return navigator.serviceWorker.getRegistration().then(function (reg) { return reg ? reg.unregister() : false; }).catch(function () {});
+      };
+      if (!window.caches) return unregister().then(done, done);
       // Clear only this scope's caches (same injective suffix as sw.js).
       var scope = 's00002f';
       try { scope = 's' + [...new URL('.', location.href).pathname].map(function (ch) { return ch.codePointAt(0).toString(16).padStart(6, '0'); }).join(''); } catch (e) {}
-      caches.keys().then(function (keys) {
+      unregister().then(function () { return caches.keys(); }).then(function (keys) {
         return Promise.all(keys.filter(function (k) { return new RegExp('^elah-.+-' + scope + '$').test(k); }).map(function (k) { return caches.delete(k); }));
       }).then(done, done);
     });

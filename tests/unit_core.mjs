@@ -1820,3 +1820,28 @@ test('§87 counter-crit, card guard, left touch mirror, native honesty, Android 
   const main = fs.readFileSync(new URL('../android/app/src/main/java/com/blossom/elahwarrior/MainActivity.java', import.meta.url), 'utf8');
   assert.match(main, /FLAG_KEEP_SCREEN_ON/);
 });
+
+test('§88 native preserved/boot honesty, exact extraction gain, Android audit truth', () => {
+  const fs = require('node:fs');
+  const game = fs.readFileSync(new URL('../js/game.js', import.meta.url), 'utf8');
+  const preserved = game.slice(game.indexOf('async function exportPreserved'), game.indexOf('async function deletePreserved'));
+  assert.match(preserved, /if \(isNativeShell\(\)\)/);
+  assert.ok(preserved.indexOf('isNativeShell') < preserved.indexOf('createObjectURL'), 'native branch before blob download');
+  assert.match(preserved, /await navigator\.clipboard\.writeText\(body\)/);
+  const boot = game.slice(game.indexOf('async function copyBootReport'), game.indexOf('// §66'));
+  assert.ok(boot.indexOf('isNativeShell') < boot.indexOf("recoveryState='downloaded'"), 'native boot report never claims download');
+  assert.match(game, /const bonus=endlessScore\(true\)-endlessScore\(false\)/);
+  assert.doesNotMatch(game, /1500\+G\.hordeWave\*250/);
+  const auditSrc = fs.readFileSync(new URL('../scripts/audit_android_ci.js', import.meta.url), 'utf8');
+  assert.match(auditSrc, /@\(color\|drawable\|mipmap\|string\|style\|layout\|xml\)/);
+  assert.doesNotMatch(auditSrc, /false && cap\.appId/);
+  const { audit } = require('../scripts/audit_android_ci.js');
+  const checks = Object.fromEntries(audit().checks.map(c => [c.id, c.status]));
+  assert.equal(checks['package-id'], 'warning', 'consistent package id still warns for delight confirmation');
+  assert.equal(checks['resource-references'], 'pass');
+  assert.equal(checks['splash-api31'], 'pass');
+  const styles = fs.readFileSync(new URL('../android/app/src/main/res/values/styles.xml', import.meta.url), 'utf8');
+  assert.match(styles, /android:windowBackground">#120A04/);
+  assert.match(styles, /android:windowLightStatusBar">false/);
+  assert.match(styles, /android:windowLightNavigationBar">false/);
+});

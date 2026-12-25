@@ -165,6 +165,7 @@ async function rangeResponse(cached, rangeHeader) {
   headers.set('Content-Length', String(end - start + 1));
   return new Response(buf.slice(start, end + 1), { status: 206, headers });
 }
+const runtimeFetchInFlight = new Map(); // §88 one background full-file fetch per canonical URL
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET') return;
   const url = new URL(e.request.url);
@@ -213,16 +214,21 @@ self.addEventListener('fetch', e => {
       // Range miss: serve the network range now, and cache the full file
       // in the background so offline replay works. Never cache a 206.
       if (!pinned && /\/(audio|assets)\//.test(url.pathname) && typeof e.waitUntil === 'function') {
-        e.waitUntil(fetch(key).then(async res => {
-          if (res && res.status === 200) { await cache.put(key, res.clone()); await trimRuntimeCache(cache); }
-        }).catch(() => {}));
+        let bg = runtimeFetchInFlight.get(key);
+        if (!bg) {
+          bg = fetch(key).then(async res => {
+            if (res && res.status === 200) { await cache.put(key, res.clone()); await trimRuntimeCache(cache); }
+          }).catch(() => {}).finally(() => { if (runtimeFetchInFlight.get(key) === bg) runtimeFetchInFlight.delete(key); });
+          runtimeFetchInFlight.set(key, bg);
+        }
+        e.waitUntil(bg); // §88 concurrent range misses share one full download
       }
       return fetch(e.request);
     }
     // Pinned precache hit: serve cache only. Fetching anyway wasted
     // metered data on every load (hero GLB/game.js/three) and the
     // response was deliberately discarded (§49).
-    if (pinned && cached) return cached;
+    if (cached) return cached; // §88 versioned cache is content-keyed: revalidating a hit only burns metered data and the response was discarded
     const runtimeCacheable = !pinned && /\/(audio|assets)\//.test(url.pathname) && !/\.(?:js|html|json)$/i.test(url.pathname); // pinned miss stays network-only: never mix next-deploy shell into this cache
     const net = fetch(e.request).then(async res => {
       // Runtime-cache media/assets only: lazy JS (net.js) must never

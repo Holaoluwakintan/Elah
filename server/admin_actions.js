@@ -8,8 +8,8 @@ const { cleanDisplayName } = require('./security');
  * idempotency record in a single persist (ModerationStore.adminMutate),
  * and leaderboard hide/restore via a durable pending intent reconciled
  * against the leaderboard file. Not-found targets never persist.
- * Callers validate transport concerns (auth, note shape, minutes range)
- * and pass normalized fields; this module validates the target and
+ * Callers validate transport concerns (auth, note shape)
+ * and pass normalized fields; this module validates minutes and the target and
  * executes. Online stays hidden; this enables nothing by itself.
  */
 
@@ -34,6 +34,10 @@ function mapIdempotencyError(e) {
 function executeAdminAction({ moderation, store, action, reportId, scoreId, targetName, targetSessionHash, minutes, note = '', at = Date.now(), actor = 'local-admin', idempotencyKey = '' }) {
   if ((action === 'mute' || action === 'block') && minutes === undefined) {
     throw Object.assign(new Error('minutes is required for mute/block; use 0 for permanent'), { status: 400 }); // §66
+  }
+  if (['mute', 'unmute', 'block', 'unblock'].includes(action) && minutes !== undefined &&
+      (!Number.isInteger(minutes) || minutes < 0 || minutes > 525600)) {
+    throw adminError(400, 'minutes must be an integer 0-525600'); // §88 shared HTTP/CLI validation, no silent clamp
   }
   if (minutes === undefined) minutes = 0;
   try {

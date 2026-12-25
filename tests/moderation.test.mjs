@@ -1124,3 +1124,27 @@ test('§87 trim-preservation check is not quadratic at capacity', () => {
   assert.ok(Date.now() - t0 < 2000, 'at-capacity sanction must not stall the event loop');
   assert.ok(store.data.actions.some(a => a.targetNameKey === 'newcomer'));
 });
+
+test('§88 sanction minutes validated in shared path; filter precomputed', () => {
+  for (const minutes of [999999999, 525601, -5, null, NaN, 1.5, '60']) {
+    const moderation = new ModerationStore(fs.mkdtempSync(path.join(os.tmpdir(), 'elah-mod88-')));
+    assert.throws(
+      () => executeAdminAction({ moderation, store: {}, action: 'mute', targetName: 'Bob', minutes, at: 1000 }),
+      e => e.status === 400, String(minutes));
+    assert.equal(moderation.data.actions.length, 0, `no sanction persisted for ${String(minutes)}`);
+    assert.equal(moderation.data.audit.length, 0, `no audit persisted for ${String(minutes)}`);
+  }
+  const moderation = new ModerationStore(fs.mkdtempSync(path.join(os.tmpdir(), 'elah-mod88-ok-')));
+  const ok = executeAdminAction({ moderation, store: {}, action: 'mute', targetName: 'Bob', minutes: 60, at: 1000 });
+  assert.equal(ok.body.action.minutes, 60);
+  assert.equal(ok.body.action.expiresAt, 3601000);
+  const cli = fs.readFileSync(new URL('../scripts/moderation_admin.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(cli, /Math\.min\(525600/);
+  const worst = 'h3ll0 br0th3r! st@nd f1rm, '.repeat(10).slice(0, 240);
+  const t0 = Date.now();
+  for (let i = 0; i < 500; i++) assert.equal(containsBlockedTerm(worst), false);
+  assert.ok(Date.now() - t0 < 1500, `filter must not recompute term data per message (${Date.now() - t0}ms/500)`);
+  assert.equal(containsBlockedTerm('f u c k'), true);
+  assert.equal(isReservedName('AdminTeam'), true);
+  assert.equal(isReservedName('Modupe'), false);
+});

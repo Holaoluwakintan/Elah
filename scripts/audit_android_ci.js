@@ -88,8 +88,10 @@ function audit() {
   { const vc = Number((gradle.match(/versionCode\s+(\d+)/) || [])[1] || 0);
     add('version-code', vc > 1,
       vc > 1 ? `versionCode is ${vc}; bump before every Play upload.` : 'versionCode is still 1; bump before every Play upload. This is expected before first submission, not a CI blocker.', 'warning'); } /* §87 computed, not hardcoded */
-  add('package-id', false && cap.appId === 'com.blossom.elahwarrior' && /applicationId "com\.blossom\.elahwarrior"/.test(gradle),
-    'Package id is consistent, but delight must confirm it before first Play publication because it becomes permanent.', 'warning');
+  { const consistent = cap.appId === 'com.blossom.elahwarrior' && /applicationId "com\.blossom\.elahwarrior"/.test(gradle); /* §88 evaluate consistency; warning only for delight confirmation */
+    add('package-id', false, consistent
+      ? 'Package id is consistent, but delight must confirm it before first Play publication because it becomes permanent.'
+      : 'Package id diverges between capacitor.config.json and Gradle applicationId; fix before building.', consistent ? 'warning' : 'blocker'); }
   { const hasSigning = /signingConfig|storeFile|keyAlias/.test(gradle);
     add('signing-absent', hasSigning,
       hasSigning ? 'Signing config present in gradle (keystore itself must stay out of repo).' : 'No signing config/keystore in repo. CI can only produce debug APK + unsigned AAB until delight provides signing through a secure route.', 'warning'); } /* §87 computed */
@@ -131,16 +133,17 @@ function audit() {
       if (type !== 'values') defined.add(type + '/' + e.name.replace(/\.[^.]+$/, ''));
       if (/\.xml$/.test(e.name)) { const text = fs.readFileSync(full, 'utf8');
         if (type === 'values') for (const m of text.matchAll(/<(?:color|string|dimen|style|bool|integer|array)\s+name="([^"]+)"/g)) defined.add((text.slice(Math.max(0,m.index-0),m.index+20).match(/<(color|string|dimen|style|bool|integer|array)/)||[])[1] + '/' + m[1]);
-        for (const m of text.matchAll(/@(color|drawable|mipmap|string|style|layout)\/([A-Za-z0-9_.]+)/g)) refs.push(m[1] + '/' + m[2]); } } };
+        for (const m of text.matchAll(/@(color|drawable|mipmap|string|style|layout|xml)\/([A-Za-z0-9_.]+)/g)) refs.push(m[1] + '/' + m[2]); } } };
     let resOk = false, splashOk = false;
     try { walkRes(resRoot);
-      const manifestRefs = [...manifest.matchAll(/@(color|drawable|mipmap|string|style|layout)\/([A-Za-z0-9_.]+)/g)].map(m => m[1] + '/' + m[2]);
+      const manifestRefs = [...manifest.matchAll(/@(color|drawable|mipmap|string|style|layout|xml)\/([A-Za-z0-9_.]+)/g)].map(m => m[1] + '/' + m[2]);
       const missing = [...new Set([...refs, ...manifestRefs])].filter(r => !defined.has(r));
       resOk = missing.length === 0;
       const styles = read('android/app/src/main/res/values/styles.xml');
-      splashOk = /windowSplashScreenBackground/.test(styles) && /windowSplashScreenAnimatedIcon/.test(styles) && /postSplashScreenTheme/.test(styles);
+      splashOk = /windowSplashScreenBackground/.test(styles) && /windowSplashScreenAnimatedIcon/.test(styles) && /postSplashScreenTheme/.test(styles) &&
+        /android:windowBackground">#120A04/.test(styles) && /android:windowLightStatusBar">false/.test(styles) && /android:windowLightNavigationBar">false/.test(styles); /* §88 post-splash window stays dark in light mode */
     } catch { resOk = false; }
-    add('resource-references', resOk, 'Every @color/@drawable/@mipmap/@string/@style/@layout reference in res/ and the manifest resolves to a defined resource.');
+    add('resource-references', resOk, 'Every @color/@drawable/@mipmap/@string/@style/@layout/@xml reference in res/ and the manifest resolves to a defined resource.');
     add('splash-api31', splashOk, 'Android 12+ splash background, animated icon and post-splash theme are pinned to the dark ELAH theme.');
   }
   add('dispatch-permission', false,

@@ -360,3 +360,30 @@ test('§85 cross-tab install snooze, portrait banner focus, SW registration retr
   assert.match(pwa, /function checkOrRegister\(\)/);
   assert.match(pwa, /addEventListener\('focus', checkOrRegister\)/);
 });
+
+test('§88 range-miss background fetch deduped; runtime hit fetches nothing; repair offline-safe', async()=>{
+  const handlers={};const store=new Map();let stringFetches=0,totalFetches=0;let release;
+  const gate=new Promise(r=>release=r);
+  const cache={addAll:async()=>{},add:async()=>{},keys:async()=>[],delete:async()=>true,
+    match:async req=>{const k=typeof req==='string'?req:req.url;const v=store.get(k.split('?')[0]);return v?v.clone():null;},
+    put:async(req,res)=>{store.set(typeof req==='string'?req:req.url,res);}};
+  const self={addEventListener:(n,f)=>handlers[n]=f,skipWaiting:async()=>{},clients:{claim:async()=>{}},
+    location:{origin:'https://elah.test'},registration:{scope:'https://elah.test/'}};
+  vm.runInNewContext(fs.readFileSync(new URL('../sw.js',import.meta.url),'utf8'),
+    {self,caches:{open:async()=>cache,keys:async()=>[],delete:async()=>true},URL,Response,Headers,
+     Request:class{constructor(url,opts){this.url=url;this.cache=opts&&opts.cache}},
+     fetch:async req=>{totalFetches++;if(typeof req==='string'){stringFetches++;await gate;return new Response('abcdefghij',{status:200});}return new Response('abcd',{status:206});}});
+  const get=(url,headers={})=>{let p;const waits=[];handlers.fetch({request:{method:'GET',mode:'cors',url,headers:new Headers(headers)},respondWith:x=>p=x,waitUntil:x=>waits.push(x)});return {p,waits};};
+  const rs=[0,1,2].map(()=>get('https://elah.test/audio/track.ogg',{range:'bytes=0-3'}));
+  await Promise.all(rs.map(r=>r.p));
+  assert.equal(stringFetches,1,'three concurrent range misses share one background full download');
+  release();await Promise.all(rs.flatMap(r=>r.waits));
+  const before=totalFetches;
+  const hit=await get('https://elah.test/audio/track.ogg').p;
+  assert.equal(await hit.text(),'abcdefghij');
+  assert.equal(totalFetches,before,'runtime cache hit must not revalidate over metered data');
+  const pwa=fs.readFileSync(new URL('../js/pwa.js',import.meta.url),'utf8');
+  const repair=pwa.slice(pwa.indexOf("elah-boot-repair').addEventListener"),pwa.indexOf('// ---- service worker'));
+  assert.ok(repair.indexOf('navigator.onLine === false') < repair.indexOf('caches.delete'), 'offline guard before cache deletion');
+  assert.ok(repair.indexOf('reg.unregister()') < repair.indexOf('caches.delete'), 'online repair unregisters before deleting caches');
+});

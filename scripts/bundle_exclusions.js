@@ -286,10 +286,43 @@ function prepareTmpOut(out) {
   fs.mkdirSync(parent, { recursive: true });
   return fs.mkdtempSync(path.join(parent, `.${path.basename(resolved)}.tmp-`));
 }
-function commitTmpOut(tmp, out) {
+// §88 mkdtemp staging is 0700 and builder umask may be 077: a public
+// bundle built by one user must still be readable by the serving user
+// (nginx/systemd DynamicUser/Docker USER node), or verification fails
+// closed with 503. Normalise through no-follow fds; dev-qa stays private.
+function normalizeBundleModes(root) {
+  assertRegularTree(root);
+  const stack = [root]; let walked = 0;
+  while (stack.length) {
+    const dir = stack.pop();
+    let fd;
+    try { fd = fs.openSync(dir, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0)); }
+    catch { throw new Error('bundle temp tree is not regular (refusing)'); }
+    try {
+      const st = fs.fstatSync(fd);
+      if (!st.isDirectory()) throw new Error('bundle temp tree is not regular (refusing)');
+      fs.fchmodSync(fd, 0o755);
+    } finally { fs.closeSync(fd); }
+    for (const e of readDirBounded(dir, 4000 - walked, 'bundle temp tree')) {
+      walked++;
+      const full = path.join(dir, e.name);
+      if (e.isDirectory()) { stack.push(full); continue; }
+      let ffd;
+      try { ffd = fs.openSync(full, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0) | (fs.constants.O_NONBLOCK || 0)); }
+      catch { throw new Error('bundle temp tree is not regular (refusing)'); }
+      try {
+        const st = fs.fstatSync(ffd);
+        if (!st.isFile() || st.nlink > 1) throw new Error('bundle temp tree is not regular (refusing)');
+        fs.fchmodSync(ffd, 0o644);
+      } finally { fs.closeSync(ffd); }
+    }
+  }
+}
+function commitTmpOut(tmp, out, { publicBundle = true } = {}) {
   const tmpStat = fs.lstatSync(tmp);
   if (tmpStat.isSymbolicLink() || !tmpStat.isDirectory())
     throw new Error('bundle temp output is not a real directory (refusing)');
+  if (publicBundle) normalizeBundleModes(tmp);
   // Unpredictable aside path too: a pre-planted `${out}.old-${pid}`
   // symlink/empty dir must not be the rename target for the old bundle.
   let old;
@@ -306,9 +339,14 @@ function commitTmpOut(tmp, out) {
     throw e;
   }
   if (movedOld) {
-    const st = fs.lstatSync(old);
-    if (st.isSymbolicLink() || !st.isDirectory()) fs.unlinkSync(old);
-    else fs.rmSync(old, { recursive: true, force: true });
+    // §88 the new bundle is already swapped in: old-tree cleanup is
+    // best-effort. A read-only previous bundle must not report a
+    // successful build as failed; warn and name the leaked aside path.
+    try {
+      const st = fs.lstatSync(old);
+      if (st.isSymbolicLink() || !st.isDirectory()) fs.unlinkSync(old);
+      else fs.rmSync(old, { recursive: true, force: true });
+    } catch (e) { console.warn(`warning: new bundle committed, but old bundle cleanup failed (${e.code || e.message}); remove ${old} manually`); }
   }
 }
 // §79 inner-swap guard: a copied file inside TMP replaced by a symlink
@@ -477,4 +515,4 @@ function verifyBundleTree(out, manifest, { label = 'bundle', assertNoQa = null, 
   return { total, files: manifest.files.length };
 }
 
-module.exports = { REALISM_EXCLUDE_PREFIXES, REALISM_ONLY_PREFIXES, ALWAYS_EXCLUDE_PREFIXES, EXCLUDE_FILES, ALLOWED_EXTENSIONS, REQUIRED_SHELL_FILES, excluded, forbiddenInBundle, unsafeBundlePath, planBundleSource, copyPlannedFile, validateBundleManifest, verifyBundleTree, prepareTmpOut, commitTmpOut, discardTmpOut, assertRegularTree, readRegularFileSync, writeRegularFileSync };
+module.exports = { REALISM_EXCLUDE_PREFIXES, REALISM_ONLY_PREFIXES, ALWAYS_EXCLUDE_PREFIXES, EXCLUDE_FILES, ALLOWED_EXTENSIONS, REQUIRED_SHELL_FILES, excluded, forbiddenInBundle, unsafeBundlePath, planBundleSource, copyPlannedFile, validateBundleManifest, verifyBundleTree, prepareTmpOut, commitTmpOut, discardTmpOut, assertRegularTree, normalizeBundleModes, readRegularFileSync, writeRegularFileSync };

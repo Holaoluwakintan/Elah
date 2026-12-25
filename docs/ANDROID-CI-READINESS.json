@@ -101,7 +101,7 @@
     {
       "id": "resource-references",
       "status": "pass",
-      "detail": "Every @color/@drawable/@mipmap/@string/@style/@layout reference in res/ and the manifest resolves to a defined resource."
+      "detail": "Every @color/@drawable/@mipmap/@string/@style/@layout/@xml reference in res/ and the manifest resolves to a defined resource."
     },
     {
       "id": "splash-api31",

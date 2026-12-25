@@ -554,3 +554,38 @@ test('§82 package.json and preview inputs refuse symlinks', () => {
   assert.match(helper, /readRegularFileSync/);
   assert.match(helper, /realDir\(path\.join\(root, 'docs'\)/);
 });
+
+test('§88 public bundle modes readable by serving user; old cleanup best-effort', () => {
+  const bx = createRequire(import.meta.url)('../scripts/bundle_exclusions.js');
+  const fx = makeFixture();
+  try {
+    const tmp = bx.prepareTmpOut(fx.out);
+    fs.mkdirSync(path.join(tmp, 'js'));
+    fs.writeFileSync(path.join(tmp, 'index.html'), 'new');
+    fs.writeFileSync(path.join(tmp, 'js', 'game.js'), 'game');
+    fs.chmodSync(tmp, 0o700); fs.chmodSync(path.join(tmp, 'js'), 0o700);
+    fs.chmodSync(path.join(tmp, 'index.html'), 0o600); fs.chmodSync(path.join(tmp, 'js', 'game.js'), 0o600);
+    bx.commitTmpOut(tmp, fx.out);
+    assert.equal(fs.statSync(fx.out).mode & 0o777, 0o755);
+    assert.equal(fs.statSync(path.join(fx.out, 'js')).mode & 0o777, 0o755);
+    assert.equal(fs.statSync(path.join(fx.out, 'index.html')).mode & 0o777, 0o644);
+    assert.equal(fs.statSync(path.join(fx.out, 'js', 'game.js')).mode & 0o777, 0o644);
+    // Dev-qa output stays private.
+    const devTmp = bx.prepareTmpOut(fx.out);
+    fs.writeFileSync(path.join(devTmp, 'index.html'), 'dev');
+    bx.commitTmpOut(devTmp, fx.out, { publicBundle: false });
+    assert.equal(fs.statSync(fx.out).mode & 0o777, 0o700);
+    // Cleanup failure after swap warns, never fails the committed build.
+    const tmp2 = bx.prepareTmpOut(fx.out);
+    fs.writeFileSync(path.join(tmp2, 'index.html'), 'newer');
+    const realRm = fs.rmSync; const warnings = []; const realWarn = console.warn;
+    fs.rmSync = (p, opts) => { if (String(p).includes('.old-')) throw Object.assign(new Error('denied'), { code: 'EACCES' }); return realRm(p, opts); };
+    console.warn = (...a) => warnings.push(a.join(' '));
+    try { bx.commitTmpOut(tmp2, fx.out); } finally { fs.rmSync = realRm; console.warn = realWarn; }
+    assert.equal(fs.readFileSync(path.join(fx.out, 'index.html'), 'utf8'), 'newer');
+    assert.ok(warnings.some(w => /old bundle cleanup failed/.test(w)), warnings.join(' | '));
+    for (const name of fs.readdirSync(path.dirname(fx.out))) {
+      if (name.includes('.old-')) fs.rmSync(path.join(path.dirname(fx.out), name), { recursive: true, force: true });
+    }
+  } finally { cleanup(fx); }
+});

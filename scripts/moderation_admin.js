@@ -79,7 +79,7 @@ try {
         let minutes = 0;
         let actionNote = note;
         if (rest.length && /^\d+$/.test(rest[0])) {
-          minutes = Math.min(525600, Number(rest[0]));
+          minutes = Number(rest[0]); // §88 shared validation rejects >525600 instead of clamping
           actionNote = cleanNote(rest.slice(1).join(' '));
           if (actionNote === null) throw new Error('Invalid note');
         } else if (cmd === 'mute-session' || cmd === 'block-session') {
@@ -94,7 +94,7 @@ try {
         let minutes = 0;
         let actionNote = note;
         if (rest.length && /^\d+$/.test(rest[0])) {
-          minutes = Math.min(525600, Number(rest[0]));
+          minutes = Number(rest[0]); // §88 shared validation rejects >525600 instead of clamping
           actionNote = cleanNote(rest.slice(1).join(' '));
           if (actionNote === null) throw new Error('Invalid note');
         } else if (cmd === 'mute' || cmd === 'block') {

@@ -97,7 +97,7 @@ try {
   { const manifestText = JSON.stringify(manifest, null, 2) + '\n'; if (Buffer.byteLength(manifestText) > 1024 * 1024) throw new Error('build manifest exceeds the 1 MiB server cap'); bundleExclusions.writeRegularFileSync(path.join(TMP, 'build-manifest.json'), manifestText, 'build-manifest.json', { create: true }); /* §80 manifest write cannot follow a planted symlink */ }
   bundleExclusions.assertRegularTree(TMP);
   if (!DEV_QA) bundleExclusions.verifyBundleTree(TMP, manifest, { label: 'dist-web', assertNoQa, verifySwCache }); // §79 final-verify before commit
-  bundleExclusions.commitTmpOut(TMP, OUT); // previous bundle survives any failure above
+  bundleExclusions.commitTmpOut(TMP, OUT, { publicBundle: !DEV_QA }); // previous bundle survives any failure above; §88 public modes readable by serving user
   var builtFiles = files, builtBytes = bytes;
 } catch (e) {
   bundleExclusions.discardTmpOut(TMP);

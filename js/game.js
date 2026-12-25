@@ -79,7 +79,7 @@ function captureLocalError(kind,err){try{const msg=String((err&&err.message)||er
 // the WebGL-failure screen must still copy a useful report (§50).
 function earlyBootReport(){return ['ELAH WARRIOR early boot report',`version: ${BUILD_VERSION}`,`date/time: ${new Date().toISOString()}`,`page: ${location.pathname} · screen: ${innerWidth}x${innerHeight} · touch: ${matchMedia('(pointer:coarse)').matches}`,`ua: ${navigator.userAgent}`,`errors: ${ERROR_RING.length?ERROR_RING.slice(-20).map(e=>`${e.at} ${e.kind}: ${e.msg}${e.stack?' | '+e.stack:''}`).join(' || '):'none captured'}`].join('\n');}
 function bootReportText(){try{return betaDiagnostics()}catch(_){return earlyBootReport()}}
-async function copyBootReport(btn,text){try{if(!navigator.clipboard||!navigator.clipboard.writeText)throw new Error('clipboard unavailable');await navigator.clipboard.writeText(text);btn.dataset.recoveryState='copied';btn.textContent=tx('recovery.reportCopied','REPORT COPIED ✓');}catch(_){btn.dataset.recoveryState='downloaded';btn.textContent=tx('recovery.copyBlockedDownloaded','COPY BLOCKED — REPORT DOWNLOADED');try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'text/plain'}));a.download='elah-error-report.txt';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),2000);}catch(__){btn.dataset.recoveryState='screenshot';btn.textContent=tx('recovery.copyBlockedScreenshot','COPY BLOCKED — SCREENSHOT THIS SCREEN');}}}
+async function copyBootReport(btn,text){try{if(!navigator.clipboard||!navigator.clipboard.writeText)throw new Error('clipboard unavailable');await navigator.clipboard.writeText(text);btn.dataset.recoveryState='copied';btn.textContent=tx('recovery.reportCopied','REPORT COPIED ✓');}catch(_){if(isNativeShell()){btn.dataset.recoveryState='screenshot';btn.textContent=tx('recovery.copyBlockedScreenshot','COPY BLOCKED — SCREENSHOT THIS SCREEN');return;} /* §88 native blob download is a silent no-op, never claim downloaded */ btn.dataset.recoveryState='downloaded';btn.textContent=tx('recovery.copyBlockedDownloaded','COPY BLOCKED — REPORT DOWNLOADED');try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'text/plain'}));a.download='elah-error-report.txt';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),2000);}catch(__){btn.dataset.recoveryState='screenshot';btn.textContent=tx('recovery.copyBlockedScreenshot','COPY BLOCKED — SCREENSHOT THIS SCREEN');}}}
 // §66: graphics/boot recovery is the sole operable surface until reload.
 // The latch holds simulation/story timers, traps keyboard/gamepad/Back,
 // makes underlying UI inert, and relocalises in place without losing focus.
@@ -546,7 +546,7 @@ async function restorePreserved(entry) {
   _saveReloadPending=true; clearGameplayInput(); toastText('✅ ' + tx('settings.restoreDone', 'Save restored! Reloading…'), 2000);
   setTimeout(() => location.reload(), 900);
 }
-function exportPreserved(entry) {
+async function exportPreserved(entry) {
   const raw = entry.raw; // §77 export the exact copy shown/clicked, not whatever the slot holds now
   const cls = classifySaveRaw(raw);
   const plan = cls.data ? planImport(cls.data, SAVE, LEVEL_ORDER.map(l => l.run)) : { ok: false };
@@ -560,6 +560,11 @@ function exportPreserved(entry) {
   } else {
     body = encodeSaveText(cls.data); filename = 'elah-preserved-save.txt';
     message = '✅ ' + tx('settings.copyExported', 'Preserved copy exported — keep the file safe.');
+  }
+  if (isNativeShell()) { /* §88 preserved copy may be the only safekeeping route: copy for real, toast only on success */
+    try { await navigator.clipboard.writeText(body); toastText(tx('settings.saveCopiedNative','Save copied. Paste it somewhere safe; use Import and paste it back to restore.'), 6000); }
+    catch (e) { toastText(tx('settings.saveCopyNativeFailed','Save could not be copied in the app. Try Export again, or export from the web version.'), 6000); }
+    return;
   }
   const blob = new Blob([body], { type: 'text/plain' });
   const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: filename });
@@ -7743,7 +7748,7 @@ function blessingPanel(){
 function extractionPanel(){
   const flow=G.flowId||0;return new Promise(res=>{
     $('blessing-cards').innerHTML='';$('extract-row').style.display='flex';
-    const render=()=>{$('blessing-title').textContent=tx('endless.extractTitle','EXTRACT OR STAND?');$('blessing-sub').textContent=tx('endless.extractSub',`Champion wave cleared. Extract now for +${(1500+G.hordeWave*250).toLocaleString()} honour, or risk the run for a greater record.`,{bonus:(1500+G.hordeWave*250).toLocaleString()});$('extract-row').setAttribute('aria-label',tx('endless.extractPrompt','Extract now with honour, or stand and risk it for greater glory?'));};_blessingRender=render;render();announceSrText(tx('endless.extractPrompt','Extract now with honour, or stand and risk it for greater glory?'));_panelOpenedAt=performance.now();show('blessing-screen');
+    const render=()=>{const bonus=endlessScore(true)-endlessScore(false); /* §88 exact awarded gain incl. variant multiplier/rounding */ $('blessing-title').textContent=tx('endless.extractTitle','EXTRACT OR STAND?');$('blessing-sub').textContent=tx('endless.extractSub',`Champion wave cleared. Extract now for +${bonus.toLocaleString()} honour, or risk the run for a greater record.`,{bonus:bonus.toLocaleString()});$('extract-row').setAttribute('aria-label',tx('endless.extractPrompt','Extract now with honour, or stand and risk it for greater glory?'));};_blessingRender=render;render();announceSrText(tx('endless.extractPrompt','Extract now with honour, or stand and risk it for greater glory?'));_panelOpenedAt=performance.now();show('blessing-screen');
     $('btn-extract').onclick=(e)=>{if((G.flowId||0)!==flow||panelTapThrough(e))return;_blessingRender=null;show('blessing-screen',false);res(true)};
     $('btn-stand').onclick=(e)=>{if((G.flowId||0)!==flow||panelTapThrough(e))return;_blessingRender=null;show('blessing-screen',false);res(false)};
     if(BOT)after(700,()=>$('btn-stand').click());

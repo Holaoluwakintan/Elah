@@ -79,6 +79,29 @@ function identityNameKey(value) {
     .replace(/[\u0300-\u036f]/g, '').toLowerCase()
     .replace(/[^\p{L}\p{N}]+/gu, ''); // §67 identity: no leet/repeat folding (Ade1 != Adei, Bolaaa != Bolaa)
 }
+function filterVariants(token) {
+  const out = new Set([
+    token,
+    token.replace(/(.)\1{2,}/g, '$1$1'),
+    token.replace(/(.)\1+/g, '$1'),
+  ]);
+  // §76 inflection stripping: fucks/fucked/fuckers/shits/bastards/
+  // pussies/niggers passed while curated forms were blocked. Whole-token
+  // only, so ordinary words (classes, glass, retardant) stay allowed.
+  for (const v of [...out]) {
+    if (v.endsWith('ies') && v.length > 4) out.add(v.slice(0, -3) + 'y');
+    const stripped = v.replace(/(ers|er|ed|es|s|ing)$/, '');
+    if (stripped.length >= 3 && stripped !== v) out.add(stripped);
+  }
+  return out;
+}
+// §88 precompute once: normalising every blocked term and rebuilding
+// chunk variants per term made each chat message ~1-4ms of event-loop work.
+const BLOCKED_TERM_DATA = BLOCKED_TERMS.map(term => {
+  const normalized = normalizeForFilter(term);
+  return { normalized, compact: normalized.replace(/\s+/g, ''), variants: filterVariants(normalized), multiWord: normalized.includes(' ') };
+});
+const RESERVED_AFFIX = new Set(['team', 'real', 'the', 'sys', 'ng', 'hq', 'only', 'online', ...RESERVED_COMPACT]); // §82/§88 hoisted
 function containsBlockedTerm(value) {
   if (String(value||'').includes('1')) { const alt=String(value).replace(/1/g,'l'); if (alt!==String(value) && containsBlockedTerm(alt)) return true; } /* §81 1 reads as l too (ki11, assho1e) */
   /* §78 trailing leet punctuation glued a letter onto the term
@@ -98,23 +121,7 @@ function containsBlockedTerm(value) {
     else { tokens.push(token); joiningSingles = token.length === 1; }
     if (token.length !== 1) joiningSingles = false;
   }
-  const variants = (token) => {
-    const out = new Set([
-      token,
-      token.replace(/(.)\1{2,}/g, '$1$1'),
-      token.replace(/(.)\1+/g, '$1'),
-    ]);
-    // §76 inflection stripping: fucks/fucked/fuckers/shits/bastards/
-    // pussies/niggers passed while curated forms were blocked. Whole-token
-    // only, so ordinary words (classes, glass, retardant) stay allowed.
-    for (const v of [...out]) {
-      if (v.endsWith('ies') && v.length > 4) out.add(v.slice(0, -3) + 'y');
-      const stripped = v.replace(/(ers|er|ed|es|s|ing)$/, '');
-      if (stripped.length >= 3 && stripped !== v) out.add(stripped);
-    }
-    return out;
-  };
-  const tokenVariants = tokens.map(variants);
+  const tokenVariants = tokens.map(filterVariants);
   const joined = ` ${tokens.join(' ')} `;
   // Split-chunk evasion ("Fu Ck", "f uck", "kill your self"): bounded
   // concatenations of adjacent tokens, compared whole — never substring
@@ -128,15 +135,13 @@ function containsBlockedTerm(value) {
       if (j > i) chunks.add(acc);
     }
   }
-  return BLOCKED_TERMS.some(term => {
-    const t = normalizeForFilter(term);
-    if (joined.includes(` ${t} `)) return true;
-    const compactTerm = t.replace(/\s+/g, '');
-    if ([...chunks].some(c => variants(c).has(compactTerm) || c === compactTerm)) return true;
-    if (tokenVariants.some(set => set.has(compactTerm))) return true; /* §82 killyourself/killurself single token */
-    if (t.includes(' ')) return false;
-    const termVariants = variants(t);
-    return tokenVariants.some(set => [...set].some(v => termVariants.has(v)));
+  const chunkVariants = [...chunks].map(filterVariants); // §88 once, not per term
+  return BLOCKED_TERM_DATA.some(term => {
+    if (joined.includes(` ${term.normalized} `)) return true;
+    if (chunks.has(term.compact) || chunkVariants.some(set => set.has(term.compact))) return true;
+    if (tokenVariants.some(set => set.has(term.compact))) return true; /* §82 killyourself/killurself single token */
+    if (term.multiWord) return false;
+    return tokenVariants.some(set => [...set].some(v => term.variants.has(v)));
   });
 }
 function isReservedName(value) {
@@ -145,18 +150,19 @@ function isReservedName(value) {
   // word as its own token ("admin team", "mod_ola"). Prefix matching
   // rejected legitimate names like Modupe/Model/Modern/Supporter.
   const cleaned = String(value || '').replace(/([a-zA-Z])[0-9]+(?=$|[^a-zA-Z0-9])/g, '$1').replace(/(^|[^a-zA-Z0-9])[0-9]+(?=[a-zA-Z])/g, '$1'); /* §78 123admin impersonated as surely as Admin1 */
-  const compact = compactForFilter(cleaned); if (RESERVED_COMPACT.has(compactForFilter(String(value||'').replace(/1/g,'l')))) return true; /* §81 */
+  const normalizedCleaned = normalizeForFilter(cleaned); /* §88 one normalisation */
+  const compact = normalizedCleaned.replace(/\s+/g, '').replace(/(.)\1{2,}/g, '$1$1'); if (RESERVED_COMPACT.has(compactForFilter(String(value||'').replace(/1/g,'l')))) return true; /* §81 */
   if (RESERVED_COMPACT.has(compact)) return true;
   // Camel-case compounds (AdminTeam, OfficialElah) and simple plurals
   // (Admins, Moderators) are impersonation too (§62); Modupe/Model/
   // Modern/Supporter stay allowed because tokens must match whole.
-  if (normalizeForFilter(cleaned).split(' ').some(tok =>
+  if (normalizedCleaned.split(' ').some(tok =>
     RESERVED_COMPACT.has(tok) || (tok.endsWith('s') && RESERVED_COMPACT.has(tok.slice(0, -1))))) return true;
   // §76 lowercase compounds (adminteam/officialelah/sysadmin/theadmin)
   // passed because only camelCase was segmented. Reserved word + a small
   // impersonation affix, either order; Modupe/Model/Modern/Supporter stay
   // allowed because the remainder must be a whole affix.
-  const AFFIX = new Set(['team', 'real', 'the', 'sys', 'ng', 'hq', 'only', 'online', ...RESERVED_COMPACT]); /* §82 elahng/adminonly impersonation */
+  const AFFIX = RESERVED_AFFIX; /* §82 elahng/adminonly impersonation */
   for (const r of RESERVED_COMPACT) {
     if (compact.length <= r.length) continue;
     if (compact.startsWith(r) && AFFIX.has(compact.slice(r.length))) return true;
@@ -837,7 +843,8 @@ class ModerationStore {
     // Unmute/unblock are permanent cancellations, never timed (§59):
     // a minutes value supplied for them (dev UI default 1440) must not
     // let the original sanction reactivate when the un-action expires.
-    const entryMinutes = (action === 'unmute' || action === 'unblock') ? 0 : Math.max(0, Math.min(525600, Math.floor(minutes) || 0));
+    if (!Number.isInteger(minutes) || minutes < 0 || minutes > 525600) throw Object.assign(new Error('minutes must be an integer 0-525600'), { code: 'BAD_MINUTES', status: 400 }); /* §88 malformed minutes must never clamp into a year/permanent sanction */
+    const entryMinutes = (action === 'unmute' || action === 'unblock') ? 0 : minutes;
     const entry = {
       id: crypto.randomBytes(12).toString('base64url'),
       action,

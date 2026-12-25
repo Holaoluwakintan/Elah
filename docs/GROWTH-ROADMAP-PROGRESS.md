@@ -2685,3 +2685,40 @@ code, not a public-online launch.
   merged, deployed, signed, submitted, spent on, contacted about
   or enabled publicly. Evidence bot/headless/synthetic only; not
   premium, 10/10 or launch-ready.
+
+## §88 audit (2026-12-25)
+- Gameplay/client: preserved-save export and boot-report fallback
+  were the last native blob-download false successes; both now copy
+  or say screenshot honestly in the app. Extraction panel displays
+  endlessScore(true)-endlessScore(false), the exact awarded honour
+  including variant multiplier and rounding.
+- PWA: concurrent range misses share one background full-file fetch
+  per canonical URL; versioned runtime cache hits serve without
+  metered revalidation. Boot Repair will not delete the offline
+  shell while offline, and online it unregisters before deleting
+  caches so a fresh worker installs.
+- Builders/Android: public bundle modes normalise to 0755 dirs /
+  0644 files through no-follow fds (mkdtemp 0700 + umask 077 made
+  bundles unreadable to a different serving user; dev-qa stays
+  private), and old-bundle cleanup failure after the swap warns
+  instead of failing the committed build. Android audit resolves
+  @xml references, evaluates package-id consistency (divergence
+  blocks; consistency still warns for delight confirmation), and
+  the post-splash theme pins dark window background and system bars.
+- Moderation: sanction minutes validate once in the shared
+  HTTP/CLI admin path and in the store apply path; malformed values
+  reject instead of clamping to one year or permanent, and the CLI
+  clamp is removed. Chat/name filter blocked-term data and chunk
+  variants are precomputed once instead of per message/per term.
+- Deferred (named): per-chapter leaderboard UI, remaining English
+  toasts/damage text/settings summaries in Yorùbá mode as a
+  native-reviewed draft batch, subpath/hosting model, static
+  compression precompute/first-hit cost, builder/server bundle
+  parity remainder, Adullam Defence arena override, Goliath periodic
+  throws, growth-chapter Spirit redesign, native share/filesystem
+  plugin with device verification, PWA maskable/apple icon variants,
+  and beta/status doc refresh. Still delight/human gates unchanged.
+  Online hidden/disabled; nothing merged, deployed, signed,
+  submitted, spent on, contacted about or enabled publicly.
+  Evidence bot/headless/synthetic only; not premium, 10/10 or
+  launch-ready.
