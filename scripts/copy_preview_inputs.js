@@ -22,7 +22,8 @@ function copyIn(src, dest, rel, maxBytes) {
 try {
   realDir(path.join(root, 'docs'), 'docs');
   realDir(path.join(root, 'dist-web'), 'dist-web');
-  const manifest = JSON.parse(bx.readRegularFileSync(path.join(root, 'dist-web', 'build-manifest.json'), 'dist-web/build-manifest.json', 1024 * 1024).toString('utf8'));
+  const manifestBytes = bx.readRegularFileSync(path.join(root, 'dist-web', 'build-manifest.json'), 'dist-web/build-manifest.json', 1024 * 1024); // §101 ship the verified bytes, never a re-read
+  const manifest = JSON.parse(manifestBytes.toString('utf8'));
   bx.verifyBundleTree(path.join(root, 'dist-web'), manifest, { label: 'dist-web', assertNoQa, verifySwCache });
   for (const f of manifest.files) {
     // §87 bind copied bytes to the verified manifest: a file swapped
@@ -34,7 +35,8 @@ try {
     fs.mkdirSync(path.dirname(dest), { recursive: true });
     bx.writeRegularFileSync(dest, data, f.path, { create: true });
   }
-  copyIn(path.join(root, 'dist-web', 'build-manifest.json'), path.join(destRoot, 'elah-web', 'build-manifest.json'), 'build-manifest.json', 1024 * 1024);
+  fs.mkdirSync(path.join(destRoot, 'elah-web'), { recursive: true });
+  bx.writeRegularFileSync(path.join(destRoot, 'elah-web', 'build-manifest.json'), manifestBytes, 'build-manifest.json', { create: true });
   const docs = [
     ['PREVIEW-PACKAGE.md', 'README-FIRST.md'],
     ['BETA-PLAYTEST.md', 'BETA-TESTER-PACK.md'],

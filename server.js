@@ -941,7 +941,19 @@ function createElahServer(options = {}) {
   function isLoopback(req) {
     // Both socket peer and resolved client must be loopback: a same-host
     // reverse proxy must not make every external request "local".
-    return isLoopbackIp(peerIp(req)) && isLoopbackIp(clientIp(req));
+    if (!isLoopbackIp(peerIp(req)) || !isLoopbackIp(clientIp(req))) return false;
+    // §101 forwarded headers with no trusted-proxy config mean a proxy
+    // forwarded this request and clientIp() fell back to the loopback
+    // peer: the loopback factor was not real. The RFC Forwarded header
+    // is never parsed here, so its presence always refuses; x-forwarded-*
+    // is honoured only from a trusted peer that also sent x-forwarded-for
+    // resolving loopback above.
+    const h = req.headers;
+    if (h.forwarded !== undefined) return false;
+    const xf = ['x-forwarded-for', 'x-forwarded-proto', 'x-forwarded-host', 'x-forwarded-port']
+      .some(k => h[k] !== undefined);
+    if (xf && (!trustedPeer(req) || typeof h['x-forwarded-for'] !== 'string')) return false;
+    return true;
   }
   function adminConfiguredFor(req) {
     return !!(config.moderationAdmin && instanceLock.held && isLoopback(req)
@@ -1482,6 +1494,7 @@ function createElahServer(options = {}) {
     } catch { /* socket already gone */ }
     client.socket.end();
     disconnectFromRoom(client); clearInterval(client.heartbeat);
+    wsClients.delete(client); // §101 closed clients must not hold global/per-IP capacity until FIN
     const t=setTimeout(()=>{try{client.socket.destroy();}catch{} cleanupClient(client);},2000); if(t.unref)t.unref();
     client.socket.once('close',()=>{clearTimeout(t);cleanupClient(client);});
   }

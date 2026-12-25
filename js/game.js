@@ -488,15 +488,20 @@ async function importSaveText(text) { await ensureI18n();
     if (text.length > 262144) throw new Error('save text too large');
     const data = decodeSaveText(text);
     if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('Invalid save');
+    // §101 confirm against stored progress, not stale in-memory SAVE:
+    // sync first (epoch change elsewhere reloads/aborts; a future/corrupt
+    // stored copy flips read-only and keeps the warning flow below).
+    if (!SAVE_READ_ONLY && !syncSaveFromStorage() && _saveReloadPending) return false;
     const plan=planImport(data,SAVE,LEVEL_ORDER.map(l=>l.run));
     if(!plan.ok)throw new Error(plan.reason==='version'?'That save is from a newer version of ELAH':'That is not an ELAH save');
     const fmt=x=>`${x.doneCount}/36 chapters · level ${(typeof NUM==='function'&&NUM(x.level))||x.level} · ${x.coins} coins · ${x.armour} armour · ${x.upgrades} upgrades · wave ${x.highWave}`;
     const _hasBackup=(()=>{try{return localStorage.getItem(SAVE_BACKUP_KEY)!=null;}catch(e){return false;}})();
     const warning=(_hasBackup?tx('settings.backupReplacedWarning',' Warning: your current progress becomes the backup copy, replacing the previous backup copy, which will be lost. Export it first if you may need it.'):tx('settings.backupUndoNote',' Your current progress becomes the backup copy, so you can undo by restoring it.'))+(plan.downgrade?tx('settings.importDowngradeWarning',' Warning: the imported save has less progress than your current save.'):'')+(SAVE_READ_ONLY?tx('settings.importReadOnlyWarning',' Warning: your current save is read-only, so the backup copy cannot be restored in this version. Export it first if you may need it.'):'');
-    const rawBefore=(()=>{try{return localStorage.getItem(SAVE_KEY);}catch(e){return null;}})();
+    const rawBefore=(()=>{try{return localStorage.getItem(SAVE_KEY);}catch(e){return null;}})(); const epochBefore=(()=>{try{return localStorage.getItem('elah-erase-epoch');}catch(e){return null;}})(); // §101
     if (!(await confirmDialog({titleKey:'settings.importSave',titleFallback:'IMPORT',textKey:'settings.importSummaryConfirm',textFallback:`Current: ${fmt(plan.currentSummary)}. Imported: ${fmt(plan.summary)}.${warning} Importing replaces your current progress on this device. Continue?`,textParams:{current:fmt(plan.currentSummary),incoming:fmt(plan.summary),warning},okKey:'settings.importSave',okFallback:'IMPORT'}))) { toastText(tx('settings.importCancelled','Import cancelled — progress unchanged'), 3000); return false; }
     const rawAfter=(()=>{try{return localStorage.getItem(SAVE_KEY);}catch(e){return null;}})();
-    if(rawAfter!==rawBefore){toastText('❌ '+tx('settings.restoreFailed','Restore failed — your current progress was kept unchanged.'),5000);return false;}
+    const epochAfter=(()=>{try{return localStorage.getItem('elah-erase-epoch');}catch(e){return null;}})();
+    if(rawAfter!==rawBefore||epochAfter!==epochBefore){toastText('❌ '+tx('settings.restoreFailed','Restore failed — your current progress was kept unchanged.'),5000);return false;}
     const next=plan.save;
     if (!replaceSaveTransaction(next)) { toastText('❌ '+tx('settings.restoreFailed','Restore failed — your current progress was kept unchanged.'), 5000); return false; }
     _saveReloadPending=true; clearGameplayInput(); toastText('✅ '+tx('settings.saveImported','Save imported! Reloading…'), 2000);
@@ -3732,7 +3737,23 @@ function soundCaption(key,params={},ms=2200){if(!SETTINGS.soundCaptions)return;i
 // word-swap localization, which mangled Yorùbá word order; prompts
 // without a dictionary key stay English rather than half-translated.
 let promptWant = '', promptHeld = false, _promptSpec = null;
-let _lastAnnouncedPrompt='',_lastPromptAnnounceAt=0;function prompt(text,urgent=false,silent=false,keepSpec=false) { if(!keepSpec)_promptSpec=null; promptWant = text || ''; const norm=text?text.replace(/[0-9]+(?:\.[0-9]+)?%?/g,'#'):''; if(text&&urgent&&!silent){_lastAnnouncedPrompt=norm;_lastPromptAnnounceAt=Date.now();announceSrText(text,true);}else if(text&&!silent&&norm!==_lastAnnouncedPrompt&&Date.now()-_lastPromptAnnounceAt>4000){_lastAnnouncedPrompt=norm;_lastPromptAnnounceAt=Date.now();announceSr('announce.objective',{objective:text});} if(!text)_lastAnnouncedPrompt=''; const p = $('prompt'); if (text && G.seqOn) { promptHeld = true; p.classList.remove('on'); return; } promptHeld = false; if (text) { p.textContent = text; p.classList.add('on'); } else p.classList.remove('on'); }
+let _lastAnnouncedPrompt='',_lastPromptAnnounceAt=0,_pendingPrompt=null,_pendingPromptTimer=0;
+function _clearPendingPrompt(){_pendingPrompt=null;if(_pendingPromptTimer){clearTimeout(_pendingPromptTimer);_pendingPromptTimer=0;}}
+function prompt(text,urgent=false,silent=false,keepSpec=false) { if(!keepSpec)_promptSpec=null; promptWant = text || ''; const norm=text?text.replace(/[0-9]+(?:\.[0-9]+)?%?/g,'#'):'';
+  if(!text){_lastAnnouncedPrompt='';_clearPendingPrompt();}
+  else if(urgent&&!silent){_clearPendingPrompt();_lastAnnouncedPrompt=norm;_lastPromptAnnounceAt=Date.now();announceSrText(text,true);}
+  else if(!silent&&norm!==_lastAnnouncedPrompt){
+    const wait=4000-(Date.now()-_lastPromptAnnounceAt);
+    if(wait<=0){_clearPendingPrompt();_lastAnnouncedPrompt=norm;_lastPromptAnnounceAt=Date.now();announceSr('announce.objective',{objective:text});}
+    else{ // §101 a distinct one-shot objective inside the throttle was dropped forever; queue it, still-current only
+      _pendingPrompt={text,norm}; if(_pendingPromptTimer)clearTimeout(_pendingPromptTimer);
+      _pendingPromptTimer=setTimeout(()=>{_pendingPromptTimer=0;const pend=_pendingPrompt;_pendingPrompt=null;
+        if(pend&&promptWant&&promptWant.replace(/[0-9]+(?:\.[0-9]+)?%?/g,'#')===pend.norm&&pend.norm!==_lastAnnouncedPrompt){
+          _lastAnnouncedPrompt=pend.norm;_lastPromptAnnounceAt=Date.now();announceSr('announce.objective',{objective:promptWant});}},wait+30);
+    }
+  }
+  else if(silent&&_pendingPrompt&&norm===_pendingPrompt.norm)_pendingPrompt.text=text; // relocalised wording
+  const p = $('prompt'); if (text && G.seqOn) { promptHeld = true; p.classList.remove('on'); return; } promptHeld = false; if (text) { p.textContent = text; p.classList.add('on'); } else p.classList.remove('on'); }
 function promptKey(key,params={},fallback='',urgent=false){const spec={key,params,fallback,urgent};_promptSpec=spec;const text=tx(key,fallback,params);prompt(text,urgent,false,true);if(!I18N)ensureI18n().then(()=>{if(I18N&&_promptSpec===spec)prompt(tx(key,fallback,params),urgent,true,true);});}
 function seqBannerDone() { if (!G.seqOn) return; G.seqOn = false; $('seq')?.classList.remove('on'); clearTimeout(G.seqT); if (promptHeld && promptWant) prompt(promptWant); promptHeld = false; }
 // Dialog semantics + focus management: modal screens trap Tab, take
@@ -4279,7 +4300,7 @@ function samsonSpiritBlast() {
     if (!e.alive || !e.obj.visible) continue; const dx = e.pos.x - P.pos.x, dz = e.pos.z - P.pos.z, d = Math.hypot(dx, dz); if (d > R) continue;
     const dir = new THREE.Vector3(dx, 0, dz).normalize(); if (e.shieldHp > 0) breakShield(e);
     hurtEnemy(e, st.wave * (1 - d / R * 0.45), dir, 'spirit', true); if(!e.isBoss&&!e.growthBoss)e.vel.addScaledVector(dir, 15 * (1 - d / R * 0.5));
-    if (e.alive && !e.isBoss && !e.growthBoss) { releaseAttackToken(e); e.state = 'hit'; e.st = 0; e.stun = 1.9; e.play('Hit_Chest', { loop: false, restart: true, ts: 0.8 }); }
+    if (e.alive && !e.isBoss && !e.growthBoss) { releaseAttackToken(e); e.state = 'hit'; e.st = 0; e.stun = Math.max(e.stun || 0, 1.9); e.play('Hit_Chest', { loop: false, restart: true, ts: 0.8 }); }
   }
   for (const a of arrows) if (a.life > 0 && a.m.position.distanceTo(P.pos) < R) { a.life = 0; a.m.visible = false; }
   if (P.heave && G.fin && !G.fin.collapsing) { G.fin.prog = Math.min(1, G.fin.prog + 0.2); dmgText(P.pos.clone().setY(P.pos.y + 2.4), 'MIGHTY HEAVE', 'crit'); SFX.rumble(); }
@@ -4313,7 +4334,7 @@ function spiritDavidRicochet() {
     const dir = new THREE.Vector3(best.pos.x - cur.x, 0, best.pos.z - cur.z).normalize();
     hurtEnemy(best, dmg, dir, 'spirit', true);
     flashAt(best.pos.clone().setY(best.pos.y + 1.0), 2.5, 0.25, 0xffd700);
-    if (best.alive && !best.isBoss && !best.growthBoss) { best.state = 'hit'; best.st = 0; best.stun = 1.2; best.play('Hit_Chest', { loop: false, restart: true, ts: 0.9 }); }
+    if (best.alive && !best.isBoss && !best.growthBoss) { best.state = 'hit'; best.st = 0; best.stun = Math.max(best.stun || 0, 1.2); best.play('Hit_Chest', { loop: false, restart: true, ts: 0.9 }); }
     cur = best.pos.clone();
   }
 }
@@ -4339,7 +4360,7 @@ function spiritBenaiahSeize() {
     P.pos.x = best.pos.x - dir.x * 1.5; P.pos.z = best.pos.z - dir.z * 1.5; collide(P.pos,0.35); clampArena(P.pos,0.5); ground(P); P.yaw = Math.atan2(dir.x, dir.z);
     hurtEnemy(best, dmg, dir, 'spirit', true); flashAt(best.pos.clone().setY(best.pos.y + 1.0), 4, 0.3, 0xff9a40);
     if (best.shieldHp > 0) breakShield(best);
-    if (best.alive && !best.isBoss && !best.growthBoss) { best.state = 'hit'; best.st = 0; best.stun = 2.0; best.play('Hit_Chest', { loop: false, restart: true, ts: 0.7 }); }
+    if (best.alive && !best.isBoss && !best.growthBoss) { best.state = 'hit'; best.st = 0; best.stun = Math.max(best.stun || 0, 2.0); best.play('Hit_Chest', { loop: false, restart: true, ts: 0.7 }); }
   }
 }
 function spiritBarakStorm() {
@@ -4355,7 +4376,7 @@ function spiritBarakStorm() {
     if (!e.alive || !e.obj.visible) continue; const dx = e.pos.x - cx, dz = e.pos.z - cz, d = Math.hypot(dx, dz); if (d > R) continue;
     const dmg = st.wave * 1.2 * (1 - d / R * 0.3); const dir = new THREE.Vector3(dx, 0, dz).normalize();
     hurtEnemy(e, dmg, dir, 'spirit', true); if(!e.isBoss&&!e.growthBoss)e.vel.addScaledVector(dir, 10 * (1 - d / R * 0.5));
-    if (e.alive && !e.isBoss && !e.growthBoss) { e.state = 'hit'; e.st = 0; e.stun = 2.5; e.play('Hit_Chest', { loop: false, restart: true, ts: 0.7 }); }
+    if (e.alive && !e.isBoss && !e.growthBoss) { e.state = 'hit'; e.st = 0; e.stun = Math.max(e.stun || 0, 2.5); e.play('Hit_Chest', { loop: false, restart: true, ts: 0.7 }); }
   }
   for (const a of arrows) if (a.life > 0 && a.m.position.distanceTo(new THREE.Vector3(cx, 0, cz)) < R) { a.life = 0; a.m.visible = false; }
 }
@@ -4369,7 +4390,7 @@ function spiritMightyCharge() {
   for (const e of targets()) {
     if (!e.alive || !e.obj.visible) continue; const dx = e.pos.x - P.pos.x, dz = e.pos.z - P.pos.z, d = Math.hypot(dx, dz); if (d > R) continue;
     const dir = new THREE.Vector3(dx, 0, dz).normalize(); hurtEnemy(e, st.staff * 1.5, dir, 'spirit', true); if(!e.isBoss&&!e.growthBoss)e.vel.addScaledVector(dir, 8);
-    if (e.alive && !e.isBoss && !e.growthBoss) { e.state = 'hit'; e.st = 0; e.stun = 1.5; }
+    if (e.alive && !e.isBoss && !e.growthBoss) { e.state = 'hit'; e.st = 0; e.stun = Math.max(e.stun || 0, 1.5); }
   }
 }
 function spiritJoshuaShofar() {
@@ -4381,7 +4402,7 @@ function spiritJoshuaShofar() {
   const R = 12;
   for (const e of targets()) {
     if (!e.alive || !e.obj.visible) continue; const dx = e.pos.x - P.pos.x, dz = e.pos.z - P.pos.z, d = Math.hypot(dx, dz); if (d > R) continue;
-    const dir = new THREE.Vector3(dx, 0, dz).normalize(); if(e.isBoss||e.growthBoss){hurtEnemy(e,STATS().staff*0.8,dir,'spirit',true);continue;} e.poise = 0; e.stagger = 3.0; e.stun = 3.0; e.vel.addScaledVector(dir, 6 * (1 - d / R * 0.5));
+    const dir = new THREE.Vector3(dx, 0, dz).normalize(); if(e.isBoss||e.growthBoss){hurtEnemy(e,STATS().staff*0.8,dir,'spirit',true);continue;} e.poise = 0; e.stagger = 3.0; e.stun = Math.max(e.stun || 0, 3.0); e.vel.addScaledVector(dir, 6 * (1 - d / R * 0.5));
     if (e.alive) { e.state = 'hit'; e.st = 0; e.play('Hit_Chest', { loop: false, restart: true, ts: 0.6 }); }
   }
   for (const a of arrows) if (a.life > 0 && a.m.position.distanceTo(P.pos) < R) { a.life = 0; a.m.visible = false; }
@@ -4394,7 +4415,7 @@ function spiritGideonBlaze() {
   const R = 10; const st = STATS();
   for (const e of targets()) {
     if (!e.alive || !e.obj.visible) continue; const dx = e.pos.x - P.pos.x, dz = e.pos.z - P.pos.z, d = Math.hypot(dx, dz); if (d > R) continue;
-    const dir = new THREE.Vector3(dx, 0, dz).normalize(); if(!e.isBoss&&!e.growthBoss){e.stun = 4.0; e.vel.addScaledVector(dir, 12 * (1 - d / R * 0.4)); if (e.alive) { releaseAttackToken(e); e.state = 'hit'; e.st = 0; e.play('Hit_Chest', { loop: false, restart: true, ts: 0.5 }); }}
+    const dir = new THREE.Vector3(dx, 0, dz).normalize(); if(!e.isBoss&&!e.growthBoss){e.stun = Math.max(e.stun || 0, 4.0); e.vel.addScaledVector(dir, 12 * (1 - d / R * 0.4)); if (e.alive) { releaseAttackToken(e); e.state = 'hit'; e.st = 0; e.play('Hit_Chest', { loop: false, restart: true, ts: 0.5 }); }}
     hurtEnemy(e, st.staff * 0.8, dir, 'spirit', false);
   }
 }
@@ -4407,7 +4428,7 @@ function spiritDanielPrayer() {
   const R = 10;
   for (const e of targets()) {
     if (!e.alive || !e.obj.visible) continue; const dx = e.pos.x - P.pos.x, dz = e.pos.z - P.pos.z, d = Math.hypot(dx, dz); if (d > R) continue;
-    if((e.isBoss||e.growthBoss)&&!G.nonCombat){hurtEnemy(e,STATS().staff*0.6,new THREE.Vector3(dx,0,dz).normalize(),'spirit',true);continue;} e.stun = 4.5; /* §91 non-combat prayer stuns, never damages; §92 knockback was inside that comment */ const dir = new THREE.Vector3(dx, 0, dz).normalize(); e.vel.addScaledVector(dir, 14 * (1 - d / R * 0.3));
+    if((e.isBoss||e.growthBoss)&&!G.nonCombat){hurtEnemy(e,STATS().staff*0.6,new THREE.Vector3(dx,0,dz).normalize(),'spirit',true);continue;} e.stun = Math.max(e.stun || 0, 4.5); /* §91 non-combat prayer stuns, never damages; §92 knockback was inside that comment */ const dir = new THREE.Vector3(dx, 0, dz).normalize(); e.vel.addScaledVector(dir, 14 * (1 - d / R * 0.3));
     if (e.alive) { releaseAttackToken(e); e.state = 'hit'; e.st = 0; }
   }
   const st = STATS(); P.hp = Math.min(st.maxHp, P.hp + st.maxHp * 0.3); dmgText(P.pos.clone().setY(P.pos.y + 0.5), '+HEAL', 'heal');
@@ -4574,7 +4595,7 @@ function updateEnemy(e, dt) {
       if (e.st >= e.atkDur) { e.state = 'chase'; e.atkCd = 0.7 + Math.random() * 1.0; releaseAttackToken(e); }
       break;
     }
-    case 'hit': if (e.st > (e.stun || 0.5)) { e.state = e.fleeing ? 'flee' : 'chase'; e.stun = 0; } break;
+    case 'hit': if (e.st > (e.stun || 0.5) && !(e.vulnerableT > 0)) { e.state = e.fleeing ? 'flee' : 'chase'; e.stun = 0; } break; // §101 vulnerable cannot recover early
     case 'flee': {
       // the rout: they run north toward Hobah (Genesis 14:15)
       e.fleeT=(e.fleeT||0)+dt; const targetZ=e.fleeZ??Math.max(ARENA.z0-16,e.pos.z-30); const fx = e.fleeX - e.pos.x, fz = targetZ - e.pos.z, fd = Math.hypot(fx, fz) || 1;
@@ -5048,11 +5069,11 @@ function updateAngel(dt) {
   a.mat.userData.u.uGlow.value = 0.8 + Math.sin(A.t * 6) * 0.15;
   if (!A.healed && A.t > 1.1) {
     A.healed = true; const st = STATS(); const gain = st.maxHp - P.hp; P.hp = st.maxHp; dmgText(P.pos.clone().setY(P.pos.y + 2.3), '+' + Math.round(gain), 'heal'); flashAt(P.pos.clone().setY(P.pos.y + 1.2), 6, 0.6, 0xfff0c0); SFX.win();
-    for (const e of G.enemies) if (e.alive && !e.growthBoss) { const dir = e.pos.clone().sub(P.pos).setY(0).normalize(); e.vel.addScaledVector(dir, 12); e.state = 'hit'; e.st = 0; e.stun = 2.2; e.play('Hit_Chest', { loop: false, restart: true }); releaseAttackToken(e); }
+    for (const e of G.enemies) if (e.alive && !e.growthBoss) { const dir = e.pos.clone().sub(P.pos).setY(0).normalize(); e.vel.addScaledVector(dir, 12); e.state = 'hit'; e.st = 0; e.stun = Math.max(e.stun || 0, 2.2); e.play('Hit_Chest', { loop: false, restart: true }); releaseAttackToken(e); }
     { let dazed=false; for (const b of [G.boss, ...(G.extraBosses || [])]) if (b && b.alive && b.state !== 'intro') { b.vel.addScaledVector(b.pos.clone().sub(P.pos).setY(0).normalize(), 6); b.state = 'dazed'; b.st = 0; FX.hideSlamRing(b); b.play('Hit_Head', { loop: false, ts: 0.5, restart: true }); dazed=true; } if(dazed){ if(LEVEL===3)promptKey('prompt.stumblesStrikeHim',{},'HE STUMBLES — STRIKE HIM!',true);else promptKey('prompt.slingForehead',{},'HE STUMBLES — SLING HIS FOREHEAD!',true); } } /* §78 Zalmunna (extra boss) dazes too, not only Zebah */
     if (P.state === 'hit' || P.state === 'dead') P.state = 'idle';
     for (const a of ALLIES) if (a.down) a.st = 99;
-    if (ESC && G.stage === 'escape') for (const h of ESC.hunters) if (h.pos.distanceTo(P.pos) < 16) { h.state = 'stun'; h.st = 0; h.stun = 3.2; h.vel.addScaledVector(h.pos.clone().sub(P.pos).setY(0).normalize(), 9); h.play('Hit_Head', { loop: false, restart: true }); }
+    if (ESC && G.stage === 'escape') for (const h of ESC.hunters) if (h.pos.distanceTo(P.pos) < 16) { h.state = 'stun'; h.st = 0; h.stun = Math.max(h.stun || 0, 3.2); h.vel.addScaledVector(h.pos.clone().sub(P.pos).setY(0).normalize(), 9); h.play('Hit_Head', { loop: false, restart: true }); }
   }
   a.update(dt);
   if (A.t > 4.4) { a.obj.visible = false; FX.pillar.visible = false; G.angel = null; }
@@ -5206,7 +5227,7 @@ const RELIC_DEFS = [
     ref: 'Judges 15:16 (KJV)',
     onKill(e, pos) {
       G._jawKills = (G._jawKills || 0) + 1;
-      if (G._jawKills % 8 === 0) { SFX.spirit && SFX.spirit(); dustRing(pos, 14, 6, 5); shake(0.6); bloomPulse(0.8, 0.4); for (const en of G.enemies) if (en.alive && !en.isBoss && !en.growthBoss && en.obj.visible && en.state !== 'spawn' && en.pos.distanceTo(pos) < 7) { en.stagger = 2.0; /* §70 relic shockwave never locks champions */ en.state = 'hit'; en.st = 0; en.stun = 2.0; releaseAttackToken(en); } }
+      if (G._jawKills % 8 === 0) { SFX.spirit && SFX.spirit(); dustRing(pos, 14, 6, 5); shake(0.6); bloomPulse(0.8, 0.4); for (const en of G.enemies) if (en.alive && !en.isBoss && !en.growthBoss && en.obj.visible && en.state !== 'spawn' && en.pos.distanceTo(pos) < 7) { en.stagger = 2.0; /* §70 relic shockwave never locks champions */ en.state = 'hit'; en.st = 0; en.stun = Math.max(en.stun || 0, 2.0); releaseAttackToken(en); } }
     },
   },
   {
@@ -7142,7 +7163,7 @@ function updateFinale(dt) {
 async function collapse() { if (playerDown()) return;
   const F = G.fin; F.collapsing = true; G.phase = 'cine'; LOG('collapse'); prompt(''); $('boss-wrap').classList.add('hidden'); $('touch').classList.add('hidden');
   P.state = 'cine'; P.keepPose = true; P.poseT = 1; P.cineAnim = 'Sword_Idle'; P.pos.set(TEMPLE.spot.x, 0, TEMPLE.spot.z); P.yaw = Math.PI;
-  for (const e of G.enemies) if (e.alive) { e.state = 'hit'; e.st = 0; e.stun = 99; e.play('Hit_Head', { loop: false, ts: 0.4, restart: true }); }
+  for (const e of G.enemies) if (e.alive) { e.state = 'hit'; e.st = 0; e.stun = Math.max(e.stun || 0, 99); e.play('Hit_Head', { loop: false, ts: 0.4, restart: true }); }
   document.body.classList.add('cine');
   // shot 1: low, beside Samson, looking up at the pillars as they split
   G.cine = { pos: new THREE.Vector3(2.3, 0.9, 1.6), look: new THREE.Vector3(0, 5.6, -3.2), snap: true };
@@ -9950,7 +9971,7 @@ async function danielAngelSeq() { if (playerDown()) return;
   camAt(0, 5, 8, 0, 2, -2); SFX.angel();
   toast('“My God hath sent his angel, and hath shut the lions\’ mouths…”', 4500);
   flashAt(new THREE.Vector3(0, 6, 0), 15, 1.5, 0xffffff);
-  for (const e of G.enemies) { if (e.alive) { e.stun = 999; e.state = 'hit'; e.st = 0; flashAt(e.pos.clone().setY(e.pos.y + 1), 3, 0.5, 0xffd700); } }
+  for (const e of G.enemies) { if (e.alive) { e.stun = Math.max(e.stun || 0, 999); e.state = 'hit'; e.st = 0; flashAt(e.pos.clone().setY(e.pos.y + 1), 3, 0.5, 0xffd700); } }
   shake(0.5); await sleep(3000);
   if (DEN && DEN.lights[0]) DEN.lights[0].intensity = 60;
   flashAt(new THREE.Vector3(0, 4, 0), 20, 2.0, 0xffe8b0); await sleep(2000);
@@ -10151,7 +10172,7 @@ function spiritElijahFire() {
     const dir = new THREE.Vector3(e.pos.x, 0, e.pos.z).normalize();
     hurtEnemy(e, st.wave * 1.5 * (1 - d / R * 0.4), dir, 'spirit', true);
     e.vel.addScaledVector(dir, 14 * (1 - d / R * 0.5));
-    if (e.alive) { e.state = 'hit'; e.st = 0; e.stun = 3.5; e.play('Hit_Chest', { loop: false, restart: true, ts: 0.6 }); }
+    if (e.alive) { e.state = 'hit'; e.st = 0; e.stun = Math.max(e.stun || 0, 3.5); e.play('Hit_Chest', { loop: false, restart: true, ts: 0.6 }); }
   }
 }
 
@@ -10457,7 +10478,7 @@ function spiritJonahPrayer() {
     const dir = new THREE.Vector3(dx, 0, dz).normalize();
     hurtEnemy(e, st.wave * 1.4 * (1 - d / R * 0.35), dir, 'spirit', true);
     e.vel.addScaledVector(dir, 16 * (1 - d / R * 0.4));
-    if (e.alive) { e.state = 'hit'; e.st = 0; e.stun = 3.0; e.play('Hit_Chest', { loop: false, restart: true, ts: 0.6 }); }
+    if (e.alive) { e.state = 'hit'; e.st = 0; e.stun = Math.max(e.stun || 0, 3.0); e.play('Hit_Chest', { loop: false, restart: true, ts: 0.6 }); }
   }
 
   // Heal player 35%
@@ -10535,7 +10556,7 @@ async function jonahSanctuarySeq() { if (playerDown()) return;
   // The carnivorous fishes are halted / unable to enter the sanctuary
   for (const e of G.enemies) {
     if (e.alive) {
-      e.stun = 999; e.state = 'hit'; e.st = 0;
+      e.stun = Math.max(e.stun || 0, 999); e.state = 'hit'; e.st = 0;
       e.vel.set(0, 0, -10); // Drive them back northward up the tract
     }
   }
@@ -10731,7 +10752,7 @@ function spiritHezekiahAngel() {
     hurtEnemy(e, st.wave * 1.6 * (1 - d / R * 0.3), dir, 'spirit', true);
     if (e.isBoss || e.growthBoss) { e.vel.addScaledVector(dir, 6 * (1 - d / R * 0.4)); continue; } /* boss-safe: smitten, not hard-stunned */
     e.vel.addScaledVector(dir, 16 * (1 - d / R * 0.4));
-    if (e.alive) { e.state = 'hit'; e.st = 0; e.stun = 4.0; e.play('Hit_Chest', { loop: false, restart: true, ts: 0.6 }); }
+    if (e.alive) { e.state = 'hit'; e.st = 0; e.stun = Math.max(e.stun || 0, 4.0); e.play('Hit_Chest', { loop: false, restart: true, ts: 0.6 }); }
   }
 }
 
@@ -12277,7 +12298,7 @@ function handlePerfectParry(from, parryAttacker) { G.parries=(G.parries||0)+1; i
     attacker.vel.addScaledVector(pushDir, 9);
     attacker.state = 'hit';
     attacker.st = 0;
-    attacker.stun = 1.3;
+    attacker.stun = Math.max(attacker.stun || 0, 1.3);
     attacker.play('Hit_Chest', { loop: false, restart: true, ts: 0.55 });
 
     if (attacker.poise <= 0 && !G.nonCombat) {
@@ -12297,7 +12318,7 @@ function triggerPostureBreak(e) { if (!e || e.isBoss || e.growthBoss) return; bl
   e.vulnerableT = 4.5;
   e.state = 'hit';
   e.st = 0;
-  e.stun = 4.5;
+  e.stun = Math.max(e.stun || 0, 4.5);
   if (e.play) e.play('Death01', { loop: false, ts: 0.22, restart: true });
   SFX.shatter();
   SFX.shofar();
@@ -12460,7 +12481,7 @@ function updateCombatOverhaul(dt) {
       if (e.vulnerableT <= 0) {
         e.vulnerable = false;
         e.poise = e.maxPoise;
-        e.state = e.fleeing ? 'flee' : 'chase'; // §100 routed enemy stays routed when the vulnerable window expires
+        if (e.state === 'hit' || e.fleeing) e.state = e.fleeing ? 'flee' : 'chase'; // §100 routed stays routed; §101 expiry must not cancel attack/aim
         e.stun = 0;
       } else {
         if (P.pos.distanceTo(e.pos) < 3.4) anyVuln = true;

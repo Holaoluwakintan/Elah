@@ -3114,3 +3114,37 @@ code, not a public-online launch.
   merged, deployed, signed, submitted, spent on, contacted about
   or enabled publicly. Evidence bot/headless/synthetic only; not
   premium, 10/10 or launch-ready.
+- §101 audit (2026-12-26, delight chose to keep audits going):
+  boot modulepreload for exactly five boot modules (three,
+  GLTFLoader, BufferGeometryUtils, SkeletonUtils, i18n), perf
+  gate pins the set, post/net/biome stay lazy. Save import syncs
+  stored progress before planning and rechecks erase epoch after
+  confirm. Distinct objective prompt inside the 4s SR throttle
+  is queued still-current instead of dropped. Stun never
+  shortens; vulnerable enemy stays in hit until window expiry.
+  Remap merge: interact duplicating any action except default
+  cameraRight KeyE share is a conflict, stored map kept whole.
+  Admin loopback refuses untrusted forwarded headers; closed WS
+  clients free capacity synchronously. Beta redaction caps that
+  leaked tails removed. Preview ships verified manifest bytes.
+  APK workflow Gradle cache. Dictionary 801 keys (Yorùbá draft).
+  Ceilings measured +100 bytes, code only.
+- Deferred (named): first-session music/SFX service-worker
+  warm-up, mobile bundle web-only files (~126 KB), perf
+  heuristic blind spots, per-chapter leaderboard UI, remaining
+  English toasts/summaries in Yorùbá mode, subpath API/cookie
+  hosting, static compression precompute, builder/server parity
+  remainder, Adullam Defence arena size, Goliath periodic
+  throws, growth Spirit redesign, native share/filesystem
+  plugin, PWA maskable/Apple icons, beta/status doc refresh,
+  hidden-online capacity performance, Android supply-chain
+  remainder and remaining audit false passes, native
+  keep-screen-on/immersive bars, boot parse/precache weight,
+  endless mastery laststand crediting, Vercel sw.js
+  cache-header live check before beta, muted/invalid chat and
+  report shared-bucket ordering, report-queue Sybil aggregation,
+  co-op score kiting/revive caps. Still delight/human gates
+  unchanged. Online hidden/disabled; nothing merged, deployed,
+  signed, submitted, spent on, contacted about or enabled
+  publicly. Evidence bot/headless/synthetic only; not premium,
+  10/10 or launch-ready.

@@ -91,7 +91,7 @@ function audit() {
       (workflowCode.match(/persist-credentials:\s*false/g) || []).length &&
     !/persist-credentials:\s*true/.test(workflowCode), /* §91 every checkout, not just one */
     'Least-privilege contents: read; no write permission or persisted checkout credentials.');
-  add('java-node-android', /setup-java@v4/.test(workflowCode) && /java-version: '21'/.test(workflowCode) &&
+  add('java-node-android', /setup-java@v4/.test(workflowCode) && /java-version: '21'/.test(workflowCode) && /cache: 'gradle'/.test(workflowCode) && /* §101 */
     /setup-android@v3/.test(workflowCode) && /setup-node@v4/.test(workflowCode) &&
     !/^\s*(?:if:\s*false|continue-on-error:\s*true)\s*$/m.test(workflowCode), // §94 disabled setup/upload step went green with no APK
     'Java 21, Android SDK and Node setup steps present and no step is disabled or continue-on-error.');

@@ -1302,3 +1302,13 @@ test('§100 server parity: hash gate-probe spellings refused, #coop= allowed', a
   const ctx = await startApp(t, { staticDir: makeBundle(t, { extraFiles: { 'js/extra.js': "if (location.hash.startsWith('#coop=')) {}\n" } }) });
   assert.equal((await fetch(ctx.base + '/index.html')).status, 200, 'shipped #coop= probe stays allowed');
 });
+
+test('§101 admin loopback refuses untrusted forwarded headers', async t => {
+  const ADMIN = 'local-admin-token-at-least-32-characters';
+  const ctx = await startApp(t, { moderationAdmin: true, adminToken: ADMIN });
+  const get = headers => fetch(ctx.base + '/api/admin/moderation', { headers: { 'X-ELAH-Admin': ADMIN, ...headers } });
+  assert.equal((await get({})).status, 200, 'direct loopback admin works');
+  assert.equal((await get({ 'X-Forwarded-For': '203.0.113.9' })).status, 404, 'untrusted XFF must not inherit loopback');
+  assert.equal((await get({ Forwarded: 'for=203.0.113.9;proto=https' })).status, 404, 'RFC Forwarded must not inherit loopback');
+  assert.equal((await get({ 'X-Forwarded-Proto': 'https' })).status, 404, 'untrusted forwarded proto refuses');
+});

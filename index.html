@@ -21,6 +21,11 @@
 <link rel="stylesheet" href="style.css">
 <script src="js/pwa.js" defer></script>
 <script type="importmap">{"imports":{"three":"./vendor/three.module.min.js","three/addons/":"./vendor/addons/"}}</script>
+<link rel="modulepreload" href="./vendor/three.module.min.js">
+<link rel="modulepreload" href="./vendor/addons/loaders/GLTFLoader.js">
+<link rel="modulepreload" href="./vendor/addons/utils/BufferGeometryUtils.js">
+<link rel="modulepreload" href="./vendor/addons/utils/SkeletonUtils.js">
+<link rel="modulepreload" href="./js/core/i18n.js">
 </head>
 <body>
 <canvas id="c" tabindex="-1" role="img" aria-label="ELAH WARRIOR 3D game view"></canvas>

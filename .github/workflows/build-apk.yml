@@ -29,6 +29,7 @@ jobs:
         with:
           distribution: 'temurin'
           java-version: '21'
+          cache: 'gradle' # §101 reuse Gradle distribution/dependencies between APK runs
 
       - name: 🤖 Setup Android SDK
         uses: android-actions/setup-android@v3

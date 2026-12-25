@@ -72,7 +72,7 @@ export function redact(text) {
       (m, label, value) => proseSecret(label, value) ? `${label} [redacted]` : m)
     // §67 exported saves + bare prose secrets ("password hunter2",
     // "invite: AB12CD", "token abcdefghij") and long base64 blobs.
-    .replace(/\b(save|export(?:ed)? save|save (?:text|code|data))\s*[:=]\s*\S{8,4000}/gi, '$1: [redacted]')
+    .replace(/\b(save|export(?:ed)? save|save (?:text|code|data))\s*[:=]\s*\S{8,}/gi, '$1: [redacted]') // §101 bounded caps leaked the tail
     .replace(/\b(password|passwd|pwd|token|api[-_ ]?key|secret|invite)\s*[:=]\s*([A-Za-z0-9][A-Za-z0-9._~+\/-]{2,199})/gi,
       (m,label,value)=>proseSecret(label,value)?`${label}: [redacted]`:m)
     .replace(/\b(password|passwd|pwd|token|api[-_ ]?key|secret)\s+([A-Za-z0-9][A-Za-z0-9._~+\/-]{2,199})/gi,
@@ -81,17 +81,17 @@ export function redact(text) {
       (/[a-z]/.test(m)&&/[A-Z]/.test(m)&&/\d/.test(m))||/==$/.test(m) ? '[blob redacted]' : m)
     // Labelled secrets first: passwords, tokens, API keys, room/invite codes
     // (a room code is an invite credential — handbook §1: never collect codes).
-    .replace(/\b(password|passwd|pwd|token|api[-_ ]?key|secret|invite code|room code|code)\s*[:=]\s*\S{1,200}/gi, '$1: [redacted]')
-    .replace(/\b(authorization|cookie|set-cookie)\s*[:=][^\n]{0,2000}/gi, '$1: [redacted]') // §100 whole header value: Basic credentials and later cookies leaked
-    .replace(/\bBearer\s+[A-Za-z0-9._~+/-]{1,500}=*/gi, 'Bearer [redacted]')
+    .replace(/\b(password|passwd|pwd|token|api[-_ ]?key|secret|invite code|room code|code)\s*[:=]\s*\S+/gi, '$1: [redacted]')
+    .replace(/\b(authorization|cookie|set-cookie)\s*[:=][^\n]*/gi, '$1: [redacted]') // §100/§101 whole header value to end of line; a cap leaked the tail
+    .replace(/\bBearer\s+[A-Za-z0-9._~+/-]+=*/gi, 'Bearer [redacted]')
     // JWT-shaped and long hex/base64 blobs (session/save dumps).
     .replace(/\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g, '[token redacted]')
     .replace(/\b[A-Fa-f0-9]{32,}\b/g, '[hex redacted]')
     // URLs carrying a query string may embed tokens/codes; keep the host path.
-    .replace(/(https?:\/\/[^\s?#]{1,500})\?[^\s]{0,2000}/gi, '$1?[redacted]')
-    .replace(/(https?:\/\/[^\s#]{1,500})#[^\s]{0,2000}/gi, '$1#[redacted]')
-    .replace(/\bELAHG?1\.[A-Za-z0-9._~+/-]{4,2000}/g, '[code redacted]')
-    .replace(/\b(elah_session|x-elah-admin|cookie|set-cookie)\s*[:=]\s*\S{1,500}/gi, '$1: [redacted]')
+    .replace(/(https?:\/\/[^\s?#]+)\?\S*/gi, '$1?[redacted]')
+    .replace(/(https?:\/\/[^\s#]+)#\S*/gi, '$1#[redacted]')
+    .replace(/\bELAHG?1\.[A-Za-z0-9._~+/-]{4,}/g, '[code redacted]')
+    .replace(/\b(elah_session|x-elah-admin|cookie|set-cookie)\s*[:=]\s*\S+/gi, '$1: [redacted]')
     .replace(/[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]{1,255}\.[A-Za-z]{2,24}/g, '[email redacted]')
     // Phone-like runs only: >=10 digits, and never a date (diagnostics
     // date/time must survive triage; the old pattern ate 2026-12-23).

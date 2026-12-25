@@ -542,4 +542,8 @@ test('§100 redact whole Authorization/Cookie header values', () => {
   const out = redact('Authorization: Basic dXNlcjpoaW50ZXIy\nCookie: a=1; b=supersecretvalue\nSet-Cookie: elah_session=abc123; HttpOnly\nfeedback: ok');
   for (const leak of ['dXNlcjpoaW50ZXIy', 'supersecretvalue', 'abc123']) assert.ok(!out.includes(leak), leak + ' leaked: ' + out);
   assert.match(out, /feedback: ok/);
+  const long = redact('Authorization: Basic ' + 'A'.repeat(2100) + 'TAILSECRET123\nhttps://x.example/p?' + 'q'.repeat(2100) + 'URLTAIL456\nfeedback: ok');
+  assert.ok(!long.includes('TAILSECRET123'), 'long header tail leaked');
+  assert.ok(!long.includes('URLTAIL456'), 'long URL query tail leaked');
+  assert.match(long, /feedback: ok/);
 });

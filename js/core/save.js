@@ -351,8 +351,12 @@ export function mergeSettings(localRaw, storedRaw, baselineRaw, defaults={}) {
       // duplicate a code and normalisation then invents a fallback
       // binding neither tab chose. Keep the stored map whole instead
       // (cameraRight/interact share a code by design).
-      const codes=Object.entries(out[k]).filter(([a])=>a!=='interact').map(([,v])=>v);
-      if (new Set(codes).size!==codes.length) out[k]={...stored[k]};
+      // §101 only cameraRight/interact both on default KeyE may share;
+      // interact duplicating any other action is a real conflict whose
+      // normalisation silently dropped an explicit binding.
+      const byCode={}; for (const [a,v] of Object.entries(out[k])) (byCode[v]??=[]).push(a);
+      const conflict=Object.entries(byCode).some(([v,as])=>as.length>1&&!(v==='KeyE'&&as.length===2&&as.includes('cameraRight')&&as.includes('interact')));
+      if (conflict) out[k]={...stored[k]};
     }
     else if (!_same(local[k],base[k])) out[k]=local[k];
   }

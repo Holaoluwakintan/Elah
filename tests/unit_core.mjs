@@ -2129,8 +2129,22 @@ test('§99 remap merge conflict keeps stored map; parry identity; boss HUD key; 
 
 test('§100 routed vulnerable expiry, muted synth, wake-lock generation', () => {
   const game = fs.readFileSync(new URL('../js/game.js', import.meta.url), 'utf8');
-  assert.match(game, /e\.state = e\.fleeing \? 'flee' : 'chase'; \/\/ §100 routed/);
+  assert.match(game, /e\.state === 'hit' \|\| e\.fleeing\) e\.state = e\.fleeing \? 'flee' : 'chase'; \/\/ §100 routed/);
   assert.match(game, /if \(!AU\.on \|\| !\(SETTINGS\.music > 0\)\) return; \/\/ §100 muted/);
   assert.match(game, /const gen=\+\+_wakeGen/);
   assert.match(game, /if\(gen!==_wakeGen\|\|!_wakeWanted\|\|w\.released\)/);
+});
+test('§101 import sync, SR pending prompt, stun never shortens, interact remap conflict', () => {
+  const game = fs.readFileSync(new URL('../js/game.js', import.meta.url), 'utf8');
+  assert.match(game, /if \(!SAVE_READ_ONLY && !syncSaveFromStorage\(\) && _saveReloadPending\) return false;/);
+  assert.match(game, /epochAfter!==epochBefore/);
+  assert.match(game, /_pendingPrompt=\{text,norm\}/);
+  assert.match(game, /pend\.norm!==_lastAnnouncedPrompt/);
+  assert.ok(!/\b(?:e|best|en|attacker)\.stun = [1-9]/.test(game), 'no stun assignment shortens an existing stun');
+  assert.match(game, /e\.st > \(e\.stun \|\| 0\.5\) && !\(e\.vulnerableT > 0\)/);
+  const base = normalizeSettings({});
+  const tabA = normalizeSettings({ remap: swapRemap(DEFAULT_REMAP, 'interact', 'KeyJ') });
+  const tabB = normalizeSettings({ remap: swapRemap(DEFAULT_REMAP, 'sling', 'KeyJ') });
+  const m = mergeSettings(tabA, tabB, base);
+  assert.deepEqual(m.remap, tabB.remap, 'conflicting interact merge keeps stored map whole, no invented fallback');
 });

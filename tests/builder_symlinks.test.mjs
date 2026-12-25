@@ -552,6 +552,8 @@ test('§82 package.json and preview inputs refuse symlinks', () => {
   const helper = fs.readFileSync(new URL('../scripts/copy_preview_inputs.js', import.meta.url), 'utf8');
   assert.match(helper, /verifyBundleTree/);
   assert.match(helper, /readRegularFileSync/);
+  assert.match(helper, /manifestBytes/, '§101 preview ships verified manifest bytes, not a re-read');
+  assert.doesNotMatch(helper, /copyIn\(path\.join\(root, 'dist-web', 'build-manifest\.json'\)/);
   assert.match(helper, /realDir\(path\.join\(root, 'docs'\)/);
 });
 
