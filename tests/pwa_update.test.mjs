@@ -313,7 +313,7 @@ test('§62 PWA single registration and applied-update snooze', () => {
   assert.match(pwa, /if \(!updateInterval\) updateInterval = setInterval/);
   assert.match(pwa, /appliedUpdate = true/);
   assert.match(pwa, /appliedReofferTimer = setTimeout/);
-  assert.match(pwa, /registration\.update\(\)\.catch\(function \(\) \{ lastUpdateCheck = 0; \}\)/);
+  assert.match(pwa, /reg\.update\(\)\.then\(function \(\) \{[\s\S]*?maybeHealPrecache\(reg\);[\s\S]*?\}\)\.catch\(function \(\) \{ lastUpdateCheck = 0; \}\)/); // §96 update check then heal, offline failure unthrottles
 });
 
 test('§68 precache heal adds only missing; offline navigation never undefined', async()=>{
@@ -338,9 +338,9 @@ test('§68 precache heal adds only missing; offline navigation never undefined',
 
 test('§70 precache heal waits for update recheck', () => {
   const pwa = fs.readFileSync(new URL('../js/pwa.js', import.meta.url), 'utf8');
-  assert.ok(pwa.indexOf("addEventListener('updatefound'") < pwa.indexOf('ELAH_HEAL_PRECACHE'),
-    'updatefound watcher installed before heal decision');
-  assert.match(pwa, /reg\.update\(\)\.then\(function \(\) \{[\s\S]*?if \(reg\.waiting[\s\S]*?ELAH_HEAL_PRECACHE/);
+  assert.ok(pwa.indexOf("addEventListener('updatefound'") < pwa.lastIndexOf('maybeHealPrecache(reg)'),
+    'updatefound watcher installed before heal decision'); // §96 heal via helper, call site after watcher
+  assert.match(pwa, /reg\.update\(\)\.then\(function \(\) \{[\s\S]*?if \(reg\.waiting[\s\S]*?maybeHealPrecache\(reg\)/); // §96 heal helper, still after the waiting check
   assert.match(pwa, /\.catch\(function \(\) \{ lastUpdateCheck = 0; \}\); \/\/ failed check: do not heal blind/);
 });
 
@@ -375,9 +375,13 @@ test('§88 range-miss background fetch deduped; runtime hit fetches nothing; rep
      fetch:async req=>{totalFetches++;if(typeof req==='string'){stringFetches++;await gate;return new Response('abcdefghij',{status:200});}return new Response('abcd',{status:206});}});
   const get=(url,headers={})=>{let p;const waits=[];handlers.fetch({request:{method:'GET',mode:'cors',url,headers:new Headers(headers)},respondWith:x=>p=x,waitUntil:x=>waits.push(x)});return {p,waits};};
   const rs=[0,1,2].map(()=>get('https://elah.test/audio/track.ogg',{range:'bytes=0-3'}));
-  await Promise.all(rs.map(r=>r.p));
+  await new Promise(r=>setTimeout(r,20)); // §96 later misses await the in-flight full fetch and slice from cache
+  release();
+  const bodies=await Promise.all(rs.map(async r=>(await r.p).text()));
+  assert.deepEqual(bodies,['abcd','abcd','abcd']);
   assert.equal(stringFetches,1,'three concurrent range misses share one background full download');
-  release();await Promise.all(rs.flatMap(r=>r.waits));
+  assert.equal(totalFetches,2,'only the first miss downloads foreground bytes; the rest slice the shared fetch');
+  await Promise.all(rs.flatMap(r=>r.waits));
   const before=totalFetches;
   const hit=await get('https://elah.test/audio/track.ogg').p;
   assert.equal(await hit.text(),'abcdefghij');
@@ -428,4 +432,13 @@ test('§93 install copies runtime entries only when hash matches new manifest', 
     'unchanged music copied offline; changed and removed entries left behind');
   const noManifest = await run(async () => { throw new Error('offline'); });
   assert.deepEqual(noManifest, [], 'no manifest means no unverified copy');
+});
+
+test('§96 precache heal re-posts after reconnect update check, throttled', () => {
+  const pwa = fs.readFileSync(new URL('../js/pwa.js', import.meta.url), 'utf8');
+  assert.match(pwa, /function maybeHealPrecache\(reg\)/);
+  assert.match(pwa, /t - lastHealPost < 60000/);
+  const check = pwa.slice(pwa.indexOf('function checkForUpdate()'), pwa.indexOf('function register()'));
+  assert.match(check, /maybeHealPrecache\(reg\)/, 'online/focus update check re-heals, not only first register');
+  assert.ok(check.indexOf('reg.waiting') < check.indexOf('maybeHealPrecache'), 'never heal into a waiting update shell');
 });

@@ -174,7 +174,7 @@ function applyReducedMotion() {
 }
 const _storageWarned=new Set();let _storageBroken=false;function storageFailed(kind,err){_storageBroken=true;if(_storageWarned.has(kind))return;_storageWarned.add(kind);captureLocalError(kind,err);if(kind==='settings-storage'&&[..._storageWarned].some(k=>k.startsWith('save-')))return; /* §81 boot settings failure must not suppress the later save warning */ if(typeof syncSettingsBanner==='function')try{syncSettingsBanner()}catch(e){} const msg=()=>{try{const v=i18n(SETTINGS.lang||'en','storage.failed');return v==='storage.failed'?'This browser could not save progress. Export your save from Settings before closing.':v}catch(e){return 'This browser could not save progress. Export your save from Settings before closing.'}};toastText(msg(),6000);}
 function saveSettings() { if (SETTINGS_FUTURE || (typeof SETTINGS._v==='number' && SETTINGS._v>1)) return false; try { localStorage.setItem(SET_KEY, JSON.stringify(SETTINGS)); _storageWarned.delete('settings-storage'); if(![..._storageWarned].some(k=>k.startsWith('save-')))_storageBroken=false; return true; } catch (e) { storageFailed('settings-storage',e); return false; } }
-if (!SETTINGS.auto) { SETTINGS.auto = detectQuality(); if(!SETTINGS_BOOT_UNPRESERVED&&!SETTINGS_READ_FAILED)saveSettings(); } // never overwrite an unpreserved corrupt blob just to persist auto quality (§62/§93 unread settings likewise)
+{ const _autoPick = detectQuality(); if (SETTINGS.q === 'auto' || !SETTINGS.auto) { if (SETTINGS.auto !== _autoPick) { SETTINGS.auto = _autoPick; if(!SETTINGS_BOOT_UNPRESERVED&&!SETTINGS_READ_FAILED)saveSettings(); } } } // §96 AUTO is re-detected each boot: a wrong first pick (under-reported deviceMemory, driver/WebView change, settings moved to a better phone) must not cap AQE forever; never overwrite an unpreserved corrupt blob (§62/§93)
 const QQ = Q.get('q');
 let QUALITY = ['low', 'med', 'high'].includes(QQ) ? QQ : SETTINGS.q !== 'auto' ? SETTINGS.q : SETTINGS.auto;
 const LOWQ = QUALITY === 'low';
@@ -7523,8 +7523,12 @@ const ADAPT = !Q.has('noadapt');
 const AQE = {
   lowFor: 0,  // seconds below DOWN_THRESH
   highFor: 0, // seconds above UP_THRESH
-  DOWN_THRESH: 50, // fps below this → downgrade candidate
+  DOWN_THRESH: 50, // fps below this → downgrade candidate (60Hz+ displays)
   UP_THRESH: 58,   // fps above this → upgrade candidate
+  refreshHz: 0,    // §96 probed display cap (battery-saver 30/48Hz); 0 = unknown, assume 60+
+  _probe: [],
+  downThresh() { return AQE.refreshHz ? Math.min(AQE.DOWN_THRESH, AQE.refreshHz * 0.83) : AQE.DOWN_THRESH; },
+  upThresh() { return AQE.refreshHz ? Math.min(AQE.UP_THRESH, AQE.refreshHz * 0.97) : AQE.UP_THRESH; },
   DOWN_WAIT: 3,    // seconds before downgrading
   UP_WAIT: 10,     // seconds before upgrading
   // Quality step ladder (descending order — first true step is taken)
@@ -7636,9 +7640,20 @@ function frame() {
     && (G.phase === 'play' || G.phase === 'adullam')
     && !(typeof modalHoldOpen === 'function' && modalHoldOpen());
   const _frameAt = performance.now();
-  if (fpsSampling && rawDt <= 0.5) {
-    if (_lastFrameAt) { G.frameMs = G.frameMs || []; G.frameMs.push(_frameAt - _lastFrameAt); if (G.frameMs.length > 600) G.frameMs.shift(); }
-    frames++; fpsAcc += rawDt; fpsT += rawDt;
+  // §96 refresh probe: consistent menu/title rAF intervals reveal a
+  // 30/48Hz display cap before gameplay sampling judges it as slow.
+  if (!AQE.refreshHz && !document.hidden && _lastFrameAt && (G.phase === 'menu' || G.phase === 'title')) {
+    const iv = _frameAt - _lastFrameAt;
+    if (iv >= 4 && iv <= 50) { AQE._probe.push(iv); if (AQE._probe.length >= 40) { const sorted = [...AQE._probe].sort((a, b) => a - b); const med = sorted[20]; if (sorted[36] - sorted[4] < 6) AQE.refreshHz = Math.max(24, Math.min(240, Math.round(1000 / med))); AQE._probe = []; } }
+  }
+  if (fpsSampling) {
+    // §96 long frames count capped instead of discarding the window:
+    // sustained 1.5fps or a 600ms hitch every second previously never
+    // evaluated, so AQE never downgraded on the weakest devices. A
+    // tab-switch gap costs at most one capped 0.5s in one window.
+    const cappedDt = Math.min(rawDt, 0.5);
+    if (_lastFrameAt) { G.frameMs = G.frameMs || []; G.frameMs.push(Math.min(_frameAt - _lastFrameAt, 500)); if (G.frameMs.length > 600) G.frameMs.shift(); }
+    frames++; fpsAcc += cappedDt; fpsT += cappedDt;
   } else {
     frames = 0; fpsAcc = 0; fpsT = 0; // gap / non-gameplay: reset the window
   }
@@ -7650,11 +7665,11 @@ function frame() {
     if (G.fpsLog.length > 120) G.fpsLog.shift();
     frames = 0; fpsAcc = 0; fpsT = 0;
     if (ADAPT && !G.paused && !document.hidden && (G.phase === 'play' || G.phase === 'adullam')) {
-      if (fps < AQE.DOWN_THRESH) {
+      if (fps < AQE.downThresh()) { // §96 a flawless 30Hz cap is not under-performance
         AQE.lowFor += 1;
         AQE.highFor = 0;
         if (AQE.lowFor >= AQE.DOWN_WAIT) AQE.downgrade();
-      } else if (fps > AQE.UP_THRESH) {
+      } else if (fps > AQE.upThresh()) {
         AQE.highFor += 1;
         AQE.lowFor = 0;
         if (AQE.highFor >= AQE.UP_WAIT) AQE.upgrade();
@@ -9102,7 +9117,7 @@ function renderMenu() {
 }
 $('btn-play').onclick = () => { audioInit(); show('menu', false); $('btn-start').click(); };
 $('btn-levels').onclick = () => { audioInit(); show('menu', false); show('title'); renderTitle(); const sel=document.querySelector('#tsel .lvc.sel')||$('btn-start'); if(sel)focusVisible(sel); }; // §93 entry focus lands on the selected card, not hidden LEVELS
-$('btn-back').onclick = () => { show('title', false); renderMenu(); show('menu'); const lv=$('btn-levels'); if(lv)focusVisible(lv); }; // §93 Back restores LEVELS, not PLAY
+$('btn-back').onclick = () => { show('title', false); $('hud').classList.add('hidden'); $('touch').classList.add('hidden'); renderMenu(); show('menu'); const lv=$('btn-levels'); if(lv)focusVisible(lv); }; // §93 Back restores LEVELS, not PLAY; §96 hub layers never leak over the menu
 let setFrom = 'menu'; let settingsSetup = false;
 function syncSettingsBanner(){const banner=$('setup-banner');if(!banner)return;const setBanner=t=>{banner.hidden=false;if(banner.textContent!==t)banner.textContent=t;};if(typeof _storageBroken!=='undefined'&&_storageBroken){setBanner(tx('storage.failed','This browser could not save progress. Export your save from Settings before closing.'));}else if(SETTINGS_FUTURE){setBanner(tx('settings.settingsFutureNotice','These settings came from a newer version of ELAH. Changes here apply only until you close the game and will not be saved.'));}else if(settingsSetup){setBanner(tx('settings.setupBanner','Welcome — choose language, difficulty, text size and controls. You can change everything later in Settings.'));}else banner.hidden=true;} // §65 one banner truth across language/cross-tab/open
 const Q_NAME = { low: 'Low', med: 'Medium', high: 'High' };
@@ -12559,7 +12574,7 @@ function buildAdullam() {
       desc: tx('adullam.zone.table.desc','Select and launch an unlocked campaign battle across the Holy Land.'),
       pos: new THREE.Vector3(-6, 0, -4.5),
       dist: 3.2,
-      action: () => { clearGameplayInput(); G.phase = 'title'; show('title'); renderTitle(); } // §83 level select is not Adullam gameplay behind a screen
+      action: () => { clearGameplayInput(); G.phase = 'title'; $('hud').classList.add('hidden'); $('touch').classList.add('hidden'); if (ORD(SAVE.level) && isOpen(SAVE.level)) LEVEL = SAVE.level; show('title'); renderTitle(); } // §83/§96 level select is not Adullam gameplay behind a screen; hub HUD/touch must not leak over it and selection returns to the saved chapter, not Level 1
     },
     {
       id: 'altar',
@@ -12784,6 +12799,7 @@ async function enterAdullam(fromWin = false) {
 
   G.phase = 'adullam';
   $('hud').classList.remove('hidden');
+  if (isTouch || BOT) $('touch').classList.remove('hidden'); // §96 menu/result entry had no joystick: touch players were stranded in the hub
   $('boss-wrap').classList.add('hidden');
   $('wave').textContent = tx('adullam.sanctum','SANCTUM · CAVE OF ADULLAM (1 SAMUEL 22:1)');
   updateRelicHUD && updateRelicHUD();

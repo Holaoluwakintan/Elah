@@ -251,6 +251,20 @@ self.addEventListener('fetch', e => {
   const rangeHeader = e.request.headers && typeof e.request.headers.get === 'function'
     ? e.request.headers.get('range')
     : (e.request.headers && e.request.headers.has && e.request.headers.has('range') ? 'bytes=0-' : null);
+  // §96 claim the in-flight slot synchronously: concurrent range
+  // misses all pass the cache check before any background fetch exists,
+  // so each downloaded its range in the foreground (+61% metered waste
+  // reproduced). Later misses await this flight and slice from cache.
+  let ownFlight = null;
+  const flightEligible = rangeHeader && !pinned && /\/(audio|assets)\//.test(url.pathname) &&
+    !(self.navigator && self.navigator.connection && (self.navigator.connection.saveData || /^(?:slow-)?2g$/.test(self.navigator.connection.effectiveType || '')));
+  if (flightEligible && !runtimeFetchInFlight.has(key)) {
+    let resolveFlight;
+    const promise = new Promise(r => { resolveFlight = r; });
+    ownFlight = { promise, resolve: resolveFlight };
+    runtimeFetchInFlight.set(key, promise);
+  }
+  const finishFlight = () => { if (ownFlight) { if (runtimeFetchInFlight.get(key) === ownFlight.promise) runtimeFetchInFlight.delete(key); ownFlight.resolve(); ownFlight = null; } };
   e.respondWith((async () => {
     // Match only this worker's cache: a waiting update's precache (or
     // another app's cache on a shared origin) must never mix assets
@@ -259,32 +273,44 @@ self.addEventListener('fetch', e => {
     const cached = await cache.match(key, { ignoreSearch: true });
     if (rangeHeader) {
       if (cached) {
+        finishFlight();
         const sliced = await rangeResponse(cached.clone ? cached.clone() : cached, rangeHeader);
         if (sliced) return sliced;
         return cached;
+      }
+      // §96 a background full-file fetch for this track is already in
+      // flight: await it and slice from cache instead of downloading
+      // the same bytes again in the foreground (+61% metered waste
+      // reproduced with three sequential partial ranges).
+      const inFlight = ownFlight ? null : runtimeFetchInFlight.get(key);
+      if (inFlight) {
+        try { await inFlight; } catch (err) {}
+        const filled = await cache.match(key, { ignoreSearch: true });
+        if (filled) {
+          const sliced = await rangeResponse(filled.clone ? filled.clone() : filled, rangeHeader);
+          if (sliced) return sliced;
+          return filled;
+        }
       }
       // Range miss: serve the network range now. §90 a bytes=0- 206
       // already carries the whole track: cache that body as 200 instead
       // of downloading it again in the background (metered data). Only a
       // genuinely partial range still needs the shared background fetch.
-      const fg = await fetch(e.request);
+      let fg;
+      try { fg = await fetch(e.request); } catch (err) { finishFlight(); throw err; }
       if (!pinned && /\/(audio|assets)\//.test(url.pathname) && typeof e.waitUntil === 'function') {
         const cr = fg.headers && fg.headers.get ? fg.headers.get('content-range') : null;
         const m = cr && /^bytes (\d+)-(\d+)\/(\d+)$/.exec(cr.trim());
         if (fg.status === 200 || (m && +m[1] === 0 && +m[2] === +m[3] - 1)) {
           const body = fg.clone ? fg.clone() : fg;
-          e.waitUntil((async () => { try { const blob = await body.blob(); await cache.put(key, new Response(blob, { status: 200, headers: { 'Content-Type': (fg.headers.get && fg.headers.get('content-type')) || 'application/octet-stream' } })); await trimRuntimeCache(cache); } catch (err) {} })());
+          e.waitUntil((async () => { try { const blob = await body.blob(); await cache.put(key, new Response(blob, { status: 200, headers: { 'Content-Type': (fg.headers.get && fg.headers.get('content-type')) || 'application/octet-stream' } })); await trimRuntimeCache(cache); } catch (err) {} finally { finishFlight(); } })());
         } else if (!(self.navigator && self.navigator.connection && (self.navigator.connection.saveData || /^(?:slow-)?2g$/.test(self.navigator.connection.effectiveType || '')))) { // §94 no background full-track download on Save-Data/2g
-          let bg = runtimeFetchInFlight.get(key);
-          if (!bg) {
-            bg = fetch(key).then(async res => {
-              if (res && res.status === 200) { await cache.put(key, res.clone()); await trimRuntimeCache(cache); }
-            }).catch(() => {}).finally(() => { if (runtimeFetchInFlight.get(key) === bg) runtimeFetchInFlight.delete(key); });
-            runtimeFetchInFlight.set(key, bg);
-          }
-          e.waitUntil(bg); // §88 concurrent range misses share one full download
+          const bg = fetch(key).then(async res => {
+            if (res && res.status === 200) { await cache.put(key, res.clone()); await trimRuntimeCache(cache); }
+          }).catch(() => {}).finally(() => finishFlight());
+          e.waitUntil(bg); // §88/§96 concurrent range misses share one full download; waiters slice from cache
         }
-      }
+      } else finishFlight();
       return fg;
     }
     // Pinned precache hit: serve cache only. Fetching anyway wasted

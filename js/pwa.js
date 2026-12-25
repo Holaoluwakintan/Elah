@@ -302,12 +302,28 @@
     });
     if (worker.state === 'installed' && navigator.serviceWorker.controller) offerUpdate(worker);
   }
+  var lastHealPost = 0;
+  function maybeHealPrecache(reg) {
+    // §96 heal was single-shot at register(): loading offline with an
+    // evicted precache entry then reconnecting never re-healed until a
+    // full reload. Re-post after a clean update check, throttled.
+    if (!reg || reg.waiting || reg.installing || !navigator.serviceWorker.controller) return;
+    var t = Date.now();
+    if (t - lastHealPost < 60000) return;
+    lastHealPost = t;
+    try { navigator.serviceWorker.controller.postMessage({ type: 'ELAH_HEAL_PRECACHE' }); } catch (e) {}
+  }
   function checkForUpdate() {
     if (!registration) return;
     var t = Date.now();
     if (t - lastUpdateCheck < 60000) return;
     lastUpdateCheck = t;
-    registration.update().catch(function () { lastUpdateCheck = 0; }); // offline failure must not throttle the online retry
+    var reg = registration;
+    reg.update().then(function () {
+      watchInstalling(reg.installing);
+      if (reg.waiting && navigator.serviceWorker.controller) { offerUpdate(reg.waiting); return; }
+      maybeHealPrecache(reg); // §96 reconnect/focus now re-heals, not only first register
+    }).catch(function () { lastUpdateCheck = 0; }); // offline failure must not throttle the online retry
   }
   function register() {
     if (registration || registering) return; // online + stale retry must not double-register (§62)
@@ -331,9 +347,7 @@
           if (registration !== reg) return;
           watchInstalling(reg.installing);
           if (reg.waiting && navigator.serviceWorker.controller) { offerUpdate(reg.waiting); return; }
-          if (!reg.installing && navigator.serviceWorker.controller) {
-            try { navigator.serviceWorker.controller.postMessage({ type: 'ELAH_HEAL_PRECACHE' }); } catch (e) {}
-          }
+          maybeHealPrecache(reg);
         }).catch(function () { lastUpdateCheck = 0; }); // failed check: do not heal blind
       }
       if (!updateInterval) updateInterval = setInterval(checkForUpdate, 60 * 60 * 1000);

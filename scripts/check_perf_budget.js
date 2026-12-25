@@ -46,36 +46,31 @@ let errors   = 0;
 // Strategy: count "new THREE.Mesh(" on lines that do NOT have "instanced" nearby,
 // and are NOT inside an InstancedMesh block.
 const lines = src.split('\n');
+// §96 the scan covered only game.js: biome-kit (shipped, precached,
+// lazy) held 59 more uninstanced constructors, so the combined 225
+// already exceeded the 200 budget the gate claimed to enforce and
+// growth there was invisible to CI. Per-module budgets, same heuristic.
+function uninstancedIn(text) {
+  let count = 0, depth = 0;
+  for (const line of text.split('\n')) {
+    const lc = line.toLowerCase();
+    if (lc.includes('instancedmesh') || lc.includes('mergegeometries')) depth = 2;
+    else if (depth > 0) depth--;
+    if (/new THREE\.(Mesh|Points|Sprite)\b/.test(line) && depth === 0 && !lc.includes('instanced'))
+      count += (line.match(/new THREE\.(?:Mesh|Points|Sprite)\b/g) || []).length; // §90 count occurrences, not lines
+  }
+  return count;
+}
+const MESH_BUDGETS = [['js/game.js', MAX_UNINSTANCED_OBJECTS], ['js/core/biome-kit.js', 70], ['js/features.js', 0]];
 let uninstancedCount = 0;
-let instancedBlockDepth = 0;
-
-for (const line of lines) {
-  const lc = line.toLowerCase();
-  // Track instanced blocks (InstancedMesh usually follows an array setup)
-  if (lc.includes('instancedmesh') || lc.includes('mergegeometries')) {
-    instancedBlockDepth = 2; // give 2 lines of grace
-  } else if (instancedBlockDepth > 0) {
-    instancedBlockDepth--;
-  }
-
-  // Count bare new THREE.Mesh / Points / Sprite that are not instanced
-  const isMeshLine = /new THREE\.(Mesh|Points|Sprite)\b/.test(line);
-  const isInstanced = instancedBlockDepth > 0 || lc.includes('instanced');
-  const isInFunction = lc.includes('function') || lc.includes('=>');
-
-  if (isMeshLine && !isInstanced) {
-    uninstancedCount += (line.match(/new THREE\.(?:Mesh|Points|Sprite)\b/g) || []).length; // §90 count occurrences, not lines
-  }
+for (const [rel, limit] of MESH_BUDGETS) {
+  const n = rel === 'js/game.js' ? uninstancedIn(src) : uninstancedIn(fs.readFileSync(path.join(ROOT, rel), 'utf8'));
+  uninstancedCount += n;
+  console.log(`  Uninstanced mesh-like objects in ${rel} (heuristic): ${n} (budget ≤${limit})`);
+  if (n > limit) { console.error(`  ✗ BUDGET EXCEEDED: ${rel} ${n} > ${limit} — migrate scattered geometry to InstancedMesh or mergeGeometries.`); errors++; }
 }
-
-console.log(`  Uninstanced mesh-like objects (heuristic): ${uninstancedCount}`);
-if (uninstancedCount > MAX_UNINSTANCED_OBJECTS) {
-  console.error(`  ✗ BUDGET EXCEEDED: ${uninstancedCount} uninstanced objects > limit ${MAX_UNINSTANCED_OBJECTS}`);
-  console.error(`    → Migrate scattered geometry to InstancedMesh or mergeGeometries.`);
-  errors++;
-} else {
-  console.log(`  ✓ Uninstanced object count within budget (≤${MAX_UNINSTANCED_OBJECTS})`);
-}
+console.log(`  Uninstanced mesh-like objects total: ${uninstancedCount}`);
+if (!errors) console.log('  ✓ Uninstanced object counts within per-module budgets');
 
 // ── 2. Count texture load calls ──────────────────────────────
 const textureLoadMatches = src.match(/TextureLoader\(\)|\.load\s*\(\s*['"]|new THREE\.(?:CanvasTexture|DataTexture)\b/g) || []; // §90 canvas/data textures count too
@@ -291,8 +286,8 @@ const shellGzip = shell.reduce((n, f) => n + gzipBytes(f), 0);
 // +§54 audit batch: spawn visibility, Jericho/Adullam caps, results
 // spoils and dialog guards: +~0.6KB raw/+~0.1KB gzip shell/precache.
 // No new assets/requests/draw calls. Minimal raise to measured +~100B.
-budget('initial shell+code raw', shellRaw, 2264252); // §95 measured 2,264,152 audit fixes, code only
-budget('initial shell+code gzip', shellGzip, 641206); // §95 measured 641,106
+budget('initial shell+code raw', shellRaw, 2266917); // §96 measured 2,266,817 audit fixes, code only
+budget('initial shell+code gzip', shellGzip, 642199); // §96 measured 642,099
 budget('initial static modules', graph.size, 20, 'files');
 if ([...graph].some(f => f.includes('postprocessing'))) { console.error('  ✗ post-processing leaked into static import graph (Low must not download it)'); errors++; }
 else console.log('  ✓ post-processing is dynamic-import only (Low initial graph excludes it)');
@@ -330,7 +325,7 @@ const swList = (list) => list.filter(f => {
   console.error(`  ✗ precache file missing: ${f}`); errors++; return false;
 });
 const precache = swList(precacheLists.critical);
-budget('service-worker critical precache raw', precache.reduce((n, f) => n + fileBytes(f), 0), 4032043); // §95 measured 4,031,943 audit fixes, code only
+budget('service-worker critical precache raw', precache.reduce((n, f) => n + fileBytes(f), 0), 4034708); // §96 measured 4,034,608 audit fixes, code only
 budget('service-worker critical precache files', precache.length, 33, 'files'); // §44 +hero/post chain
 const precacheOptional = swList(precacheLists.optional);
 budget('service-worker optional precache raw (icons/credits, post-load)', precacheOptional.reduce((n, f) => n + fileBytes(f), 0), 51000); // §44 tightened: hero/post now critical

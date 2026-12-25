@@ -1114,7 +1114,7 @@ test('§55 audit: language/save/settings/liveops/HUD/pad/beta client guards', as
   // FPS sampling only unpaused visible play/Adullam without modal hold,
   // with gap reset.
   assert.match(game, /const fpsSampling = !_graphicsLost && !document\.hidden && !G\.paused\s+&& \(G\.phase === 'play' \|\| G\.phase === 'adullam'\)\s+&& !\(typeof modalHoldOpen === 'function' && modalHoldOpen\(\)\);/);
-  assert.match(game, /if \(fpsSampling && rawDt <= 0\.5\) \{/);
+  assert.match(game, /const cappedDt = Math\.min\(rawDt, 0\.5\);/); // §96 long frames count capped, window not discarded
   assert.match(game, /frames = 0; fpsAcc = 0; fpsT = 0; \/\/ gap \/ non-gameplay: reset the window/);
   // Beta draft cross-tab adoption + persisted report ID + export rotation.
   assert.match(game, /e\.key==='elah-beta-draft'[\s\S]*?adoptBetaDraft\(e\.newValue\)/);
@@ -1198,7 +1198,7 @@ test('§83 stale beta draft, record card, War Map phase and recovery surface', (
   assert.match(game, /let _recordCardSharing=false,_challengeCopying=false;/); /* §84 shared summary-export guard */
   assert.match(game, /const score=endlessScore\(\!\!G\.extracted\),variant=endlessVariant\(G\.endlessVariant\),link=challengeLink\(\);/);
   assert.match(game, /leaving the summary discards the stale card/);
-  assert.match(game, /action: \(\) => \{ clearGameplayInput\(\); G\.phase = 'title'; show\('title'\); renderTitle\(\); \}/);
+  assert.match(game, /action: \(\) => \{ clearGameplayInput\(\); G\.phase = 'title'; \$\('hud'\)\.classList\.add\('hidden'\); \$\('touch'\)\.classList\.add\('hidden'\); if \(ORD\(SAVE\.level\) && isOpen\(SAVE\.level\)\) LEVEL = SAVE\.level; show\('title'\); renderTitle\(\); \}/); // §96 hub layers hidden, saved chapter restored
   assert.match(game, /selecting a chapter never resumes hidden Adullam input/);
   assert.match(game, /one recovery surface only/);
   assert.match(pwa, /game recovery already owns this failure/);

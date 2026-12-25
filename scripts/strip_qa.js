@@ -45,6 +45,16 @@ const FORBIDDEN = [
   /(?<!URLSearchParams\s*)\(\s*(?:window\s*\.\s*|document\s*\.\s*)?location\s*\.\s*search\s*\)/, // §89 parenthesised raw query alias
   /\.searchParams\s*\.\s*(?:toString|entries|keys|values|forEach)\b/, // §89 raw query enumeration in gate files
   /\b\w+\s*\.\s*toString\s*\(\s*\)\s*\.\s*(?:includes|indexOf|match|search)\s*\(\s*['"`](?:bot|online|realism|dev|qaSpeed|qaRender|botMenu)\b/,
+  // §96 dynamically constructed member names read the raw query around
+  // the frozen gate: window[String.fromCharCode(108,...)].search,
+  // atob/decodeURIComponent spellings, Reflect.get(window, computed).
+  // Shipped code has zero computed window/document/globalThis/self
+  // member access, so non-literal computed access on those receivers
+  // is refused outright (literal ['name'] folds to .name in the norm).
+  /\b(?:window|document|globalThis|self|top|parent)\s*\[\s*(?!['"`])/,
+  /\bString\s*\.\s*(?:fromCharCode|fromCodePoint)\s*\(\s*\d|\b(?:atob|decodeURIComponent)\s*\(\s*['\"`]/,
+  /Reflect\s*\.\s*get\s*\(\s*(?:window|document|globalThis|self|top|parent)\b/,
+  /getOwnPropertyDescriptor\s*\(\s*(?:window|document|globalThis|self|top|parent)\b/,
 ];
 const QUERY_ALLOWLIST = new Set(['js/game.js', 'js/features.js']);
 // §90 normalised gate scan: spelling accumulation kept missing equivalent

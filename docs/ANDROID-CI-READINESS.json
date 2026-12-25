@@ -51,7 +51,7 @@
     {
       "id": "sdk-levels",
       "status": "pass",
-      "detail": "minSdk 24, compile/target SDK 36."
+      "detail": "minSdk 24, compile/target SDK 36, with no overriding assignment in app/build.gradle."
     },
     {
       "id": "version-sync",

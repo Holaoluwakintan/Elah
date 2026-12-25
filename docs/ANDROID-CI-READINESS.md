@@ -14,7 +14,7 @@ Summary: **17 pass, 4 warnings, 1 blocker**.
 | `gradle-build` | pass | Debug APK + unsigned release AAB build command present. |
 | `artifacts` | pass | APK/AAB artifact paths are explicit and missing files fail the job. |
 | `ci-bundle-gate` | pass | Main CI verifies reproducible public bundle and realism exclusion. |
-| `sdk-levels` | pass | minSdk 24, compile/target SDK 36. |
+| `sdk-levels` | pass | minSdk 24, compile/target SDK 36, with no overriding assignment in app/build.gradle. |
 | `version-sync` | pass | Android versionName matches package.json 2.0.0. |
 | `version-code` | warning | versionCode is still 1; bump before every Play upload. This is expected before first submission, not a CI blocker. |
 | `package-id` | warning | Package id is consistent, but delight must confirm it before first Play publication because it becomes permanent. |

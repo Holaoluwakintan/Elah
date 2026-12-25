@@ -57,7 +57,26 @@ function precacheLists(swSource) {
     const rest = m[1].replace(/'[^']*'|"[^"]*"|`[^`]*`/g, '').replace(/\/\/[^\n]*/g, '');
     if (/[^\s,]/.test(rest)) throw new Error(`sw.js: ${name} list contains an unparseable entry`);
   }
-  return { critical: [...new Set(lists.PRECACHE)], optional: [...new Set(lists.PRECACHE_OPTIONAL)] };
+  // §96 cache.addAll rejects duplicate requests: a copy-paste duplicate
+  // stamped and verified cleanly, then broke SW install for every new
+  // user. And required-shell coverage was unenforced in this direction:
+  // dropping ./js/game.js built, verified and served, offline boot failed.
+  const seenPrecache = new Set();
+  for (const rel of [...lists.PRECACHE, ...lists.PRECACHE_OPTIONAL]) {
+    if (seenPrecache.has(rel)) throw new Error(`sw.js: duplicate precache entry ${rel}`);
+    seenPrecache.add(rel);
+  }
+  return { critical: lists.PRECACHE, optional: lists.PRECACHE_OPTIONAL };
+}
+function assertPrecacheCoverage(swSource, present = null) {
+  const lists = precacheLists(swSource);
+  const seen = new Set([...lists.critical, ...lists.optional]);
+  const { REQUIRED_SHELL_FILES } = require('./bundle_exclusions.js');
+  for (const rel of REQUIRED_SHELL_FILES) {
+    if (rel === 'og.jpg' || rel === 'sw.js') continue; // og is social-only; the browser fetches sw.js itself
+    if (present && !present.includes(rel)) continue; // minimal test fixtures: only files the bundle actually ships
+    if (!seen.has(rel)) throw new Error(`sw.js: required shell file not precached: ${rel}`);
+  }
 }
 function precachePaths(swSource) {
   const lists = precacheLists(swSource);
@@ -68,6 +87,8 @@ function stampSwCache(outDir) {
   const swPath = path.join(outDir, 'sw.js');
   const { readRegularFileSync, writeRegularFileSync } = require('./bundle_exclusions.js'); // §80 no-follow stamp
   const source = readRegularFileSync(swPath, 'sw.js').toString('utf8');
+  { const { REQUIRED_SHELL_FILES } = require('./bundle_exclusions.js');
+    assertPrecacheCoverage(source, REQUIRED_SHELL_FILES.filter(rel => fs.existsSync(path.join(outDir, ...rel.split('/'))))); } // §96 stamp refuses a shipped shell file missing from precache
   if (!source.includes(TOKEN)) throw new Error('sw.js: cache hash token missing');
   const hash = crypto.createHash('sha256');
   // Hash SW logic itself plus every bundle file (runtime audio/net.js
@@ -101,7 +122,7 @@ function verifySwCache(outDir, manifestPaths = null) {
   let source; try { source = readRegularFileSync(swPath, 'sw.js', 1024 * 1024).toString('utf8'); } catch { return false; }
   const m = source.match(/elah-([a-f0-9]{12})/) || source.match(/CACHE[^=]*=\s*['"][^'"]*?([a-f0-9]{12})/);
   if (!m || source.includes(TOKEN)) return false;
-  let precache; try { precache = precachePaths(source); } catch { return false; } // §83 verify rejects escaping precache entries like stamp
+  let precache; try { assertPrecacheCoverage(source, Array.isArray(manifestPaths) ? manifestPaths : null); precache = precachePaths(source); } catch { return false; } // §83/§96 verify rejects escaping/duplicate/uncovered precache like stamp
   if (Array.isArray(manifestPaths) && precache.some(rel => !manifestPaths.includes(rel))) return false; // §89 precaching a missing file breaks SW install despite a self-consistent hash
   const unstamped = source.replaceAll(m[1], TOKEN);
   const hash = crypto.createHash('sha256');
@@ -126,4 +147,4 @@ function verifySwCache(outDir, manifestPaths = null) {
   }
   return hash.digest('hex').slice(0,12) === m[1];
 }
-module.exports = { TOKEN, precacheLists, precachePaths, stampSwCache, verifySwCache };
+module.exports = { TOKEN, precacheLists, precachePaths, assertPrecacheCoverage, stampSwCache, verifySwCache };

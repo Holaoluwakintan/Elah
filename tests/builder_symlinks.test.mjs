@@ -45,7 +45,7 @@ const FEATURES_JS = [
 ].join('\n');
 const SW_JS = [
   "const CACHE = 'elah-__ELAH_CACHE_HASH__';",
-  "const PRECACHE = ['./index.html', './js/game.js'];",
+  "const PRECACHE = [" + REQUIRED_SHELL_FILES.filter(r => r !== 'og.jpg' && r !== 'sw.js').map(r => `'./${r}'`).join(',') + "];", // §96 fixture precache covers required shell
   'const PRECACHE_OPTIONAL = [];',
   '',
 ].join('\n');

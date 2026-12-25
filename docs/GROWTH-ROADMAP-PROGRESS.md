@@ -2927,3 +2927,37 @@ code, not a public-online launch.
   submitted, spent on, contacted about or enabled publicly.
   Evidence bot/headless/synthetic only; not premium, 10/10 or
   launch-ready.
+
+- §96 audit (2026-12-25, delight chose to keep audits going):
+  Adullam touch controls restored for touch entry, War Map hides
+  HUD/touch and restores saved chapter, AUTO quality re-detects per
+  boot, AQE refresh-rate and hitch aware (30/48Hz caps no longer
+  stripped, long frames capped instead of window discarded). PWA
+  precache heal re-posts on reconnect, SW range misses share one
+  download flight. Perf budget scans biome-kit (166/59/0 of
+  200/70/0). Android audit effective-config checks. Server serves
+  verified build-manifest.json in snapshot mode; precache duplicate
+  and required-shell coverage refused builder+server; gate scan
+  computed-member/literal-construction/Reflect probes refused with
+  parity; restored leaderboard hero/date creation rules; builder
+  temp dirs gitignored. Dictionary 801 keys (Yorùbá draft, native
+  review pending). Ceilings measured +100 bytes, code only.
+- Deferred (named): stale-tab whole-save overwrite outside buy()
+  (needs shared monotonic reconciliation), external-reference CSS
+  escape and manifest URL scan remainder (CSP blocks present
+  loads), RateLimiter eviction resetting live buckets at ~10k keys,
+  plus prior list: per-chapter leaderboard UI, remaining English
+  toasts/summaries in Yorùbá mode, subpath API/cookie hosting,
+  static compression precompute, builder/server parity remainder,
+  Adullam Defence arena size, Goliath periodic throws, growth
+  Spirit redesign, native share/filesystem plugin, PWA
+  maskable/Apple icons, beta/status doc refresh, hidden-online
+  capacity performance, Android supply-chain remainder, remaining
+  Android audit false passes, Android keep-screen-on scope + web
+  wake lock, menu full-rate rendering/god-ray cost, native
+  immersive bars, boot parse/precache weight, endless mastery
+  laststand crediting. Still delight/human gates unchanged.
+  Online hidden/disabled; nothing merged, deployed, signed,
+  submitted, spent on, contacted about or enabled publicly.
+  Evidence bot/headless/synthetic only; not premium, 10/10 or
+  launch-ready.

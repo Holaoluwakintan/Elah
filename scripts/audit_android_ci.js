@@ -111,13 +111,24 @@ function audit() {
     'APK/AAB artifact paths are explicit and missing files fail the job.');
   add('ci-bundle-gate', /build_web\.js --check/.test(ciCode) && /dist-web\/realism\.html/.test(ciCode),
     'Main CI verifies reproducible public bundle and realism exclusion.');
-  add('sdk-levels', /minSdkVersion = 24/.test(variablesCode) && /compileSdkVersion = 36/.test(variablesCode) && /targetSdkVersion = 36/.test(variablesCode) && !/minSdkVersion = (?!24\b)\d+/.test(variablesCode),
-    'minSdk 24, compile/target SDK 36.');
+  { /* §96 last assignment wins in Gradle: an override appended in
+       app/build.gradle (minSdk 26/target 34) passed while the effective
+       build diverged. Every assignment in both files must agree. */
+    const sdkVals = (name) => [...(variablesCode + '\n' + gradleCode).matchAll(new RegExp('\\b' + name + '\\s*=?\\s*(\\d+)', 'g'))].map(m => Number(m[1]));
+    const sdkRefs = (name) => [...gradleCode.matchAll(new RegExp('\\b' + name + '[ \\t]+(?!rootProject\\.ext\\.' + name + '\\b)\\S+', 'g'))].length;
+    add('sdk-levels',
+      JSON.stringify(sdkVals('minSdkVersion')) === '[24]' && JSON.stringify(sdkVals('compileSdkVersion')) === '[36]' &&
+      JSON.stringify(sdkVals('targetSdkVersion')) === '[36]' && !sdkRefs('minSdkVersion') && !sdkRefs('targetSdkVersion') &&
+      /compileSdk\s*=\s*rootProject\.ext\.compileSdkVersion/.test(gradleCode) && ![...gradleCode.matchAll(/\bcompileSdk\s*=?\s*(\d+)/g)].length,
+      'minSdk 24, compile/target SDK 36, with no overriding assignment in app/build.gradle.'); }
   add('version-sync', gradleCode.includes(`versionName "${pkg.version}"`) && ![...gradleCode.matchAll(/versionName "([^"]+)"/g)].some(m => m[1] !== pkg.version), `Android versionName matches package.json ${pkg.version}.`);
-  { const vc = Number((gradleCode.match(/versionCode\s+(\d+)/) || [])[1] || 0);
+  { const vcs = [...gradleCode.matchAll(/versionCode\s+(\d+)/g)].map(m => Number(m[1])); // §96 a second versionCode 1 after an audited 2 silently wins
+    const vc = vcs.length === 1 ? vcs[0] : 0;
     add('version-code', vc > 1,
       vc > 1 ? `versionCode is ${vc}; bump before every Play upload.` : 'versionCode is still 1; bump before every Play upload. This is expected before first submission, not a CI blocker.', 'warning'); } /* §87 computed, not hardcoded */
-  { const consistent = cap.appId === 'com.blossom.elahwarrior' && cap.webDir === 'www' && cap.appName === 'Elah Warrior' && !(cap.server && cap.server.hostname) && /applicationId "com\.blossom\.elahwarrior"/.test(gradleCode) && /namespace\s*=\s*"com\.blossom\.elahwarrior"/.test(gradleCode); /* §90 webDir/appName/hostname/namespace identity */ /* §88 evaluate consistency; warning only for delight confirmation */
+  { const appIds = [...gradleCode.matchAll(/applicationId\s*=?\s*"([^"]+)"/g)].map(m => m[1]); // §96 a second applicationId wins over the audited one
+    const namespaces = [...gradleCode.matchAll(/namespace\s*=\s*"([^"]+)"/g)].map(m => m[1]);
+    const consistent = cap.appId === 'com.blossom.elahwarrior' && cap.webDir === 'www' && cap.appName === 'Elah Warrior' && !(cap.server && cap.server.hostname) && JSON.stringify(appIds) === '["com.blossom.elahwarrior"]' && JSON.stringify(namespaces) === '["com.blossom.elahwarrior"]' && cap.server && cap.server.androidScheme === 'https'; /* §90/§96 identity + https origin (http orphans the WebView save) */ /* §88 evaluate consistency; warning only for delight confirmation */
     add('package-id', false, consistent
       ? 'Package id is consistent, but delight must confirm it before first Play publication because it becomes permanent.'
       : 'Package id diverges between capacitor.config.json and Gradle applicationId; fix before building.', consistent ? 'warning' : 'blocker'); }
@@ -141,7 +152,7 @@ function audit() {
       !/setWebContentsDebuggingEnabled\s*\(\s*true\s*\)/.test(read('android/app/src/main/java/com/blossom/elahwarrior/MainActivity.java')) &&
       /-keep class com\.getcapacitor\.\*\*/.test(read('android/app/proguard-rules.pro')) && /* §94 native debugging, manifest flags, config target, Capacitor keep rule */
       (() => { const rel = (gradleCode.match(/release\s*\{([^}]*)\}/) || [])[1] || '';
-        return /minifyEnabled\s+true/.test(rel) && !/debuggable\s+true/.test(rel); })(), /* §91 release not debuggable, minified */
+        return /minifyEnabled\s+true/.test(rel) && !/debuggable\s+true/.test(rel) && /proguardFiles[^\n]*'proguard-rules\.pro'/.test(rel); })(), /* §91/§96 release minified, not debuggable, and actually applies the Capacitor keep rules */
       'Backup/cleartext/mixed-content/WebView debugging are off; only MainActivity exported; release minified and not debuggable; no remote Capacitor server.'); } /* §89 content, not presence */
   add('permissions-minimal', JSON.stringify([...manifestCode.matchAll(/<uses-permission\b[^>]*>/g)].map(m => attr(m[0], 'name')).sort()) ===
     JSON.stringify(['android.permission.INTERNET', 'android.permission.VIBRATE']), /* §90 exact permission set, comments stripped */

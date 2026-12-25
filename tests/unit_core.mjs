@@ -1419,8 +1419,8 @@ test('§70 stagger/stun concurrent, champion hard-control, Joshua/Goliath/input/
   assert.match(game, /LEVEL !== 9 && LEVEL !== 12/);
   assert.match(game, /witness: tx\('hud\.btnWitness'/);
   assert.match(css, /font-size:max\(16px,calc\(13px\*var\(--text-scale\)\)\)/);
-  assert.match(pwa, /reg\.update\(\)\.then\(function \(\) \{[\s\S]*?ELAH_HEAL_PRECACHE/);
-  assert.ok(pwa.indexOf("addEventListener('updatefound'") < pwa.indexOf('ELAH_HEAL_PRECACHE'));
+  assert.match(pwa, /reg\.update\(\)\.then\(function \(\) \{[\s\S]*?maybeHealPrecache\(reg\)/); // §96 heal helper after update recheck
+  assert.ok(pwa.indexOf("addEventListener('updatefound'") < pwa.lastIndexOf('maybeHealPrecache(reg)')); // §96 heal call site after watcher
   assert.doesNotMatch(net, /1999000000/);
   assert.match(net, /storedSeq <= 1900000000/);
 });
@@ -1724,7 +1724,7 @@ test('§83 SW precache entries cannot escape or name directories', () => {
   try {
     fs.mkdirSync(path.join(dir, 'assets'));
     fs.writeFileSync(path.join(dir, 'sw.js'), "const CACHE='elah-__ELAH_CACHE_HASH__'; const PRECACHE = ['./assets']; const PRECACHE_OPTIONAL = [];");
-    assert.throws(() => stampSwCache(dir), /precache file missing/);
+    assert.throws(() => stampSwCache(dir), /not precached|precache file missing/); // §96 required-shell coverage refuses first
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
@@ -2028,4 +2028,43 @@ test('§95 transactional buy, manual export fallback, execute prayer, AQE sub-DP
   assert.match(css, /--sat:env\(safe-area-inset-top/);
   assert.match(css, /#b-attack\{[^}]*bottom:calc\(22px \+ var\(--sab\)\)/);
   assert.match(css, /#topbtns\{[^}]*top:calc\(8px \+ var\(--sat\)\)/);
+});
+
+test('§96 Adullam touch, War Map leak, AUTO redetect, AQE refresh/hitch, Android effective config, gate dynamic members, precache contract', async () => {
+  const fs = await import('node:fs');
+  const game = fs.readFileSync(new URL('../js/game.js', import.meta.url), 'utf8');
+  // Touch entry to Adullam shows controls; War Map hides hub layers and
+  // restores the saved chapter instead of resetting selection to Level 1.
+  const hub = game.slice(game.indexOf("G.phase = 'adullam';"), game.indexOf("G.phase = 'adullam';") + 300);
+  assert.match(hub, /if \(isTouch \|\| BOT\) \$\('touch'\)\.classList\.remove\('hidden'\)/);
+  assert.match(game, /WAR MAP OF CANAAN[\s\S]{0,600}\$\('hud'\)\.classList\.add\('hidden'\); \$\('touch'\)\.classList\.add\('hidden'\); if \(ORD\(SAVE\.level\) && isOpen\(SAVE\.level\)\) LEVEL = SAVE\.level;/);
+  // AUTO quality re-detected each boot while q=auto.
+  assert.match(game, /const _autoPick = detectQuality\(\); if \(SETTINGS\.q === 'auto' \|\| !SETTINGS\.auto\)/);
+  // AQE: refresh-capped thresholds + capped long frames counted.
+  assert.match(game, /downThresh\(\) \{ return AQE\.refreshHz \? Math\.min\(AQE\.DOWN_THRESH, AQE\.refreshHz \* 0\.83\)/);
+  assert.match(game, /const cappedDt = Math\.min\(rawDt, 0\.5\);/);
+  assert.doesNotMatch(game, /fpsSampling && rawDt <= 0\.5/);
+  // Android audit reads effective (last-assignment) config.
+  const auditSrc = fs.readFileSync(new URL('../scripts/audit_android_ci.js', import.meta.url), 'utf8');
+  assert.match(auditSrc, /sdkVals\('minSdkVersion'\)/);
+  assert.match(auditSrc, /androidScheme === 'https'/);
+  assert.ok(auditSrc.includes("proguardFiles[^\\n]*'proguard-rules\\.pro'"));
+  const { audit } = require('../scripts/audit_android_ci.js');
+  const res = audit();
+  assert.equal(res.summary.blocker, 1, 'only the Actions-permission blocker remains');
+  // Gate scan refuses dynamically constructed member names.
+  const { assertNoQa } = require('../scripts/strip_qa.js');
+  for (const bad of [
+    "const s = window[String.fromCharCode(108,111,99,97,116,105,111,110)].search;",
+    "const s = window[atob('bG9jYXRpb24=')].search;",
+    "const s = Reflect.get(window, k).search;",
+  ]) assert.throws(() => assertNoQa('js/game.js', bad), /QA gate|forbidden|gate/i, bad);
+  // Precache contract: duplicates and missing required entries throw.
+  const { precacheLists, assertPrecacheCoverage } = require('../scripts/sw_cache.js');
+  const sw = fs.readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
+  assert.throws(() => precacheLists(sw.replace("'./js/game.js',", "'./js/game.js', './js/game.js',")), /duplicate precache/);
+  assert.throws(() => assertPrecacheCoverage(sw.replace("'./js/game.js',", '')), /not precached/);
+  // Perf budget scans biome-kit too.
+  const perf = fs.readFileSync(new URL('../scripts/check_perf_budget.js', import.meta.url), 'utf8');
+  assert.match(perf, /MESH_BUDGETS = \[\['js\/game\.js'.*\['js\/core\/biome-kit\.js', 70\]/);
 });

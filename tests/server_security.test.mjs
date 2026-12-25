@@ -27,7 +27,7 @@ function makeBundle(t, { qaStripped = true, gameJs = "const Q = (() => { const r
     'js/game.js': gameJs,
     'js/features.js': 'const params = new URLSearchParams(); const devOnline = false; export const FEATURES = Object.freeze({online: devOnline, multiplayer: devOnline, leaderboard: devOnline, proceduralArena: false, realismPreview: false,}); // stripped\n',
     'credits.html': '<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src \'self\'; script-src \'self\' \'sha256-ysRZfogXlxawiIWfKBuUvk70uo71lbSjpW3k4AQhWl8=\'; style-src \'self\' \'unsafe-inline\'; img-src \'self\' data: blob:; media-src \'self\' blob:; font-src \'self\' data:; connect-src \'self\' blob:; worker-src \'self\'; object-src \'none\'; base-uri \'none\'; form-action \'self\'; frame-src \'none\'"><title>credits</title>',
-    'sw.js': 'const CACHE_BASE = "elah-__ELAH_CACHE_HASH__-fixture";\nconst PRECACHE = [];\nconst PRECACHE_OPTIONAL = [];\n',
+    'sw.js': 'const CACHE_BASE = "elah-__ELAH_CACHE_HASH__-fixture";\nconst PRECACHE = [' + REQUIRED_SHELL_FILES.filter(r => r !== 'og.jpg' && r !== 'sw.js').map(r => `'./${r}'`).join(',') + '];\nconst PRECACHE_OPTIONAL = [];\n', // §96 fixture precache covers the required shell like the shipped worker
   };
   // Full required shell (parity with build_web --check): placeholders
   // for every shell file not given specific fixture content above.
@@ -1271,4 +1271,21 @@ test('§86 server parity: sea concat, String(location), navigation newline, nest
     'credits.html': '<meta http-equiv="Content-Security-Policy" content="default-src \'self\'; script-src \'self\' \'sha256-ysRZfogXlxawiIWfKBuUvk70uo71lbSjpW3k4AQhWl8=\'; style-src \'self\' \'unsafe-inline\'; img-src \'self\' data: blob:; media-src \'self\' blob:; font-src \'self\' data:; connect-src \'self\' blob:; worker-src \'self\'; object-src \'none\'; base-uri \'none\'; form-action \'self\'; frame-src \'none\'">' + '<script><script>const s = String(location);</script>',
   } }) });
   assert.equal((await fetch(ctx.base + '/index.html')).status, 503, 'probe in outermost body fails closed');
+});
+
+test('§96 verified build-manifest served from snapshot; restored hero/date held to creation rules', async (t) => {
+  const ctx = await startApp(t);
+  const m = await api(ctx, 'GET', '/build-manifest.json');
+  assert.equal(m.res.status, 200, 'SW install manifest fetch must not 404 on node hosting (§93 copy-forward)');
+  assert.equal(m.json.qaStripped, true);
+  assert.match(m.res.headers.get('cache-control') || '', /no-cache/);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'elah-store96-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const row = (id, hero, date) => ({ id, name: 'Delight', hero, level: 1, kills: 5, time: 60, verified: true, date });
+  fs.writeFileSync(path.join(dir, 'leaderboard.json'), JSON.stringify({ version: 1, usedNonces: {}, scores: [
+    row('ok', 'david', '2026-12-20'), row('bad-hero', 'admin', '2026-12-20'),
+    row('rollover', 'david', '2026-02-31'), row('future', 'david', '2999-01-01'),
+  ] }));
+  const store = new LeaderboardStore(dir);
+  assert.deepEqual(store.listScores({}).map(r => [r.hero, r.date]), [['david', '2026-12-20']], 'tampered hero/rollover/future rows dropped on restore');
 });

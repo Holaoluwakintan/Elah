@@ -3,7 +3,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { isDeepStrictEqual } = require('util');
-const { cleanDisplayName } = require('./security'); // §94 restored names meet creation rules
+const { cleanDisplayName, HEROES } = require('./security'); // §94/§96 restored rows meet creation rules (name, hero, date)
 
 // Atomic JSON leaderboard store (Phase 7 foundation).
 //
@@ -76,12 +76,12 @@ class LeaderboardStore {
       if (!s || typeof s !== 'object' || typeof s.id !== 'string' || !s.id || s.id.length > 64 ||
         /[\u0000-\u001f\u007f]/.test(s.id) ||
         typeof s.name !== 'string' || (cleanDisplayName(s.name, null) !== s.name && !/^\p{L}$/u.test(s.name)) || // §94 Admin<bidi><script> restored verbatim; legacy single letter stays
-        typeof s.hero !== 'string' || !/^[a-z]{1,24}$/.test(s.hero) ||
+        typeof s.hero !== 'string' || !HEROES.has(s.hero) || // §96 restored hero 'admin'/profanity loaded healthy onto the public board
         !Number.isInteger(s.level) || s.level < 1 || s.level > 36 ||
         !Number.isInteger(s.kills) || s.kills < 0 || s.kills > 1000 ||
         !Number.isInteger(s.time) || s.time < 0 || s.time > 7200 ||
         typeof s.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(s.date) ||
-        Number.isNaN(Date.parse(s.date + 'T00:00:00Z')) ||
+        !(() => { const d = new Date(s.date + 'T00:00:00Z'); return !Number.isNaN(d) && d.toISOString().slice(0, 10) === s.date && d.getTime() <= Date.now() + 86400000; })() || // §96 rollover (2026-02-31) and far-future (2999) dates restored verbatim
         (s.hidden !== undefined && typeof s.hidden !== 'boolean')) return [];
       if (seenIds.has(s.id)) return []; // duplicate ids corrupt rank/hide lookups
       seenIds.add(s.id);
