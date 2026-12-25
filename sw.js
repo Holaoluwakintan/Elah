@@ -83,14 +83,51 @@ self.addEventListener('install', e => {
     // wipe them and force metered re-downloads.
     await cache.addAll(PRECACHE.map(path => new Request(path, { cache: 'no-cache' })));
     await Promise.all(PRECACHE_OPTIONAL.map(path => cache.add(new Request(path, { cache: 'no-cache' })).catch(() => {})));
-    for (const k of await caches.keys()) {
-      if (k === CACHE || !ownScopeCache(k)) continue;
-      const old = await caches.open(k);
-      for (const req of await old.keys()) {
-        if (isPinned(new URL(req.url))) continue;
-        if (!(await cache.match(req, { ignoreSearch: true }))) {
+    // §93 runtime entries are copied only when their bytes still match
+    // the new build: the builder manifest (build-manifest.json, sorted
+    // paths + SHA-256) is fetched revalidated, and each old entry is
+    // hashed against it. A changed music/asset file at the same URL
+    // used to be carried into every new cache forever (cache hits
+    // never revalidate); now it is left behind and fetched fresh on
+    // demand, while unchanged music keeps its offline copy with no
+    // metered re-download. No manifest / no SubtleCrypto / unknown
+    // path means no copy: never carry unverified bytes forward.
+    const runtimeHashes = await (async () => {
+      try {
+        const res = await fetch(new Request('build-manifest.json', { cache: 'no-cache' })); // fetched, never precached
+        if (!res || !res.ok) return null;
+        const text = await res.text();
+        if (text.length > 1024 * 1024) return null;
+        const manifest = JSON.parse(text);
+        if (!manifest || !Array.isArray(manifest.files)) return null;
+        const map = new Map();
+        for (const f of manifest.files) {
+          if (f && typeof f.path === 'string' && typeof f.sha256 === 'string' && /^[a-f0-9]{64}$/.test(f.sha256))
+            map.set(f.path, { sha256: f.sha256, bytes: f.bytes });
+        }
+        return map;
+      } catch (err) { return null; }
+    })();
+    if (runtimeHashes && self.crypto && self.crypto.subtle) {
+      for (const k of await caches.keys()) {
+        if (k === CACHE || !ownScopeCache(k)) continue;
+        const old = await caches.open(k);
+        for (const req of await old.keys()) {
+          const url = new URL(req.url);
+          if (isPinned(url)) continue;
+          if (await cache.match(req, { ignoreSearch: true })) continue;
+          const rel = url.pathname.startsWith(SCOPE_PATH) ? url.pathname.slice(SCOPE_PATH.length) : null;
+          const want = rel && runtimeHashes.get(rel);
+          if (!want) continue; // removed/unknown file: do not carry forward
           const hit = await old.match(req, { ignoreSearch: true });
-          if (hit) await cache.put(req, hit).catch(() => {});
+          if (!hit) continue;
+          try {
+            const buf = await (hit.clone ? hit.clone() : hit).arrayBuffer();
+            if (Number.isFinite(want.bytes) && buf.byteLength !== want.bytes) continue;
+            const digest = await self.crypto.subtle.digest('SHA-256', buf);
+            const hex = [...new Uint8Array(digest)].map(b => b.toString(16).padStart(2, '0')).join('');
+            if (hex === want.sha256) await cache.put(req, hit).catch(() => {});
+          } catch (err) { /* unverifiable entry stays behind */ }
         }
       }
     }

@@ -289,6 +289,31 @@ function trimActions(actions, cap = MAX_ACTIONS, now = Date.now()) {
           if(prev===undefined||drop.has(prev)||exp(a)>=exp(actions[prev]))bestPairByKey.set(id,i);}
       }
     }}
+  // Pair covered per-channel (§93): a name+hash sanction is redundant
+  // when each channel is independently covered by a single-channel
+  // sanction of the same kind lasting at least as long, with no
+  // intervening un-action on that channel between the pair and its
+  // cover. The superseded phase above only saw a later pair covering
+  // earlier singles (or an earlier pair covering a later single), so
+  // at capacity an unmute/new mute was refused MODERATION_CAPACITY
+  // while this pair could leave without changing any channel state
+  // now or after future expiries (_trimPreservesState backstops).
+  if(excess>0){const exp=a=>a.expiresAt||Infinity;
+    const fwd=new Map(),best=new Map();
+    for(let i=0;i<n;i++){const a=actions[i];if(drop.has(i))continue;const ks=keys(a).sort();if(!ks.length)continue;
+      if(a.action==='unmute'||a.action==='unblock'){const kind=a.action.slice(2);for(const k of ks)best.delete(kind+'|'+k);continue;}
+      if(!_sanctionActive(a,now))continue;
+      if(ks.length===1){const id=a.action+'|'+ks[0];if(exp(a)>(best.get(id)??-Infinity))best.set(id,exp(a));}
+      else fwd.set(i,[best.get(a.action+'|'+ks[0])??-Infinity,best.get(a.action+'|'+ks[1])??-Infinity]);}
+    best.clear();
+    for(let i=n-1;i>=0&&excess>0;i--){const a=actions[i];if(drop.has(i))continue;const ks=keys(a).sort();if(!ks.length)continue;
+      if(a.action==='unmute'||a.action==='unblock'){const kind=a.action.slice(2);for(const k of ks)best.delete(kind+'|'+k);continue;}
+      if(!_sanctionActive(a,now))continue;
+      if(ks.length===1){const id=a.action+'|'+ks[0];if(exp(a)>(best.get(id)??-Infinity))best.set(id,exp(a));continue;}
+      const f=fwd.get(i)||[-Infinity,-Infinity];
+      const cover=[Math.max(f[0],best.get(a.action+'|'+ks[0])??-Infinity),
+                   Math.max(f[1],best.get(a.action+'|'+ks[1])??-Infinity)];
+      if(cover[0]>=exp(a)&&cover[1]>=exp(a)){drop.add(i);excess--;}}}
   // Cancelled pairs (§83/§84): an exact sanction/un-action pair that
   // starts and ends inactive can leave together; a sanction whose
   // identity set is a subset of a later un-action's can leave alone
@@ -417,20 +442,30 @@ function _normalizeReport(r) {
     at: r.at, resolvedAt: Number.isFinite(r.resolvedAt) ? r.resolvedAt : null,
     resolution: _boundedField(r.resolution, 240) };
 }
-function _normalizeAction(a) {
+function _normalizeAction(a, now = Date.now()) {
   if (!a || typeof a.id !== 'string' || !a.id || a.id.length > 64 ||
       !['mute', 'unmute', 'block', 'unblock'].includes(a.action) || !Number.isFinite(a.at)) return null;
-  const targetName = typeof a.targetName === 'string' ? stripSpoof(a.targetName).slice(0, 40) : '';
+  // §93 a restored sanction must carry the same validated minutes the
+  // live path requires (§88): malformed values (-5, null, "abc",
+  // missing, NaN, fractional, over a year) used to floor/clamp to 0,
+  // which is permanent. Throwing fails the whole store closed to the
+  // backup instead of silently making (or lifting) a sanction. A
+  // future-dated `at` likewise cannot extend expiry years out; small
+  // clock skew is allowed, mirroring score flags (§89).
+  if (a.at > now + 5 * 60 * 1000) throw new Error('moderation action is future-dated');
+  const isUn = a.action === 'unmute' || a.action === 'unblock';
+  if (!isUn && (!Number.isInteger(a.minutes) || a.minutes < 0 || a.minutes > 525600))
+    throw new Error('moderation action minutes invalid');
+  const targetName = _boundedField(a.targetName, 40); // §93 controls stripped like every other restored field
   const storedKey = typeof a.targetNameKey === 'string' && a.targetNameKey.length <= 80 &&
     !/[\u0000-\u001f\u007f]/.test(a.targetNameKey) ? a.targetNameKey : '';
   const targetNameKey = targetName ? identityNameKey(targetName) : storedKey;
   const targetSessionHash = _hashOrEmpty(a.targetSessionHash);
   if (!targetNameKey && !targetSessionHash) return null;
-  const minutes = (a.action === 'unmute' || a.action === 'unblock') ? 0
-    : Math.max(0, Math.min(525600, Math.floor(a.minutes) || 0));
+  const minutes = isUn ? 0 : a.minutes;
   return { id: a.id, action: a.action, targetName, targetNameKey, targetSessionHash,
-    minutes, note: typeof a.note === 'string' ? stripSpoof(a.note).slice(0, 240) : '',
-    actor: (typeof a.actor === 'string' ? stripSpoof(a.actor).slice(0, 40) : '') || 'local-admin', at: a.at,
+    minutes, note: _boundedField(a.note, 240),
+    actor: _boundedField(a.actor, 40) || 'local-admin', at: a.at,
     expiresAt: minutes > 0 ? a.at + minutes * 60000 : null }; // §67 derive expiry, restored value cannot extend
 }
 function _normalizeAudit(a) {
@@ -529,7 +564,7 @@ class ModerationStore {
       throw new Error('moderation store has unexpected shape');
     }
     data.reports = trimReports(firstWins(data.reports.map(_normalizeReport).filter(Boolean))); // duplicate IDs: first wins (§68; Map was last-wins)
-    { const _acts = data.actions.map(_normalizeAction).filter(Boolean);
+    { const _acts = firstWins(data.actions.map(a => _normalizeAction(a)).filter(Boolean)); // §93 duplicate action IDs first-wins like reports/intents
       data.actions = trimActions(_acts);
       if (data.actions.length < _acts.length && !_trimPreservesState(_acts, data.actions, Date.now()))
         throw new Error('moderation store actions exceed cap and trim would lift a sanction'); /* §85 fail closed to backup, never silently unmute on restore */ }

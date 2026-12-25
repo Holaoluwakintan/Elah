@@ -1284,3 +1284,15 @@ body.elah-banner-open #menu, body.elah-banner-open #title { padding-bottom: 96px
   #up-go{margin-top:8px}
   .upsub{margin:3px 0 7px}
 }
+
+/* §93 focused controls must clear sticky/fixed bars: scrollIntoView
+   nearest (and native Tab scrolling) aligned the focused Settings
+   control with the setbox bottom edge, underneath the sticky DONE
+   bar, and menu/title controls underneath the fixed PWA banner.
+   Scroll padding shrinks the snapport; scroll margins cover the
+   focusVisible path in every scroll container. */
+.setbox{scroll-padding-top:12px;scroll-padding-bottom:88px}
+.setbox :is(button,input,select,textarea,summary,a[href]){scroll-margin-top:12px;scroll-margin-bottom:88px}
+body.elah-banner-open #menu,body.elah-banner-open #title{scroll-padding-bottom:128px}
+body.elah-banner-open #menu .mbox{padding-bottom:140px}
+body.elah-banner-open #menu :is(button,a[href]),body.elah-banner-open #title :is(button,a[href]){scroll-margin-bottom:128px}

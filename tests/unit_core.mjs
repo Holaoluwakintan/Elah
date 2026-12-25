@@ -1857,7 +1857,7 @@ test('§89 escape buffering, slam telegraph, boss badge, win upgrades, save/sett
   assert.match(game, /bossWindow\(b\) \|\| b\.state === 'reel'/);
   assert.match(game, /ups = Object\.values\(G\.up \|\| \{\}\)\.reduce/);
   assert.match(game, /nativeMessage \|\| tx\('settings\.saveCopiedNative'/);
-  assert.match(game, /if\(!SETTINGS_BOOT_UNPRESERVED\)saveSettings\(\);/);
+  assert.match(game, /if\(!SETTINGS_BOOT_UNPRESERVED&&!SETTINGS_READ_FAILED\)saveSettings\(\);/); // §93 unread settings also preserved
   assert.match(game, /menu\/title focus survives rotation/);
   assert.ok((game.match(/_pendingAdoptedLevel = null; \/\/ §89 explicit/g) || []).length >= 2);
   const order = LEVEL_ORDER.map(l => l.run);

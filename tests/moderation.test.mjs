@@ -1169,3 +1169,79 @@ test('§89 future score flags, duplicate sanction at capacity, snapshot isolatio
   assert.throws(() => dup._applyAction({ action: 'mute', targetName: 'User0', minutes: 0, at: now }),
     e => e.code === 'MODERATION_CAPACITY', 'discarded duplicate must not report success');
 });
+
+test('§93 restored sanction normalisation fails closed; duplicate IDs first-wins; controls stripped', t => {
+  const now = Date.now();
+  const writeStore = (actions, backupActions) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'elah-mod93-'));
+    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+    const body = acts => JSON.stringify({ version: 1, reports: [], scoreFlags: {}, actions: acts });
+    fs.writeFileSync(path.join(dir, 'moderation.json'), body(actions));
+    if (backupActions) fs.writeFileSync(path.join(dir, 'moderation.json.bak'), body(backupActions));
+    return new ModerationStore(dir);
+  };
+  const good = { id: 'good', action: 'mute', targetName: 'Good', targetSessionHash: '', minutes: 60, note: '', actor: 'mod', at: now - 1000 };
+  // Malformed minutes must never become permanent (0): the store
+  // fails closed to the backup, whose sanction survives untouched.
+  for (const minutes of [-5, null, 'abc', undefined, NaN, 1.5, 525601]) {
+    const store = writeStore([{ ...good, id: 'bad', targetName: 'Bad', minutes }], [good]);
+    assert.equal(store.healthy, true, String(minutes));
+    assert.deepEqual(store.data.actions.map(a => a.id), ['good'], `minutes=${String(minutes)} must fail closed to backup`);
+  }
+  // Future-dated `at` cannot extend a timed sanction years out.
+  const future = writeStore([{ ...good, id: 'bad', at: now + 365 * 86400000 }], [good]);
+  assert.deepEqual(future.data.actions.map(a => a.id), ['good'], 'future at fails closed to backup');
+  // No backup: unhealthy, never a silently-permanent sanction.
+  const noBackup = writeStore([{ ...good, minutes: 'abc' }], null);
+  assert.equal(noBackup.healthy, false);
+  // Legitimate restore preserved: explicit permanent, max timed,
+  // legacy unmute minutes, duplicate IDs first-wins, controls stripped.
+  const legit = writeStore([
+    { ...good, id: 'perm', minutes: 0 },
+    { ...good, id: 'perm', targetName: 'Second', minutes: 60 },
+    { ...good, id: 'year', minutes: 525600 },
+    { ...good, id: 'un', action: 'unmute', minutes: 1440 },
+    { ...good, id: 'ctrl', targetName: 'Bo\u0007b', note: 'a\u0000b', actor: 'm\u001fd' },
+  ], null);
+  assert.equal(legit.healthy, true);
+  assert.deepEqual(legit.data.actions.map(a => a.id), ['perm', 'year', 'un', 'ctrl'], 'duplicate action ID first-wins');
+  assert.equal(legit.data.actions[0].expiresAt, null, 'explicit minutes 0 stays permanent');
+  assert.equal(legit.data.actions[1].expiresAt, legit.data.actions[1].at + 525600 * 60000);
+  assert.equal(legit.data.actions[2].minutes, 0, 'unmute stays a permanent cancellation');
+  const ctrl = legit.data.actions[3];
+  assert.ok(!/[\u0000-\u001f\u007f]/.test(ctrl.targetName + ctrl.note + ctrl.actor), 'control chars stripped from name/note/actor');
+});
+
+test('§93 trim pair sanction covered per-channel frees capacity', () => {
+  const now = Date.now(), H = 'a'.repeat(64);
+  const pair = { id: 'pair', action: 'mute', targetName: 'A', targetNameKey: 'a', targetSessionHash: H, minutes: 60, note: '', actor: 'mod', at: now - 3000, expiresAt: now + 3600000 };
+  const coverName = { ...pair, id: 'cover-name', targetSessionHash: '', minutes: 120, at: now - 2000, expiresAt: now + 7200000 };
+  const coverHash = { ...pair, id: 'cover-hash', targetName: '', targetNameKey: '', minutes: 120, at: now - 1000, expiresAt: now + 7200000 };
+  const unique = { ...pair, id: 'unique', targetName: 'Zed', targetNameKey: 'zed', targetSessionHash: '', minutes: 0, expiresAt: null };
+  assert.deepEqual(trimActions([pair, coverName, coverHash, unique], 3, now).map(a => a.id),
+    ['cover-name', 'cover-hash', 'unique'], 'pair redundant when each channel is covered at least as long');
+  // An intervening un-action on a channel breaks that channel's
+  // earlier cover: the pair after it reactivates the name channel.
+  const un = { ...pair, id: 'un', action: 'unmute', targetSessionHash: '', minutes: 0, at: now - 2500, expiresAt: null };
+  const kept = trimActions([coverName, coverHash, un, pair, unique], 4, now).map(a => a.id);
+  assert.ok(kept.includes('pair') && kept.includes('unique'), 'intervening unmute keeps the pair');
+  // Reproduced capacity refusal: at the 2000 cap an unmute and a new
+  // mute both succeed by trimming the redundant pair, state preserved.
+  for (const next of [
+    { action: 'unmute', targetName: 'A', minutes: 0, at: now },
+    { action: 'mute', targetName: 'Newcomer', minutes: 60, at: now },
+  ]) {
+    const store = new ModerationStore(fs.mkdtempSync(path.join(os.tmpdir(), 'elah-mod93-cap-')));
+    store.data.actions = [
+      ...Array.from({ length: MAX_ACTIONS - 3 }, (_, i) => ({
+        id: 'u' + i, action: 'mute', targetName: 'User' + i, targetNameKey: 'user' + i,
+        targetSessionHash: '', minutes: 0, note: '', actor: 'mod', at: now - 10000, expiresAt: null,
+      })),
+      pair, coverName, coverHash,
+    ];
+    const entry = store._applyAction(next);
+    assert.ok(store.data.actions.some(a => a.id === entry.id), `${next.action} accepted at capacity`);
+    assert.ok(!store.data.actions.some(a => a.id === 'pair'), 'redundant pair trimmed');
+    assert.ok(store.data.actions.some(a => a.id === 'cover-name') && store.data.actions.some(a => a.id === 'cover-hash'), 'covers kept');
+  }
+});

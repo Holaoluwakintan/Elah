@@ -860,7 +860,7 @@ test('§41 instruction i18n + hold/auto-lock + setup + text scale + one-hand+lar
   const css = fs.readFileSync(new URL('../style.css', import.meta.url), 'utf8');
   const groups = ['prompt.', 'toast.', 'liveops.', 'feats.', 'feat.', 'upgrade.'];
   for (const g of groups) assert.ok(Object.keys(STRINGS.en).some(k => k.startsWith(g)), g);
-  assert.equal(Object.keys(STRINGS.en).length, 797); // §92 +settings.eraseFailed honesty
+  assert.equal(Object.keys(STRINGS.en).length, 799); // §93 +save/settings read-failed boot notices
   assert.deepEqual(Object.keys(STRINGS.yo).sort(), Object.keys(STRINGS.en).sort());
   for (const k of ['settings.play','settings.controls','settings.graphicsSound','settings.setupBanner','settings.textScale','settings.holdAttack','settings.autoLock','settings.touchOneRightLarge','settings.touchOneLeftLarge','liveops.title','feats.title','upgrade.title','toast.lockOff','prompt.slingForeheadNow']) {
     assert.ok(STRINGS.en[k] && STRINGS.yo[k] && STRINGS.yo[k] !== STRINGS.en[k], k);
@@ -1218,4 +1218,35 @@ test('§84 long-panel title focus, summary export guard, beta share, covenant ta
   assert.match(game, /if\(_betaSharing\)return;/);
   assert.match(game, /entry\/panel double-tap must not tap through into a covenant pick/);
   assert.match(game, /panelTapThrough=e=>!!\(e&&e\.detail>0&&performance\.now\(\)-_panelOpenedAt<300\)/); /* §85 shared panel guard */
+});
+
+test('§93 focus occlusion, boot read-failure notices, level/defeat/delete focus', async () => {
+  const fs = await import('node:fs');
+  const game = fs.readFileSync(new URL('../js/game.js', import.meta.url), 'utf8');
+  const css = fs.readFileSync(new URL('../style.css', import.meta.url), 'utf8');
+  // Sticky DONE bar + PWA banner: snapport/margins clear both bars.
+  assert.match(css, /\.setbox\{scroll-padding-top:12px;scroll-padding-bottom:88px\}/);
+  assert.match(css, /\.setbox :is\(button,input,select,textarea,summary,a\[href\]\)\{scroll-margin-top:12px;scroll-margin-bottom:88px\}/);
+  assert.match(css, /body\.elah-banner-open #menu,body\.elah-banner-open #title\{scroll-padding-bottom:128px\}/);
+  assert.match(css, /body\.elah-banner-open #menu :is\(button,a\[href\]\)[^{]*\{scroll-margin-bottom:128px\}/);
+  // Boot save/settings read throws announce instead of silent defaults.
+  assert.ok((game.match(/SAVE_BOOT_NOTICE = true; SAVE_READ_FAILED = true/g) || []).length >= 2, 'both save read throws set the boot notice');
+  assert.match(game, /SETTINGS_READ_FAILED=true;SETTINGS_BOOT_NOTICE=true/);
+  assert.match(game, /settings\.saveReadFailedNotice/);
+  assert.match(game, /settings\.settingsReadFailedNotice/);
+  for (const k of ['settings.saveReadFailedNotice', 'settings.settingsReadFailedNotice']) {
+    assert.ok(STRINGS.en[k] && STRINGS.yo[k] && STRINGS.yo[k] !== STRINGS.en[k], k);
+  }
+  // Level select: entry focuses selected card, Back restores LEVELS.
+  assert.match(game, /btn-levels'\)\.onclick[\s\S]{0,220}#tsel \.lvc\.sel/);
+  assert.match(game, /btn-back'\)\.onclick[\s\S]{0,180}btn-levels/);
+  // Defeat/victory Back, Escape and pad B exit to the main menu;
+  // choice panels remain swallowed (no close mapping for them).
+  assert.match(game, /function goMainMenu\(fromWin = false\)/);
+  assert.ok((game.match(/goMainMenu\(top\.id === 'win'\)/g) || []).length >= 2, 'Escape and popstate wired');
+  assert.match(game, /goMainMenu\(root\.id === 'win'\)/, 'gamepad B wired');
+  assert.doesNotMatch(game, /'covenant-screen': '[^']+'/, 'choice panels stay swallowed');
+  // Preserved-save deletion focuses same-index DELETE, else summary.
+  assert.match(game, /deleteBtns\[deletedIndex\]/);
+  assert.doesNotMatch(game, /querySelector\('#save-recovery-list button'\)/, 'never first-entry RESTORE');
 });

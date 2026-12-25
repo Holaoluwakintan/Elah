@@ -159,9 +159,9 @@ function detectQuality() {
   } catch (e) { return 'med'; }
 }
 const _prefersReduced = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-let SETTINGS_BOOT_NOTICE=false; let SETTINGS_BOOT_UNPRESERVED=false; let SETTINGS_FUTURE=false; let SETTINGS_FUTURE_NOTICE=false; let _pendingAdoptedLevel=null; // §63 future settings read-only on write
+let SETTINGS_BOOT_NOTICE=false; let SETTINGS_BOOT_UNPRESERVED=false; let SETTINGS_READ_FAILED=false; let SETTINGS_FUTURE=false; let SETTINGS_FUTURE_NOTICE=false; let _pendingAdoptedLevel=null; // §63 future settings read-only on write
 function quarantineSettings(raw){try{if(!raw)return false;for(let i=1;i<=10;i++){const k='elah-settings-quarantine'+(i>1?'-'+i:'');const ex=localStorage.getItem(k);if(ex===raw)return true;if(!ex){localStorage.setItem(k,raw);return true;}}}catch(e){}return false;}
-const _settingsBoot=(()=>{let raw=null;try{raw=localStorage.getItem(SET_KEY);}catch(e){}const c=classifySettingsRaw(raw);if(c.kind==='corrupt'){SETTINGS_BOOT_UNPRESERVED=!quarantineSettings(raw);SETTINGS_BOOT_NOTICE=true;return {};}if(c.kind==='future'){SETTINGS_FUTURE=true;SETTINGS_FUTURE_NOTICE=true;}return c.data||{};})();
+const _settingsBoot=(()=>{let raw=null;try{raw=localStorage.getItem(SET_KEY);}catch(e){SETTINGS_READ_FAILED=true;SETTINGS_BOOT_NOTICE=true;return {};} /* §93 a throwing read is not "no settings": defaults must be announced, never silent */const c=classifySettingsRaw(raw);if(c.kind==='corrupt'){SETTINGS_BOOT_UNPRESERVED=!quarantineSettings(raw);SETTINGS_BOOT_NOTICE=true;return {};}if(c.kind==='future'){SETTINGS_FUTURE=true;SETTINGS_FUTURE_NOTICE=true;}return c.data||{};})();
 const SETTINGS = normalizeSettings(_settingsBoot,
   { shake: !_prefersReduced, reducedMotion: _prefersReduced });
 function applyAccessibilitySettings(){if(!document.body)return;document.body.classList.toggle('subs-off',!SETTINGS.subs);document.body.classList.toggle('subs-large',SETTINGS.subtitleSize==='large');document.body.classList.toggle('subs-xlarge',SETTINGS.subtitleSize==='xlarge');document.body.classList.toggle('high-contrast',!!SETTINGS.highContrast);document.body.classList.toggle('reduced-motion',SETTINGS.reducedMotion);document.body.classList.toggle('flash-reduction',!!SETTINGS.flashReduction);document.documentElement.style.setProperty('--hud-scale',String(SETTINGS.hudScale||1));document.documentElement.style.setProperty('--text-scale',String(SETTINGS.textScale||1));document.querySelectorAll('[data-build-version]').forEach(el=>el.textContent='ELAH WARRIOR v'+BUILD_VERSION);}
@@ -174,7 +174,7 @@ function applyReducedMotion() {
 }
 const _storageWarned=new Set();let _storageBroken=false;function storageFailed(kind,err){_storageBroken=true;if(_storageWarned.has(kind))return;_storageWarned.add(kind);captureLocalError(kind,err);if(kind==='settings-storage'&&[..._storageWarned].some(k=>k.startsWith('save-')))return; /* §81 boot settings failure must not suppress the later save warning */ if(typeof syncSettingsBanner==='function')try{syncSettingsBanner()}catch(e){} const msg=()=>{try{const v=i18n(SETTINGS.lang||'en','storage.failed');return v==='storage.failed'?'This browser could not save progress. Export your save from Settings before closing.':v}catch(e){return 'This browser could not save progress. Export your save from Settings before closing.'}};toastText(msg(),6000);}
 function saveSettings() { if (SETTINGS_FUTURE || (typeof SETTINGS._v==='number' && SETTINGS._v>1)) return false; try { localStorage.setItem(SET_KEY, JSON.stringify(SETTINGS)); _storageWarned.delete('settings-storage'); if(![..._storageWarned].some(k=>k.startsWith('save-')))_storageBroken=false; return true; } catch (e) { storageFailed('settings-storage',e); return false; } }
-if (!SETTINGS.auto) { SETTINGS.auto = detectQuality(); if(!SETTINGS_BOOT_UNPRESERVED)saveSettings(); } // never overwrite an unpreserved corrupt blob just to persist auto quality (§62)
+if (!SETTINGS.auto) { SETTINGS.auto = detectQuality(); if(!SETTINGS_BOOT_UNPRESERVED&&!SETTINGS_READ_FAILED)saveSettings(); } // never overwrite an unpreserved corrupt blob just to persist auto quality (§62/§93 unread settings likewise)
 const QQ = Q.get('q');
 let QUALITY = ['low', 'med', 'high'].includes(QQ) ? QQ : SETTINGS.q !== 'auto' ? SETTINGS.q : SETTINGS.auto;
 const LOWQ = QUALITY === 'low';
@@ -184,6 +184,7 @@ const HD = +(Q.get('hd') || 0);
 
 let SAVE_READ_ONLY = false;
 let SAVE_BOOT_NOTICE = false; // corrupt/future preserved this boot: tell the player once at menu
+let SAVE_READ_FAILED = false; // §93 getItem threw: fresh start shown read-only, announced at menu
 let SAVE_V1_BLOCKED = false; // corrupt/future v1 held this boot: a cross-tab v1 change re-evaluates by reload
 function preservedMeta() { try { const m = JSON.parse(localStorage.getItem(SAVE_PRESERVED_META_KEY) || '{}'); return m && typeof m === 'object' && !Array.isArray(m) ? m : {}; } catch (e) { return {}; } }
 // force: the slot's contents were just replaced (the reused backup slot),
@@ -218,7 +219,7 @@ function quarantineSave(raw) {
 }
 function loadSave() {
   let raw = null;
-  try { raw = localStorage.getItem(SAVE_KEY); } catch (e) { SAVE_READ_ONLY = true; return normalizeSave({}); }
+  try { raw = localStorage.getItem(SAVE_KEY); } catch (e) { SAVE_READ_ONLY = true; SAVE_BOOT_NOTICE = true; SAVE_READ_FAILED = true; return normalizeSave({}); }
   const classified = classifySaveRaw(raw);
   if (classified.kind === 'v2') return normalizeSave(classified.data);
   if (classified.kind === 'future') {
@@ -242,7 +243,7 @@ function loadSave() {
   // same protection as one in the v2 slot — quarantine it verbatim and
   // never delete or rewrite it as an empty migration.
   let rawV1 = null;
-  try { rawV1 = localStorage.getItem(SAVE_KEY_V1); } catch (e) { SAVE_READ_ONLY = true; SAVE_V1_BLOCKED = true; return normalizeSave({}); }
+  try { rawV1 = localStorage.getItem(SAVE_KEY_V1); } catch (e) { SAVE_READ_ONLY = true; SAVE_V1_BLOCKED = true; SAVE_BOOT_NOTICE = true; SAVE_READ_FAILED = true; return normalizeSave({}); }
   if (rawV1 != null && rawV1 !== '') {
     const summary = summarizePreservedSave(rawV1, LEVEL_ORDER.map(l => l.run));
     if (summary.kind === 'future') {
@@ -591,6 +592,7 @@ async function deletePreserved(entry) {
     textParams: { summary }, okKey: 'settings.deleteCopy', okFallback: 'DELETE' }))) return;
   let nowRaw = null; try { nowRaw = localStorage.getItem(entry.key); } catch (e) {}
   if (nowRaw !== raw) { _recoverySig = ''; renderRecovery(); toastText(tx('settings.restoreFailed', 'Restore failed — your current progress was kept unchanged.'), 5000); return; }
+  const deletedIndex = preservedCopies().findIndex(e => e.key === entry.key); // §93 focus target is the entry that shifts into this slot
   try { // §77 meta first: a quota failure aborts with copy+date intact instead of leaving a stale date for a future copy in this slot
     const m = preservedMeta(); delete m[entry.key]; localStorage.setItem(SAVE_PRESERVED_META_KEY, JSON.stringify(m));
     localStorage.removeItem(entry.key);
@@ -599,10 +601,11 @@ async function deletePreserved(entry) {
   _recoverySig = ''; renderRecovery();
   toastText(gone ? tx('settings.deletedCopy', 'Preserved copy deleted.') : tx('settings.restoreFailed', 'Restore failed — your current progress was kept unchanged.'), gone ? 3000 : 5000);
   const summaryEl = document.getElementById('save-recovery-summary');
-  const next = document.querySelector('#save-recovery-list button') ||
+  const deleteBtns = document.querySelectorAll('#save-recovery-list [data-rec-action="delete"]');
+  const next = (deletedIndex >= 0 ? deleteBtns[deletedIndex] : null) || // §93 same-index DELETE, never first entry RESTORE
     (summaryEl && summaryEl.getClientRects().length > 0 ? summaryEl : null) ||
     document.querySelector('#settings button:not([disabled])');
-  if (next && document.getElementById('settings')?.classList.contains('show')) next.focus({ preventScroll: true });
+  if (next && document.getElementById('settings')?.classList.contains('show')) focusVisible(next);
 }
 function importSave() {
   const inp = Object.assign(document.createElement('input'), { type: 'file', accept: '.txt' });
@@ -3546,6 +3549,7 @@ function pollGamepad(dt = 1 / 60) {
       if (!_graphicsLost && G.skipStory && !portraitCoverMq.matches) { G.skipStory(); return; } // §79 portrait-covered story cannot be skipped unseen
       const banner = document.activeElement?.closest?.('.pwa-banner:not(.hidden)');
       if (banner && items.includes(document.activeElement)) { banner.querySelector('[id$="-dismiss-btn"]')?.click(); return; } // §73 B dismisses the banner, not the screen behind it
+      if (root.id === 'lose' || root.id === 'win') { goMainMenu(root.id === 'win'); return; } // §93 pad B exits defeat/victory to menu
       const back = { settings: (typeof settingsSetup !== 'undefined' && settingsSetup) ? null : 'set-done', 'feats-modal': 'feats-close', 'liveops-modal': 'lo-close', paused: 'btn-resume', title: 'btn-back', 'confirm-dialog': 'confirm-cancel', card: null, 'lb-modal': 'lb-close', 'mp-modal': 'mp-btn-close' }[root.id];
       if (back && $(back)) $(back).click();
     }
@@ -3853,12 +3857,12 @@ async function maybeFlashWarning(){
     const reduce=await confirmDialog({titleKey:'a11y.flashWarningTitle',titleFallback:'Flashing lights warning',textKey:'a11y.flashWarning',textFallback:'ELAH contains bright flashes and fast-moving light that may affect people who are sensitive to flashing light. You can turn on Reduce Flashes now, or change it later in Settings.',okKey:'a11y.flashReduction',okFallback:'Reduce Flashes',cancelKey:'menu.continue',cancelFallback:'CONTINUE',initialFocus:'ok'});
     SETTINGS.flashWarningSeen=true;
     if(reduce){SETTINGS.flashReduction=true;applyAccessibilitySettings();}
-    if(!SETTINGS_BOOT_UNPRESERVED)saveSettings(); // §89 warning must not destroy the only unreadable settings copy before its notice
+    if(!SETTINGS_BOOT_UNPRESERVED&&!SETTINGS_READ_FAILED)saveSettings(); // §89 warning must not destroy the only unreadable settings copy before its notice (§93 unread likewise)
   }
   // First-run setup reuses Settings (language/difficulty/text/controls);
   // DONE marks it complete. Existing users default setupDone=true.
   if(!SETTINGS.setupDone && !SETTINGS_FUTURE && typeof openSettings==='function') openSettings('menu',true); // future setup completion cannot persist (§64)
-  if(SETTINGS_FUTURE_NOTICE){SETTINGS_FUTURE_NOTICE=false;const msg=tx('settings.settingsFutureNotice','These settings came from a newer version of ELAH. Changes here apply only until you close the game and will not be saved.');toastText(msg,7000);announceSrText(msg,true);} if(SETTINGS_BOOT_NOTICE){SETTINGS_BOOT_NOTICE=false;const msg=SETTINGS_BOOT_UNPRESERVED?tx('settings.settingsUnpreservedNotice','Your saved settings could not be read and a copy could not be preserved, so safe defaults are in use. The unreadable copy remains until you change Settings.'):tx('settings.settingsPreservedNotice','Your saved settings could not be read, so a copy was preserved and safe defaults are in use. Check Settings before playing.');toastText(msg,7000);announceSrText(msg,true);} if(SAVE_BOOT_NOTICE){SAVE_BOOT_NOTICE=false;const msg=tx('settings.recoveryNotice','A preserved save copy needs attention — open Settings, then Recover Preserved Saves.');toastText(msg,7000);announceSrText(msg,true);}
+  if(SETTINGS_FUTURE_NOTICE){SETTINGS_FUTURE_NOTICE=false;const msg=tx('settings.settingsFutureNotice','These settings came from a newer version of ELAH. Changes here apply only until you close the game and will not be saved.');toastText(msg,7000);announceSrText(msg,true);} if(SETTINGS_BOOT_NOTICE){SETTINGS_BOOT_NOTICE=false;const msg=SETTINGS_READ_FAILED?tx('settings.settingsReadFailedNotice','Your saved settings could not be read on this device, so safe defaults are in use. Check Settings before playing.'):SETTINGS_BOOT_UNPRESERVED?tx('settings.settingsUnpreservedNotice','Your saved settings could not be read and a copy could not be preserved, so safe defaults are in use. The unreadable copy remains until you change Settings.'):tx('settings.settingsPreservedNotice','Your saved settings could not be read, so a copy was preserved and safe defaults are in use. Check Settings before playing.');toastText(msg,7000);announceSrText(msg,true);} if(SAVE_BOOT_NOTICE){SAVE_BOOT_NOTICE=false;const msg=SAVE_READ_FAILED?tx('settings.saveReadFailedNotice','Your saved progress could not be read on this device, so a fresh start is shown and new progress cannot be saved here. Do not erase anything; try reloading, or import a save exported from another device.'):tx('settings.recoveryNotice','A preserved save copy needs attention — open Settings, then Recover Preserved Saves.');toastText(msg,7000);announceSrText(msg,true);}
 }
 document.addEventListener('keydown', (e) => {
   const top = topDialogEl();
@@ -3876,6 +3880,7 @@ document.addEventListener('keydown', (e) => {
     // close action, otherwise swallow it — never stack pause over a
     // blessing/covenant/card choice, never close two layers at once.
     e.preventDefault(); e.stopPropagation();
+    if (top.id === 'lose' || top.id === 'win') { goMainMenu(top.id === 'win'); return; } // §93 defeat/victory Escape exits to menu; choice panels below stay swallowed
     const close = { settings: (typeof settingsSetup !== 'undefined' && settingsSetup) ? null : 'set-done', 'feats-modal': 'feats-close', 'liveops-modal': 'lo-close', paused: 'btn-resume', 'lb-modal': 'lb-close', 'mp-modal': 'mp-btn-close', 'confirm-dialog': 'confirm-cancel' }[top.id];
     if (close && $(close)) $(close).click();
   }
@@ -7081,6 +7086,18 @@ function goTitle() {
   hideRunDialogs(); $('hud').classList.add('hidden'); $('touch').classList.add('hidden');
   G.cine = null; document.body.classList.remove('cine'); G.phase = 'title'; clearBiomeOverlay(); resetRun(true); if(_titleAdopted){makeHero();setLevelUI();_titleAdopted=false;} MOSES.obj.visible = true; P.obj.visible = true; renderTitle(); show('title');
 }
+// §93 defeat/victory Back, Escape and gamepad B return to the main menu
+// instead of dead-ending on RISE AGAIN / the win card. Defeat abandons
+// the run economy exactly like Return to Adullam (death rollback, no
+// spoil farming); victory already banked, so it must not roll back.
+function goMainMenu(fromWin = false) {
+  if (!fromWin) abandonEconomy();
+  bumpFlow(); hideRunDialogs(); $('hud').classList.add('hidden'); $('touch').classList.add('hidden');
+  G.cine = null; document.body.classList.remove('cine'); G.phase = 'title'; clearBiomeOverlay(); resetRun(true);
+  if (MOSES) MOSES.obj.visible = true; if (P) P.obj.visible = true;
+  renderMenu(); show('menu');
+  const play = $('btn-play'); if (play) focusVisible(play);
+}
 // Pause-aware, flow-scoped story timers. sleep/until/after do not advance while
 // paused (or while the tab is hidden, except for the QA bot), and a flow bump
 // (start/retry/next/menu/level switch) cancels them: a stale callback from the
@@ -8785,6 +8802,7 @@ if (backSentinelEnabled()) {
     if (!inGame) { const t=$('title'); if (t && t.classList.contains('show')) { armBackSentinel(); $('btn-back')?.click(); } return; } // §67 level-select Back returns to menu; main menu exits
     armBackSentinel();
     if (top) {
+      if (top.id === 'lose' || top.id === 'win') { goMainMenu(top.id === 'win'); return; } // §93 Back exits defeat/victory to menu, not a dead end
       const close = { settings: (typeof settingsSetup !== 'undefined' && settingsSetup) ? null : 'set-done', 'feats-modal': 'feats-close', 'liveops-modal': 'lo-close', paused: 'btn-resume', 'lb-modal': 'lb-close', 'mp-modal': 'mp-btn-close', 'confirm-dialog': 'confirm-cancel' }[top.id];
       if (close && $(close)) { $(close).click(); return; }
       if (top.id !== 'paused') return; // choice panels: swallow Back, never stack pause
@@ -9015,8 +9033,8 @@ function renderMenu() {
   const o = ORD(LEVEL); $('mcont').innerHTML = o ? tx('menu.continueLevel',`Continue · Level ${NUM(LEVEL)} · ${o.name}`,{level:NUM(LEVEL),name:o.name}).replace(/(Level|Ìpele) (\d+)/,'<b>$1 $2</b>') : '';
 }
 $('btn-play').onclick = () => { audioInit(); show('menu', false); $('btn-start').click(); };
-$('btn-levels').onclick = () => { audioInit(); show('menu', false); show('title'); renderTitle(); };
-$('btn-back').onclick = () => { show('title', false); renderMenu(); show('menu'); };
+$('btn-levels').onclick = () => { audioInit(); show('menu', false); show('title'); renderTitle(); const sel=document.querySelector('#tsel .lvc.sel')||$('btn-start'); if(sel)focusVisible(sel); }; // §93 entry focus lands on the selected card, not hidden LEVELS
+$('btn-back').onclick = () => { show('title', false); renderMenu(); show('menu'); const lv=$('btn-levels'); if(lv)focusVisible(lv); }; // §93 Back restores LEVELS, not PLAY
 let setFrom = 'menu'; let settingsSetup = false;
 function syncSettingsBanner(){const banner=$('setup-banner');if(!banner)return;const setBanner=t=>{banner.hidden=false;if(banner.textContent!==t)banner.textContent=t;};if(typeof _storageBroken!=='undefined'&&_storageBroken){setBanner(tx('storage.failed','This browser could not save progress. Export your save from Settings before closing.'));}else if(SETTINGS_FUTURE){setBanner(tx('settings.settingsFutureNotice','These settings came from a newer version of ELAH. Changes here apply only until you close the game and will not be saved.'));}else if(settingsSetup){setBanner(tx('settings.setupBanner','Welcome — choose language, difficulty, text size and controls. You can change everything later in Settings.'));}else banner.hidden=true;} // §65 one banner truth across language/cross-tab/open
 const Q_NAME = { low: 'Low', med: 'Medium', high: 'High' };

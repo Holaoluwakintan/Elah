@@ -387,3 +387,45 @@ test('§88 range-miss background fetch deduped; runtime hit fetches nothing; rep
   assert.ok(repair.indexOf('navigator.onLine === false') < repair.indexOf('caches.delete'), 'offline guard before cache deletion');
   assert.ok(repair.indexOf('reg.unregister()') < repair.indexOf('caches.delete'), 'online repair unregisters before deleting caches');
 });
+
+test('§93 install copies runtime entries only when hash matches new manifest', async () => {
+  const { webcrypto, createHash } = await import('node:crypto');
+  const sha = s => createHash('sha256').update(s).digest('hex');
+  const run = async manifestFetch => {
+    const handlers = {}; const puts = [];
+    const oldEntries = new Map([
+      ['https://elah.test/audio/music_menu.mp3', 'same-music'],
+      ['https://elah.test/audio/music_l1.mp3', 'old-music'],
+      ['https://elah.test/audio/gone.mp3', 'gone'],
+    ]);
+    const newCache = { addAll: async () => {}, add: async () => {}, keys: async () => [],
+      match: async () => null, put: async req => { puts.push(req.url); } };
+    const oldCache = { keys: async () => [...oldEntries.keys()].map(url => ({ url })),
+      match: async req => new Response(oldEntries.get(req.url)) };
+    const currentCache = fs.readFileSync(new URL('../sw.js', import.meta.url), 'utf8')
+      .match(/const CACHE_BASE = '([^']+)'/)[1] + '-s00002f';
+    const self = { addEventListener: (n, f) => handlers[n] = f, skipWaiting: async () => {},
+      clients: { claim: async () => {} }, location: { origin: 'https://elah.test' },
+      registration: { scope: 'https://elah.test/' }, crypto: webcrypto };
+    const caches = { open: async name => name === 'elah-old-2.0.0-s00002f' ? oldCache : newCache,
+      keys: async () => [currentCache, 'elah-old-2.0.0-s00002f'], delete: async () => true, match: async () => null };
+    vm.runInNewContext(fs.readFileSync(new URL('../sw.js', import.meta.url), 'utf8'),
+      { self, caches, URL, Response, Headers, Uint8Array,
+        Request: class { constructor(url, opts) { this.url = url; this.cache = opts && opts.cache; } },
+        fetch: manifestFetch });
+    let p; handlers.install({ waitUntil: x => p = x }); await p;
+    return puts;
+  };
+  const manifest = { files: [
+    { path: 'audio/music_menu.mp3', bytes: 10, sha256: sha('same-music') },
+    { path: 'audio/music_l1.mp3', bytes: 9, sha256: sha('new-music') },
+  ] };
+  const puts = await run(async req => {
+    assert.match(String(req.url || req), /build-manifest\.json/);
+    return new Response(JSON.stringify(manifest), { status: 200 });
+  });
+  assert.deepEqual(puts, ['https://elah.test/audio/music_menu.mp3'],
+    'unchanged music copied offline; changed and removed entries left behind');
+  const noManifest = await run(async () => { throw new Error('offline'); });
+  assert.deepEqual(noManifest, [], 'no manifest means no unverified copy');
+});

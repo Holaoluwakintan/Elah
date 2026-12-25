@@ -2846,17 +2846,34 @@ code, not a public-online launch.
   precache parsing close crafted quadratic inputs. Dictionary
   797 keys (Yorùbá draft, native review pending). Ceilings
   measured +100 bytes, code only.
+- §93 audit (2026-12-25, delight chose to keep audits going):
+  focused Settings controls clear the sticky DONE bar and menu/title
+  controls clear the PWA banner (scroll padding/margins; headless
+  844x390, 0 of 49 Settings tab stops overlapped); boot save/settings
+  read failures announce instead of silent fresh defaults (2 i18n
+  keys, 799 total, Yorùbá draft); level-select entry focuses the
+  selected card and Back restores LEVELS; defeat/victory Back,
+  Escape and gamepad B return to the main menu (defeat keeps the
+  death economy rollback, victory does not roll back; choice panels
+  still swallowed); preserved-save deletion focuses the same-index
+  DELETE, else the summary. Moderation: restored sanctions validate
+  minutes integer 0-525600 and bound `at` to small clock skew,
+  failing closed to the backup instead of silently permanent,
+  duplicate action IDs first-wins, control chars stripped from
+  note/actor/targetName; trim drops a name+hash pair sanction when
+  each channel is independently covered at least as long with no
+  intervening un-action, so unmute/new mute at the 2000 cap are no
+  longer refused unnecessarily (_trimPreservesState backstop kept).
+  PWA: install copies old runtime entries only when their SHA-256
+  matches the new build-manifest.json, so changed music/assets at
+  the same URL are fetched fresh while unchanged music keeps its
+  offline copy. Ceilings measured +100 bytes, code only.
 - Deferred (named): previous deferred list unchanged, plus native
   save-export manual-copy fallback, remaining Android audit false
-  passes outside stripped checks, level-select entry/Back focus,
-  focused-control occlusion under PWA banner/sticky Settings bar,
-  Android/PWA Back dead ends, boot save-read-failure notice,
-  preserved-save deletion focus, import transaction cross-tab
-  overwrite, Android keep-screen-on scope, moderation sanction
-  trim capacity refusal, server precache parity remainder,
-  restored sanction normalisation, and whether every endless
-  variant should credit mastery.laststand. Still delight/human
-  gates unchanged. Online hidden/disabled; nothing merged,
-  deployed, signed, submitted, spent on, contacted about or
-  enabled publicly. Evidence bot/headless/synthetic only; not
-  premium, 10/10 or launch-ready.
+  passes outside stripped checks, import transaction cross-tab
+  overwrite, Android keep-screen-on scope, server precache parity
+  remainder, and whether every endless variant should credit
+  mastery.laststand. Still delight/human gates unchanged. Online
+  hidden/disabled; nothing merged, deployed, signed, submitted,
+  spent on, contacted about or enabled publicly. Evidence
+  bot/headless/synthetic only; not premium, 10/10 or launch-ready.
