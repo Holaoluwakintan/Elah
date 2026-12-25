@@ -558,15 +558,43 @@ test('§56 non-Latin sanction identity, split-chunk profanity, trim resurrection
 });
 
 
-test('§57 temporary unblock expiry and limiter cap eviction', t => {
+test('§57 limiter cap eviction; unblock permanence superseded by §59', t => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'elah-mod57-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const store = new ModerationStore(dir);
   store.addAction({ action: 'block', targetName: 'Alice', minutes: 0, at: 1000 });
   store.addAction({ action: 'unblock', targetName: 'Alice', minutes: 1, at: 2000 });
   assert.equal(store.isBlocked({ name: 'Alice' }, 3000), false);
-  assert.equal(store.isBlocked({ name: 'Alice' }, 2000 + 61000), true);
+  assert.equal(store.isBlocked({ name: 'Alice' }, 2000 + 61000), false, '§59: timed unblock no longer reactivates the sanction');
   const limiter = new RateLimiter({ now: () => 1000, maxKeys: 10 });
   for (let i = 0; i < 10; i++) limiter.hit('k' + i, 1, 60000);
   assert.equal(limiter.hit('new-legit', 1, 60000).ok, true);
+});
+
+test('§59 unmute/unblock permanent; hide/flag replay survives score eviction', t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'elah-mod59-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const moderation = new ModerationStore(dir);
+  const store = new LeaderboardStore(dir);
+  const t0 = Date.now();
+  moderation.addAction({ action: 'block', targetName: 'Bob', at: t0 });
+  const unblock = executeAdminAction({ moderation, store, action: 'unblock', targetName: 'Bob', minutes: 1440, at: t0, idempotencyKey: 'unblock-bob-59' });
+  assert.equal(unblock.body.action.minutes, 0);
+  assert.equal(unblock.body.action.expiresAt, null);
+  assert.equal(moderation.isBlocked({ name: 'Bob' }, t0 + 25 * 3600e3), false);
+  // A stored legacy timed un-action also stays permanent.
+  moderation.addAction({ action: 'mute', targetName: 'Carol', at: t0 });
+  moderation.data.actions.push({ id: 'legacy-unmute', action: 'unmute', targetName: 'Carol', targetNameKey: identityNameKey('Carol'), targetSessionHash: '', minutes: 1, note: '', actor: 'test', at: t0, expiresAt: t0 + 60000 });
+  assert.equal(moderation.isMuted({ name: 'Carol' }, t0 + 25 * 3600e3), false);
+
+  store.addScore({ id: 'score-59', name: 'Bob', hero: 'david', level: 1, kills: 10, time: 60, verified: true, date: '2026-12-25' });
+  const hide = { moderation, store, action: 'hide_score', scoreId: 'score-59', at: t0 + 1000, idempotencyKey: 'hide-score-59' };
+  const flag = { moderation, store, action: 'flag_score', scoreId: 'score-59', at: t0 + 2000, idempotencyKey: 'flag-score-59' };
+  assert.equal(executeAdminAction(hide).status, 200);
+  assert.equal(executeAdminAction(flag).status, 200);
+  store.data.scores = store.data.scores.filter(s => s.id !== 'score-59'); // retention eviction
+  assert.equal(store.getScore('score-59'), null);
+  assert.equal(executeAdminAction({ ...hide, at: t0 + 3000 }).replayed, true);
+  assert.equal(executeAdminAction({ ...flag, at: t0 + 4000 }).replayed, true);
+  assert.throws(() => executeAdminAction({ moderation, store, action: 'hide_score', scoreId: 'score-59', at: t0 + 5000, idempotencyKey: 'hide-new-59x' }), e => e.status === 404);
 });

@@ -42,6 +42,7 @@ const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const RUN_TTL_MS = 2 * 60 * 60 * 1000;
 const MAX_BODY_BYTES = 8192;
 const MAX_WS_MESSAGE_BYTES = 16384;
+const MAX_WS_FRAGMENTS = 64; // empty continuations never reach the byte cap (§59)
 const MAX_ROOMS = 100;
 const MAX_WS_CLIENTS = 200;
 const MAX_WS_PER_IP = 8;
@@ -229,7 +230,8 @@ function createElahServer(options = {}) {
   function verifyPublicBundle() {
     try {
       const manifestPath = path.join(staticRoot, 'build-manifest.json');
-      if (fs.lstatSync(manifestPath).size > 1024 * 1024) return null; // bounded manifest
+      const manifestStat = fs.lstatSync(manifestPath);
+      if (manifestStat.isSymbolicLink() || !manifestStat.isFile() || manifestStat.size > 1024 * 1024) return null; // bounded regular manifest; a FIFO/symlink must fail closed, never hang startup (§59)
       const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
       if (manifest.qaStripped !== true || manifest.realismIncluded === true) return null;
       if (!Array.isArray(manifest.files) || !manifest.files.length || manifest.files.length > 2000) return null;
@@ -1989,6 +1991,7 @@ function createElahServer(options = {}) {
           fragmentBytes = payload.length;
         } else if (opcode === 0) {
           if (!fragments.length) return closeWS(client, 1002);
+          if (fragments.length >= MAX_WS_FRAGMENTS) return closeWS(client, 1009);
           fragments.push(payload);
           fragmentBytes += payload.length;
           if (fragmentBytes > MAX_WS_MESSAGE_BYTES) return closeWS(client, 1009);

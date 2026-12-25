@@ -277,3 +277,19 @@ test('§58 SW scope encoding is injective and activation is exact-scope', async 
   assert.match(pwa, /updateInitiated/);
   assert.equal((pwa.match(/addEventListener\('controllerchange'/g) || []).length, 1, 'one global controllerchange handler');
 });
+
+test('§59 activation cleans own-scope caches from any version', async () => {
+  const handlers = {}; const deleted = [];
+  const cache = { addAll: async () => {}, add: async () => {}, keys: async () => [], match: async () => null, put: async () => {} };
+  const self = { addEventListener: (n, f) => handlers[n] = f, skipWaiting: async () => {}, clients: { claim: async () => {} }, location: { origin: 'https://elah.test' }, registration: { scope: 'https://elah.test/' } };
+  const caches = {
+    open: async () => cache,
+    keys: async () => ['elah-oldhash-1.9.0-s00002f', 'elah-older-2.1.0-beta-s00002f', 'elah-oldhash-1.9.0-s00002f00000065', 'other-app-cache'],
+    delete: async k => { deleted.push(k); return true; },
+    match: async () => null,
+  };
+  vm.runInNewContext(fs.readFileSync(new URL('../sw.js', import.meta.url), 'utf8'),
+    { self, caches, URL, Response, Headers, Request: class { constructor(url, opts) { this.url = url; this.cache = opts && opts.cache; } }, fetch: async () => new Response('net') });
+  let p; handlers.activate({ waitUntil: x => p = x }); await p;
+  assert.deepEqual(deleted.sort(), ['elah-older-2.1.0-beta-s00002f', 'elah-oldhash-1.9.0-s00002f']);
+});

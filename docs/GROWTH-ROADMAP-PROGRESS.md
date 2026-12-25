@@ -1640,3 +1640,41 @@ code, not a public-online launch.
   refs, P0-6, Android/signing/store, Yorùbá native review, human/
   device/SR/balance, history, online launch. Online hidden/disabled;
   nothing merged, deployed, signed, submitted, spent or contacted.
+
+### §59 — audit batch: panel softlock, dummy/ship/heat, save/input, WS/moderation (2026-12-25)
+- Gameplay/environment: hideRunDialogs tears down blessing, covenant,
+  relic, horde-over, lose, win, upgrade, card and paused panels on
+  goTitle/enterAdullam/startLevel/startEndlessHorde, closing the
+  forced-pause-over-choice-panel softlock. Training dummy gained play(),
+  posture-break guard and poise/state reset. Chapter 32 boss-pattern
+  spawns clamp to x -9.5..9.5 inside the rails. Furnace heat uses
+  environment damage: no dodge i-frames, perfect-parry rewards or
+  Shield reduction.
+- Beta/accessibility/i18n/save/PWA: diagnostics add `ui:` visible-screen
+  stack; triage parses/surfaces it and bounds total CLI input to 10 MiB
+  while reading. Android Back sentinel re-arms on run entry after menu
+  Back consumed it. Main Export preserves future/read-only save data
+  verbatim (version + unknown fields); Reset Progress writes erase
+  epoch before deleting, verifies removals and announces failure.
+  Touch combat/lock buttons accept detail-0 synthetic clicks only.
+  Unavailable upgrade cards get aria-disabled, full aria-label with
+  cost currency/reason, toast + assertive announcement. Six keys added
+  (748 total; Yorùbá DRAFT, native review pending). SW activation
+  cleans own-scope caches regardless of version.
+- Security/builders (online hidden/disabled): WebSocket fragments cap
+  at 64 (empty-continuation flood closed 1009); server manifest must be
+  regular non-symlink <=1 MiB before reading (FIFO cannot hang startup);
+  builder --check caps manifest at 1 MiB. Unmute/unblock forced
+  permanent, including legacy timed records, so sanctions cannot
+  reactivate. Admin hide/restore/flag/unflag peek idempotent replay
+  before score existence, so replay after retention eviction returns
+  the stored result. Asset audit shares bundle_exclusions and counts
+  character-compare.html as dev root.
+- Deferred (named, not hidden): Adullam Defence arena-size override
+  (balance/design), cross-tab hero/loadout rebuild, corrupt-settings
+  quarantine, active-gamepad selection, PWA banner queue/polling,
+  import-confirmation summary, moderation action indexing/trim.
+- Still delight/human: hosting/multi-instance, character commission/
+  refs, P0-6, Android/signing/store, Yorùbá native review, human/
+  device/SR/balance, history, online launch. Online hidden/disabled;
+  nothing merged, deployed, signed, submitted, spent or contacted.

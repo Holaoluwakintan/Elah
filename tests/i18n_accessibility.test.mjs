@@ -854,7 +854,7 @@ test('§41 instruction i18n + hold/auto-lock + setup + text scale + one-hand+lar
   const css = fs.readFileSync(new URL('../style.css', import.meta.url), 'utf8');
   const groups = ['prompt.', 'toast.', 'liveops.', 'feats.', 'feat.', 'upgrade.'];
   for (const g of groups) assert.ok(Object.keys(STRINGS.en).some(k => k.startsWith(g)), g);
-  assert.equal(Object.keys(STRINGS.en).length, 742); // 730 at §50 + 11 §51 HUD/settings keys
+  assert.equal(Object.keys(STRINGS.en).length, 748); // 742 before §59 + 6 reset/upgrade keys
   assert.deepEqual(Object.keys(STRINGS.yo).sort(), Object.keys(STRINGS.en).sort());
   for (const k of ['settings.play','settings.controls','settings.graphicsSound','settings.setupBanner','settings.textScale','settings.holdAttack','settings.autoLock','settings.touchOneRightLarge','settings.touchOneLeftLarge','liveops.title','feats.title','upgrade.title','toast.lockOff','prompt.slingForeheadNow']) {
     assert.ok(STRINGS.en[k] && STRINGS.yo[k] && STRINGS.yo[k] !== STRINGS.en[k], k);

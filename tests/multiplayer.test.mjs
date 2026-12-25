@@ -849,3 +849,24 @@ test('§53 blocked silent ready player cannot be started into a match', async t 
   assert.equal(b.closed, true, 'blocked silent player socket closed');
   assert.ok(!room || room.state !== 'playing' || room.players.size === 1, 'no match with blocked player');
 });
+
+test('§59 empty WebSocket continuation flood is capped by fragment count', async t => {
+  const ctx = await startApp(t, CFG, { t: Date.now() });
+  const cookie = await guestCookie(ctx);
+  const a = await wsConnect(ctx, { cookie });
+  t.after(() => a.destroy());
+  const frame = (firstByte) => {
+    const mask = Buffer.from([1, 2, 3, 4]);
+    return Buffer.concat([Buffer.from([firstByte, 0x80]), mask]); // masked empty payload
+  };
+  // One non-final text frame, then paced empty continuations: bytes stay
+  // at zero, so only the fragment-count cap can stop this.
+  a.socket.write(frame(0x01));
+  for (let i = 0; i < 80 && !a.closed; i++) {
+    a.socket.write(frame(0x00));
+    await sleep(5);
+  }
+  await sleep(200);
+  assert.equal(a.closed, true, 'server closes the socket at the fragment cap');
+  assert.equal(ctx.app.wsClients.size, 0);
+});

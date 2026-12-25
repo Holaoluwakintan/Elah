@@ -261,11 +261,23 @@ addEventListener('storage',e=>{try{
 // ── Save export/import utilities ──────────────────────────────
 function exportSave() {
   try {
-    const b64  = encodeSaveText(SAVE);
+    // A future/read-only save must export its preserved data verbatim:
+    // encoding normalised SAVE would silently downgrade _v and drop
+    // unknown fields the newer build wrote (§59).
+    let raw = null;
+    if (SAVE_READ_ONLY) {
+      try {
+        raw = localStorage.getItem(SAVE_KEY);
+        if ((!raw || classifySaveRaw(raw).kind === 'absent') && SAVE_V1_BLOCKED) raw = localStorage.getItem(SAVE_KEY_V1);
+      } catch (e) { raw = null; }
+    }
+    const cls = raw ? classifySaveRaw(raw) : null;
+    const exportData = cls && cls.data ? cls.data : SAVE;
+    const b64  = cls && cls.data ? encodeSaveText(cls.data) : raw || encodeSaveText(SAVE);
     const blob = new Blob([b64], { type: 'text/plain' });
     const url  = URL.createObjectURL(blob);
-    const done = Object.keys(SAVE.done || {}).filter(k => SAVE.done[k] && /^(?:[1-9]|[12]\d|3[0-6])$/.test(k)).length;
-    const d=new Date(),localDate=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; const filename = `elah-save-${localDate}-L${SAVE.level||1}-${done}of36.txt`;
+    const done = Object.keys(exportData.done || {}).filter(k => exportData.done[k] && /^(?:[1-9]|[12]\d|3[0-6])$/.test(k)).length;
+    const d=new Date(),localDate=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; const filename = `elah-save-${localDate}-L${exportData.level||1}-${done}of36.txt`;
     const a    = Object.assign(document.createElement('a'), { href: url, download: filename });
     document.body.appendChild(a); a.click(); document.body.removeChild(a);
     URL.revokeObjectURL(url);
@@ -1483,7 +1495,7 @@ function updateWorld(dt) {
         if (z.type === 'water') G.terrainSlow = 0.62;
         if (z.type === 'glory') { G.spirit=Math.min(100,(G.spirit||0)+dt*4); if(!G._gloryTold){G._gloryTold=true;toastText(I18N?i18n(SETTINGS.lang||'en','hazard.glory'):'Glory channel: Spirit rises while you stand in the light.',2600);} }
         if (z.type === 'heat') { inHeat=true; G._heatT = (G._heatT || 0) + dt; if (!G._heatTold) { G._heatTold = true; toastText(I18N?i18n(SETTINGS.lang||'en','hazard.heat'):'Furnace heat! Move out of the glowing channel.',2600); soundCaption('caption.incomingAttack'); }
-          if (G._heatT > 1) { G._heatT = 0; damagePlayer(3, P.pos.clone().add(new THREE.Vector3(0, 0, 1))); } }
+          if (G._heatT > 1) { G._heatT = 0; damagePlayer(3, P.pos.clone().add(new THREE.Vector3(0, 0, 1)), { environment: true }); } }
       }
     }
     if(!inHeat){G._heatT=Math.max(0,(G._heatT||0)-dt*2);if(G._heatT===0)G._heatTold=false;}
@@ -2880,7 +2892,7 @@ function motifTick(c){
 }
 function bossPatternTrigger(e,phase){
   const pattern=e.bossPattern;if(!pattern)return;const action=phase===2?pattern.phase2:pattern.phase3;
-  const spawn=(kind,x,z,delay=0)=>{const zz=Math.max(ARENA.z0+1,Math.min(ARENA.z1-1,WORLD==='jericho'?Math.max(z,-24):z));const a=spawnEnemy(kind,Math.max(ARENA.x0+1,Math.min(ARENA.x1-1,x)),zz,delay);a.objectiveAdd=true;if(G.isEndless){let scale=1+((G.hordeWave||1)-1)*.08;if(G.waveModifier==='Armoured host')scale*=1.25;a.hp=a.maxHp=Math.round(a.maxHp*scale);a.dmg=Math.round((a.dmg||14)*(1+((G.hordeWave||1)-1)*.04));if(G.waveModifier==='Swift host')a.speed*=1.18;if(G.waveModifier==='Dust storm')a.speed*=.9;}return a;};
+  const spawn=(kind,x,z,delay=0)=>{const zz=Math.max(ARENA.z0+1,Math.min(ARENA.z1-1,WORLD==='jericho'?Math.max(z,-24):z));const xx=LEVEL===32?Math.max(-9.5,Math.min(9.5,x)):Math.max(ARENA.x0+1,Math.min(ARENA.x1-1,x));const a=spawnEnemy(kind,xx,zz,delay);a.objectiveAdd=true;if(G.isEndless){let scale=1+((G.hordeWave||1)-1)*.08;if(G.waveModifier==='Armoured host')scale*=1.25;a.hp=a.maxHp=Math.round(a.maxHp*scale);a.dmg=Math.round((a.dmg||14)*(1+((G.hordeWave||1)-1)*.04));if(G.waveModifier==='Swift host')a.speed*=1.18;if(G.waveModifier==='Dust storm')a.speed*=.9;}return a;};
   if(action==='adds'){for(let i=0;i<(e.growthBoss?.adds||2);i++)spawn(i%2?'archer':'phil',e.pos.x+(i?5:-5),e.pos.z-4,i*.35);}
   else if(action==='shields'){spawn('shield',e.pos.x-3.2,e.pos.z-2);spawn('shield',e.pos.x+3.2,e.pos.z-2,.25);}
   else if(action==='archers'){spawn('archer',e.pos.x-10,e.pos.z-7);spawn('archer',e.pos.x+10,e.pos.z-7,.3);if(phase===3)spawn('archer',e.pos.x,e.pos.z-12,.55);}
@@ -3148,11 +3160,15 @@ function setupInput() {
     const b = $(id), ids = new Set(); held.set(id, ids);
     const release = (e) => { if (!ids.delete(e.pointerId)) return; if (!ids.size) b.classList.remove('down'); if (sync) sync(ids.size > 0); };
     b.addEventListener('pointerdown', (e) => { if (ids.has(e.pointerId)) return; ids.add(e.pointerId); cap(b, e.pointerId); b.classList.add('down'); onDown(ids.size); if (sync) sync(true); e.preventDefault(); e.stopPropagation(); });
+    // Switch/voice/keyboard activation arrives as a detail-0 click with
+    // no pointerdown (§59); real pointer taps have detail>0 and already
+    // fired above, so they must not double-fire here.
+    b.addEventListener('click', (e) => { if (e.detail !== 0) return; onDown(1); if (sync) { sync(true); after(180, () => { if (!ids.size) sync(false); }); } e.preventDefault(); e.stopPropagation(); });
     b.addEventListener('pointerup', release); b.addEventListener('pointercancel', release); b.addEventListener('lostpointercapture', release);
   };
   for (const [id, k] of [['b-attack', 'attack'], ['b-sling', 'sling'], ['b-dodge', 'dodge'], ['b-parry', 'parry'], ['b-exec', 'execute']])
     holdBtn(id, (fingers) => { press(k); if (id === 'b-attack' && fingers === 1) flipSprintLatch(); }, id === 'b-attack' ? (v) => { IN.sprintBtn = v; IN.attackTouch = v; } : null);
-  const bLock = $('b-lock'); if (bLock) bLock.addEventListener('pointerdown', (e) => { toggleLockOn(); e.preventDefault(); e.stopPropagation(); });
+  const bLock = $('b-lock'); if (bLock) { bLock.addEventListener('pointerdown', (e) => { toggleLockOn(); e.preventDefault(); e.stopPropagation(); }); bLock.addEventListener('click', (e) => { if (e.detail !== 0) return; toggleLockOn(); e.preventDefault(); e.stopPropagation(); }); }
   $('story').addEventListener('pointerdown', (e) => { if (G.skipStory) G.skipStory(); e.preventDefault(); });
   $('story').addEventListener('click', (e) => { if (e.detail === 0 && G.skipStory) G.skipStory(); }); // keyboard Enter/Space on the skip button
   holdBtn('b-push', (fingers) => { audioInit(); if (fingers === 1) flipPushLatch(); }, (v) => { IN.push = v; });
@@ -3682,15 +3698,15 @@ document.addEventListener('keydown', (e) => {
 }, true);
 
 // ------------------------------------------------------------------ player
-function damagePlayer(dmg, from) {
+function damagePlayer(dmg, from, opts = {}) {
   dmg*=difficultyProfile().taken;
   if (NET && NET.isMultiplayer) return; // Phase 8: server player_damaged owns HP/death
   haptic && haptic('damage');
   if (P.state === 'dead' || G.phase !== 'play') return;
-  if (P.state === 'dodge' && P.st < 0.5) { dmgText(P.headPos(tmpV), 'DODGED', 'heal'); return; }
+  if (!opts.environment && P.state === 'dodge' && P.st < 0.5) { dmgText(P.headPos(tmpV), 'DODGED', 'heal'); return; }
   if (P.bound || P.state === 'spirit' || (G.fin && G.fin.collapsing)) return;
-  if (P.state === 'parry' && P.st <= (P.parryWindow || 0.24)) { handlePerfectParry(from); return; }
-  if (P.state === 'parry' && G.covenant === 'shield') dmg *= 0.7; // Shield of Faith: late block still turns 30% of the blow
+  if (!opts.environment && P.state === 'parry' && P.st <= (P.parryWindow || 0.24)) { handlePerfectParry(from); return; } // furnace heat is not a strike: no perfect-parry rewards (§59)
+  if (!opts.environment && P.state === 'parry' && G.covenant === 'shield') dmg *= 0.7; // Shield of Faith: late block still turns 30% of the blow
   if (P.state === 'push' && G.fin) { G.fin.prog = Math.max(0, G.fin.prog - 0.03); P.poseT = 0; LOG('torn'); if (!G.fin.tornTold) { G.fin.tornTold = true; toast('They tear you from the pillars! <b>Fight them off</b>, then take hold again.', 3000); } }
   if (G.angel && G.angel.t < 3.2) return;
   P.hp -= dmg; LOG('player_hit', { dmg, hp: Math.round(P.hp) }); if(P.hp>0&&P.hp<=STATS().maxHp*.25&&now()-(G._lowHpAnnounce||0)>20){G._lowHpAnnounce=now();announceSr('announce.lowHealth',{},true);soundCaption('caption.lowHealth');} SFX.hurt(); vibrate(dmg > 20 ? 90 : 45);
@@ -5158,10 +5174,15 @@ function upgradePanel(nextLabel) {
     const render = () => {
       $('u-coins').textContent = G.coins; $('u-armour').textContent = G.armour; box.innerHTML = '';
       for (const u of choices) {
-        const c = document.createElement('button'); c.className = 'upc' + (canBuy(u) ? '' : ' cant');
+        const maxed = G.up[u.k] >= (u.max || 3), affordable = canBuy(u);
+        const c = document.createElement('button'); c.className = 'upc' + (affordable ? '' : ' cant');
         const cost = u.cost.coin ? `<span class="coin"></span>${u.cost.coin}` : `<span class="armour"></span>${u.cost.armour}`;
-        c.innerHTML = `<div class="ic">${u.ic}</div><div class="nm">${u.nm}</div><div class="ds">${tx(u.dsKey,u.ds)}</div><div class="lv">${tx('upgrade.level',`Level ${G.up[u.k]} / ${u.max || 3}`,{level:G.up[u.k],max:u.max || 3})}</div><div class="cost">${G.up[u.k] >= (u.max || 3) ? tx('upgrade.max','MAX') : cost}</div>`;
-        c.onclick = () => { if ((G.flowId || 0) !== flow) return; if (buy(u)) { const idx = choices.indexOf(u); render(); const card = box.children[idx]; card.classList.add('bought'); card.focus({ preventScroll: true }); } };
+        const costText = maxed ? tx('upgrade.max','MAX') : u.cost.coin ? tx('upgrade.costCoins',`${u.cost.coin} coins`,{cost:u.cost.coin}) : tx('upgrade.costArmour',`${u.cost.armour} armour`,{cost:u.cost.armour});
+        const reason = maxed ? tx('upgrade.alreadyMax','Already at maximum level') : !affordable ? (u.cost.coin ? tx('upgrade.notEnoughCoins','Not enough coins') : tx('upgrade.notEnoughArmour','Not enough armour')) : '';
+        c.setAttribute('aria-disabled', String(!affordable));
+        c.setAttribute('aria-label', `${u.nm}. ${tx(u.dsKey,u.ds)}. ${tx('upgrade.level',`Level ${G.up[u.k]} / ${u.max || 3}`,{level:G.up[u.k],max:u.max || 3})}. ${costText}${reason ? '. ' + reason : ''}`);
+        c.innerHTML = `<div class="ic">${u.ic}</div><div class="nm">${u.nm}</div><div class="ds">${tx(u.dsKey,u.ds)}</div><div class="lv">${tx('upgrade.level',`Level ${G.up[u.k]} / ${u.max || 3}`,{level:G.up[u.k],max:u.max || 3})}</div><div class="cost">${maxed ? tx('upgrade.max','MAX') : cost}</div>`;
+        c.onclick = () => { if ((G.flowId || 0) !== flow) return; if (buy(u)) { const idx = choices.indexOf(u); render(); const card = box.children[idx]; card.classList.add('bought'); card.focus({ preventScroll: true }); } else if (reason) { toastText(reason, 2200); announceSrText(reason, true); } };
         box.appendChild(c);
       }
     };
@@ -6780,9 +6801,17 @@ async function collapse() {
   fade(0, '#d9c6a4', 1400);
   winGame();
 }
+// Run-scoped choice/result panels must never survive a flow change:
+// forced pause (blur/portrait/hide) can stack over a blessing/covenant/
+// relic panel, and Return to Adullam/title then left the stale panel
+// shown with its promise invalidated — a softlock (§59).
+function hideRunDialogs() {
+  for (const id of ['blessing-screen','covenant-screen','relic-screen','horde-over-screen','lose','win','upgrade','card','paused']) show(id, false);
+  G.paused = false;
+}
 function goTitle() {
   bumpFlow();
-  show('win', false); show('lose', false); show('paused', false); G.paused = false; $('hud').classList.add('hidden'); $('touch').classList.add('hidden');
+  hideRunDialogs(); $('hud').classList.add('hidden'); $('touch').classList.add('hidden');
   G.cine = null; document.body.classList.remove('cine'); G.phase = 'title'; clearBiomeOverlay(); resetRun(true); MOSES.obj.visible = true; P.obj.visible = true; renderTitle(); show('title');
 }
 // Pause-aware, flow-scoped story timers. sleep/until/after do not advance while
@@ -7433,7 +7462,7 @@ function extractionPanel(){
 const variantName=v=>curLang()==='yo'&&I18N?i18n('yo','endless.variant.'+v.id+'.name'):v.name;
 async function startEndlessHorde(mode='laststand',seed=null,challenge=null,variantId=null){
   if(typeof mode!=='string')mode='laststand';
-  bumpFlow();audioInit();show('menu',false);show('title',false);show('paused',false);show('win',false);show('horde-over-screen',false);show('lose',false);
+  bumpFlow();armBackSentinel();audioInit();show('menu',false);show('title',false);hideRunDialogs();
   if(!challenge&&!seed&&!startEndlessHorde._urlChallengeUsed){startEndlessHorde._urlChallengeUsed=true;challenge=decodeChallenge(Q.get('challenge')||'');try{const u=new URL(location.href);u.searchParams.delete('challenge');history.replaceState(null,'',u)}catch(e){}} // a friend link applies once; later menu starts are the player's own
   if(challenge&&!['laststand','daily','weekly',...ENDLESS_VARIANTS.map(v=>v.id)].includes(challenge.mode))challenge=null;
   if(challenge){mode=challenge.mode;seed=challenge.seed;variantId=challenge.variant||variantId;G.challengeTarget=challenge;}else G.challengeTarget=null; if(ENDLESS_VARIANTS.some(v=>v.id===mode)){variantId=mode;mode='laststand';} const variant=mode==='daily'&&!variantId?dailyVariant():endlessVariant(variantId||'laststand'); G.endlessVariant=variant.id; G.nonCombat=!!variant.nonCombat; G.variantBonus=0;
@@ -7566,6 +7595,7 @@ function betaDiagnostics(){
   const endlessLive=!!G.isEndless||!!($('horde-over-screen')&&$('horde-over-screen').classList.contains('show'));
   const diagWave=endlessLive?(G.hordeWave||'-'):((G.phase==='play'||G.phase==='cine'||G.phase==='upgrade')?(G.wave||'-'):'-');
   const bossRef=[G.boss,G.growthBossRef,...(G.extraBosses||[])].find(b=>b&&b.alive&&b.obj&&b.obj.visible)||null;
+  const uiScreens=[...document.querySelectorAll('.screen.show')].map(el=>el.id).filter(Boolean);
   return [
     'ELAH WARRIOR beta report',
     `report id: ${reportId}`,
@@ -7573,6 +7603,7 @@ function betaDiagnostics(){
     `date/time: ${now.toISOString()} · local: ${now.toLocaleString()} ${tz} · wave: ${diagWave} · endless mode: ${endlessLive?(G.endlessMode||'-'):'-'} · endless variant: ${endlessLive?(G.endlessVariant||'-'):'-'} · endless seed: ${endlessLive?(G.endlessSeed??'-'):'-'} · boss: ${bossRef?bossRef.bossName||bossRef.kind||'boss':'-'} · boss phase: ${bossRef?(bossRef._phaseShown??(bossRef.phase2?2:1)):'-'}`,
     `category: ${val('beta-category')} · severity: ${val('beta-severity')} · frequency: ${val('beta-frequency')} · expected/screenshot/network/save attached/contact: write in feedback if relevant`,
     `level/world: ${LEVEL}/${WORLD} · chapter: ${typeof NUM==='function'?NUM(LEVEL):LEVEL} ${ord?ord.name+' · '+ord.place:''} · phase: ${G.phase} · paused: ${!!G.paused} · stage: ${G.stage || '-'} · seq: ${G.seq??'-'} · chapters done: ${doneList.length}/36`,
+    `ui: ${uiScreens.join('>') || '-'}`,
     `progress: save level=${SAVE.level||1} done=[${doneList.join(',')}] coins=${SAVE.coins||0} armour=${SAVE.armour||0} upgrades=${JSON.stringify(SAVE.up||{})} feats=${Object.keys(SAVE.feats||{}).length} highKills=${SAVE.highKills||0} highWave=${SAVE.highWave||0}`,
     `session: ${sessionLine(true)}`,
     `fps: ${G.fps || 0} · fps min/median last60s: ${fpsMin}/${fpsMedian} · quality: ${QUALITY} · quality setting/auto: ${SETTINGS.q}/${SETTINGS.auto} · AQE bloom=${!!(typeof bloomPass!=='undefined'&&bloomPass&&bloomPass.enabled)} shadows=${!!(typeof sun!=='undefined'&&sun.castShadow)} post=${!!POST} downgrades/upgrades=${aqeDown}/${aqeUp} · DPR: ${DPR.toFixed(2)} · draw calls: ${renderer.info.render.calls} · tris: ${renderer.info.render.triangles}`,
@@ -8204,7 +8235,7 @@ async function flowGrowthChapter(retry=false){
 const flowBook2=flowGrowthChapter;const book2Overlay=growthOverlay;
 
 function startLevel() {
-  bumpFlow(); startEndlessHorde._urlChallengeUsed=true; try{const u=new URL(location.href);if(u.searchParams.has('challenge')){u.searchParams.delete('challenge');history.replaceState(null,'',u);}}catch(e){} // friend link expires once campaign starts
+  bumpFlow(); armBackSentinel(); hideRunDialogs(); startEndlessHorde._urlChallengeUsed=true; try{const u=new URL(location.href);if(u.searchParams.has('challenge')){u.searchParams.delete('challenge');history.replaceState(null,'',u);}}catch(e){} // friend link expires once campaign starts
   requestRunToken();
   show('title', false); show('win', false); $('hud').classList.remove('hidden'); if (isTouch || BOT) $('touch').classList.remove('hidden');
   SAVE.level = LEVEL; writeSave(); G.cine = null; if(LEVEL===1&&!Object.keys(SAVE.done||{}).length&&!BOT)after(900,()=>toast(`<b>${tx('objective.firstFight','Your first fight: move, strike, dodge. David stands with you.')}</b>`,4200));
@@ -8281,13 +8312,21 @@ addEventListener('pageshow', lifecycleShow); // bfcache restore resumes audio cl
 // Android back button (Capacitor WebView has no @capacitor/app plugin):
 // keep a history sentinel so Back pauses/closes instead of exiting the
 // app mid-battle. At the title screen Back is left to exit normally.
-if (window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()) {
+let _backSentinelArmed = false;
+function armBackSentinel() {
+  if (!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform())) return;
+  if (_backSentinelArmed) return;
   history.pushState({ elah: 'back-sentinel' }, '');
+  _backSentinelArmed = true;
+}
+if (window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()) {
+  armBackSentinel();
   addEventListener('popstate', () => {
+    _backSentinelArmed = false; // this Back consumed the sentinel
     const top = typeof topDialogEl === 'function' ? topDialogEl() : null;
     const inGame = ['play','adullam','cine','upgrade','won','lost'].includes(G.phase) || G.paused || top;
-    if (!inGame) return; // title/menu: Back exits normally
-    history.pushState({ elah: 'back-sentinel' }, '');
+    if (!inGame) return; // title/menu: Back exits normally; startLevel/enterAdullam re-arm (§59)
+    armBackSentinel();
     if (top) {
       const close = { settings: (typeof settingsSetup !== 'undefined' && settingsSetup) ? null : 'set-done', 'feats-modal': 'feats-close', 'liveops-modal': 'lo-close', paused: 'btn-resume', 'lb-modal': 'lb-close', 'mp-modal': 'mp-btn-close', 'confirm-dialog': 'confirm-cancel' }[top.id];
       if (close && $(close)) { $(close).click(); return; }
@@ -8594,7 +8633,7 @@ const bImportPaste = $('set-import-paste'); if (bImportPaste) bImportPaste.oncli
 $('set-narr').onclick = () => { if (!NARRATOR_RECORDINGS_AVAILABLE) return; SETTINGS.narr = !SETTINGS.narr; saveSettings(); if (!SETTINGS.narr) narrStop(); renderSettings(); };
 const eraseAllElahData=()=>{for(const store of [localStorage,sessionStorage]){try{for(let i=store.length-1;i>=0;i--){const k=store.key(i);if(k&&/^elah(?:[-_]|$)/.test(k))store.removeItem(k);}}catch(e){}}};
 if($('set-erase-all'))$('set-erase-all').onclick=async()=>{if(!(await confirmDialog({titleKey:'settings.eraseAll',titleFallback:'ERASE ALL DATA ON THIS DEVICE',textKey:'settings.eraseConfirm',textFallback:'Erase ALL ELAH data on this device, including progress, settings, names and block/mute lists? Export a save first if needed. This cannot be undone.',okKey:'settings.eraseAll',okFallback:'ERASE ALL DATA ON THIS DEVICE'})))return;const epoch=()=>{try{localStorage.setItem('elah-erase-epoch',String(Date.now())+'-'+Math.random());}catch(e){}};epoch();eraseAllElahData();epoch();const bounded=p=>Promise.race([Promise.resolve(p).catch(()=>{}),new Promise(r=>setTimeout(r,2500))]);try{const ac=new AbortController();const timer=setTimeout(()=>ac.abort(),2500);await bounded(fetch('/api/session',{method:'DELETE',headers:{'x-elah-client':'1'},signal:ac.signal}));clearTimeout(timer);}catch(e){}try{let worker=navigator.serviceWorker&&navigator.serviceWorker.controller;if(!worker&&navigator.serviceWorker){const reg=await bounded(navigator.serviceWorker.getRegistration());worker=reg&&(reg.active||reg.waiting||reg.installing);}if(worker){await bounded(new Promise(resolve=>{const ch=new MessageChannel();ch.port1.onmessage=()=>resolve();worker.postMessage({type:'ELAH_REPRECACHE'},[ch.port2]);}));}else if(window.caches)await bounded((async()=>{for(const k of await caches.keys())if(k.startsWith('elah-'))await caches.delete(k);})());}catch(e){}eraseAllElahData();epoch();location.href=location.pathname;};
-$('btn-reset').onclick = async e => { e.preventDefault(); if (!(await confirmDialog({titleKey:'menu.resetProgress',titleFallback:'Reset progress',textKey:'menu.resetConfirm',textFallback:'Reset all saved progress? Export a backup first if you may want it back. Choose Cancel to open Save Backup. This cannot be undone.',okKey:'menu.resetProgress',okFallback:'Reset progress'}))) { openSettings('menu'); const ex=$('set-export-save'); if(ex){ex.scrollIntoView({block:'center'});ex.focus();} return; } try { for (const k of [SAVE_KEY, SAVE_KEY_V1, SAVE_BACKUP_KEY, SAVE_PRESERVED_META_KEY]) localStorage.removeItem(k); for (let i=localStorage.length-1;i>=0;i--){const k=localStorage.key(i);if(k&&k.startsWith(SAVE_KEY+'-quarantine'))localStorage.removeItem(k);} localStorage.setItem('elah-erase-epoch',String(Date.now())); } catch (e) { } location.href = location.pathname; };
+$('btn-reset').onclick = async e => { e.preventDefault(); if (!(await confirmDialog({titleKey:'menu.resetProgress',titleFallback:'Reset progress',textKey:'menu.resetConfirm',textFallback:'Reset all saved progress? Export a backup first if you may want it back. Choose Cancel to open Save Backup. This cannot be undone.',okKey:'menu.resetProgress',okFallback:'Reset progress'}))) { openSettings('menu'); const ex=$('set-export-save'); if(ex){ex.scrollIntoView({block:'center'});ex.focus();} return; } try { localStorage.setItem('elah-erase-epoch',String(Date.now())+'-'+Math.random()); for (const k of [SAVE_KEY, SAVE_KEY_V1, SAVE_BACKUP_KEY, SAVE_PRESERVED_META_KEY]) localStorage.removeItem(k); for (let i=localStorage.length-1;i>=0;i--){const k=localStorage.key(i);if(k&&k.startsWith(SAVE_KEY+'-quarantine'))localStorage.removeItem(k);} for (const k of [SAVE_KEY, SAVE_KEY_V1, SAVE_BACKUP_KEY, SAVE_PRESERVED_META_KEY]) if (localStorage.getItem(k) != null) throw new Error('reset verify'); for (let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k&&k.startsWith(SAVE_KEY+'-quarantine'))throw new Error('reset verify');} localStorage.setItem('elah-erase-epoch',String(Date.now())+'-'+Math.random()); } catch (err) { const msg=tx('menu.resetFailed','Reset could not finish — check Save Backup before closing.'); toastText(msg,5000); announceSrText(msg,true); return; } location.href = location.pathname; };
 
 // QA hook
 window.__elah = { G, camera, scene, version:BUILD_VERSION, settings:()=>SETTINGS, errors:()=>ERROR_RING.slice(), diagnostics: () => betaDiagnostics(), session: () => sessionLine(true), input: () => ({ x: IN.x, y: IN.y, kx: IN.kx, ky: IN.ky, push: !!pushHeld(), pushLatch: !!IN.pushLatch, sprint: !!sprintHeld(), sprintLatch: !!IN.sprintLatch, attackHeld: attackHeld(), yaw: CAM.yaw, pitchOff: CAM.pitchOff || 0 }), gyro: () => (typeof GYRO !== 'undefined' ? { active: !!GYRO.active, listening: !!GYRO.listening, permission: GYRO.permission, baseGamma: GYRO.baseGamma } : null), overlay: () => BOOK2_OVERLAY ? { terrain: BOOK2_OVERLAY.userData.terrain, stats: BOOK2_OVERLAY.userData.stats, hazardZones: BOOK2_OVERLAY.userData.hazardZones } : null, growth: () => ({ mode:G.endlessMode, variant:G.endlessVariant, nonCombat:!!G.nonCombat, seed:G.endlessSeed, wave:G.hordeWave, score:typeof endlessScore==='function'?endlessScore(!!G.extracted):0, challenge:typeof currentChallenge==='function'?currentChallenge():null, card:typeof makeRecordCard==='function'?(()=>{const c=makeRecordCard();return {w:c.width,h:c.height,data:c.toDataURL('image/png').length}})():null, save:SAVE.growth, objective:G.objective||null, perf:perfSummary(G.frameMs||[]) }), get calls() { G.wantCalls = true; return G.calls || null; }, get quality() { return QUALITY; }, bindStats() { let a = null; BASE.traverse(o => { if (o.isSkinnedMesh && o.name === 'SuperHero_Male') a = o.geometry.attributes.aBind; }); const rows = {}; for (let i = 0; i < a.count; i++) { const y = a.getY(i), z = a.getZ(i), x = a.getX(i); if (y < 1.45 || Math.abs(x) > 0.12) continue; const k = y.toFixed(2); const r = rows[k] || (rows[k] = { zmax: -9, zmin: 9, xmax: 0, n: 0 }); r.zmax = Math.max(r.zmax, z); r.zmin = Math.min(r.zmin, z); r.xmax = Math.max(r.xmax, Math.abs(x)); r.n++; } return rows; }, faceshot(kind, look, sc) {
@@ -11568,7 +11607,7 @@ function triggerPostureBreak(e) { if (!e || e.isBoss) return; bloomPulse(0.9, 0.
   e.vulnerableT = 4.5;
   e.state = 'hit';
   e.stun = 4.5;
-  e.play('Death01', { loop: false, ts: 0.22, restart: true });
+  if (e.play) e.play('Death01', { loop: false, ts: 0.22, restart: true });
   SFX.shatter();
   SFX.shofar();
   shake(0.45);
@@ -11877,6 +11916,7 @@ function buildAdullam() {
     scale: 1,
     isBoss: false,
     pos: new THREE.Vector3(6.5, 0, -3.5),
+    play: () => {},
     headPos: (v) => v.set(6.5, 2.05, -3.5)
   };
 
@@ -12052,7 +12092,7 @@ function updateAdullam(dt) {
           if (P.state === 'parry' && P.st < 0.24) {
             handlePerfectParry(d.pos);
             d.poise -= 50;
-            if (d.poise <= 0) triggerPostureBreak(d);
+            if (d.poise <= 0) { triggerPostureBreak(d); d.poise = d.maxPoise; d.vulnerable = false; d.state = 'idle'; d.stun = 0; d.st = 0; d.arm.rotation.z = Math.PI / 2; }
           } else {
             shake(0.2);
             SFX.clang && SFX.clang();
@@ -12069,14 +12109,11 @@ function updateAdullam(dt) {
 // Function to enter the Cave of Adullam Hub directly
 async function enterAdullam(fromWin = false) {
   expireJoshuaBonus();
-  bumpFlow(); startEndlessHorde._urlChallengeUsed=true; exitEndless(); clearBiomeOverlay();
+  bumpFlow(); armBackSentinel(); startEndlessHorde._urlChallengeUsed=true; exitEndless(); clearBiomeOverlay();
   audioInit();
   show('menu', false);
   show('title', false);
-  show('paused', false);
-  show('win', false);
-  show('upgrade', false);
-  show('card', false);
+  hideRunDialogs();
 
   // Full combat teardown: abandoned enemies/boss/projectiles must not
   // keep simulating in the sanctuary (reproduced §49).

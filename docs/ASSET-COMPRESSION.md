@@ -137,6 +137,13 @@ not assets). Wire size is what players download: gzip-6
 unchanged ceilings, so no asset compression review is owed; the
 raw ceiling moves only to keep the gate honest for code growth.
 
+2026-12-25 (§59): public-raw ceiling set to measured 8,676,246 B
++100 B headroom after panel-teardown/save/input/security guards and
+six i18n keys (code only, no new assets). Public runtime is 62 files;
+gzip-6 6,100,372 B and brotli-mix 6,036,990 B remain under their
+unchanged ceilings. The audit now shares bundle_exclusions.js, so
+dev-only character-compare files are no longer counted as public.
+
 ## Meshopt/KTX2 derivative evaluation (2026-12-23): defer both
 
 Measured prototypes in /tmp only; no derivative adopted, hero2.glb

@@ -47,6 +47,7 @@ if (process.argv.includes('--check')) {
   try {
     const st = fs.lstatSync(manifestPath);
     if (st.isSymbolicLink() || !st.isFile()) throw new Error('manifest is not a regular file');
+    if (st.size > 1024 * 1024) throw new Error('manifest exceeds the 1 MiB manifest cap');
     manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
   } catch (e) { console.error(`✗ www/build-manifest.json unusable: ${e.message}`); process.exit(1); }
   if (manifest.qaStripped !== true) { console.error('✗ www is not QA-stripped (dev-qa build?)'); bad++; }

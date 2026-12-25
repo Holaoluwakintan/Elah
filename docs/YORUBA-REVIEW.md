@@ -24,7 +24,7 @@ speaker / pastor / hymn-Bible wording check. Watch diacritics (tone
 marks and underdots ẹ ọ ṣ change meaning), loanwords, and Bible/hymn
 phrasing delight wants echoed.
 
-## All 742 keys
+## All 748 keys
 
 | Key | English | Yorùbá (draft) | Delight decision |
 |---|---|---|---|
@@ -449,6 +449,7 @@ phrasing delight wants echoed.
 | `menu.playAgain` | PLAY AGAIN | ṢERÉ LẸ́Ẹ̀KAN SÍ |  |
 | `menu.playCampaign` | PLAY CAMPAIGN | ṢERÉ ÌTÀN NÁÀ |  |
 | `menu.resetConfirm` | Reset all saved progress? Export a backup first if you may want it back. Choose Cancel to open Save Backup. This cannot be undone. | Ṣé kí a pa gbogbo ìtẹ̀síwájú tí a fipamọ́ rẹ́? Kọ́kọ́ kó àfipamọ́ jáde bí o bá lè fẹ́ ẹ padà. Yan Cancel láti ṣí Àfipamọ́ Ìtẹ̀síwájú. A kò lè dá a padà. |  |
+| `menu.resetFailed` | Reset could not finish — check Save Backup before closing. | Ìparẹ́ kò lè parí — wo Àfipamọ́ Ìtẹ̀síwájú kí o tó ti i. |  |
 | `menu.resetProgress` | Reset progress | Pa ìtẹ̀síwájú rẹ́ |  |
 | `menu.returnAdullam` | RETURN TO ADULLAM | PADÀ SÍ ADULLAM |  |
 | `menu.rotate` | Turn your phone sideways to play | Yí fóònù rẹ sí ẹ̀gbẹ́ láti ṣeré |  |
@@ -738,6 +739,9 @@ phrasing delight wants echoed.
 | `toast.targetLocked` | TARGET LOCKED: {kind} | ÌFOJÚSÙN TI DÌMỌ́: {kind} |  |
 | `toast.trainingParry` | TRAINING: Watch for the gold flash, then tap PARRY (or press {key}) to deflect! | ÌDÁNILẸ́KỌ̀Ọ́: Wo ìmọ́lẹ̀ wúrà náà, lẹ́yìn náà tẹ DÈNÀ (tàbí tẹ {key}) láti yí ìkọlù padà! |  |
 | `toast.weaponsForged` | ⚒️ WEAPONS FORGED · Explore the Cave of Adullam | ⚒️ OHUN ÌJÀ TI RỌ · Ṣàwárí Ihò Adullam |  |
+| `upgrade.alreadyMax` | Already at maximum level | Ó ti dé ìpele tó ga jùlọ |  |
+| `upgrade.costArmour` | {cost} armour | ìhámọ́ra {cost} |  |
+| `upgrade.costCoins` | {cost} coins | owó {cost} |  |
 | `upgrade.desc.boneBlade` | +30% bone blade slash damage | +30% ìbàjẹ́ ìgé abẹ egungun |  |
 | `upgrade.desc.bowDamage` | +40% arrow damage, faster draw | +40% ìbàjẹ́ ọfà, ìfà kíákíá |  |
 | `upgrade.desc.bronzeHeal` | +30 max health, full heal | +30 ìlera tó pọ̀ jùlọ, ìwòsàn pípé |  |
@@ -758,6 +762,8 @@ phrasing delight wants echoed.
 | `upgrade.level` | Level {level} / {max} | Ìpele {level} / {max} |  |
 | `upgrade.max` | MAX | Ó PÉ |  |
 | `upgrade.nextWave` | NEXT WAVE | ÌGBÌ TÓ KÀN |  |
+| `upgrade.notEnoughArmour` | Not enough armour | Ìhámọ́ra kò tó |  |
+| `upgrade.notEnoughCoins` | Not enough coins | Owó kò tó |  |
 | `upgrade.returnCave` | RETURN TO CAVE | PADÀ SÍ IHÒ |  |
 | `upgrade.spend` | Spend what you gathered. | Lo ohun tí o kó jọ. |  |
 | `upgrade.title` | SPOILS OF THE FALLEN | ÌKÓGUN ÀWỌN TÍ Ó ṢUBÚ |  |
@@ -775,7 +781,7 @@ phrasing delight wants echoed.
 
 - **Status: DRAFT — shipped as labelled draft, pending delight /
   native-speaker review. Not approved, not final.**
-- Coverage: all 742 dictionary keys listed above.
+- Coverage: all 748 dictionary keys listed above.
 - Next step: delight corrects/approves each row (or marks rows for a
   second native reviewer); approved wording lands in `js/core/i18n.js`
   in a separate reviewed change, then this sheet is regenerated.

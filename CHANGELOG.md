@@ -6,6 +6,28 @@ every store upload and never decreases. The service-worker cache name
 embeds the version so PWA updates cannot be trapped on a stale build.
 
 ## 2.0.0 — unreleased (roadmap Phases 0–10 + growth build, 2026-12-23)
+- Audit batch §59 (2026-12-25): run-scoped blessing/covenant/relic/
+  extraction/card/upgrade/result panels are torn down on title, Adullam,
+  campaign and endless entry, so a forced pause stacked over a choice
+  panel can no longer softlock the hub. The Adullam training dummy
+  survives posture break and resets; Paul Shipwrecked boss adds clamp
+  inside the ship rails; furnace heat is environment damage with no
+  dodge/perfect-parry/Shield rewards to farm. Beta diagnostics record
+  the visible UI stack and triage surfaces it; triage input is bounded
+  at 10 MiB while reading. Android Back re-arms its sentinel when a run
+  starts after menu Back. Future/read-only save Export preserves the
+  original version and unknown fields; Reset Progress writes the erase
+  epoch first, verifies deletion and reports storage failure instead of
+  pretending success. Touch combat buttons accept synthetic switch/
+  voice/keyboard clicks without double-firing pointer taps; unavailable
+  upgrade cards expose aria-disabled, cost currency and spoken reason.
+  Six i18n keys added (748 total, Yorùbá still DRAFT). PWA activation
+  cleans own-scope caches from any version. Dev-online server caps
+  WebSocket fragment count, refuses FIFO/symlink/oversized bundle
+  manifests, builder --check caps manifest reads, unmute/unblock are
+  permanent cancellations that cannot reactivate sanctions, and admin
+  hide/flag idempotent replay survives score eviction. Asset audit now
+  shares bundle exclusions. Online remains hidden/disabled.
 - Audit batch §58 (2026-12-25): biome wall/prison-bar/ship-rail collider
   rows are dense enough that bodies can no longer slip through their
   midpoints, production overlay teardown frees instanced buffers, the

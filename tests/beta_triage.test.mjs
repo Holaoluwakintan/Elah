@@ -1,5 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { parseReport, classify, redact, triage, formatRows } from '../scripts/beta_triage.js';
 
 const SAMPLE = `ELAH WARRIOR beta report
@@ -452,4 +456,32 @@ test('§58 handbook S0 phrasing, prose-secret redaction, Blocks-me floor', () =>
     const r = classify(parseReport(`ELAH WARRIOR beta report\ncategory: ${category} · severity: Blocks me · frequency: Once\nerrors: none captured\nfeedback: (none written)`));
     assert.ok(['S0', 'S1'].includes(r.severity), `${category} Blocks me -> ${r.severity}`);
   }
+});
+
+test('§59 ui stack parses into triage; CLI input is bounded while reading', t => {
+  const report = [
+    'ELAH WARRIOR beta report',
+    'version: 2.0.0-beta.1 · chapters: 36',
+    'level/world: 1/1 · phase: play · paused: true · stage: - · seq: - · chapters done: 0/36',
+    'ui: blessing-screen>paused>settings',
+    'errors: none captured',
+    'feedback: stuck on a panel',
+  ].join('\n');
+  assert.equal(parseReport(report).ui, 'blessing-screen>paused>settings');
+  const rows = triage([report], {});
+  assert.equal(rows[0].ui, 'blessing-screen>paused>settings');
+  assert.match(formatRows(rows, 'md'), /blessing-screen>paused>settings/);
+  assert.match(formatRows(rows, 'csv'), /"blessing-screen>paused>settings"/);
+
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'elah-triage59-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const big = path.join(dir, 'big.txt');
+  fs.writeFileSync(big, Buffer.alloc(10 * 1024 * 1024 + 1, 97));
+  const script = new URL('../scripts/beta_triage.js', import.meta.url).pathname;
+  const r = spawnSync(process.execPath, [script, big], { encoding: 'utf8' });
+  assert.equal(r.status, 2);
+  assert.match(r.stderr, /Report input too large/);
+  const stdin = spawnSync(process.execPath, [script, '--stdin'], { input: Buffer.alloc(10 * 1024 * 1024 + 1, 97), encoding: 'utf8', maxBuffer: 1024 * 1024 });
+  assert.equal(stdin.status, 2);
+  assert.match(stdin.stderr, /Report input too large/);
 });

@@ -6,10 +6,23 @@
 // Parses the in-game beta report format, redacts emails/phone numbers,
 // classifies category + severity (docs/BETA-FEEDBACK-TRIAGE.md rules),
 // fingerprints for dedupe, and prints a log table ready to paste.
-import { readFileSync } from 'node:fs';
+import { openSync, readSync, closeSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 
 const MAX_REPORT_CHARS = 200_000; // paste-bomb guard; real reports are ~1-2k
+const MAX_TOTAL_INPUT_BYTES = 10 * 1024 * 1024; // whole bundle cap, enforced while reading (§59)
+function readBounded(fd) {
+  const chunks = []; let total = 0;
+  const buf = Buffer.alloc(64 * 1024);
+  for (;;) {
+    const n = readSync(fd, buf, 0, buf.length, null);
+    if (!n) break;
+    total += n;
+    if (total > MAX_TOTAL_INPUT_BYTES) throw Object.assign(new Error(`report input exceeds the ${MAX_TOTAL_INPUT_BYTES / 1048576} MiB bundle limit`), { code: 'ELAH_INPUT_TOO_LARGE' });
+    chunks.push(Buffer.from(buf.subarray(0, n)));
+  }
+  return Buffer.concat(chunks).toString('utf8');
+}
 
 export function redact(text) {
   // Labelled diagnostics that must survive redaction are held aside first:
@@ -115,6 +128,7 @@ export function parseReport(raw) {
     endlessSeed: (grab(/\bendless[ _-]?seed\s*[:=]\s*([^\n]+?)(?=\s*·\s*boss(?: phase)?\s*[:=]|\s+boss(?: phase)?\s*[:=]|\s*·|\s*$)/im) ||
       seg('seed')).slice(0, 128),
     boss: seg('boss'),
+    ui: seg('ui').slice(0, 160),
     fps: Number(grab(/fps:\s*(\d+)/)) || null,
     dpr: grab(/DPR:\s*([\d.]+)/),
     frameP95: grab(/frame median\/p95\/long\/worst:\s*[\d.]+\/([\d.]+)\//),
@@ -386,7 +400,7 @@ export function triage(reports, { wave = 1, start = 1 } = {}) {
       wave, gameWave:r.wave||'-', build: r.version || '?', level: r.level || '-', stage: r.stage || '-',
       fps: r.fps, quality: r.quality || '-', screen: r.screen || '-', touch: r.touch || '-', dpr: r.dpr || '-', frameP95: r.frameP95 || '-', settings: r.settings || '', standalone: r.standalone || '-', input: r.input || '-',
       endlessMode: r.endlessMode || '-', endlessVariant: r.endlessVariant || '-', endlessSeed: r.endlessSeed || '-',
-      boss: r.boss || '-',
+      boss: r.boss || '-', ui: r.ui || '-',
       category, severity, fingerprint: fp, duplicateOf,
       status: duplicateOf ? 'duplicate' : 'new',
       summary: [...r.feedback.replace(/\s+/g, ' ')].slice(0, 120).join(''),
@@ -396,7 +410,7 @@ export function triage(reports, { wave = 1, start = 1 } = {}) {
 
 export function formatRows(rows, format = 'md') {
   if (format === 'json') return JSON.stringify(rows, null, 2);
-  const cols = ['id', 'reportId', 'dateTime', 'localDateTime', 'wave', 'gameWave', 'build', 'level', 'stage', 'endlessMode', 'endlessVariant', 'endlessSeed', 'playerCategory', 'playerSeverity', 'frequency', 'boss', 'fps', 'quality', 'screen', 'category', 'severity', 'status', 'duplicateOf', 'summary'];
+  const cols = ['id', 'reportId', 'dateTime', 'localDateTime', 'wave', 'gameWave', 'build', 'level', 'stage', 'endlessMode', 'endlessVariant', 'endlessSeed', 'playerCategory', 'playerSeverity', 'frequency', 'boss', 'ui', 'fps', 'quality', 'screen', 'category', 'severity', 'status', 'duplicateOf', 'summary'];
   if (format === 'csv') {
     const esc = (v) => { let t = String(v ?? ''); if (/^[=+\-@\t\r]/.test(t) && t !== '-' && !/^-\d+(\.\d+)?$/.test(t)) t = "'" + t; return `"${t.replace(/"/g, '""')}"`; }; // CSV formula-injection guard (lone '-' placeholder is not a formula)
     return [cols.join(','), ...rows.map((r) => cols.map((c) => esc(r[c])).join(','))].join('\n');
@@ -424,12 +438,13 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const files = args.filter((a, i) => !a.startsWith('--') && !['--wave', '--start', '--format'].includes(args[i - 1]));
   let reports;
   try {
-    reports = files.map((f) => readFileSync(f, 'utf8'));
+    reports = files.map((f) => { const fd = openSync(f, 'r'); try { return readBounded(fd); } finally { closeSync(fd); } });
+    if (args.includes('--stdin') || !reports.length) reports = [readBounded(0)];
   } catch (err) {
-    console.error(`Cannot read report file: ${err.path || ''} (${err.code || err.message})`);
+    if (err.code === 'ELAH_INPUT_TOO_LARGE') console.error(`Report input too large: ${err.message}. Split the bundle and triage in parts.`);
+    else console.error(`Cannot read report file: ${err.path || ''} (${err.code || err.message})`);
     process.exit(2);
   }
-  if (args.includes('--stdin') || !reports.length) reports = [readFileSync(0, 'utf8')];
   // Split a pasted bundle on the report header.
   reports = reports.flatMap((t) => t.split(/(?=ELAH WARRIOR (?:beta|early boot) report)/).filter((s) => s.trim()));
   if (!reports.length) { console.error('No report text supplied (empty input).'); process.exit(2); }

@@ -1122,3 +1122,38 @@ test('§58 dense biome rows block midpoints; Jericho/Carmel/remap/reduced-motion
   assert.deepEqual(normalizeSettings({ remap: remapped }, {}).remap, remapped);
   assert.match(game, /Semicolon\|Comma\|Period\|Slash\|BracketLeft\|BracketRight\|Quote\|Backquote\|Minus\|Equal\|Backslash\|Numpad\[0-9\]/);
 });
+
+test('§59 panel teardown, dummy, ship adds, heat, diagnostics, back, export, reset, input, upgrade guards', () => {
+  const game = fs.readFileSync(new URL('../js/game.js', import.meta.url), 'utf8');
+  assert.match(game, /function hideRunDialogs\(\) \{[\s\S]*'blessing-screen','covenant-screen','relic-screen','horde-over-screen','lose'/);
+  assert.match(game, /async function enterAdullam[\s\S]{0,400}hideRunDialogs\(\);/);
+  assert.match(game, /function goTitle\(\) \{\s*bumpFlow\(\);\s*hideRunDialogs\(\);/);
+  assert.match(game, /play: \(\) => \{\},\s*headPos:/);
+  assert.match(game, /if \(d\.poise <= 0\) \{ triggerPostureBreak\(d\); d\.poise = d\.maxPoise;/);
+  assert.match(game, /if \(e\.play\) e\.play\('Death01'/);
+  assert.match(game, /LEVEL===32\?Math\.max\(-9\.5,Math\.min\(9\.5,x\)\)/);
+  assert.match(game, /damagePlayer\(3, P\.pos\.clone\(\)\.add\(new THREE\.Vector3\(0, 0, 1\)\), \{ environment: true \}\)/);
+  assert.match(game, /function damagePlayer\(dmg, from, opts = \{\}\)/);
+  assert.match(game, /!opts\.environment && P\.state === 'parry'/);
+  assert.match(game, /const uiScreens=\[\.\.\.document\.querySelectorAll\('\.screen\.show'\)\]/);
+  assert.match(game, /`ui: \$\{uiScreens\.join\('>'\) \|\| '-'\}`/);
+  assert.match(game, /function armBackSentinel\(\)/);
+  assert.match(game, /function startLevel\(\) \{\s*bumpFlow\(\); armBackSentinel\(\); hideRunDialogs\(\);/);
+  assert.match(game, /_backSentinelArmed = false; \/\/ this Back consumed the sentinel/);
+  assert.match(game, /const exportData = cls && cls\.data \? cls\.data : SAVE;/);
+  assert.match(game, /encodeSaveText\(cls\.data\) : raw \|\| encodeSaveText\(SAVE\)/);
+  const future = classifySaveRaw(JSON.stringify({ _v: 3, done: { 1: true }, coins: 50, level: 2, newField: { keep: 'me' } }));
+  assert.equal(future.kind, 'future');
+  assert.deepEqual(decodeSaveText(encodeSaveText(future.data)).newField, { keep: 'me' });
+  assert.match(game, /localStorage\.setItem\('elah-erase-epoch'[\s\S]{0,300}localStorage\.removeItem\(k\)/);
+  assert.match(game, /menu\.resetFailed/);
+  assert.match(game, /b\.addEventListener\('click', \(e\) => \{ if \(e\.detail !== 0\) return; onDown\(1\);/);
+  assert.match(game, /bLock\.addEventListener\('click', \(e\) => \{ if \(e\.detail !== 0\) return; toggleLockOn\(\);/);
+  assert.match(game, /c\.setAttribute\('aria-disabled', String\(!affordable\)\)/);
+  assert.match(game, /upgrade\.costCoins/);
+  assert.match(game, /announceSrText\(reason, true\)/);
+  for (const key of ['menu.resetFailed','upgrade.costCoins','upgrade.costArmour','upgrade.notEnoughCoins','upgrade.notEnoughArmour','upgrade.alreadyMax']) {
+    assert.ok(I18N_STRINGS.en[key], `en ${key}`);
+    assert.ok(I18N_STRINGS.yo[key], `yo ${key}`);
+  }
+});

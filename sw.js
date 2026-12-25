@@ -17,7 +17,7 @@ const CACHE_BASE = 'elah-__ELAH_CACHE_HASH__-2.0.0';
 // suffix match let /elah/ delete /foo/elah/. Encode every code point
 // fixed-width (injective) and match the whole scope segment exactly.
 const CACHE_SCOPE = (() => { try { const p = new URL(self.registration.scope).pathname; return 's' + [...p].map(ch => ch.codePointAt(0).toString(16).padStart(6, '0')).join(''); } catch (e) { return 's00002f'; } })();
-const ownScopeCache = k => { const m = /^elah-[^-]+-2\.0\.0-(s[0-9a-f]+)$/.exec(k); return !!m && m[1] === CACHE_SCOPE; };
+const ownScopeCache = k => { const m = /^elah-.+-(s[0-9a-f]+)$/.exec(k); return !!m && m[1] === CACHE_SCOPE; }; // any version segment (§59): a version bump must still clean its own scope
 const CACHE = CACHE_BASE + '-' + CACHE_SCOPE;
 const MAX_RUNTIME_ENTRIES = 140;
 // Critical shell: install fails (and the old worker keeps serving) if any

@@ -52,11 +52,12 @@ function executeAdminAction({ moderation, store, action, reportId, scoreId, targ
           (hash && !/^[a-f0-9]{64}$/.test(hash)) || (!name && !hash)) {
         throw adminError(400, 'Invalid moderation target');
       }
-      const fingerprint = fingerprintOf([action, name || '', hash || '', minutes, note]);
+      const effectiveMinutes = (action === 'unmute' || action === 'unblock') ? 0 : minutes;
+      const fingerprint = fingerprintOf([action, name || '', hash || '', effectiveMinutes, note]);
       const out = moderation.adminMutate({
         action, actor, at, idempotencyKey, fingerprint, status: 201,
         apply: () => {
-          const entry = moderation._applyAction({ action, targetName: name || '', targetSessionHash: hash || '', minutes, note, at, actor });
+          const entry = moderation._applyAction({ action, targetName: name || '', targetSessionHash: hash || '', minutes: effectiveMinutes, note, at, actor });
           return {
             result: { action: { ...entry } },
             detail: name ? `name ${name}` : `session ${hash.slice(0, 12)}…`,
@@ -67,11 +68,13 @@ function executeAdminAction({ moderation, store, action, reportId, scoreId, targ
     }
     if (action === 'hide_score' || action === 'restore_score') {
       if (typeof scoreId !== 'string' || !scoreId) throw adminError(400, 'Invalid score');
-      // Existence first: a not-found hide/restore must not persist
-      // anything, including a pending intent.
-      if (!store.getScore(scoreId)) throw adminError(404, 'Score not found');
       const hidden = action === 'hide_score';
       const fingerprint = fingerprintOf([action, scoreId, note]);
+      // A completed replay answers even if the score was since evicted;
+      // a genuinely new hide/restore for a missing score persists nothing.
+      const replay = moderation.peekIdempotency(idempotencyKey, fingerprint, at);
+      if (replay) return { status: replay.status, body: replay.result, replayed: true };
+      if (!store.getScore(scoreId)) throw adminError(404, 'Score not found');
       const begun = moderation.beginScoreVisibilityIntent({
         action, scoreId, hidden, actor, at, idempotencyKey, fingerprint,
       });
@@ -98,8 +101,10 @@ function executeAdminAction({ moderation, store, action, reportId, scoreId, targ
     }
     if (action === 'flag_score' || action === 'unflag_score') {
       if (typeof scoreId !== 'string' || !scoreId) throw adminError(400, 'Invalid score');
-      if (!store.getScore(scoreId)) throw adminError(404, 'Score not found');
       const fingerprint = fingerprintOf([action, scoreId, note]);
+      const replay = moderation.peekIdempotency(idempotencyKey, fingerprint, at);
+      if (replay) return { status: replay.status, body: replay.result, replayed: true };
+      if (!store.getScore(scoreId)) throw adminError(404, 'Score not found');
       const out = moderation.adminMutate({
         action, actor, at, idempotencyKey, fingerprint, status: 200,
         apply: () => ({

@@ -41,6 +41,7 @@ if (process.argv.includes('--check')) {
   let manifestStat = null; try { manifestStat = fs.lstatSync(manifestPath); } catch { /* missing below */ }
   if (!manifestStat) { console.error('✗ dist-web/build-manifest.json missing — run node scripts/build_web.js first'); process.exit(1); }
   if (manifestStat.isSymbolicLink() || !manifestStat.isFile()) { console.error('✗ dist-web/build-manifest.json is not a regular file'); process.exit(1); }
+  if (manifestStat.size > 1024 * 1024) { console.error('✗ dist-web/build-manifest.json exceeds the 1 MiB manifest cap'); process.exit(1); }
   const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
   const actual = listFiles(OUT).filter(f => f !== 'build-manifest.json');
   const expected = (manifest.files || []).map(f => f.path);

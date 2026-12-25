@@ -35,6 +35,7 @@ const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
 const crypto = require('crypto');
+const bundleExclusions = require('./bundle_exclusions.js');
 
 const ROOT = path.join(__dirname, '..');
 const args = process.argv.slice(2);
@@ -48,7 +49,7 @@ const TOP = topIdx >= 0 ? Math.max(1, parseInt(args[topIdx + 1], 10) || 20) : 20
 // silently bloats the public bundle fails loudly. Raise one only
 // with a measured reason recorded in docs/ASSET-COMPRESSION.md.
 const BUDGETS = {
-  publicRawBytes:        8675657, // §58 measured 8,675,557 on 2026-12-25 (collider/PWA/triage/security guards, code only, no new assets; gzip/brotli under budget — see docs/ASSET-COMPRESSION.md)
+  publicRawBytes:        8676346, // §59 measured 8,676,246 on 2026-12-25 (panel/save/input/security guards + 6 i18n keys, code only, no new assets; gzip/brotli under budget — see docs/ASSET-COMPRESSION.md)
   publicGzipBytes:       6200000, // measured 6,001,193 (gzip-6 of every public file)
   publicBrotliMixBytes:  6150000, // measured 5,947,362 // brotli-5 text/GLB + raw already-compressed media
   largestPublicBytes:    1800000, // assets/hero2.glb 1,706,612 (also in check_perf_budget.js)
@@ -60,24 +61,18 @@ const BUDGETS = {
 };
 
 // ── Scope classification (mirror build_web.js exclusions) ──
-const REALISM_PREFIXES = [
-  'assets/tex/', 'assets/mh/', 'assets/models/', 'assets/real/',
-  'assets/realism-low/', 'assets/realism-med/', 'assets/procedural/',
-];
-const REALISM_FILES = new Set([
-  'js/realism.js', 'js/realism-gate.js', 'js/procedural-preview.js',
-  'js/core/procedural-actor.js', 'realism.html', 'realism.css', 'js/dev-arena.js', 'js/moderation-dev.js', 'dev-arena.html', 'realism-replacement.html', 'moderation-dev.html', 'moderation-dev.css',
-]);
+// One exclusion list, shared with the builders (§59): this audit's copy
+// had drifted and counted js/character-compare.js as public runtime.
 const CHARACTER_DEV_PREFIXES = ['assets/cc0-prototypes/'];
 const INTERNAL_FILES = new Set(['audio/narration/narrator_script.txt']);
 function scopeOf(rel) {
   if (INTERNAL_FILES.has(rel)) return 'internal';
   if (CHARACTER_DEV_PREFIXES.some(p => rel.startsWith(p))) return 'character-dev-only';
-  if (REALISM_FILES.has(rel) || REALISM_PREFIXES.some(p => rel.startsWith(p))) return 'realism-dev-only';
+  if (bundleExclusions.excluded(rel)) return 'realism-dev-only';
   return 'public-runtime';
 }
 
-const ROOT_FILES = ['index.html', 'style.css', 'credits.html', 'realism.html', 'realism.css', 'dev-arena.html', 'realism-replacement.html', 'moderation-dev.html', 'moderation-dev.css',
+const ROOT_FILES = ['index.html', 'style.css', 'credits.html', 'realism.html', 'realism.css', 'dev-arena.html', 'character-compare.html', 'realism-replacement.html', 'moderation-dev.html', 'moderation-dev.css',
   'sw.js', 'manifest.webmanifest', 'icon.svg', 'og.jpg'];
 const DIRS = ['assets', 'audio', 'vendor', 'js'];
 function listFiles() {

@@ -871,3 +871,30 @@ test('§58 nonce cap refuses instead of evicting; IPv6 /64 sub-limits; uppercase
     assert.ok(server.includes('`' + route + ':${abuseIpKey(ip)}`'), route);
   }
 });
+
+test('§59 manifest FIFO/symlink fails closed promptly; asset audit uses shared exclusions', async t => {
+  const { spawnSync } = await import('node:child_process');
+  for (const kind of ['fifo', 'symlink']) {
+    const dir = makeBundle(t);
+    const manifestPath = path.join(dir, 'build-manifest.json');
+    fs.rmSync(manifestPath);
+    if (kind === 'fifo') {
+      const mk = spawnSync('mkfifo', [manifestPath], { encoding: 'utf8' });
+      if (mk.status !== 0) continue; // platform without mkfifo
+    } else {
+      const target = path.join(dir, 'manifest-target.json');
+      fs.writeFileSync(target, '{}');
+      fs.symlinkSync(target, manifestPath);
+    }
+    const ctx = await startApp(t, { staticDir: dir });
+    assert.equal(ctx.app.staticReady, false, kind);
+    assert.equal((await rawGet(ctx, '/')).status, 503, kind);
+  }
+  const audit = fs.readFileSync(new URL('../scripts/audit_asset_compression.js', import.meta.url), 'utf8');
+  assert.match(audit, /bundleExclusions\.excluded\(rel\)/);
+  assert.match(audit, /'character-compare\.html'/);
+  assert.doesNotMatch(audit, /const REALISM_FILES/);
+  const server = fs.readFileSync(new URL('../server.js', import.meta.url), 'utf8');
+  assert.match(server, /MAX_WS_FRAGMENTS = 64/);
+  assert.match(server, /fragments\.length >= MAX_WS_FRAGMENTS/);
+});

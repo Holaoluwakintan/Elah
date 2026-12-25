@@ -367,3 +367,16 @@ test('§58 web --check normalized collisions; uppercase .JS QA scan in both buil
     } finally { cleanup(fx); }
   }
 });
+
+test('§59 builder --check refuses oversized manifest before reading it whole', () => {
+  for (const script of ['build_web.js', 'build_mobile.js']) {
+    const fx = makeFixture();
+    try {
+      assert.equal(runBuilder(script, fx).status, 0, script);
+      fs.writeFileSync(path.join(fx.out, 'build-manifest.json'), Buffer.alloc(1024 * 1024 + 1, 32));
+      const check = runBuilder(script, fx, ['--check']);
+      assert.notEqual(check.status, 0, script);
+      assert.match(check.stderr + check.stdout, /1 MiB manifest cap/, script);
+    } finally { cleanup(fx); }
+  }
+});

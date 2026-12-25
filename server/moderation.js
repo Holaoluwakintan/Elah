@@ -327,6 +327,13 @@ class ModerationStore {
     }
     return rec;
   }
+  // Replay peek without applying: hide/flag must answer an idempotent
+  // replay even after the score row was evicted (§59).
+  peekIdempotency(key, fingerprint, at = Date.now()) {
+    if (!_validIdempotencyKey(key)) throw Object.assign(new Error('invalid idempotency key'), { code: 'BAD_IDEMPOTENCY_KEY' });
+    const rec = this._idemLookup(key, fingerprint, at);
+    return rec ? { result: rec.result, status: rec.status, replayed: true } : null;
+  }
   _idemStore(key, fingerprint, status, result, at) {
     if (!key) return;
     this.data.idempotency[_hashKey(key)] = {
@@ -480,7 +487,10 @@ class ModerationStore {
     return this._mutate(() => this._applyReportStatus(id, status, note, at));
   }
   _applyAction({ action, targetName = '', targetSessionHash = '', minutes = 0, note = '', at = Date.now(), actor = 'local-admin' }) {
-    const entryMinutes = Math.max(0, Math.min(525600, Math.floor(minutes) || 0));
+    // Unmute/unblock are permanent cancellations, never timed (§59):
+    // a minutes value supplied for them (dev UI default 1440) must not
+    // let the original sanction reactivate when the un-action expires.
+    const entryMinutes = (action === 'unmute' || action === 'unblock') ? 0 : Math.max(0, Math.min(525600, Math.floor(minutes) || 0));
     const entry = {
       id: crypto.randomBytes(12).toString('base64url'),
       action,
@@ -508,7 +518,7 @@ class ModerationStore {
       const matches = (h && a.targetSessionHash === h) || (nameKey && a.targetNameKey === nameKey);
       if (!matches) continue;
       if (a.action === kind && (!a.expiresAt || a.expiresAt > at)) active = true;
-      if (a.action === `un${kind}` && (!a.expiresAt || a.expiresAt > at)) active = false;
+      if (a.action === `un${kind}`) active = false; // stored timed un-actions stay permanent (§59)
     }
     return active;
   }
