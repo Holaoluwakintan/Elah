@@ -2467,3 +2467,29 @@ code, not a public-online launch.
   merged, deployed, signed, submitted, spent on, contacted about or
   enabled publicly. Evidence bot/headless/synthetic only; not
   premium, 10/10 or launch-ready.
+
+## §81 audit (2026-12-25)
+- Gameplay: death-window wave/boss/growth completion no longer
+  advances checkpoint or economy past death; gamepad Spirit has
+  keyboard/touch state and cinema parity; Jael Milk of Sleep works
+  in the Adullam hub (free training, dummy posture break).
+- Client: closed Settings details no longer trap keyboard/gamepad
+  focus; storage failure warning survives boot and shows a
+  persistent Settings banner; Record Clip discarded on leaving the
+  summary; beta draft clear cannot resurrect via null adoption or
+  failed tombstone fallback.
+- Server/builders/moderation: meta-refresh quoted->, newline/slash
+  SVG handlers, external manifest/CSS, and baseURI/documentURI/
+  navigation-name/Reflect-location query spellings refused in
+  builder and server; leading-leet reserved names and 1-as-l chat
+  evasion blocked without false positives.
+- Deferred (named): per-chapter leaderboard UI, remaining English
+  toasts/damage text/settings summaries in Yorùbá mode as a
+  native-reviewed draft batch, subpath/hosting model, static
+  compression precompute/first-hit cost, preview/builder non-bundle
+  no-follow inputs, Adullam Defence arena override, Goliath
+  periodic throws and growth-chapter Spirit redesign. Still
+  delight/human gates unchanged. Online hidden/disabled; nothing
+  merged, deployed, signed, submitted, spent on, contacted about or
+  enabled publicly. Evidence bot/headless/synthetic only; not
+  premium, 10/10 or launch-ready.

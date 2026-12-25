@@ -171,8 +171,8 @@ function applyReducedMotion() {
   if (document.body) document.body.classList.toggle('reduced-motion', SETTINGS.reducedMotion);
   if (SETTINGS.reducedMotion && typeof G !== 'undefined') { G.shake = 0; G.flashV = Math.min(G.flashV || 0, 0.03); G.hitstop = Math.min(G.hitstop || 0, 0.03); }
 }
-const _storageWarned=new Set();function storageFailed(kind,err){if(_storageWarned.has(kind))return;_storageWarned.add(kind);captureLocalError(kind,err);if(_storageWarned.size>1)return; /* §70 repeated failures must not flood the beta error ring */ const msg=()=>{try{const v=i18n(SETTINGS.lang||'en','storage.failed');return v==='storage.failed'?'This browser could not save progress. Export your save from Settings before closing.':v}catch(e){return 'This browser could not save progress. Export your save from Settings before closing.'}};toastText(msg(),6000);}
-function saveSettings() { if (SETTINGS_FUTURE || (typeof SETTINGS._v==='number' && SETTINGS._v>1)) return false; try { localStorage.setItem(SET_KEY, JSON.stringify(SETTINGS)); _storageWarned.delete('settings-storage'); return true; } catch (e) { storageFailed('settings-storage',e); return false; } }
+const _storageWarned=new Set();let _storageBroken=false;function storageFailed(kind,err){_storageBroken=true;if(_storageWarned.has(kind))return;_storageWarned.add(kind);captureLocalError(kind,err);if(kind==='settings-storage'&&[..._storageWarned].some(k=>k.startsWith('save-')))return; /* §81 boot settings failure must not suppress the later save warning */ if(typeof syncSettingsBanner==='function')try{syncSettingsBanner()}catch(e){} const msg=()=>{try{const v=i18n(SETTINGS.lang||'en','storage.failed');return v==='storage.failed'?'This browser could not save progress. Export your save from Settings before closing.':v}catch(e){return 'This browser could not save progress. Export your save from Settings before closing.'}};toastText(msg(),6000);}
+function saveSettings() { if (SETTINGS_FUTURE || (typeof SETTINGS._v==='number' && SETTINGS._v>1)) return false; try { localStorage.setItem(SET_KEY, JSON.stringify(SETTINGS)); _storageWarned.delete('settings-storage'); if(![..._storageWarned].some(k=>k.startsWith('save-')))_storageBroken=false; return true; } catch (e) { storageFailed('settings-storage',e); return false; } }
 if (!SETTINGS.auto) { SETTINGS.auto = detectQuality(); if(!SETTINGS_BOOT_UNPRESERVED)saveSettings(); } // never overwrite an unpreserved corrupt blob just to persist auto quality (§62)
 const QQ = Q.get('q');
 let QUALITY = ['low', 'med', 'high'].includes(QQ) ? QQ : SETTINGS.q !== 'auto' ? SETTINGS.q : SETTINGS.auto;
@@ -280,7 +280,7 @@ let SAVE = loadSave();
 let _persistState='unknown',_persistAsked=false;
 function requestPersistentStorage(){if(_persistAsked)return;_persistAsked=true;try{const st=navigator.storage;if(!st||!st.persist){_persistState='unsupported';return}st.persisted?.().then(p=>{if(p){_persistState='persisted';return}return st.persist().then(ok=>{_persistState=ok?'persisted':'denied'})}).catch(()=>{_persistState='denied'})}catch(e){_persistState='unsupported'}}
 let _saveReloadPending=false; // §67 import/restore latch: old in-memory state must not overwrite imported save
-function writeSave() { if (_saveReloadPending) return false; if (SAVE_READ_ONLY) { storageFailed('save-read-only', new Error('future/corrupt save preserved read-only')); return false; } try { SAVE._v = 2; localStorage.setItem(SAVE_KEY, JSON.stringify(SAVE)); _storageWarned.delete('save-storage'); _storageWarned.delete('save-read-only'); requestPersistentStorage(); return true; } catch (e) { storageFailed('save-storage',e); return false; } }
+function writeSave() { if (_saveReloadPending) return false; if (SAVE_READ_ONLY) { storageFailed('save-read-only', new Error('future/corrupt save preserved read-only')); return false; } try { SAVE._v = 2; localStorage.setItem(SAVE_KEY, JSON.stringify(SAVE)); _storageWarned.delete('save-storage'); _storageWarned.delete('save-read-only'); if(!_storageWarned.has('settings-storage'))_storageBroken=false; requestPersistentStorage(); return true; } catch (e) { storageFailed('save-storage',e); return false; } }
 // Cross-tab: adopt other tabs' save/settings so stale tabs never clobber/resurrect.
 addEventListener('storage',e=>{try{
   if(e.key===null||e.key==='elah-erase-epoch'){location.reload();return;} // clear()/erase-all in another tab: no stale resurrection
@@ -3707,7 +3707,7 @@ function clearGameplayInput(){
 function visibleFocusables(root) {
   if (!root) return [];
   return [...root.querySelectorAll('button, a[href], input, select, textarea, summary, [tabindex]:not([tabindex="-1"])')]
-    .filter(el => !el.disabled && el.offsetParent !== null && getComputedStyle(el).visibility !== 'hidden');
+    .filter(el => { if (el.disabled || el.offsetParent === null || getComputedStyle(el).visibility === 'hidden') return false; /* §81 closed <details> children keep layout in Chromium but are not focusable: Tab stuck on summary */ const closed = el.closest('details:not([open])'); if (closed && el.tagName !== 'SUMMARY') return false; return !el.checkVisibility || el.checkVisibility({ checkVisibilityCSS: true }); });
 }
 function topUiScreen() {
   const top = topDialogEl();
@@ -4033,6 +4033,7 @@ function updatePlayer(dt) {
       if (canAct && take('parry', 0.35)) { startParry(); break; }
       if (canAct && take('dodge', 0.35)) { startDodge(iv); break; }
       if (canAct && takeAttack(0.35)) { startAttack(); break; }
+      if (G.phase === 'adullam' && P.look === 'jael' && take('sling', 0.35)) { trySpirit(); break; } /* §81 hub milk input */
       if (canCombat && take('sling', 0.35)) {
         if (G.nonCombat) { trySpirit(); break; }
         if (G.spirit >= spiritCost() && trySpirit()) break;
@@ -4134,14 +4135,15 @@ function spiritCost() { return G.covenant === 'elijah' ? 85 : 100; } // Mantle o
 function spendSpirit() { const c = spiritCost(); if (G.spirit < c) return false; G.spirit -= c; cvOnSpirit(); return true; }
 function gainSpirit(v) { if (!P || P.bound) return; const was = G.spirit; G.spirit = Math.min(100, G.spirit + v * STATS().spiritGain); if (was < spiritCost() && G.spirit >= spiritCost()) { SFX.buy(); dmgText(P.headPos(new THREE.Vector3()), tx('hud.spiritReady','SPIRIT READY'), 'heal'); LOG('spirit_ready'); soundCaption('caption.spiritReady'); announceSr('announce.spiritReady'); } }
 function tryJaelMilk() {
-  if (G.spirit < spiritCost()) {
+  const hubTraining = G.phase === 'adullam'; /* §81 Jael only playable in hub: advertised milk must work there (free training, dummy sleeps) */
+  if (!hubTraining && G.spirit < spiritCost()) {
     if (now() - (G.spNag || 0) > 1.5) {
       G.spNag = now();
       dmgText(P.headPos(new THREE.Vector3()), 'MILK OF SLEEP ' + Math.floor(G.spirit) + '%', '');
     }
     return false;
   }
-  spendSpirit();
+  if (!hubTraining) spendSpirit();
   P.state = 'spirit'; P.st = 0;
   const ts = 1.4;
   P.atkDur = P.dur('Jump_Start') / ts;
@@ -4156,7 +4158,7 @@ function tryJaelMilk() {
   toast('“He asked water, and she gave him milk; she brought forth butter in a lordly dish.”<br><i>JUDGES 5:25 (KJV) · MILK OF SLEEP</i>', 4200);
 
   // Put nearby enemies into deep slumber / posture break
-  const foes = targets().filter(e => e.alive && !e.isBoss && !e.growthBoss && e.pos.distanceTo(P.pos) < 14);
+  const foes = targets().filter(e => e.alive && !e.isBoss && !e.growthBoss && e.pos.distanceTo(P.pos) < 14); if (hubTraining && typeof ADULLAM !== 'undefined' && ADULLAM && ADULLAM.dummy && ADULLAM.dummy.alive && ADULLAM.dummy.pos.distanceTo(P.pos) < 14) foes.push(ADULLAM.dummy);
   for (const e of foes) {
     triggerPostureBreak(e);
     dmgText(e.headPos(new THREE.Vector3()), 'ASLEEP · VULNERABLE', 'heal');
@@ -4166,7 +4168,7 @@ function tryJaelMilk() {
 }
 
 function trySpirit() {
-  if (!P || P.hp <= 0 || P.state === 'dead' || G.phase !== 'play') return false; // §80 gamepad Execute fallback must not resurrect the dead (Daniel prayer heals)
+  if (!P || P.hp <= 0 || P.state === 'dead' || G.cine) return false; /* §81 gamepad Spirit parity: no hitstun/attack/parry/sling cancel, no cinema */ if (!['idle','move','bound','push'].includes(P.state) && !(P.state==='dodge' && P.st >= (P.atkDur||0)*0.7)) return false; if (G.phase === 'adullam') return P.look === 'jael' ? tryJaelMilk() : false; if (G.phase !== 'play') return false;
   if ((LEVEL===9 || (G.isEndless && G.endlessVariant==='lions')) && G.nonCombat) { /* §78 Lions' Den Daniel gets his prayer, not the generic one (spiritBlast branch was unreachable) */ if (G.spirit < spiritCost()) { toastText(tx('toast.prayerGathering','Prayer is gathering — endure a little longer.'),1600); return false; } spendSpirit(); spiritDanielPrayer(); return true; }
   if (G.nonCombat) { if (G.spirit < spiritCost()) { toastText(tx('toast.prayerGathering','Prayer is gathering — endure a little longer.'),1600); return false; } spendSpirit(); P.hp=Math.min(STATS().maxHp,P.hp+18); if(G.objective)G.objective.composure=Math.min(100,(G.objective.composure||60)+35); for(const a of arrows)if(a.life>0&&a.m.position.distanceTo(P.pos)<9){a.life=0;a.m.visible=false;} flashAt(P.pos.clone().setY(P.pos.y+1.2),3.2,.5,0xffe9a8); effortVoice('rally',.35); toastText(tx('toast.prayerRestored','Prayer: composure restored, arrows turned aside.'),2200); LOG('noncombat_prayer',{level:LEVEL}); return true; }
   if (P && P.look === 'jael') return tryJaelMilk();
@@ -4814,7 +4816,7 @@ function cinematicGoliathDefeat(b) {
   after(4800, () => {
     G.cine = null;
     document.body.classList.remove('cine');
-    if (G.phase === 'lost') return;
+    if (G.phase === 'lost' || P.state === 'dead') return; /* §81 */
     G.phase = 'play';
     afterGoliath();
   });
@@ -4828,10 +4830,10 @@ function killBoss(b) {
     blood(b.headPos(new THREE.Vector3()), new THREE.Vector3(0, 0, -1), 26, 1.4); flashAt(b.headPos(new THREE.Vector3()), 3, 0.3, 0xffe0b0);
     if (b.isLion) {
       SFX.roar(); after(1200, () => { toast('“…also he went down and slew a lion in a pit in a snowy day.”<i>1 CHRONICLES 11:22 (KJV)</i>', 3800); });
-      after(4400, async () => { if (G.phase === 'lost') return; await upgradePanel('FACE THE EGYPTIAN'); egyptFight(); });
+      after(4400, async () => { if (G.phase === 'lost' || P.state === 'dead') return; await upgradePanel('FACE THE EGYPTIAN'); if (G.phase === 'lost' || P.state === 'dead') return; egyptFight(); }); /* §81 */
     } else {
       after(1200, () => { toast('“…and plucked the spear out of the Egyptian’s hand, and slew him with his own spear.”<i>2 SAMUEL 23:21 (KJV)</i>', 4000); });
-      after(4600, () => { if (G.phase !== 'lost') endingL4(); });
+      after(4600, () => { if (G.phase !== 'lost' && P.state !== 'dead') endingL4(); });
     }
     return;
   }
@@ -4839,7 +4841,7 @@ function killBoss(b) {
     b.play('Death01', { loop: false, ts: 0.8, fade: 0.1, restart: true }); SFX.roar(); G.slow = 0.3; G.slowT = 1.6; shake(0.8);
     blood(b.pos.clone().setY(b.pos.y + 1.6), new THREE.Vector3(0, 0, -1), 26, 1.4); flashAt(b.pos.clone().setY(b.pos.y + 1.6), 3, 0.3, 0xffe0b0);
     after(1200, () => { toast('“…the slaughter of Chedorlaomer, and of the kings that were with him…”<i>GENESIS 14:17 (KJV)</i>', 3800); });
-    after(4200, () => { if (G.phase !== 'lost') chaseToHobah(); });
+    after(4200, () => { if (G.phase !== 'lost' && P.state !== 'dead') chaseToHobah(); });
     return;
   }
   if (LEVEL !== 1) {
@@ -5448,15 +5450,15 @@ async function runWaves(from, pre = false) {
   const WV = curWaves();
   for (let i = from; i < WV.length; i++) {
     G.resumeWave = i; snapshotEconomy(`L${LEVEL}:wave${i}`); if (!(pre && i === from)) startWave(i);
-    await until(() => waveCleared() || G.phase === 'lost');
-    if (G.phase === 'lost') return;
-    await sleep(900); clearDead();
+    await until(() => waveCleared() || G.phase === 'lost' || P.state === 'dead'); /* §81 death window: ally/stone clear must not open upgrades past death */
+    if (G.phase === 'lost' || P.state === 'dead') return;
+    await sleep(900); if (G.phase === 'lost' || P.state === 'dead') return; clearDead();
     LOG('wave_clear', { wave: i + 1 });
     if (LEVEL === 2 && i === WV.length - 1) { toast('“…With the jawbone of an ass, heaps upon heaps, with the jaw of an ass have I slain a thousand men.”<i>JUDGES 15:16 (KJV)</i>', 4200); await sleep(3800); }
     if (LEVEL === 4 && i === WV.length - 1) { toast('“…he slew two lionlike men of Moab…”<i>2 SAMUEL 23:20 (KJV)</i>', 3600); await sleep(3200); }
-    await upgradePanel(i < WV.length - 1 ? {key:'upgrade.nextWave',fallback:'NEXT WAVE'} : LEVEL === 6 ? 'ON TO PASDAMMIM' : LEVEL === 5 ? 'THE CHARIOTS OF IRON' : LEVEL === 4 ? 'GO DOWN INTO THE PIT' : LEVEL === 3 ? 'FACE THE KING OF ELAM' : LEVEL === 2 ? 'ON TO GAZA' : 'FACE GOLIATH');
+    if (G.phase === 'lost' || P.state === 'dead') return; await upgradePanel(i < WV.length - 1 ? {key:'upgrade.nextWave',fallback:'NEXT WAVE'} : LEVEL === 6 ? 'ON TO PASDAMMIM' : LEVEL === 5 ? 'THE CHARIOTS OF IRON' : LEVEL === 4 ? 'GO DOWN INTO THE PIT' : LEVEL === 3 ? 'FACE THE KING OF ELAM' : LEVEL === 2 ? 'ON TO GAZA' : 'FACE GOLIATH');
   }
-  if (G.relics.length < RELIC_DEFS.length) await relicPanel();
+  if (G.phase === 'lost' || P.state === 'dead') return; if (G.relics.length < RELIC_DEFS.length) await relicPanel(); if (G.phase === 'lost' || P.state === 'dead') return;
   snapshotEconomy(`L${LEVEL}:finale`,true); // after relic choice retry will not repeat
   cvOnWaveStart(); // §73 finale is the next wave for relics and Brook (Helmet/Brook refresh once)
   if (LEVEL === 2) await finale(); else if (LEVEL === 3) await kingFight(); else if (LEVEL === 4) await pitFight(); else if (LEVEL === 5) await chariotSeq(); else if (LEVEL === 6) { G.horde = false; await barleySeq(); } else await bossFight();
@@ -7963,7 +7965,8 @@ async function clearBetaDraft(){
   const d={reportId,clearedAt:_betaClearedAt};for(const id of BETA_DRAFT_IDS){const el=$(id);d[id]=el?el.value:'';}
   if(!persistBetaDraft(d)){ // §77 failed tombstone would resurrect the cleared draft: fall back to removal, else say so
     try{localStorage.removeItem('elah-beta-draft');}catch(e){}
-    if(betaDraftStored())toastText(tx('settings.draftNotSaved','⚠ This beta draft could not be saved on this device — copy, download or share the report before closing.'),6000);
+    persistBetaDraft({reportId,clearedAt:_betaClearedAt}); /* §81 removal freed space: retry minimal tombstone so editing tabs adopt clear */
+    if(betaDraftStored()&&!betaDraftStored().clearedAt)toastText(tx('settings.draftNotSaved','⚠ This beta draft could not be saved on this device — copy, download or share the report before closing.'),6000);
   } // §68 tombstone: editing tabs must not resurrect
   renderDiagnostics();
 }
@@ -8018,6 +8021,7 @@ function adoptBetaDraft(newValue){
   try{d=newValue?JSON.parse(newValue):null;}catch(e){return;}
   if(d&& (typeof d!=='object'||Array.isArray(d)))return;
   const editing=BETA_DRAFT_IDS.some(id=>document.activeElement&&document.activeElement.id===id);
+  if(!d&&editing&&_betaReportId){_betaClearedWhileEditing=true;_betaReportId=null;_betaExportedHash=null;_betaClearedAt=Date.now();toastText(tx('settings.draftClearedElsewhere','This draft was cleared in another tab. New typing starts a fresh report.'),4200);} /* §81 null adoption while editing is a clear, not a republish licence */
   // §68 clear tombstone from another tab: even while editing here, the
   // old report must not be republished under its old ID on next save.
   if(d&&typeof d.clearedAt==='number'&&d.clearedAt>_betaClearedAt){
@@ -8163,7 +8167,7 @@ async function recordClip(){
   if(_clipRecording)return;
   const canvas=renderer&&renderer.domElement;
   if(!canvas||!canvas.captureStream||typeof MediaRecorder==='undefined'){toastText(tx('endless.clipUnsupported','Clip recording is not supported on this device — share the record card instead.'),3600);return;}
-  _clipRecording=true;let stream=null,rec=null;
+  _clipRecording=true;let stream=null,rec=null; const clipFlow=G.flowId||0; const clipStillOpen=()=> (G.flowId||0)===clipFlow && $('horde-over-screen') && $('horde-over-screen').classList.contains('show') && !document.hidden; /* §81 leaving summary discards clip */
   try{
     stream=canvas.captureStream(30);const mime=['video/webm;codecs=vp9','video/webm','video/mp4'].find(m=>MediaRecorder.isTypeSupported(m));
     // Cap the bitrate (6s ≈ 1.9MB) so a high-DPR canvas cannot produce
@@ -8178,8 +8182,9 @@ async function recordClip(){
     };
     const done=new Promise((res,rej)=>{rec.onstop=res;rec.onerror=e=>rej((e&&e.error)||new Error('recorder error'));});
     toastText(tx('toast.recordingClip','🎬 Recording 6 seconds of the Last Stand scene…'),2600);rec.start();
-    await new Promise(res=>setTimeout(res,6000)); // raw timer: flow/pause can never strand the recorder
+    await new Promise(res=>setTimeout(res,6000)); /* raw timer */
     if(rec.state!=='inactive')rec.stop();await done;
+    if(!clipStillOpen())return; /* §81 no share sheet over next run/menu */
     if(capHit||!chunks.length||bytes===0)throw new Error('clip too large or empty');
     const blob=new Blob(chunks,{type:rec.mimeType||'video/webm'});const ext=(rec.mimeType||'').includes('mp4')?'mp4':'webm';
     const file=new File([blob],'elah-last-stand.'+ext,{type:blob.type});trackGrowth('record_clip',{bytes:blob.size});
@@ -8539,11 +8544,11 @@ async function flowGrowthChapter(retry=false){
       await sleep(500);elapsed+=.5*(G.objective.timerRate||1);
     }
     clearObjectiveRing();
-    if(G.phase==='lost'||(G.flowId||0)!==flow)return;G.enemies.forEach(e=>{e.alive=false;e.state='dead';e.st=0;e.dropped=true;releaseAttackToken(e);});prompt('');
+    if(G.phase==='lost'||P.state==='dead'||(G.flowId||0)!==flow)return;G.enemies.forEach(e=>{e.alive=false;e.state='dead';e.st=0;e.dropped=true;releaseAttackToken(e);});prompt('');
   }else{
     const stages=ch.stages||chapterStages(ch); const profile=BOSS_PROFILES[ch.boss]||BOSS_PROFILES.captain;
     for(let si=0;si<stages.length;si++){
-      if((G.flowId||0)!==flow||G.phase==='lost'){clearObjectiveRing();return;}G.wave=si+1;
+      if((G.flowId||0)!==flow||G.phase==='lost'||P.state==='dead'){clearObjectiveRing();return;}G.wave=si+1;
       G.objective={type:ch.objectiveType,progress:0,composure:60,momentum:0,momentumT:0,rally:0,elapsed:0,pattern:pattern.id,stage:si+1};
       const zone=(si===1&&['hold','protect'].includes(ch.objectiveType))?objectiveRing(spec,ch.objectiveType==='protect'?0x7ae8a0:0xffd36a):null;
       if(!zone)clearObjectiveRing();
@@ -8559,7 +8564,7 @@ async function flowGrowthChapter(retry=false){
         if(si===2&&i===0){e.growthBoss=profile;e.bossPattern=pattern;e.bossName=ch.bossName;G.growthBossRef=e;e.maxHp=e.hp*=profile.hp;e.dmg*=profile.dmg;e.speed*=profile.speed;e.radius=.55;e.obj.scale.multiplyScalar(profile.scale);dmgText(e.pos.clone().setY(e.pos.y+2.6),ch.bossName.toUpperCase(),'crit');bossIntro(e,ch.bossName);}
       });
       let stageElapsed=0,protectWarned=false,ambushTold=false,lastKills=G.kills;
-      while((G.flowId||0)===flow&&G.phase!=='lost'&&G.enemies.some(e=>e.alive&&!e.routed)){ // §72 champion rout ends the stage
+      while((G.flowId||0)===flow&&G.phase!=='lost'&&P.state!=='dead'&&G.enemies.some(e=>e.alive&&!e.routed)){ // §72 champion rout ends the stage
         await sleep(350);stageElapsed+=.35;
         const alive=G.enemies.filter(e=>e.alive&&!e.routed);
         if(si===1&&ch.objectiveType==='hold'&&zone){
@@ -8589,7 +8594,7 @@ async function flowGrowthChapter(retry=false){
         }
       }
       clearObjectiveRing();
-      if(G.phase==='lost')return;
+      if(G.phase==='lost'||P.state==='dead')return; /* §81 no stage advance past death */
       soundCaption('caption.objectiveComplete');announceSr('announce.objectiveComplete');
       if(si===1&&ch.objectiveType==='protect'){
         const standing=ALLIES.filter(a=>!a.down).length;
@@ -8599,7 +8604,7 @@ async function flowGrowthChapter(retry=false){
     }
   }
   G.objective=null;clearObjectiveRing();
-  if(!ch.nonCombat){let spoilWait=0;while((G.flowId||0)===flow&&G.phase==='play'&&spoilWait<9&&(G.enemies.some(e=>!e.alive&&e.state==='dead'&&!e.dropped&&!e.escaped)||spoils.some(s=>s.live))){await sleep(250);spoilWait+=.25;}if((G.flowId||0)!==flow||G.phase==='lost')return;}
+  if(!ch.nonCombat){let spoilWait=0;while((G.flowId||0)===flow&&G.phase==='play'&&spoilWait<9&&(G.enemies.some(e=>!e.alive&&e.state==='dead'&&!e.dropped&&!e.escaped)||spoils.some(s=>s.live))){await sleep(250);spoilWait+=.25;}if((G.flowId||0)!==flow||G.phase==='lost'||P.state==='dead')return;} if(P.state==='dead'||G.phase==='lost')return; /* §81 no VICTORY card to dead player */
   await card({who:ch.name.toUpperCase()+' · '+tx('win.title','VICTORY'),text:growthObjective(ch),verse:ch.verse,ref:ch.ref,btn:tx('menu.continue','CONTINUE')});if((G.flowId||0)===flow)winGame();
 }
 const flowBook2=flowGrowthChapter;const book2Overlay=growthOverlay;
@@ -8619,7 +8624,7 @@ async function entryOnce(fn) { if (_entryBusy) return; _entryBusy = true; try { 
 $('btn-start').onclick = () => entryOnce(async () => { audioInit(); await requestPlayDisplay(); startLevel(); });
 $('btn-again').onclick = () => entryOnce(async () => { await requestPlayDisplay(); buildWorld(WORLD_OF(LEVEL)); startLevel(); });
 $('btn-next').onclick = () => entryOnce(async () => { const nx = NEXT_RUN(LEVEL); if (nx) { await requestPlayDisplay(); switchLevel(nx); startLevel(); } else goTitle(); });
-$('btn-retry').onclick = () => { requestPlayDisplay(); bumpFlow(); G.resumed=true; G.matchToken=''; G.matchTokenPromise=null; SESSION.tried.add(LEVEL); SESSION.attempts++; const esc = LEVEL === 1 && G.stage === 'escape'; show('lose', false); resetRun(false); if (esc) { runEscape(true); return; } G.phase = 'play'; if (LEVEL <= 6 && (G.resumeWave ?? 0) < curWaves().length) runWaves(G.resumeWave ?? 0); else if (LEVEL === 4) { if (G.resumeWave >= 4) egyptFight(); else pitFight(); } else if (LEVEL === 5) { if (G.resumeWave >= 4) pursueSisera(); else if (G.resumeWave >= 3) riverSeq(); else chariotSeq(); } else if (LEVEL === 6) { if (G.resumeWave >= 4) wellSeq(); else if (G.resumeWave >= 3) lentilSeq(); else barleySeq(); } else if (LEVEL>=13) { flowGrowthChapter(true); return; } else if (LEVEL === 11) { flow11(); return; } else if (LEVEL === 12) { flow12(); return; } else if (LEVEL === 10) { flow10(); return; } else if (LEVEL === 9) { flow9(); return; } else if (LEVEL === 8) { flow8(); return; } else if (LEVEL === 7) { flow7(); return; } else if (LEVEL === 2) finale(true); else if (LEVEL === 3) { if (G.resumeWave >= 4) chaseToHobah(); else kingFight(); } else { G.bossRetrying = true; bossFight(true); } };
+$('btn-retry').onclick = () => { requestPlayDisplay(); bumpFlow(); hideRunDialogs(); /* §81 */ G.resumed=true; G.matchToken=''; G.matchTokenPromise=null; SESSION.tried.add(LEVEL); SESSION.attempts++; const esc = LEVEL === 1 && G.stage === 'escape'; show('lose', false); resetRun(false); if (esc) { runEscape(true); return; } G.phase = 'play'; if (LEVEL <= 6 && (G.resumeWave ?? 0) < curWaves().length) runWaves(G.resumeWave ?? 0); else if (LEVEL === 4) { if (G.resumeWave >= 4) egyptFight(); else pitFight(); } else if (LEVEL === 5) { if (G.resumeWave >= 4) pursueSisera(); else if (G.resumeWave >= 3) riverSeq(); else chariotSeq(); } else if (LEVEL === 6) { if (G.resumeWave >= 4) wellSeq(); else if (G.resumeWave >= 3) lentilSeq(); else barleySeq(); } else if (LEVEL>=13) { flowGrowthChapter(true); return; } else if (LEVEL === 11) { flow11(); return; } else if (LEVEL === 12) { flow12(); return; } else if (LEVEL === 10) { flow10(); return; } else if (LEVEL === 9) { flow9(); return; } else if (LEVEL === 8) { flow8(); return; } else if (LEVEL === 7) { flow7(); return; } else if (LEVEL === 2) finale(true); else if (LEVEL === 3) { if (G.resumeWave >= 4) chaseToHobah(); else kingFight(); } else { G.bossRetrying = true; bossFight(true); } };
 $('btn-pause').onclick = e => { togglePause(); if(e&&e.detail>0)e.currentTarget.blur(); };
 $('btn-resume').onclick = () => togglePause(false);
 $('btn-restart').onclick = () => { location.reload(); };
@@ -8930,7 +8935,7 @@ $('btn-play').onclick = () => { audioInit(); show('menu', false); $('btn-start')
 $('btn-levels').onclick = () => { audioInit(); show('menu', false); show('title'); renderTitle(); };
 $('btn-back').onclick = () => { show('title', false); renderMenu(); show('menu'); };
 let setFrom = 'menu'; let settingsSetup = false;
-function syncSettingsBanner(){const banner=$('setup-banner');if(!banner)return;const setBanner=t=>{banner.hidden=false;if(banner.textContent!==t)banner.textContent=t;};if(SETTINGS_FUTURE){setBanner(tx('settings.settingsFutureNotice','These settings came from a newer version of ELAH. Changes here apply only until you close the game and will not be saved.'));}else if(settingsSetup){setBanner(tx('settings.setupBanner','Welcome — choose language, difficulty, text size and controls. You can change everything later in Settings.'));}else banner.hidden=true;} // §65 one banner truth across language/cross-tab/open
+function syncSettingsBanner(){const banner=$('setup-banner');if(!banner)return;const setBanner=t=>{banner.hidden=false;if(banner.textContent!==t)banner.textContent=t;};if(typeof _storageBroken!=='undefined'&&_storageBroken){setBanner(tx('storage.failed','This browser could not save progress. Export your save from Settings before closing.'));}else if(SETTINGS_FUTURE){setBanner(tx('settings.settingsFutureNotice','These settings came from a newer version of ELAH. Changes here apply only until you close the game and will not be saved.'));}else if(settingsSetup){setBanner(tx('settings.setupBanner','Welcome — choose language, difficulty, text size and controls. You can change everything later in Settings.'));}else banner.hidden=true;} // §65 one banner truth across language/cross-tab/open
 const Q_NAME = { low: 'Low', med: 'Medium', high: 'High' };
 function renderSettings() {
   syncSettingsBanner();

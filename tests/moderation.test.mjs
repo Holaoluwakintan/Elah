@@ -1032,3 +1032,12 @@ test('§80 Cherokee/Canadian I/O/U/A lookalikes blocked, ordinary names pass', (
   assert.equal(identityNameKey('adm\u13a2n'), identityNameKey('admin'));
   for (const ok of ['Modupe', 'Olaoluwa', 'Gideon']) assert.equal(isReservedName(ok), false, ok);
 });
+
+test('§81 leading-leet reserved names and 1-as-l chat evasion', () => {
+  for (const n of ['4dmin', '0fficial', '0wner', '5upport', '5ystem', '3lah']) assert.equal(isReservedName(n), true, n);
+  for (const ok of ['Modupe', 'Supporter', 'Ola']) assert.equal(isReservedName(ok), false, ok);
+  assert.equal(containsBlockedTerm('ki11 yourself'), true);
+  assert.equal(containsBlockedTerm('assho1e'), true);
+  assert.equal(containsBlockedTerm('hello'), false);
+  assert.equal(containsBlockedTerm('class'), false);
+});

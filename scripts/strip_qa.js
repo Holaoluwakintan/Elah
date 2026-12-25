@@ -36,6 +36,11 @@ const FORBIDDEN = [
   /\.(?:get|has)\s*(?:\?\.)?\s*\(\s*`[^`]*\$\{/, // §73 params.get(`on${'line'}`)
   /['"`](?:b|o|on|onlin|r|re|reali|realis|d|q|qa|qaSp|qaSpe|qaSpee|qaRe|qaRen|qaRend|qaRende|botMe|botMen)['"`]\s*\+/, // §73 any-prefix gate concat
   /\blocation\.search\s*=(?!=)/, // §78 inline script must not rewrite the query into a gate (?online'+'=1)
+  /\b(?:baseURI|documentURI)\b/, // §81 document.baseURI carries ?online=1
+  /getEntriesByType\s*\(\s*['"`]navigation['"`]\s*\)[^\n;]*\.\s*name\b/, // §81 navigation entry name is full URL (duration stays allowed)
+  /Reflect\s*\.\s*get\s*\([^)]*\blocation\b/, // §81 Reflect.get(location,'search')
+  /getOwnPropertyDescriptor\s*\([^)]*\blocation\b/, // §81 descriptor getter spelling
+  /\[\s*['"`](?:baseURI|documentURI)['"`]\s*\]/,
 ];
 const QUERY_ALLOWLIST = new Set(['js/game.js', 'js/features.js']);
 
@@ -109,16 +114,30 @@ function stripFeaturesJs(src) {
 }
 
 function assertNoQa(label, src) {
+  if (/\.webmanifest$/i.test(label)) { // §81 external start_url/scope/icons escape the shell
+    let m; try { m = JSON.parse(String(src)); } catch (e) { throw new Error(`strip_qa: manifest is not JSON in ${label}`); }
+    const urls = [m.start_url, m.scope, m.id, ...(Array.isArray(m.icons) ? m.icons.map(i => i && i.src) : []), ...(Array.isArray(m.screenshots) ? m.screenshots.map(i => i && i.src) : [])].filter(v => typeof v === 'string');
+    if (urls.some(u => /^(?:[a-z][a-z0-9+.-]*:)?\/\//i.test(u.trim()) || /^[a-z][a-z0-9+.-]*:/i.test(u.trim()))) throw new Error(`strip_qa: external manifest URL in ${label}`);
+    if (/online=1|__elah|qaSpeed|botMenu/.test(src)) throw new Error(`strip_qa: forbidden QA pattern in ${label}`);
+    return;
+  }
+  if (/\.css$/i.test(label)) { // §81 @import/external url() load off-origin
+    const css = String(src).replace(/\/\*[\s\S]*?\*\//g, '');
+    if (/@import\b/i.test(css) || /url\(\s*['\"]?\s*(?:[a-z][a-z0-9+.-]*:)?\/\//i.test(css) || /url\(\s*['\"]?\s*(?!data:)[a-z][a-z0-9+.-]*:/i.test(css)) throw new Error(`strip_qa: external CSS reference in ${label}`);
+    return;
+  }
   if (/\.(?:html?|svg)$/i.test(label)) { // §80 CSP meta is not the only gate (preview/Capacitor have no header CSP)
-    const norm = String(src).replace(/&#x([0-9a-f]+);?/gi, (_, h) => String.fromCodePoint(parseInt(h, 16)))
+    const decoded = String(src).replace(/&#x([0-9a-f]+);?/gi, (_, h) => String.fromCodePoint(parseInt(h, 16)))
       .replace(/&#(\d+);?/g, (_, d) => String.fromCodePoint(Number(d)))
-      .replace(/&(colon|sol|Tab|NewLine);/gi, (_, n) => ({ colon: ':', sol: '/', tab: '\t', newline: '\n' })[n.toLowerCase()])
-      .replace(/[\t\r\n]/g, '');
-    if ((/\.svg$/i.test(label) && /<script\b/i.test(norm)) || /\son[a-z]+\s*=/i.test(norm)
-      || /(?:href|src|action)\s*=\s*['"]?\s*javascript:/i.test(norm)
-      || /<meta\b[^>]*http-equiv\s*=\s*['"]?refresh/i.test(norm)
-      || /<(?:iframe|form|object|embed)\b/i.test(norm)
-      || (/\.svg$/i.test(label) && /(?:href|xlink:href)\s*=\s*['"]?\s*(?:[a-z][a-z0-9+.-]*:)?\/\//i.test(norm)))
+      .replace(/&(colon|sol|Tab|NewLine);/gi, (_, n) => ({ colon: ':', sol: '/', tab: '\t', newline: '\n' })[n.toLowerCase()]);
+    const norm = decoded.replace(/[\t\r\n]/g, '');
+    const spaced = decoded.replace(/[\t\r\n]/g, ' '); // §81 deleting newline joined <svg onload> into <svgonload>
+    const bad = (re) => re.test(norm) || re.test(spaced);
+    if ((/\.svg$/i.test(label) && bad(/<script\b/i)) || bad(/[\s/]on[a-z]+\s*=/i)
+      || bad(/(?:href|src|action)\s*=\s*['"]?\s*javascript:/i)
+      || bad(/<meta\b(?:[^>"']|"[^"]*"|'[^']*')*?http-equiv\s*=\s*['"]?refresh/i)
+      || bad(/<(?:iframe|form|object|embed)\b/i)
+      || (/\.svg$/i.test(label) && bad(/(?:href|xlink:href)\s*=\s*['"]?\s*(?:[a-z][a-z0-9+.-]*:)?\/\//i)))
       throw new Error(`strip_qa: inline handler/javascript:/refresh/frame/form or scripted SVG in ${label}`);
     if (/\.svg$/i.test(label)) {
       if (/online=1|__elah|qaSpeed|botMenu/.test(src)) throw new Error(`strip_qa: forbidden QA pattern in ${label}`);

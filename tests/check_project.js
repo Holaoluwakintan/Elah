@@ -306,7 +306,7 @@ check('direct setTimeout only for cosmetic/audio/UI wiring (allowlist budget)',
 check('death/win/boss transitions use after(), not direct setTimeout',
   /after\(2200, \(\) => \{ if \(P\.state === 'dead' && G\.deathSeq===deathSeq/.test(gameJs)
   && /after\(600, \(\) => \{ show\('win'\)/.test(gameJs)
-  && /after\(4400, async \(\) => \{ if \(G\.phase === 'lost'\) return; await upgradePanel/.test(gameJs));
+  && /after\(4400, async \(\) => \{ if \(G\.phase === 'lost' \|\| P\.state === 'dead'\) return; await upgradePanel/.test(gameJs));
 check('Daniel den is radially clamped inside the circular wall',
   /world === 'den'\) \{ const r = Math\.hypot\(p\.x, p\.z\), max = 13 - m/.test(read('js/core/math.js'))
   && /clampArenaPoint\(p, ARENA, WORLD, m\)/.test(gameJs));
@@ -663,7 +663,7 @@ check('audit batch: endless exit + overlay teardown + daily key + fight-again va
 check('audit batch: cross-tab adoption + settings label click + retry resumed (no fresh token)',
   /addEventListener\('storage'/.test(gameJs) && /querySelectorAll\('\.srow label'\)/.test(gameJs)
   && !/<label for="set-(vib|motion|subs|contrast)"/.test(indexHtml)
-  && /btn-retry'\)\.onclick = \(\) => \{ requestPlayDisplay\(\); bumpFlow\(\); G\.resumed=true; G\.matchToken='';/.test(gameJs));
+  && /btn-retry'\)\.onclick = \(\) => \{ requestPlayDisplay\(\); bumpFlow\(\); hideRunDialogs\(\); .*G\.resumed=true; G\.matchToken='';/.test(gameJs));
 check('audit batch: Actor hp default (endless variant hero not immortal)',
   /this\.hp = this\.maxHp = 100/.test(gameJs));
 check('audit batch: bundle builders refuse symlinks',

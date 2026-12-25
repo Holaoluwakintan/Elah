@@ -32,7 +32,7 @@ function makeBundle(t, { qaStripped = true, gameJs = "for (const k of ['q','chal
   // Full required shell (parity with build_web --check): placeholders
   // for every shell file not given specific fixture content above.
   for (const rel of REQUIRED_SHELL_FILES) {
-    if (!(rel in files)) files[rel] = rel.endsWith('.js') ? '// fixture shell\n' : 'fixture-shell-bytes';
+    if (!(rel in files)) files[rel] = rel.endsWith('.js') ? '// fixture shell\n' : rel.endsWith('.webmanifest') ? JSON.stringify({ start_url: './index.html', scope: './', icons: [] }) : rel.endsWith('.css') ? '.fixture{color:#fff}' : 'fixture-shell-bytes'; /* §81 valid manifest/CSS fixture */
   }
   Object.assign(files, extraFiles);
   if (omit) delete files[omit];
@@ -1219,4 +1219,15 @@ test('§80 server parity: double-quoted concat probe, scripted SVG, weakened CSP
   assert.equal((await fetch(ctx.base + '/index.html')).status, 503, 'scripted SVG fails closed');
   ctx = await startApp(t, { staticDir: makeBundle(t, { extraFiles: { 'index.html': '<!doctype html><title>no csp</title>' } }) });
   assert.equal((await fetch(ctx.base + '/index.html')).status, 503, 'weakened/missing CSP meta fails closed');
+});
+
+test('§81 server parity: baseURI probe, meta-refresh quote, external manifest/CSS refused', async t => {
+  let ctx = await startApp(t, { staticDir: makeBundle(t, { extraFiles: { 'js/extra.js': 'if(document.baseURI.includes("online")){}\n' } }) });
+  assert.equal((await fetch(ctx.base + '/index.html')).status, 503, 'baseURI gate probe fails closed');
+  ctx = await startApp(t, { staticDir: makeBundle(t, { extraFiles: { 'assets/card.svg': '<svg\nonload=alert(1)></svg>' } }) });
+  assert.equal((await fetch(ctx.base + '/index.html')).status, 503, 'newline SVG handler fails closed');
+  ctx = await startApp(t, { staticDir: makeBundle(t, { extraFiles: { 'manifest.webmanifest': JSON.stringify({ start_url: 'https://evil.example/' }) } }) });
+  assert.equal((await fetch(ctx.base + '/index.html')).status, 503, 'external manifest fails closed');
+  ctx = await startApp(t, { staticDir: makeBundle(t, { extraFiles: { 'style.css': '@import "https://evil.example/x.css";' } }) });
+  assert.equal((await fetch(ctx.base + '/index.html')).status, 503, 'external CSS fails closed');
 });

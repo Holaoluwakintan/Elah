@@ -466,7 +466,7 @@ function verifyBundleTree(out, manifest, { label = 'bundle', assertNoQa = null, 
   }
   if (assertNoQa) {
     for (const entry of manifest.files) {
-      if (!/\.(?:js|html?|svg)$/i.test(entry.path)) continue; // §71 HTML too; §80 SVG too
+      if (!/\.(?:js|html?|svg|css|webmanifest)$/i.test(entry.path)) continue; // §71 HTML; §80 SVG; §81 CSS/manifest
       const data = readFileBounded(path.join(out, ...entry.path.split('/')), entry.bytes);
       if (data === null) throw new Error(`hash mismatch: ${entry.path}`);
       assertNoQa(entry.path, data.toString('utf8'));

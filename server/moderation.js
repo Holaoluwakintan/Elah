@@ -79,6 +79,7 @@ function identityNameKey(value) {
     .replace(/[^\p{L}\p{N}]+/gu, ''); // §67 identity: no leet/repeat folding (Ade1 != Adei, Bolaaa != Bolaa)
 }
 function containsBlockedTerm(value) {
+  if (String(value||'').includes('1')) { const alt=String(value).replace(/1/g,'l'); if (alt!==String(value) && containsBlockedTerm(alt)) return true; } /* §81 1 reads as l too (ki11, assho1e) */
   /* §78 trailing leet punctuation glued a letter onto the term
      (fuck! -> fucki, kill yourself! -> yourselfi) and evaded every
      variant; also test the text with that trailing punctuation removed
@@ -137,11 +138,12 @@ function containsBlockedTerm(value) {
   });
 }
 function isReservedName(value) {
+  if (String(value||'') !== String(value||'').replace(/([a-zA-Z])[0-9]+(?=$|[^a-zA-Z0-9])/g,'$1').replace(/(^|[^a-zA-Z0-9])[0-9]+(?=[a-zA-Z])/g,'$1')) { /* §81 leading-leet 4dmin/0fficial: also judge unstripped form */ const rawCompact=compactForFilter(value); if (RESERVED_COMPACT.has(rawCompact)) return true; if (normalizeForFilter(value).split(' ').some(tok=>RESERVED_COMPACT.has(tok))) return true; }
   // Exact reserved name (trailing digits stripped: admin123), or a reserved
   // word as its own token ("admin team", "mod_ola"). Prefix matching
   // rejected legitimate names like Modupe/Model/Modern/Supporter.
   const cleaned = String(value || '').replace(/([a-zA-Z])[0-9]+(?=$|[^a-zA-Z0-9])/g, '$1').replace(/(^|[^a-zA-Z0-9])[0-9]+(?=[a-zA-Z])/g, '$1'); /* §78 123admin impersonated as surely as Admin1 */
-  const compact = compactForFilter(cleaned);
+  const compact = compactForFilter(cleaned); if (RESERVED_COMPACT.has(compactForFilter(String(value||'').replace(/1/g,'l')))) return true; /* §81 */
   if (RESERVED_COMPACT.has(compact)) return true;
   // Camel-case compounds (AdminTeam, OfficialElah) and simple plurals
   // (Admins, Moderators) are impersonation too (§62); Modupe/Model/

@@ -1666,3 +1666,25 @@ test('§80 dead player cannot execute/Spirit-resurrect; first-fight toast execut
   assert.match(game, /G\.isEndless=false;G\.nonCombat=false;/);
   assert.match(game, /resetRun cleared nonCombat after setLevelUI/);
 });
+
+test('§81 death-window transitions, Spirit state/cinema guard, Jael hub milk', () => {
+  const fs = require('node:fs');
+  const game = fs.readFileSync(new URL('../js/game.js', import.meta.url), 'utf8');
+  assert.match(game, /until\(\(\) => waveCleared\(\) \|\| G\.phase === 'lost' \|\| P\.state === 'dead'\)/);
+  assert.match(game, /if \(G\.phase === 'lost' \|\| P\.state === 'dead'\) return; await upgradePanel/);
+  assert.match(game, /P\.state !== 'dead'\) chaseToHobah/);
+  assert.match(game, /no VICTORY card to dead player/);
+  assert.match(game, /btn-retry'\)\.onclick = \(\) => \{ requestPlayDisplay\(\); bumpFlow\(\); hideRunDialogs\(\);/);
+  const spiritSrc = game.match(/function trySpirit\(\) \{[\s\S]*?\n\}/)[0];
+  const makeSpirit = (G, P) => new Function('G', 'P', 'LEVEL', 'spiritCost', 'spendSpirit', 'spiritDanielPrayer', 'tx', 'toastText', 'STATS', 'arrows', 'flashAt', 'effortVoice', 'LOG', 'tryJaelMilk', 'now', 'dmgText', 'SFX',
+    spiritSrc + '; return trySpirit();')(G, P, 9, () => 100, () => true, () => { P.hp += 30; }, (k, f) => f, () => {}, () => ({ maxHp: 100 }), [], () => {}, () => {}, () => {}, () => true, () => 0, () => {}, { spirit: () => {} });
+  const base = { hp: 50, bound: false, pos: { clone: () => ({ setY: () => ({}) }) }, dur: () => 1, play: () => {} };
+  for (const state of ['attack', 'hit', 'parry', 'sling']) {
+    assert.equal(makeSpirit({ phase: 'play', nonCombat: true, spirit: 100 }, { ...base, state }), false, state + ' cannot cancel into Spirit');
+  }
+  assert.equal(makeSpirit({ phase: 'play', nonCombat: true, spirit: 100, cine: {} }, { ...base, state: 'idle' }), false, 'cinema Spirit refused');
+  assert.equal(makeSpirit({ phase: 'play', nonCombat: true, spirit: 100 }, { ...base, state: 'idle' }), true, 'idle Spirit still works');
+  assert.equal(makeSpirit({ phase: 'adullam', spirit: 0 }, { ...base, state: 'idle', look: 'jael' }), true, 'Jael milk reachable in hub');
+  assert.match(game, /hubTraining = G\.phase === 'adullam'/);
+  assert.match(game, /foes\.push\(ADULLAM\.dummy\)/);
+});

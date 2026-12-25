@@ -182,3 +182,22 @@ test('§80 HTML/SVG script surface and CSP meta pinned', () => {
   // Double-quoted concatenation spelling refused by builder (server parity).
   assert.throws(() => stripQa.assertNoQa('js/extra.js', 'const v = window["loc"+"ation"]["sea"+"rch"];'), /forbidden/);
 });
+
+test('§81 meta-refresh quote, SVG handler spacing, manifest/CSS, baseURI gate', () => {
+  for (const [label, src] of [
+    ['index.html', '<meta data-x=">" http-equiv="refresh" content="0;url=https://evil.example/">'],
+    ['assets/card.svg', '<svg\nonload=alert(1)></svg>'],
+    ['assets/card.svg', '<svg/onload=alert(1)></svg>'],
+    ['manifest.webmanifest', JSON.stringify({ start_url: 'https://evil.example/' })],
+    ['style.css', '@import "https://evil.example/x.css";'],
+    ['style.css', '.a{background:url(https://evil.example/x.png)}'],
+    ['js/extra.js', 'if (document.baseURI.includes("online")) {}'],
+    ['js/extra.js', 'const u = document.documentURI;'],
+    ['js/extra.js', "Reflect.get(location, 'search');"],
+    ['js/extra.js', "performance.getEntriesByType('navigation')[0].name;"],
+  ]) assert.throws(() => stripQa.assertNoQa(label, src), /inline handler|external|forbidden/, label);
+  stripQa.assertNoQa('page.html', '<div\tclass="x">ok</div>');
+  stripQa.assertNoQa('style.css', '.a{background:url(data:image/png;base64,xx)}');
+  stripQa.assertNoQa('manifest.webmanifest', readFileSync(new URL('../manifest.webmanifest', import.meta.url), 'utf8'));
+  stripQa.assertNoQa('style.css', readFileSync(new URL('../style.css', import.meta.url), 'utf8'));
+});

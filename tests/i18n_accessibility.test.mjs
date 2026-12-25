@@ -1158,3 +1158,15 @@ test('§80 double-tap entry guard, cinema overlay cleanup, portrait pause safe f
   assert.match(game, /el\.id === 'btn-psettings'/);
   assert.ok(!/focusFirstIn[\s\S]{0,600}btn-pause-adullam/.test(game), 'portrait pause focus never targets RETURN TO ADULLAM');
 });
+
+test('§81 closed-details focus, storage warning, clip flow, beta null clear', () => {
+  const game = readFileSync(new URL('../js/game.js', import.meta.url), 'utf8');
+  assert.match(game, /closest\('details:not\(\[open\]\)'\)/);
+  assert.match(game, /checkVisibility\(\{ checkVisibilityCSS: true \}\)/);
+  assert.match(game, /boot settings failure must not suppress the later save warning/);
+  assert.match(game, /_storageBroken/);
+  assert.match(game, /clipStillOpen/);
+  assert.match(game, /no share sheet over next run\/menu/);
+  assert.match(game, /null adoption while editing is a clear/);
+  assert.match(game, /retry minimal tombstone/);
+});
