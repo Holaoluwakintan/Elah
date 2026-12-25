@@ -1025,8 +1025,8 @@ test('§56 world reset, boss phases, flee bound, save/backup, remap/PWA guards',
   assert.match(game, /buildWorld\(variant\.world,true\)/);
   assert.match(game, /\(e\.growthBoss\|\|e\.bossPattern\)&&e\.hp>0/);
   assert.doesNotMatch(game, /e\.maxHp>=420&&e\.hp>0/);
-  assert.match(game, /o\.fleeZ=Math\.max\(ARENA\.z0-16,o\.pos\.z-30\)/);
-  assert.match(game, /e\.fleeT > 7/);
+  assert.match(game, /o\.fleeZ=\(WORLD==='den'\|\|WORLD==='temple'\)\?Math\.max\(ARENA\.z0\+1,o\.pos\.z-6\):Math\.max\(ARENA\.z0-16,o\.pos\.z-30\)/); // §68 enclosed rout
+  assert.match(game, /e\.fleeT > \(\(WORLD==='den'\|\|WORLD==='temple'\)\?2\.5:7\)/);
   assert.match(game, /WORLD==='jericho'\?Math\.max\(z,-24\):z/);
   assert.match(game, /restoreBackupSlot\(snap\.prev\)/);
   assert.match(game, /G\.coins=Math\.max\(bonus,/);

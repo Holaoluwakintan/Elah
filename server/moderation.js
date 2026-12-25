@@ -188,11 +188,14 @@ function trimActions(actions, cap = MAX_ACTIONS, now = Date.now()) {
         const could=keys(a).some(k=>earlier.has(kind+'|'+k));
         if(!could){drop.add(i);excess--;}}
       else if(_sanctionActive(a,now))for(const k of keys(a))earlier.add(a.action+'|'+k);}}
-  // inert un-actions: a later active sanction exists for each identity key
+  // inert un-actions: a later PERMANENT sanction exists for each identity
+  // key (§68). A merely timed later sanction must not make the un-action
+  // droppable: when it expires, the earlier permanent sanction it had
+  // cancelled would resurrect.
   if(excess>0){const later=new Set();const inert=[];
     for(let i=n-1;i>=0;i--){const a=actions[i];if(drop.has(i))continue;
       if(a.action==='unmute'||a.action==='unblock'){const kind=a.action.slice(2),ks=keys(a);if(ks.length&&ks.every(k=>later.has(kind+'|'+k)))inert.push(i);}
-      else if(_sanctionActive(a,now))for(const k of keys(a))later.add(a.action+'|'+k);}
+      else if(_sanctionActive(a,now)&&!a.expiresAt)for(const k of keys(a))later.add(a.action+'|'+k);}
     for(const i of inert.reverse()){if(excess<=0)break;drop.add(i);excess--;}}
   // Superseded duplicates: a sanction is redundant when a stronger
   // or equal later sanction covers every identity channel it covers
@@ -342,6 +345,10 @@ function _activeSanctionState(actions, at) {
   return state;
 }
 
+// First record per id wins (§68): a later duplicate in a restored or
+// tampered store must not replace the original report/intent.
+function firstWins(records){const seen=new Set(),out=[];for(const r of records){if(seen.has(r.id))continue;seen.add(r.id);out.push(r);}return out;}
+
 class ModerationStore {
   constructor(dataDir) {
     this.dir = dataDir;
@@ -358,7 +365,7 @@ class ModerationStore {
         !data.scoreFlags || typeof data.scoreFlags !== 'object' || Array.isArray(data.scoreFlags)) {
       throw new Error('moderation store has unexpected shape');
     }
-    data.reports = trimReports([...new Map(data.reports.map(_normalizeReport).filter(Boolean).map(r=>[r.id,r])).values()]); // duplicate IDs: first wins, second was unresolvable (§64)
+    data.reports = trimReports(firstWins(data.reports.map(_normalizeReport).filter(Boolean))); // duplicate IDs: first wins (§68; Map was last-wins)
     data.actions = trimActions(data.actions.map(_normalizeAction).filter(Boolean));
     data.scoreFlags = trimScoreFlags(data.scoreFlags);
     // Audit trail added after v1 shipped: older stores have no audit key.
@@ -369,7 +376,7 @@ class ModerationStore {
     // evicted by the cap on load: a store with more than the cap is
     // corrupt/hostile and must fail closed rather than silently drop an
     // unreconciled hide/restore decision.
-    data.adminIntents = Array.isArray(data.adminIntents) ? [...new Map(data.adminIntents.filter(_validIntent).map(_normalizeIntent).map(i=>[i.id,i])).values()] : [];
+    data.adminIntents = Array.isArray(data.adminIntents) ? firstWins(data.adminIntents.filter(_validIntent).map(_normalizeIntent)) : [];
     if (data.adminIntents.length > MAX_ADMIN_INTENTS) throw new Error('moderation store has too many pending admin intents');
     data.idempotency = _pruneIdempotency(
       data.idempotency && typeof data.idempotency === 'object' && !Array.isArray(data.idempotency)

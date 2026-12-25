@@ -6,6 +6,28 @@ every store upload and never decreases. The service-worker cache name
 embeds the version so PWA updates cannot be trapped on a stale build.
 
 ## 2.0.0 — unreleased (roadmap Phases 0–10 + growth build, 2026-12-23)
+- Audit batch §68 (2026-12-25): Jonah's zero-damage bow is now the
+  Spirit button (no free shield-break/control shots); boss adds clamp
+  inside enclosed worlds (den radial, temple clear of dais) and routed
+  adds escape inside the room instead of fleeing through walls for 7s;
+  camera boom stops at cover colliders; shrine warns when a strike vow
+  may be unusable next run. PWA precache self-heals evicted entries
+  (missing-only, no build mixing), offline navigation never resolves
+  undefined, erase/repair re-download only missing entries, and a
+  20s boot watchdog offers Reload/Repair instead of an eternal loading
+  screen; erase-all messages every worker, exact-scope fallback and a
+  busy guard; beta draft clear confirms unexported drafts and a
+  clearedAt tombstone stops cross-tab resurrection; portrait cover
+  makes covered surfaces inert and disables RESUME with the rotate
+  reason; PWA banner restores focus, reserves space, 44px dismiss
+  (3 i18n keys, 772 total, Yorùbá DRAFT). Hidden-online: trim cannot
+  resurrect a cancelled permanent sanction behind a timed one;
+  duplicate report/intent IDs first-wins; projectiles no longer hit
+  targets behind the shooter; enemies stuck inside boulders escape;
+  WS frame deadline resets after complete pipelined frames; idle
+  playing rooms expire; server QA verification matches strip_qa;
+  ordinary refusals earn no disconnect strikes. Online remains
+  hidden/disabled.
 - Audit batch §67 (2026-12-25): last-enemy spoils can no longer be
   lost to corpse cleanup (stagger cleared on death, wave-clear waits
   undropped corpses); body separation re-resolves cover collision so

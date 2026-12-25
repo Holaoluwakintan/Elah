@@ -3002,7 +3002,7 @@ function motifTick(c){
 }
 function bossPatternTrigger(e,phase){
   const pattern=e.bossPattern;if(!pattern)return;const action=phase===2?pattern.phase2:pattern.phase3;
-  const spawn=(kind,x,z,delay=0)=>{const zz=Math.max(ARENA.z0+1,Math.min(ARENA.z1-1,WORLD==='jericho'?Math.max(z,-24):z));const xx=LEVEL===32?Math.max(-9.5,Math.min(9.5,x)):Math.max(ARENA.x0+1,Math.min(ARENA.x1-1,x));const a=spawnEnemy(kind,xx,zz,delay);a.objectiveAdd=true;if(G.isEndless){let scale=1+((G.hordeWave||1)-1)*.08;if(G.waveModifier==='Armoured host')scale*=1.25;a.hp=a.maxHp=Math.round(a.maxHp*scale);a.dmg=Math.round((a.dmg||14)*(1+((G.hordeWave||1)-1)*.04));if(G.waveModifier==='Swift host')a.speed*=1.18;if(G.waveModifier==='Dust storm')a.speed*=.9;}return a;};
+  const spawn=(kind,x,z,delay=0)=>{let zz=Math.max(ARENA.z0+1,Math.min(ARENA.z1-1,WORLD==='jericho'?Math.max(z,-24):z));let xx=LEVEL===32?Math.max(-9.5,Math.min(9.5,x)):Math.max(ARENA.x0+1,Math.min(ARENA.x1-1,x));const pt=clampArenaPoint({x:xx,z:zz},ARENA,WORLD,0.3);xx=pt.x;zz=WORLD==='temple'?Math.max(zz,-8.5):pt.z;const a=spawnEnemy(kind,xx,zz,delay);a.objectiveAdd=true;if(G.isEndless){let scale=1+((G.hordeWave||1)-1)*.08;if(G.waveModifier==='Armoured host')scale*=1.25;a.hp=a.maxHp=Math.round(a.maxHp*scale);a.dmg=Math.round((a.dmg||14)*(1+((G.hordeWave||1)-1)*.04));if(G.waveModifier==='Swift host')a.speed*=1.18;if(G.waveModifier==='Dust storm')a.speed*=.9;}return a;};
   if(action==='adds'){for(let i=0;i<(e.growthBoss?.adds||2);i++)spawn(i%2?'archer':'phil',e.pos.x+(i?5:-5),e.pos.z-4,i*.35);}
   else if(action==='shields'){spawn('shield',e.pos.x-3.2,e.pos.z-2);spawn('shield',e.pos.x+3.2,e.pos.z-2,.25);}
   else if(action==='archers'){spawn('archer',e.pos.x-10,e.pos.z-7);spawn('archer',e.pos.x+10,e.pos.z-7,.3);if(phase===3)spawn('archer',e.pos.x,e.pos.z-12,.55);}
@@ -3896,7 +3896,7 @@ function staffHit() {
   }
   if (hits) { hitstop(strong ? 0.09 : 0.055); shake(strong ? 0.25 : 0.14); gainSpirit(6 * hits); }
 }
-function startSling() { if(LEVEL===2||G.phase!=='play')return false; if(G.nonCombat){trySpirit();return false;} // Samson has no sling on any cancel path; prayer feedback, never a silent dead press
+function startSling() { if(LEVEL===2||G.phase!=='play')return false; if(G.nonCombat||STATS().sling<=0){trySpirit();return false;} // Samson/Jonah/Daniel have no ranged weapon: a zero-damage shot still broke shields and controlled enemies (§68); Spirit feedback, never a silent dead press
   if (P.slingCd > 0) return false;
   const tg = (G.boss && G.boss.alive && bossWindow(G.boss)) ? G.boss : pickTarget(32, 1.9, true); if (tg) P.yaw = Math.atan2(tg.pos.x - P.pos.x, tg.pos.z - P.pos.z);
   P.slingTarget = tg; P.state = 'sling'; P.st = 0; P.released = false;
@@ -4374,7 +4374,7 @@ function hurtEnemy(e, dmg, dir, src, crit = false, from = P) {
 }
 function killEnemy(e, opts = {}) {
   if(!e||!e.alive)return;
-  const wasGrowthBoss=!!e.growthBoss; e.alive = false; e.stagger = 0; if(wasGrowthBoss){G.growthBossRef=null;$('boss-wrap').classList.add('hidden');for(const o of G.enemies)if(o!==e&&o.alive){o.state='flee';o.fleeing=true;o.fleeX=o.pos.x*0.6;o.fleeZ=Math.max(ARENA.z0-16,o.pos.z-30);o.fleeT=0;o.st=0;releaseAttackToken(o);}toastText(tx('toast.championFalls','The champion falls — his host routs!'),2600);LOG('growth_boss_rout',{level:LEVEL});} e.state = 'dead'; e.st = 0;
+  const wasGrowthBoss=!!e.growthBoss; e.alive = false; e.stagger = 0; if(wasGrowthBoss){G.growthBossRef=null;$('boss-wrap').classList.add('hidden');for(const o of G.enemies)if(o!==e&&o.alive){o.state='flee';o.fleeing=true;o.fleeX=o.pos.x*0.6;o.fleeZ=(WORLD==='den'||WORLD==='temple')?Math.max(ARENA.z0+1,o.pos.z-6):Math.max(ARENA.z0-16,o.pos.z-30);o.fleeT=0;o.st=0;releaseAttackToken(o);}toastText(tx('toast.championFalls','The champion falls — his host routs!'),2600);LOG('growth_boss_rout',{level:LEVEL});} e.state = 'dead'; e.st = 0;
   // Server deaths reconcile the corpse only: kills/spirit/covenant/
   // relic/spoils are server-owned in co-op, never local economy.
   if (!opts.server) { G.kills++; cvOnKill(e); gainSpirit(10); if (WORLD === 'lehi') onLehiKill(e); }
@@ -4450,7 +4450,7 @@ function updateEnemy(e, dt) {
       // the rout: they run north toward Hobah (Genesis 14:15)
       e.fleeT=(e.fleeT||0)+dt; const targetZ=e.fleeZ??Math.max(ARENA.z0-16,e.pos.z-30); const fx = e.fleeX - e.pos.x, fz = targetZ - e.pos.z, fd = Math.hypot(fx, fz) || 1;
       e.yaw = turnTo(e.yaw, Math.atan2(fx, fz), dt * 5); e.pos.x += fx / fd * e.speed * 1.55 * dt; e.pos.z += fz / fd * e.speed * 1.55 * dt; e.play('Sprint_Loop', { ts: 0.85 });
-      if (e.pos.z <= targetZ + 1 || e.fleeT > 7) { e.alive = false; e.escaped = true; e.gone = true; e.remove(); scene.remove(e.bar); LOG('enemy_escaped'); return; }
+      if (e.pos.z <= targetZ + 1 || e.fleeT > ((WORLD==='den'||WORLD==='temple')?2.5:7)) { e.alive = false; e.escaped = true; e.gone = true; e.remove(); scene.remove(e.bar); LOG('enemy_escaped'); return; }
       e.pos.addScaledVector(e.vel, dt); collide(e.pos, 0.35); ground(e); e.update(dt);
       e.bar.visible = e.obj.visible; if (e.bar.visible) { e.bar.position.set(e.pos.x, e.pos.y + 2.25 * e.scale, e.pos.z); e.bar.quaternion.copy(camera.quaternion); e.bar.userData.fg.scale.x = Math.max(0.001, e.hp / e.maxHp); }
       return;
@@ -5181,7 +5181,7 @@ function covenantPanel(opts={}) { const grantRunCoins=opts.grantRunCoins!==false
       entries.push({cv,ds:btn.querySelector('.cvc-ds'),keep:btn.querySelector('.cvc-keep')});
       btn.onclick = () => {
         if ((G.flowId || 0) !== flow) return;
-        G.covenant = cv.id; if(shrine)G.shrineCovenant=cv.id; unlockFeat('covenant_vow');
+        G.covenant = cv.id; if(shrine){G.shrineCovenant=cv.id;if(['abraham','samson','david','joshua'].includes(cv.id))toastText(tx('covenant.shrineWarn','This vow blesses the next run only where that hero can use it — a hero who cannot strike may gain nothing from it.'),4200);} unlockFeat('covenant_vow'); // §68 shrine dead-pick warning
         if (cv.id === 'joshua' && grantRunCoins && !G._joshuaCoins) { G.coins += 30; G._joshuaBonus = (G._joshuaBonus || 0) + 30; G._joshuaCoins = true; } // run-start only; unspent bonus is never banked
         _covenantRender=null; show('covenant-screen', false);
         updateRelicHUD();
@@ -6982,10 +6982,17 @@ const _timersHeld = () => _graphicsLost || G.paused || (!BOT && typeof document 
 const { sleep, until, after } = createFlowTimers({ getFlow: () => G.flowId || 0, isHeld: _timersHeld });
 function renderPauseRecap(){const obj=$('pause-objective'),ctl=$('pause-controls');if(!obj||!ctl)return;const key=code=>({Semicolon:';',Comma:',',Period:'.',Slash:'/',BracketLeft:'[',BracketRight:']',Quote:"'",Backquote:'`',Minus:'-',Equal:'=',Backslash:'\\'}[code]||String(code||'').replace('Key','').replace('Digit','').replace('Numpad','Num').replace('Space','SPACE').replace('Arrow',''));const objective=promptWant||G.objectiveText||'';if(!I18N)ensureI18n().then(()=>{if(G.paused)renderPauseRecap()});obj.textContent=objective?(I18N?i18n(SETTINGS.lang||'en','pause.objective',{objective}):'Objective: '+objective):(I18N?i18n(SETTINGS.lang||'en','pause.noObjective'):'Objective: stand firm and watch for the next prompt.');const rm=SETTINGS.remap;ctl.textContent=I18N?i18n(SETTINGS.lang||'en','pause.controls',{forward:key(rm.forward),left:key(rm.left),back:key(rm.back),right:key(rm.right),cameraLeft:key(rm.cameraLeft),cameraRight:key(rm.cameraRight),attack:key(rm.attack),sling:key(rm.sling),dodge:key(rm.dodge),parry:key(rm.parry)}):`Move ${key(rm.forward)}${key(rm.left)}${key(rm.back)}${key(rm.right)} · Camera ${key(rm.cameraLeft)}/${key(rm.cameraRight)} · Attack ${key(rm.attack)} · Sling ${key(rm.sling)} · Dodge ${key(rm.dodge)} · Parry ${key(rm.parry)}`;}
 const portraitCoverMq = matchMedia('(orientation: portrait) and (pointer: coarse)');
+function syncPortraitCover(){
+  // §68 covered surfaces leave the tab order; RESUME explains itself.
+  const covered=portraitCoverMq.matches;
+  for(const id of ['menu','title','hud','touch']){const el=$(id);if(el&&'inert' in el)el.inert=covered;}
+  const resume=$('btn-resume');
+  if(resume){resume.disabled=covered;resume.title=covered?tx('menu.rotate','Turn your phone sideways to play'):'';}
+}
 function togglePause(force) {
   if (_graphicsLost && force !== true) return; // §66 recovery cannot be resumed underneath
   if (G.phase !== 'play' && G.phase !== 'adullam' && !G.paused) return;
-  if (G.paused && force !== true && portraitCoverMq.matches && (G.phase === 'play' || G.phase === 'adullam')) return; // never resume under the rotate prompt
+  if (G.paused && force !== true && portraitCoverMq.matches && (G.phase === 'play' || G.phase === 'adullam')){syncPortraitCover();return;} // never resume under the rotate prompt
   G.paused = force ?? !G.paused; if(G.paused){_holdAttackWas=false;_holdAttackArmed=false;renderPauseRecap();} show('paused', G.paused); LOG('pause_toggle', { paused: G.paused, hidden: document.hidden }); announceSr(G.paused?'announce.paused':'announce.resumed');
 }
 
@@ -7092,6 +7099,11 @@ function updateCamera(dt) {
     }
   }
 
+  // §68 boom also stops at cover colliders (pillars, prison bars, wall
+  // rows), not terrain alone; a smaller minimum is allowed against cover.
+  { const full={x:CAM.tgt.x+Math.sin(CAM.yaw)*cp*effectiveDist,y:CAM.tgt.y+Math.sin(CAM.pitch)*effectiveDist,z:CAM.tgt.z+Math.cos(CAM.yaw)*cp*effectiveDist};
+    const ct=earliestCoverT(CAM.tgt,full,COL,coverTop);
+    if(ct!==null&&ct>0.04&&ct<1)effectiveDist=Math.max(1.2,effectiveDist*ct-0.3); }
   const want = new THREE.Vector3(
     CAM.tgt.x + Math.sin(CAM.yaw) * cp * effectiveDist,
     CAM.tgt.y + Math.sin(CAM.pitch) * effectiveDist,
@@ -7789,14 +7801,21 @@ function renderSessionSummary(){
     done, score: (SAVE.growth?.bestScore || 0).toLocaleString(), wave: SAVE.highWave || 0,
   }) + ' · ' + sessionLine();
 }
-function clearBetaDraft(){
+let _betaClearedAt=0;
+async function clearBetaDraft(){
+  // §68 confirm before wiping an unexported draft (mis-tap beside SHARE).
+  const hasDraft=BETA_DRAFT_IDS.some(id=>{const el=$(id);return el&&el.value&&el.selectedIndex!==0||(el&&el.id==='beta-feedback'&&el.value.trim());});
+  if(hasDraft&&betaDraftHash()!==_betaExportedHash){
+    if(!(await confirmDialog({titleKey:'settings.clearDraft',titleFallback:'CLEAR DRAFT',textKey:'settings.clearDraftConfirm',textFallback:'Clear this beta draft? It has not been copied, downloaded or shared yet, and clearing cannot be undone.',okKey:'settings.clearDraft',okFallback:'CLEAR DRAFT'})))return;
+  }
   _betaReportId=null; _betaExportedHash=null;
   for(const id of ['beta-category','beta-severity','beta-frequency']){const el=$(id);if(el)el.selectedIndex=0;}
   const fb=$('beta-feedback');if(fb)fb.value='';
   // Rotate explicitly and publish the empty draft + fresh ID so other
   // tabs adopt the clear instead of resurrecting the old report.
   const reportId=betaReportId(true);
-  try{const d={reportId};for(const id of BETA_DRAFT_IDS){const el=$(id);d[id]=el?el.value:'';}localStorage.setItem('elah-beta-draft',JSON.stringify(d));}catch(e){}
+  _betaClearedAt=Date.now();
+  try{const d={reportId,clearedAt:_betaClearedAt};for(const id of BETA_DRAFT_IDS){const el=$(id);d[id]=el?el.value:'';}localStorage.setItem('elah-beta-draft',JSON.stringify(d));}catch(e){} // §68 tombstone: editing tabs must not resurrect
   renderDiagnostics();
 }
 async function copyBetaReport(){
@@ -7827,7 +7846,7 @@ function initBetaDraft(){
       // First edit after an export is a new report: rotate the ID.
       const rotate=!!(_betaExportedHash&&betaDraftHash()!==_betaExportedHash);
       if(rotate)_betaExportedHash=null;
-      const out={reportId:betaReportId(rotate)};
+      const out={reportId:betaReportId(rotate)}; if(_betaClearedAt)out.clearedAt=_betaClearedAt;
       if(_betaExportedHash)out.exportedHash=_betaExportedHash;
       for(const i of BETA_DRAFT_IDS)out[i]=$(i)?$(i).value:'';
       localStorage.setItem('elah-beta-draft',JSON.stringify(out));
@@ -7843,11 +7862,19 @@ function adoptBetaDraft(newValue){
   try{d=newValue?JSON.parse(newValue):null;}catch(e){return;}
   if(d&& (typeof d!=='object'||Array.isArray(d)))return;
   const editing=BETA_DRAFT_IDS.some(id=>document.activeElement&&document.activeElement.id===id);
+  // §68 clear tombstone from another tab: even while editing here, the
+  // old report must not be republished under its old ID on next save.
+  if(d&&typeof d.clearedAt==='number'&&d.clearedAt>_betaClearedAt){
+    _betaClearedAt=d.clearedAt; _betaExportedHash=null;
+    _betaReportId=typeof d.reportId==='string'&&BETA_REPORT_ID_RE.test(d.reportId)?d.reportId:null;
+    if(editing){const msg=tx('settings.draftClearedElsewhere','This draft was cleared in another tab. New typing starts a fresh report.');toastText(msg,4200);announceSrText(msg,true);}
+  }
   for(const id of BETA_DRAFT_IDS){
     const el=$(id);if(!el||document.activeElement===el)continue;
     el.value=d&&typeof d[id]==='string'?d[id]:'';
   }
   if(!editing){
+    if(d&&typeof d.clearedAt==='number')_betaClearedAt=Math.max(_betaClearedAt,d.clearedAt);
     _betaReportId=d&&typeof d.reportId==='string'&&BETA_REPORT_ID_RE.test(d.reportId)?d.reportId:null;
     _betaExportedHash=d&&typeof d.exportedHash==='string'?d.exportedHash:null;
   }
@@ -8146,7 +8173,7 @@ async function boot() {
   const tmp = [new Actor('phil'), new Actor('captain'), new Actor('goliath', 2.25), new Actor('archer'), new Actor('shield'), new Actor(LEVEL === 2 ? 'david' : 'samson'), new Actor('servant'), new Actor('phil', 1, 'e_phil'), new Actor('captive', 1, 'lot')].concat(LEVEL === 4 ? [new Actor('benaiah', 1), new Actor('goliath', 1.75, 'egypt'), new Actor('phil', 1, 'm_phil'), new Actor('captain', 1.2, 'lionman')] : LEVEL === 5 ? [new Actor('barak', 1), new Actor('phil', 1, 'k_phil'), new Actor('captain', 1, 'k_captain'), new Actor('servant', 1, 'isr_ally'), new Actor('moses', 1, 'deborah')] : LEVEL === 6 ? [new Actor('barak', 1.04, 'davidking'), new Actor('barak', 1, 'adino'), new Actor('servant', 1, 'eleazar'), new Actor('servant', 1, 'shammah'), new Actor('servant', 1, 'adino')] : []); tmp.forEach((a, i) => a.pos.set(i * 3, -50, 0));
   renderer.compile(scene, camera); renderer.render(scene, camera); tmp.forEach(a => a.remove());
   $('ltext').textContent = 'Ready';
-  show('loading', false); show((LQO || BOT) && !BOT_MENU ? 'title' : 'menu'); G.phase = 'title';
+  show('loading', false); show((LQO || BOT) && !BOT_MENU ? 'title' : 'menu'); G.phase = 'title'; document.documentElement.dataset.elahBooted='1'; // §68 boot watchdog (js/pwa.js)
   setLevelUI(); renderTitle(); renderMenu();
   maybeFlashWarning();
   requestAnimationFrame(frame);
@@ -8475,7 +8502,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) lifec
 // Rotating to portrait covers the game with the rotate prompt and
 // clicking into another window takes the keyboard: pause like hiding.
 const pauseForCover = () => { if (!BOT && (G.phase === 'play' || G.phase === 'adullam')) togglePause(true); };
-if (portraitCoverMq.addEventListener) portraitCoverMq.addEventListener('change', e => { if (e.matches) pauseForCover(); });
+if (portraitCoverMq.addEventListener) portraitCoverMq.addEventListener('change', e => { syncPortraitCover(); if (e.matches) pauseForCover(); }); syncPortraitCover();
 addEventListener('blur', pauseForCover);
 addEventListener('pagehide', lifecycleHide);
 addEventListener('pageshow', lifecycleShow); // bfcache restore resumes audio clock
@@ -8523,9 +8550,9 @@ const ICONS = {
 // hold for a button that does something else.
 function actionLabelKey(action) {
   const jael = typeof P !== 'undefined' && P && P.look === 'jael';
-  const arms = LEVEL === 3 || LEVEL >= 5;
+  const arms = (LEVEL === 3 || LEVEL >= 5) && LEVEL !== 12; // Jonah: bone blade + Spirit, no bow (§68)
   if (action === 'attack') return jael ? 'action.tentpeg' : arms ? 'action.sword' : LEVEL === 2 ? 'action.jawbone' : 'action.staff';
-  if (action === 'sling') return jael ? 'action.milk' : arms ? 'action.bow' : LEVEL === 2 ? 'action.spirit' : 'action.sling';
+  if (action === 'sling') return jael ? 'action.milk' : arms ? 'action.bow' : (LEVEL === 2 || LEVEL === 12) ? 'action.spirit' : 'action.sling';
   if (action === 'push') return SETTINGS.pushMode === 'toggle' ? 'action.pushPillarsToggle' : 'action.pushPillars';
   return { forward:'action.forward', back:'action.back', left:'action.left', right:'action.right',
     cameraLeft:'action.cameraLeft', cameraRight:'action.cameraRight', dodge:'action.dodge',
@@ -8542,7 +8569,7 @@ const ACTION_LABEL_EN = { 'action.tentpeg':'Tent peg strike', 'action.sword':'Sw
 function syncCombatLabels() {
   const esc = typeof G !== 'undefined' && G.stage === 'escape';
   const jael = typeof P !== 'undefined' && P && P.look === 'jael';
-  const arms = LEVEL === 3 || LEVEL >= 5;
+  const arms = (LEVEL === 3 || LEVEL >= 5) && LEVEL !== 12;
   const set = (id, key, fb) => { const s = $(id) && $(id).querySelector('span'); if (s) s.textContent = tx(key, fb); };
   const ariaTx = (id, key, fb) => { const el = $(id); if (el) el.setAttribute('aria-label', tx(key, fb)); };
   const nonCombat = typeof G !== 'undefined' && !!G.nonCombat;
@@ -8557,8 +8584,8 @@ function syncCombatLabels() {
   } else {
     set('b-attack', jael ? 'hud.btnTentpeg' : arms ? 'hud.btnSword' : LEVEL === 2 ? 'hud.btnJawbone' : 'hud.btnStaff',
         jael ? 'TENT PEG' : arms ? 'SWORD' : LEVEL === 2 ? 'JAWBONE' : 'STAFF');
-    set('b-sling', jael ? 'hud.btnMilk' : arms ? 'hud.btnBow' : LEVEL === 2 ? 'hud.spirit' : 'hud.btnSling',
-        jael ? 'MILK' : arms ? 'BOW' : LEVEL === 2 ? 'SPIRIT' : 'SLING');
+    set('b-sling', jael ? 'hud.btnMilk' : arms ? 'hud.btnBow' : (LEVEL === 2 || LEVEL === 12) ? 'hud.spirit' : 'hud.btnSling',
+        jael ? 'MILK' : arms ? 'BOW' : (LEVEL === 2 || LEVEL === 12) ? 'SPIRIT' : 'SLING');
     set('b-dodge', 'hud.btnDodge', 'DODGE');
     ariaTx('b-attack', actionLabelKey('attack'), ACTION_LABEL_EN[actionLabelKey('attack')]);
     ariaTx('b-sling', actionLabelKey('sling'), ACTION_LABEL_EN[actionLabelKey('sling')]);
@@ -8574,7 +8601,7 @@ function syncCombatLabels() {
 function setLevelUI() {
   UPG = upgradeTableForRun(LEVEL); stoneLook();
   $('who-name').textContent = LEVEL === 11 ? 'HEZEKIAH' : LEVEL === 12 ? 'JONAH' : LEVEL === 10 ? 'ELIJAH' : LEVEL === 9 ? 'DANIEL' : LEVEL === 8 ? 'GIDEON' : LEVEL === 7 ? 'JOSHUA' : LEVEL === 6 ? 'DAVID' : LEVEL === 5 ? 'BARAK' : LEVEL === 4 ? 'BENAIAH' : LEVEL === 3 ? 'ABRAM' : LEVEL === 2 ? 'SAMSON' : 'DAVID';
-  const B2UI=growthChapter(LEVEL); if(B2UI){$('who-name').textContent=B2UI.name.toUpperCase();$('bname').textContent=B2UI.bossName.toUpperCase();} const ARMS = LEVEL === 3 || LEVEL >= 5; $('b-attack').innerHTML = ARMS ? ICONS.sword : LEVEL === 2 ? ICONS.jaw : ICONS.staff; $('b-sling').innerHTML = ARMS ? ICONS.bow : LEVEL === 2 ? ICONS.spirit : ICONS.sling; hud.cd = $('sling-cd');
+  const B2UI=growthChapter(LEVEL); if(B2UI){$('who-name').textContent=B2UI.name.toUpperCase();$('bname').textContent=B2UI.bossName.toUpperCase();} const ARMS = (LEVEL === 3 || LEVEL >= 5) && LEVEL !== 12; $('b-attack').innerHTML = ARMS ? ICONS.sword : LEVEL === 2 ? ICONS.jaw : ICONS.staff; $('b-sling').innerHTML = ARMS ? ICONS.bow : (LEVEL === 2 || LEVEL === 12) ? ICONS.spirit : ICONS.sling; hud.cd = $('sling-cd');
   $('sp-wrap').classList.remove('hidden'); if(!B2UI)$('bname').textContent = LEVEL === 11 ? 'RABSHAKEH & ASSYRIAN HOST' : LEVEL === 12 ? 'CARNIVOROUS FISH SWARM' : LEVEL === 10 ? 'PROPHETS OF BAAL' : LEVEL === 9 ? 'THE LIONS' : LEVEL === 8 ? 'ZEBAH & ZALMUNNA' : LEVEL === 7 ? 'KING OF JERICHO' : LEVEL === 6 ? 'THE HOST' : LEVEL === 5 ? 'SISERA' : LEVEL === 4 ? 'THE LION' : LEVEL === 3 ? 'CHEDORLAOMER' : 'GOLIATH OF GATH'; $('boss-wrap').classList.remove('house');
   if (P && P.look === 'jael') {
     $('who-name').textContent = 'JAEL';
@@ -8806,7 +8833,7 @@ const bImport = $('set-import-save'); if (bImport) bImport.onclick = importSave;
 const bImportPaste = $('set-import-paste'); if (bImportPaste) bImportPaste.onclick = () => importSaveText(($('save-paste') && $('save-paste').value) || '');
 $('set-narr').onclick = () => { if (!NARRATOR_RECORDINGS_AVAILABLE) return; SETTINGS.narr = !SETTINGS.narr; saveSettings(); if (!SETTINGS.narr) narrStop(); renderSettings(); };
 const eraseAllElahData=()=>{for(const store of [localStorage,sessionStorage]){try{for(let i=store.length-1;i>=0;i--){const k=store.key(i);if(k&&/^elah(?:[-_]|$)/.test(k))store.removeItem(k);}}catch(e){}}};
-if($('set-erase-all'))$('set-erase-all').onclick=async()=>{if(!(await confirmDialog({titleKey:'settings.eraseAll',titleFallback:'ERASE ALL DATA ON THIS DEVICE',textKey:'settings.eraseConfirm',textFallback:'Erase ALL ELAH data on this device, including progress, settings, names and block/mute lists? Export a save first if needed. This cannot be undone.',okKey:'settings.eraseAll',okFallback:'ERASE ALL DATA ON THIS DEVICE'})))return;const epoch=()=>{try{localStorage.setItem('elah-erase-epoch',String(Date.now())+'-'+Math.random());}catch(e){}};epoch();eraseAllElahData();epoch();const bounded=p=>Promise.race([Promise.resolve(p).catch(()=>{}),new Promise(r=>setTimeout(r,2500))]);try{const ac=new AbortController();const timer=setTimeout(()=>ac.abort(),2500);await bounded(fetch('/api/session',{method:'DELETE',headers:{'x-elah-client':'1'},signal:ac.signal}));clearTimeout(timer);}catch(e){}try{let worker=navigator.serviceWorker&&navigator.serviceWorker.controller;if(!worker&&navigator.serviceWorker){const reg=await bounded(navigator.serviceWorker.getRegistration());worker=reg&&(reg.active||reg.waiting||reg.installing);}if(worker){await bounded(new Promise(resolve=>{const ch=new MessageChannel();ch.port1.onmessage=()=>resolve();worker.postMessage({type:'ELAH_REPRECACHE'},[ch.port2]);}));}else if(window.caches)await bounded((async()=>{for(const k of await caches.keys())if(k.startsWith('elah-'))await caches.delete(k);})());}catch(e){}eraseAllElahData();epoch();location.href=location.pathname;};
+let _erasing=false;if($('set-erase-all'))$('set-erase-all').onclick=async()=>{if(_erasing)return;if(!(await confirmDialog({titleKey:'settings.eraseAll',titleFallback:'ERASE ALL DATA ON THIS DEVICE',textKey:'settings.eraseConfirm',textFallback:'Erase ALL ELAH data on this device, including progress, settings, names and block/mute lists? Export a save first if needed. This cannot be undone.',okKey:'settings.eraseAll',okFallback:'ERASE ALL DATA ON THIS DEVICE'})))return;_erasing=true;{const b=$('set-erase-all');if(b){b.disabled=true;b.setAttribute('aria-busy','true');}}const epoch=()=>{try{localStorage.setItem('elah-erase-epoch',String(Date.now())+'-'+Math.random());}catch(e){}};epoch();eraseAllElahData();epoch();const bounded=p=>Promise.race([Promise.resolve(p).catch(()=>{}),new Promise(r=>setTimeout(r,2500))]);try{const ac=new AbortController();const timer=setTimeout(()=>ac.abort(),2500);await bounded(fetch('/api/session',{method:'DELETE',headers:{'x-elah-client':'1'},signal:ac.signal}));clearTimeout(timer);}catch(e){}try{const workers=new Set();if(navigator.serviceWorker){if(navigator.serviceWorker.controller)workers.add(navigator.serviceWorker.controller);const reg=await bounded(navigator.serviceWorker.getRegistration());if(reg)for(const w of [reg.active,reg.waiting,reg.installing])if(w)workers.add(w);}if(workers.size){await bounded(Promise.all([...workers].map(worker=>new Promise(resolve=>{const ch=new MessageChannel();ch.port1.onmessage=()=>resolve();try{worker.postMessage({type:'ELAH_REPRECACHE'},[ch.port2]);}catch(e){resolve();}}))));}else if(window.caches)await bounded((async()=>{const scope='s'+[...location.pathname.replace(/[^/]*$/,'')].map(ch=>ch.codePointAt(0).toString(16).padStart(6,'0')).join('');const re=new RegExp('^elah-.+-'+scope+'$');for(const k of await caches.keys())if(re.test(k))await caches.delete(k);})());}catch(e){}eraseAllElahData();epoch();location.href=location.pathname;};
 $('btn-reset').onclick = async e => { e.preventDefault(); if (!(await confirmDialog({titleKey:'menu.resetProgress',titleFallback:'Reset progress',textKey:'menu.resetConfirm',textFallback:'Reset all saved progress? Export a backup first if you may want it back. Choose Cancel to open Save Backup. This cannot be undone.',okKey:'menu.resetProgress',okFallback:'Reset progress'}))) { openSettings('menu'); const ex=$('set-export-save'); if(ex){ex.scrollIntoView({block:'center'});ex.focus();} return; } try { localStorage.setItem('elah-erase-epoch',String(Date.now())+'-'+Math.random()); for (const k of [SAVE_KEY, SAVE_KEY_V1, SAVE_BACKUP_KEY, SAVE_PRESERVED_META_KEY]) localStorage.removeItem(k); for (let i=localStorage.length-1;i>=0;i--){const k=localStorage.key(i);if(k&&k.startsWith(SAVE_KEY+'-quarantine'))localStorage.removeItem(k);} for (const k of [SAVE_KEY, SAVE_KEY_V1, SAVE_BACKUP_KEY, SAVE_PRESERVED_META_KEY]) if (localStorage.getItem(k) != null) throw new Error('reset verify'); for (let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k&&k.startsWith(SAVE_KEY+'-quarantine'))throw new Error('reset verify');} localStorage.setItem('elah-erase-epoch',String(Date.now())+'-'+Math.random()); } catch (err) { const msg=tx('menu.resetFailed','Reset could not finish — check Save Backup before closing.'); toastText(msg,5000); announceSrText(msg,true); return; } location.href = location.pathname; };
 
 // QA hook

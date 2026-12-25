@@ -1960,3 +1960,52 @@ code, not a public-online launch.
   review, human/device/SR/balance, history, online launch. Online
   hidden/disabled; nothing merged, deployed, signed, submitted, spent or
   contacted. Evidence bot/headless/synthetic only.
+
+### §68 — audit batch: Jonah Spirit/enclosed adds/camera, precache heal/watchdog, server guards (2026-12-25)
+- Gameplay/environment: Jonah (zero sling damage) routes the ranged
+  button to Spirit with SPIRIT label/icon, so zero-damage shots no
+  longer break shields, damage poise or control enemies for free;
+  boss-pattern adds use world-aware clampArenaPoint (Lions' Den radial
+  clamp, Dagon temple adds clear of the dais); routed adds in den/
+  temple flee inside the room and escape after 2.5s instead of
+  pathing through walls until the 7s cap; camera boom segment-tests
+  cover colliders (earliestCoverT + coverTop) and shortens against
+  pillars/bars/wall rows; shrine warns on strike-vow picks that a
+  non-striking next hero may gain nothing.
+- Client/accessibility/PWA/save/beta: service worker self-heals
+  evicted precache entries (page requests only with no waiting/
+  installing worker, missing-only re-add, no build mixing); offline
+  navigation resolves Response.error(), never undefined; erase
+  repopulate and repair re-download only missing entries; js/pwa.js
+  20s boot watchdog (independent of module graph) offers Reload /
+  Repair offline copy (exact-scope cache clear) instead of an eternal
+  loading screen; erase-all messages active+waiting+installing
+  workers, exact scope-suffix fallback (no cross-scope deletion),
+  disabled/aria-busy/re-entry guard; beta draft clear confirms
+  unexported drafts and publishes a clearedAt tombstone so an editing
+  tab cannot resurrect it under the old report ID; portrait rotate
+  cover makes menu/title/HUD/touch inert and disables RESUME with the
+  rotate reason (Settings/save export stays reachable); PWA banner
+  restores focus, reserves bottom space and has 44px dismiss targets
+  (3 new i18n keys, 772 total, Yorùbá DRAFT, native review pending).
+- Hidden-online server/builders: trimActions inert un-action requires
+  a later permanent sanction, so a timed sanction cannot make the
+  un-action droppable and resurrect a cancelled permanent one;
+  duplicate report/admin-intent IDs first-wins as documented;
+  segmentSphereEntryT misses targets behind the shooter; enemies
+  inside boulder cover keep moving out; WS incomplete-frame deadline
+  resets when a complete pipelined frame is followed by a partial;
+  idle playing rooms expire after 30min instead of squatting capacity;
+  server bundle QA regex at parity with strip_qa FORBIDDEN; capacity/
+  full/started/muted/Spirit-cooldown/blessing/revive refusals are
+  strike-free. Perf/asset ceilings moved to measured +100B, code only.
+- Deferred (named): remaining English gameplay toasts/dmgText and
+  settings/menu summaries in Yorùbá mode (needs native-reviewed draft
+  batch, not rushed), bundle --check read caps, report-queue
+  prioritisation, nonce-cap exhaustion, subpath/hosting, Adullam
+  arena override, static compression precompute.
+- Still delight/human: hosting/multi-instance, character commission/refs
+  and Deborah interpretation, P0-6, Android/signing/store, Yorùbá native
+  review, human/device/SR/balance, history, online launch. Online
+  hidden/disabled; nothing merged, deployed, signed, submitted, spent or
+  contacted. Evidence bot/headless/synthetic only.

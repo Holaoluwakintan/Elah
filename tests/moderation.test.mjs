@@ -937,3 +937,25 @@ test('§67 trim mixed-channel, identity keys, expiry derivation, limiter LRU', t
   for(let i=0;i<5;i++)lim.hit('flood'+i,5,60000);
   assert.equal(lim.hit('admin',5,60000).ok,false,'active admin bucket survives eviction');
 });
+
+test('§68 trim cannot resurrect cancelled permanent sanction; duplicates first-wins', t => {
+  const now=100000;
+  const acts=[
+    {id:'perm',action:'mute',targetNameKey:'bob',expiresAt:null},
+    {id:'un',action:'unmute',targetNameKey:'bob',expiresAt:null},
+    {id:'timed',action:'mute',targetNameKey:'bob',expiresAt:now+60000},
+    {id:'f1',action:'block',targetNameKey:'zed',expiresAt:null},
+    {id:'f2',action:'block',targetNameKey:'amy',expiresAt:null},
+  ];
+  const kept=trimActions(acts,3,now).map(a=>a.id);
+  assert.ok(kept.includes('un'),'un-action kept while later sanction is only timed: '+kept.join(','));
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'elah-mod68-'));
+  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+  fs.writeFileSync(path.join(dir,'moderation.json'),JSON.stringify({version:1,actions:[],scoreFlags:{},reports:[
+    {id:'r1',status:'open',reason:'first',at:1},{id:'r1',status:'open',reason:'second',at:2}],
+    adminIntents:[{id:'i1',action:'hide_score',scoreId:'s1',hidden:true,at:1},{id:'i1',action:'restore_score',scoreId:'s1',hidden:false,at:2}]}));
+  const moderation=new ModerationStore(dir);
+  assert.equal(moderation.data.reports.length,1);
+  assert.equal(moderation.data.reports[0].reason,'first','report duplicate first-wins');
+  assert.equal(moderation.data.adminIntents[0].action,'hide_score','intent duplicate first-wins');
+});

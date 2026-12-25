@@ -1237,3 +1237,8 @@ body.subs-large #prompt{font-size:calc(clamp(16px,3.2vw,26px)*var(--text-scale)*
 #touch.touch-one.touch-one-large.touch-left #b-lock{left:calc(max(14px,env(safe-area-inset-left)) + 222px);right:auto}
 #touch.touch-one.touch-one-large.touch-left #b-push{left:calc(max(14px,env(safe-area-inset-left)) + 132px);right:auto}
 }
+
+/* §68 PWA banner: reserve space so it never covers menu/title controls,
+   and keep the dismiss target at 44px. */
+body.elah-banner-open #menu, body.elah-banner-open #title { padding-bottom: 96px; }
+.pwa-banner button { min-width: 44px; min-height: 44px; }

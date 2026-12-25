@@ -246,7 +246,7 @@ test('§51 erase reprecache purges runtime entries but keeps pinned shell', asyn
   assert.equal(reply.ok,true);
   assert.equal(entries.has('https://elah.test/audio/runtime.ogg'),false,'runtime entry purged');
   assert.ok(entries.has('https://elah.test/index.html'),'pinned shell retained/refreshed');
-  assert.ok(added.includes('./index.html'),'critical precache re-added');
+  assert.ok(!added.includes('./index.html'),'§68 present pinned shell is not re-downloaded on metered data');
 });
 
 test('§58 SW scope encoding is injective and activation is exact-scope', async () => {
@@ -314,4 +314,24 @@ test('§62 PWA single registration and applied-update snooze', () => {
   assert.match(pwa, /appliedUpdate = true/);
   assert.match(pwa, /appliedReofferTimer = setTimeout/);
   assert.match(pwa, /registration\.update\(\)\.catch\(function \(\) \{ lastUpdateCheck = 0; \}\)/);
+});
+
+test('§68 precache heal adds only missing; offline navigation never undefined', async()=>{
+  const handlers={};const added=[];
+  const cache={addAll:async reqs=>{for(const r of reqs)added.push(r.url);},add:async req=>{added.push(req.url);},
+    keys:async()=>[],delete:async()=>true,put:async()=>{},
+    match:async req=>{const k=typeof req==='string'?req:req.url;return k.includes('index.html')||k.includes('game.js')?new Response('cached'):null;}};
+  const self={addEventListener:(n,f)=>handlers[n]=f,skipWaiting:async()=>{},clients:{claim:async()=>{}},
+    location:{origin:'https://elah.test'},registration:{scope:'https://elah.test/'}};
+  vm.runInNewContext(fs.readFileSync(new URL('../sw.js',import.meta.url),'utf8'),
+    {self,caches:{open:async()=>cache,keys:async()=>[],delete:async()=>true,match:async()=>null},URL,Response,Headers,
+     Request:class{constructor(url,opts){this.url=url;this.cache=opts&&opts.cache}},
+     fetch:async()=>{throw new Error('offline');}});
+  let waited;handlers.message({data:{type:'ELAH_HEAL_PRECACHE'},waitUntil:p=>waited=p});
+  await waited;
+  assert.ok(added.length>0,'missing entries healed');
+  assert.ok(!added.includes('./index.html')&&!added.includes('./js/game.js'),'present entries not re-downloaded');
+  let p;handlers.fetch({request:{method:'GET',mode:'navigate',url:'https://elah.test/some/route',headers:new Headers()},respondWith:x=>p=x});
+  const res=await p;
+  assert.ok(res instanceof Response,'navigation resolves a Response, never undefined');
 });

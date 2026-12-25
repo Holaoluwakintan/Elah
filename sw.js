@@ -91,10 +91,32 @@ async function repopulatePrecache() {
   for (const req of await cache.keys()) {
     if (!pinned.some(path => new URL(req.url).pathname.endsWith(path.replace('./', '/')))) await cache.delete(req);
   }
-  await cache.addAll(PRECACHE.map(path => new Request(path, { cache: 'reload' })));
-  await Promise.all(PRECACHE_OPTIONAL.map(path => cache.add(new Request(path, { cache: 'reload' })).catch(() => {})));
+  // §68 add only missing entries: re-downloading the whole shell on
+  // metered data usually timed out mid-repopulate.
+  const missing = [];
+  for (const path of PRECACHE) if (!(await cache.match(path, { ignoreSearch: true }))) missing.push(path);
+  if (missing.length) await cache.addAll(missing.map(path => new Request(path, { cache: 'reload' })));
+  await Promise.all(PRECACHE_OPTIONAL.map(async path => { if (!(await cache.match(path, { ignoreSearch: true }))) await cache.add(new Request(path, { cache: 'reload' })).catch(() => {}); }));
+}
+// §68 precache self-heal: browser storage eviction can drop pinned
+// entries; a pinned miss was network-only forever and offline boot
+// stranded on the loading screen. The page asks for a heal only when
+// no update is waiting/installing (same stamped bundle), and only
+// missing entries are re-added, so builds never mix.
+async function healPrecache() {
+  const cache = await caches.open(CACHE);
+  const missing = [];
+  for (const path of [...PRECACHE, ...PRECACHE_OPTIONAL]) {
+    if (!(await cache.match(path, { ignoreSearch: true }))) missing.push(path);
+  }
+  await Promise.all(missing.map(path => cache.add(new Request(path, { cache: 'reload' })).catch(() => {})));
+  return missing.length;
 }
 self.addEventListener('message', e => {
+  if (e.data && e.data.type === 'ELAH_HEAL_PRECACHE') {
+    const done = healPrecache().catch(() => {});
+    if (typeof e.waitUntil === 'function') e.waitUntil(done);
+  }
   if (e.data && e.data.type === 'SKIP_WAITING') self.skipWaiting();
   if (e.data && e.data.type === 'ELAH_REPRECACHE') {
     const done = repopulatePrecache()
@@ -166,7 +188,7 @@ self.addEventListener('fetch', e => {
       const hit = await cache.match(shell ? './index.html' : canonical(url), { ignoreSearch: true });
       if (hit) return hit;
       try { return await fetch(e.request); }
-      catch (err) { return shell ? cache.match('./index.html') : Response.error(); }
+      catch (err) { return Response.error(); } // §68 never resolve respondWith to undefined
     })());
     return;
   }

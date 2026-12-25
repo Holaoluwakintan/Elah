@@ -17,10 +17,16 @@
   var desiredBanners = new Map(); // banner -> priority (update > install)
   var bannerTimer = null;
   function bannerPriority(banner) { return banner && banner.id === 'update-banner' ? 2 : 1; }
+  var bannerReturnFocus = null;
   function hideBanner(banner) {
     if (!banner) return;
-    if (banner.contains && document.activeElement && banner.contains(document.activeElement)) document.activeElement.blur();
+    if (banner.contains && document.activeElement && banner.contains(document.activeElement)) {
+      // §68 return focus to where the player was, not <body>.
+      if (bannerReturnFocus && document.contains(bannerReturnFocus)) bannerReturnFocus.focus({ preventScroll: true });
+      else document.activeElement.blur();
+    }
     banner.classList.add('hidden');
+    if (!document.querySelector('.pwa-banner:not(.hidden)')) document.body.classList.remove('elah-banner-open');
   }
   function renderBanners() {
     bannerTimer = null;
@@ -32,7 +38,11 @@
     var winner = null;
     desiredBanners.forEach(function (pri, banner) { if (!winner || pri > desiredBanners.get(winner)) winner = banner; });
     desiredBanners.forEach(function (pri, banner) {
-      if (safe && banner === winner) banner.classList.remove('hidden'); else hideBanner(banner);
+      if (safe && banner === winner) {
+        if (banner.classList.contains('hidden') && document.activeElement && !banner.contains(document.activeElement)) bannerReturnFocus = document.activeElement;
+        banner.classList.remove('hidden');
+        document.body.classList.add('elah-banner-open'); // §68 reserve space above menu/title controls
+      } else hideBanner(banner);
     });
     bannerTimer = setTimeout(renderBanners, 1000);
   }
@@ -94,6 +104,37 @@
       localStorage.removeItem('elah-pwa-dismissed');
     } catch (e) { /* private mode */ }
   });
+
+
+  // ---- boot watchdog + precache heal (§68) ---------------------------
+  // If a precache entry was evicted, game.js may never execute and the
+  // loading screen would sit forever. This classic script is independent
+  // of the module graph, so it can offer recovery.
+  setTimeout(function () {
+    if (document.documentElement.dataset.elahBooted) return;
+    var loading = document.getElementById('loading');
+    if (!loading || !loading.classList.contains('show')) return;
+    if (document.getElementById('elah-boot-recovery')) return;
+    var bar = document.createElement('div');
+    bar.id = 'elah-boot-recovery';
+    bar.setAttribute('role', 'alert');
+    bar.style.cssText = 'position:fixed;left:12px;right:12px;bottom:12px;z-index:4100;background:#241708;color:#ffe9bd;border:1px solid #c9973f;border-radius:12px;padding:14px;font:14px system-ui,sans-serif;text-align:center';
+    bar.innerHTML = 'ELAH is taking unusually long to start. Your save is kept in this browser.<br>' +
+      '<button id="elah-boot-reload" style="margin:10px 6px 0;padding:10px 18px;min-height:44px">Reload</button>' +
+      '<button id="elah-boot-repair" style="margin:10px 6px 0;padding:10px 18px;min-height:44px">Repair offline copy</button>';
+    document.body.appendChild(bar);
+    document.getElementById('elah-boot-reload').addEventListener('click', function () { location.reload(); });
+    document.getElementById('elah-boot-repair').addEventListener('click', function () {
+      var done = function () { location.reload(); };
+      if (!window.caches) return done();
+      // Clear only this scope's caches (same injective suffix as sw.js).
+      var scope = 's00002f';
+      try { scope = 's' + [...new URL('.', location.href).pathname].map(function (ch) { return ch.codePointAt(0).toString(16).padStart(6, '0'); }).join(''); } catch (e) {}
+      caches.keys().then(function (keys) {
+        return Promise.all(keys.filter(function (k) { return new RegExp('^elah-.+-' + scope + '$').test(k); }).map(function (k) { return caches.delete(k); }));
+      }).then(done, done);
+    });
+  }, 20000);
 
   // ---- service worker + update prompt ---------------------------------
   // Native shell: assets are already local and versioned with the app;
@@ -179,6 +220,11 @@
       registration = reg;
       registerAttempts = 0;
       if (reg.waiting && navigator.serviceWorker.controller) offerUpdate(reg.waiting);
+      else if (!reg.installing && navigator.serviceWorker.controller) {
+        // §68 same stamped bundle and no update pending: safe to heal
+        // evicted precache entries without mixing builds.
+        try { navigator.serviceWorker.controller.postMessage({ type: 'ELAH_HEAL_PRECACHE' }); } catch (e) {}
+      }
       watchInstalling(reg.installing);
       reg.addEventListener('updatefound', function () { watchInstalling(reg.installing); });
       if (!updateInterval) updateInterval = setInterval(checkForUpdate, 60 * 60 * 1000);

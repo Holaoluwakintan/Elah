@@ -24,7 +24,7 @@ speaker / pastor / hymn-Bible wording check. Watch diacritics (tone
 marks and underdots ẹ ọ ṣ change meaning), loanwords, and Bible/hymn
 phrasing delight wants echoed.
 
-## All 769 keys
+## All 772 keys
 
 | Key | English | Yorùbá (draft) | Delight decision |
 |---|---|---|---|
@@ -182,6 +182,7 @@ phrasing delight wants echoed.
 | `covenant.keep` | KEEP (CURRENT) | PA MỌ́ (ÈYÍ TÓ WÀ) |  |
 | `covenant.samson.desc` | Staff & jawbone +60% dmg. Near death (<25% HP): enter Rage — speed +40%, no flinch. | Ọ̀pá àti egungun ẹ̀rẹ̀kẹ́ +60% ìpalára. Nígbà tí ìlera bá kéré sí 25%: wọ Ìbínú — ìyára +40%, kò sí ìfàsẹ́yìn. |  |
 | `covenant.shield.desc` | +50 max HP. Parry window +40ms wider. Blocking reduces damage by an extra 30%. | +50 ìlera tó pọ̀ jùlọ. Àkókò ìdènà +40ms. Ìdènà ń dín ìpalára kù ní 30% sí i. |  |
+| `covenant.shrineWarn` | This vow blesses the next run only where that hero can use it — a hero who cannot strike may gain nothing from it. | Ìjẹ́jẹ̀ẹ́ yìí ń bùkún ìṣeré tí ó tẹ̀lé níbi tí akọni náà ti lè lò ó nìkan — akọni tí kò lè kọlù lè má gba ohunkóhun. |  |
 | `covenant.sub` | Choose a holy vow to bless your crusade across this realm. | Yan ẹ̀jẹ́ mímọ́ kan láti bùkún ìjà rẹ ní ilẹ̀ yìí. |  |
 | `covenant.title` | DIVINE COVENANTS | ÀWỌN MÁJẸ̀MÚ ỌLỌ́RUN |  |
 | `dialog.cancel` | Cancel | Fagilé |  |
@@ -561,6 +562,7 @@ phrasing delight wants echoed.
 | `settings.cameraSensitivity` | Camera Sensitivity | Ìmọ̀lára kámẹ́rà |  |
 | `settings.cameraShake` | Camera Shake | Ìmì kámẹ́rà |  |
 | `settings.clearDraft` | CLEAR DRAFT | PA ÀKỌSÍLẸ̀ RẸ́ |  |
+| `settings.clearDraftConfirm` | Clear this beta draft? It has not been copied, downloaded or shared yet, and clearing cannot be undone. | Ṣé kí a pa àkọsílẹ̀ beta yìí rẹ́? A kò tíì daakọ, gbà á sílẹ̀ tàbí pín in, a kò sì lè dá a padà. |  |
 | `settings.controls` | Controls | Àwọn ìdarí |  |
 | `settings.copyExported` | Preserved copy exported — keep the file safe. | A ti kó ẹ̀dà tí a pa mọ́ jáde — pa fáìlì náà mọ́ dáadáa. |  |
 | `settings.copyReport` | COPY REPORT | DAKỌ ÌRÒYÌN |  |
@@ -574,6 +576,7 @@ phrasing delight wants echoed.
 | `settings.difficultyStory` | STORY | ÌTÀN |  |
 | `settings.difficultyWarrior` | WARRIOR | AKÍKANJÚ |  |
 | `settings.downloadReport` | DOWNLOAD REPORT | GBÀ ÌRÒYÌN SÍLẸ̀ |  |
+| `settings.draftClearedElsewhere` | This draft was cleared in another tab. New typing starts a fresh report. | A ti pa àkọsílẹ̀ yìí rẹ́ ní tab mìíràn. Ìkọ̀wé tuntun bẹ̀rẹ̀ ìròyìn tuntun. |  |
 | `settings.eraseAll` | ERASE ALL DATA ON THIS DEVICE | PA GBOGBO DÁTÀ LÓRÍ Ẹ̀RỌ YÌÍ RẸ́ |  |
 | `settings.eraseConfirm` | Erase ALL ELAH data on this device, including progress, settings, names and block/mute lists? Export a save first if needed. This cannot be undone. | Ṣé kí a pa GBOGBO dátà ELAH lórí ẹ̀rọ yìí rẹ́, pẹ̀lú ìtẹ̀síwájú, ètò, orúkọ àti àtòjọ ìdènà/ìdákẹ́jẹ́ẹ́? Kọ́kọ́ kó ìfipamọ́ jáde bí ó bá yẹ. A kò lè dá a padà. |  |
 | `settings.exportCopy` | EXPORT COPY | KÓ Ẹ̀DÀ JÁDE |  |
@@ -802,7 +805,7 @@ phrasing delight wants echoed.
 
 - **Status: DRAFT — shipped as labelled draft, pending delight /
   native-speaker review. Not approved, not final.**
-- Coverage: all 769 dictionary keys listed above.
+- Coverage: all 772 dictionary keys listed above.
 - Next step: delight corrects/approves each row (or marks rows for a
   second native reviewer); approved wording lands in `js/core/i18n.js`
   in a separate reviewed change, then this sheet is regenerated.

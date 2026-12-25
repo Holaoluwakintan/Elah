@@ -910,3 +910,13 @@ test('§64 authoritative boulders block movement, melee and enemy attacks', () =
   assert.deepEqual(MP.tickEnemies(room, 1000, 100), []);
   assert.equal(room.enemies[0].atkReadyAt, 0, 'blocked archer cooldown stays unstamped');
 });
+
+test('§68 projectile inside sphere travelling away misses; boulder-stuck enemy escapes', () => {
+  assert.equal(MP.segmentSphereEntryT([0,1.5,0],[0,1.5,10],[0,1.5,-0.5],1.4),null,'target behind shooter');
+  assert.equal(MP.segmentSphereEntryT([0,1.5,0],[0,1.5,10],[0,1.5,0.5],1.4),0,'target ahead inside sphere');
+  const boulder=MP.ELAH_COVER[0];
+  const room={players:new Map([['p1',{id:'p1',alive:true,connected:true,pos:[boulder.x,0,boulder.z+6]}]]),
+    enemies:[{id:'e1',kind:'phil',x:boulder.x,z:boulder.z,alive:true,atkReadyAt:0}],boss:null};
+  MP.tickEnemies(room,1000,100);
+  assert.ok(room.enemies[0].z>boulder.z,'enemy inside boulder keeps moving toward player');
+});

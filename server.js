@@ -305,7 +305,7 @@ function createElahServer(options = {}) {
         if (rel === 'sw.js' && data.toString('utf8').includes('__ELAH_CACHE_HASH__')) return null;
         if (rel.toLowerCase().endsWith('.js')) {
           const js = data.toString('utf8');
-          if (/window(?:\.__elah|\[['"]__elah['"]\])|\.(?:get|has)\(\s*['"`](?:bot|online|realism|dev|l|hd|shotx|qaSpeed|qaRender|botMenu)['"`]\s*\)|['"](?:qaSpeed|qaRender|botMenu)['"]|(?:location|document\.location|window\.location)\.search\s*(?:\.|\[)/.test(js)) return null;
+          if (/window(?:\.__elah|\[['"]__elah['"]\])|\.(?:get|has)\(\s*['"`](?:bot|online|realism|dev|l|hd|shotx|qaSpeed|qaRender|botMenu)['"`]\s*\)|['"](?:qaSpeed|qaRender|botMenu)['"]|(?:location|document\.location|window\.location)\.search\s*(?:\.|\[)|\blocation\s*(?:\.href\s*\.\s*(?:includes|indexOf|match|search)|\[\s*['"](?:search|href)['"]\s*\])|\bdocument\.URL\b|\.(?:get|has)\s*\[|\[\s*['"](?:get|has)['"]\s*\]\s*\(|['"](?:bo|onli|real|de|qaSpe|qaRen|botMe)['"]\s*\+|(?:globalThis|self|window)\s*(?:\.__elah|\[\s*['"]__elah['"]\s*\])/.test(js)) return null; // §68 parity with strip_qa FORBIDDEN
           if (rel !== 'js/game.js' && rel !== 'js/features.js' && js.includes('URLSearchParams')) return null; // §66
           if (rel === 'js/game.js' && !['const BOT = false;', 'const QA_SPEED = 1;', 'const BOT_MENU = false;', 'const QA_RENDER = 1;', 'const HD = 0;', 'const LQ = null,', 'const SHOT_X = 1;'].every(x => js.includes(x))) return null;
           if (rel === 'js/features.js' && !['const devOnline = false;', 'proceduralArena: false,', 'realismPreview: false,'].every(x => js.includes(x))) return null;
@@ -1424,7 +1424,8 @@ function createElahServer(options = {}) {
       for (const room of [...rooms.values()]) {
         const idleMs = t - (room.lastActivityAt || room.createdAt || t);
         const ttl = room.state === 'finished' ? (config.finishedRoomTtlMs ?? 600000)
-          : room.state === 'lobby' ? (config.lobbyRoomTtlMs ?? 1800000) : Infinity;
+          : room.state === 'lobby' ? (config.lobbyRoomTtlMs ?? 1800000)
+          : (config.playingRoomIdleTtlMs ?? 1800000); // §68 idle playing rooms cannot squat capacity; active play sends state/intents
         // §66 keepalive messages cannot squat lobby capacity forever:
         // a lobby also has an absolute lifetime from creation.
         const lobbyAgeMs = room.state === 'lobby' ? t - (room.createdAt || t) : 0;
@@ -1505,6 +1506,9 @@ function createElahServer(options = {}) {
   simTimer.unref();
 
 
+  // Ordinary refusals (capacity, sanction, cooldown, state races) are
+  // not protocol abuse and must not earn disconnect strikes (§68).
+  function wsRefuse(client, message) { sendWS(client, { type: 'error', message }); }
   function wsError(client, message) {
     const t = now();
     client.strikeAt = (client.strikeAt || []).filter(at => t - at < 5 * 60_000);
@@ -1557,8 +1561,8 @@ function createElahServer(options = {}) {
       if (mode === 'coop-endless' && level !== 1) return wsError(client, 'Co-op Last Stand runs in the Valley of Elah (Level 1)');
       const existing = findSessionPlayer(client.sessionId);
       if (existing && existing.player.connected) return wsError(client, 'Already in a room');
-      if (rooms.size >= (config.maxRooms ?? MAX_ROOMS)) return wsError(client, 'Room capacity reached');
-      if ([...rooms.values()].filter(r => [...r.players.values()].some(pl => pl.ip && abuseIpKey(pl.ip) === abuseIpKey(ip))).length >= (config.maxRoomsPerIp ?? 10)) return wsError(client, 'Room capacity reached');
+      if (rooms.size >= (config.maxRooms ?? MAX_ROOMS)) return wsRefuse(client, 'Room capacity reached');
+      if ([...rooms.values()].filter(r => [...r.players.values()].some(pl => pl.ip && abuseIpKey(pl.ip) === abuseIpKey(ip))).length >= (config.maxRoomsPerIp ?? 10)) return wsRefuse(client, 'Room capacity reached');
       const code = makeRoomCode();
       if (!code) return wsError(client, 'Could not create room');
       if (existing) removePlayer(existing.room, existing.player, 'left');
@@ -1614,8 +1618,8 @@ function createElahServer(options = {}) {
       }
       const elsewhere = findSessionPlayer(client.sessionId);
       if (elsewhere && elsewhere.player.connected) return wsError(client, 'Already in a room');
-      if (room.state !== 'lobby') return wsError(client, 'Match already started');
-      if (room.players.size >= (room.mode === 'pvp' ? 2 : 4)) return wsError(client, 'Room is full');
+      if (room.state !== 'lobby') return wsRefuse(client, 'Match already started');
+      if (room.players.size >= (room.mode === 'pvp' ? 2 : 4)) return wsRefuse(client, 'Room is full');
       if (elsewhere) removePlayer(elsewhere.room, elsewhere.player, 'left');
       leaveRoom(client);
       const player = newPlayer(client, name, hero, false, seqBaseline);
@@ -1748,7 +1752,7 @@ function createElahServer(options = {}) {
       }
       case 'chat': {
         if (!hasOnlyKeys(msg, ['type', 'text']) || limited('chat', 10, 30_000) || ipLimited('chat', 40, 30_000)) return wsError(client, 'Chat rate limit');
-        if (moderation.isMuted({ name: player.name, sessionId: player.sessionId }, now()) || moderation.isBlocked({ name: player.name, sessionId: player.sessionId }, now())) return wsError(client, 'Chat is muted for this warrior');
+        if (moderation.isMuted({ name: player.name, sessionId: player.sessionId }, now()) || moderation.isBlocked({ name: player.name, sessionId: player.sessionId }, now())) return wsRefuse(client, 'Chat is muted for this warrior');
         const text = cleanChatText(msg.text);
         if (!text) return wsError(client, 'Message blocked by the name/chat filter');
         if (text === player.lastChat && now() - player.lastChatAt < 10_000) return wsError(client, 'Repeated chat message');
@@ -1889,7 +1893,7 @@ function createElahServer(options = {}) {
         if (seq === 'invalid') return wsError(client, 'Invalid sequence');
         if (seq === 'duplicate') return;
         const verdict = MP.resolveAttack(player, 'spirit', player.pos, now());
-        if (!verdict.ok) return wsError(client, 'Spirit not ready');
+        if (!verdict.ok) return wsRefuse(client, 'Spirit not ready');
         MP.stampCooldown(player, 'spirit', now());
         broadcast(room, { type: 'spirit', senderId: client.playerId, hero: player.hero, pos: player.pos });
         if (room.mode === 'coop' || room.mode === 'coop-endless') {
@@ -1951,7 +1955,7 @@ function createElahServer(options = {}) {
         if (seq === 'invalid') return wsError(client, 'Invalid sequence');
         if (seq === 'duplicate') return;
         if (!room.blessingPicked) room.blessingPicked = new Set();
-        if (room.blessingPicked.has(player.id)) return wsError(client, 'Blessing already chosen this wave');
+        if (room.blessingPicked.has(player.id)) return wsRefuse(client, 'Blessing already chosen this wave');
         room.blessingPicked.add(player.id);
         if (isExtract) { if (!room.extractVotes) room.extractVotes = new Set(); room.extractVotes.add(player.id); }
         player.blessings = [...(player.blessings || []), choice.id];
@@ -1969,7 +1973,7 @@ function createElahServer(options = {}) {
             !hasOnlyKeys(msg, ['type', 'seq', 'targetId']) || limited('revive', 20, 60_000)) return wsError(client, 'Invalid revive');
         const target = typeof msg.targetId === 'string' ? room.players.get(msg.targetId) : null;
         if (!target || target.id === player.id || target.alive || !player.alive || !player.pos || now() - player.posAt > 3000 || !target.pos) return wsError(client, 'Cannot revive that player'); // §63 stale position
-        if (MP.dist2d(player.pos, target.pos) > 4.5) return wsError(client, 'Too far to revive');
+        if (MP.dist2d(player.pos, target.pos) > 4.5) return wsRefuse(client, 'Too far to revive');
         const seq = acceptSeq(msg.seq);
         if (seq === 'invalid') return wsError(client, 'Invalid sequence');
         if (seq === 'duplicate') return;
@@ -2133,6 +2137,10 @@ function createElahServer(options = {}) {
         try { handleWsMessage(client, msg); }
         catch (e) { log.error('WS handler error:', e && e.message); wsError(client, 'Internal error'); }
         if (client.closed) return;
+        // §68 a completed message followed by leftover bytes starts a
+        // NEW incomplete frame: its deadline runs from this chunk, not
+        // from an earlier partial that has since completed.
+        if (buffer.length && !fragments.length) client.incompleteFrameSince = now();
       }
       if (!buffer.length && !fragments.length) client.incompleteFrameSince = 0;
       else if (!client.incompleteFrameSince) client.incompleteFrameSince = now();

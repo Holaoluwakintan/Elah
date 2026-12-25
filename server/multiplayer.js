@@ -215,7 +215,9 @@ function segmentSphereEntryT(a, b, centre, radius) {
   const f = [a[0]-centre[0], a[1]-centre[1], a[2]-centre[2]];
   const A = d[0]*d[0] + d[1]*d[1] + d[2]*d[2];
   const C = f[0]*f[0] + f[1]*f[1] + f[2]*f[2] - radius * radius;
-  if (C <= 0) return 0;
+  // Starting inside counts only when travelling toward the centre (§68):
+  // overlap with a target behind the shooter must not hit it.
+  if (C <= 0) return (d[0]*-f[0] + d[1]*-f[1] + d[2]*-f[2]) < 0 ? null : 0;
   if (!A) return null;
   const B = 2 * (f[0]*d[0] + f[1]*d[1] + f[2]*d[2]);
   const disc = B * B - 4 * A * C;
@@ -453,8 +455,12 @@ function tickEnemies(room, nowMs, dtMs) {
       if (d < bestD) { bestD = d; best = p; }
     }
     e.targetId = best.id;
-    if (bestD > t.attackRange) {
-      const step = Math.min(bestD - t.attackRange * 0.8, t.speed * dt);
+    // Inside boulder cover (§68): straight-line chase can park an enemy
+    // in the footprint, in range yet cover-blocked forever. Keep moving
+    // toward the player until clear of the footprint before stopping.
+    const inCover = ELAH_COVER.some(c => Math.hypot(e.x - c.x, e.z - c.z) < c.r);
+    if (bestD > t.attackRange || inCover) {
+      const step = Math.max(inCover ? t.speed * dt : 0, Math.min(bestD - t.attackRange * 0.8, t.speed * dt));
       e.x += ((best.pos[0] - e.x) / bestD) * step;
       e.z += ((best.pos[2] - e.z) / bestD) * step;
       e.x = Math.max(SIM_BOUNDS.x0, Math.min(SIM_BOUNDS.x1, e.x));

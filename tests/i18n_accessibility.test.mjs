@@ -854,7 +854,7 @@ test('§41 instruction i18n + hold/auto-lock + setup + text scale + one-hand+lar
   const css = fs.readFileSync(new URL('../style.css', import.meta.url), 'utf8');
   const groups = ['prompt.', 'toast.', 'liveops.', 'feats.', 'feat.', 'upgrade.'];
   for (const g of groups) assert.ok(Object.keys(STRINGS.en).some(k => k.startsWith(g)), g);
-  assert.equal(Object.keys(STRINGS.en).length, 769); // 759 before §66 + recovery copy
+  assert.equal(Object.keys(STRINGS.en).length, 772); // §68 +3 shrine/beta-draft copy
   assert.deepEqual(Object.keys(STRINGS.yo).sort(), Object.keys(STRINGS.en).sort());
   for (const k of ['settings.play','settings.controls','settings.graphicsSound','settings.setupBanner','settings.textScale','settings.holdAttack','settings.autoLock','settings.touchOneRightLarge','settings.touchOneLeftLarge','liveops.title','feats.title','upgrade.title','toast.lockOff','prompt.slingForeheadNow']) {
     assert.ok(STRINGS.en[k] && STRINGS.yo[k] && STRINGS.yo[k] !== STRINGS.en[k], k);
@@ -1016,7 +1016,7 @@ test('boss/Samson/escape/growth i18n batch: EN byte-identical, YO draft, names/s
     assert.ok(game.includes(`'${k}'`), `${k} wired`);
   }
   assert.match(game, /LEVEL === 2 \? 'action\.jawbone'/);
-  assert.match(game, /LEVEL === 2 \? 'action\.spirit'/);
+  assert.match(game, /\(LEVEL === 2 \|\| LEVEL === 12\) \? 'action\.spirit'/); // §68 Jonah Spirit, no zero-damage bow
   assert.ok(!game.includes("'Jawbone attack' : 'Staff attack'"), 'hard-coded aria retired');
   assert.ok(game.includes('const labelKey=actionLabelKey(action);'), 'remap grids use loadout label');
   // Spirit status: ready/percent + progressbar label (EN 'Spirit', and
