@@ -311,7 +311,7 @@ check('Daniel den is radially clamped inside the circular wall',
   /world === 'den'\) \{ const r = Math\.hypot\(p\.x, p\.z\), max = 13 - m/.test(read('js/core/math.js'))
   && /clampArenaPoint\(p, ARENA, WORLD, m\)/.test(gameJs));
 check('parry deflects real damage inside its window',
-  /P\.state === 'parry' && P\.st <= \(P\.parryWindow \|\| 0\.24\)\) \{ handlePerfectParry\(from\); return; \}/.test(gameJs)
+  /P\.state === 'parry' && P\.st <= \(P\.parryWindow \|\| 0\.24\)\) \{ handlePerfectParry\(from, opts\.parryAttacker\); return; \}/.test(gameJs)
   && /P\.parryWindow = \(STATS\(\)\.parryWindow \|\| 240\) \/ 1000/.test(gameJs));
 check('combat overhaul (lock reticle/vulnerable timers/execute button) runs in frame loop',
   /updateCombatOverhaul\(dt\)/.test(gameJs.split('function frame()')[1].split('function boot')[0] || ''));

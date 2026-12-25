@@ -805,22 +805,25 @@ const sc = sun.shadow.camera; sc.left = -16; sc.right = 16; sc.top = 16; sc.bott
 sun.shadow.bias = -0.0008; sun.shadow.normalBias = 0.04;
 scene.add(sun, sun.target);
 
-let _resizeRenderPending=false,_lastDeviceDpr=window.devicePixelRatio||1;
+let _resizeRenderPending=false,_lastDeviceDpr=window.devicePixelRatio||1,_resizeQueued=false,_lastResizeKey='';
 function onResize() {
   // Recompute DPR for the current display/zoom, preserving any
   // adaptive-quality reduction as a fraction of the capped value.
   const cap=QP[QUALITY].dpr, ratio=DPR/Math.min(_lastDeviceDpr,cap);
   _lastDeviceDpr=window.devicePixelRatio||1;
   DPR=Math.max(0.5,Math.min(_lastDeviceDpr,cap)*ratio);
+  const resizeKey = innerWidth + 'x' + innerHeight + '@' + DPR;
+  if (resizeKey === _lastResizeKey) return; // §99 unchanged effective size: no render-target realloc
+  _lastResizeKey = resizeKey;
   renderer.setPixelRatio(DPR);
   renderer.setSize(innerWidth, innerHeight, false);
   _resizeRenderPending=true; // paused frame loop redraws once (buffer was cleared)
-  if (composer) { composer.setPixelRatio(DPR); composer.setSize(innerWidth, innerHeight); }
+  if (composer) { if (composer._pixelRatio !== DPR) composer.setPixelRatio(DPR); composer.setSize(innerWidth, innerHeight); } // §99 setPixelRatio already setSize()s at the stored size: only call it when DPR changed, else one setSize (was two full target resizes per event)
   camera.aspect = innerWidth / innerHeight;
   camera.fov = camera.aspect < 1.2 ? 68 : 55;
   camera.updateProjectionMatrix();
 }
-addEventListener('resize', onResize); onResize();
+addEventListener('resize', () => { if (_resizeQueued) return; _resizeQueued = true; requestAnimationFrame(() => { _resizeQueued = false; onResize(); }); }); onResize(); // §99 coalesce resize bursts (chrome show/hide, split-screen drag)
 
 // ------------------------------------------------------------------ noise / terrain
 // hash/vnoise/fbm: js/core/math.js (deterministic terrain noise)
@@ -3938,7 +3941,7 @@ function damagePlayer(dmg, from, opts = {}) {
   if (P.state === 'dead' || G.phase !== 'play') return;
   if (!opts.environment && P.state === 'dodge' && P.st < 0.5) { dmgText(P.headPos(tmpV), 'DODGED', 'heal'); if ((LEVEL === 9 || lionsDaniel()) && G.nonCombat) gainSpirit(8); /* §84 Daniel prayer is earned by evading a lion, not dodge-spamming anywhere */ return; }
   if (P.bound || P.state === 'spirit' || (G.fin && G.fin.collapsing)) return;
-  if (!opts.environment && P.state === 'parry' && P.st <= (P.parryWindow || 0.24)) { handlePerfectParry(from); return; } // furnace heat is not a strike: no perfect-parry rewards (§59)
+  if (!opts.environment && P.state === 'parry' && P.st <= (P.parryWindow || 0.24)) { handlePerfectParry(from, opts.parryAttacker); return; } // furnace heat is not a strike: no perfect-parry rewards (§59); §99 identity, not proximity
   if (!opts.environment && P.state === 'parry' && G.covenant === 'shield') dmg *= 0.7; // Shield of Faith: late block still turns 30% of the blow
   if (P.state === 'push' && G.fin) { G.fin.prog = Math.max(0, G.fin.prog - 0.03); P.poseT = 0; LOG('torn'); if (!G.fin.tornTold) { G.fin.tornTold = true; toast('They tear you from the pillars! <b>Fight them off</b>, then take hold again.', 3000); } }
   if (G.angel && G.angel.t < 3.2) return;
@@ -4566,7 +4569,7 @@ function updateEnemy(e, dt) {
     }
     case 'attack': {
       if (e.st < e.hitT * 0.8) e.yaw = turnTo(e.yaw, face, dt * 4);
-      if (!e.hitDone && e.st >= e.hitT) { e.hitDone = true; SFX.swing(); if (d < 2.4 && Math.abs(angDiff(e.yaw, face)) < 1.1 && !meleeBlocked(e,T)) { if (T === P) damagePlayer(e.dmg, e.pos); else hurtAlly(T, e.dmg * 0.8, e.pos); } }
+      if (!e.hitDone && e.st >= e.hitT) { e.hitDone = true; SFX.swing(); if (d < 2.4 && Math.abs(angDiff(e.yaw, face)) < 1.1 && !meleeBlocked(e,T)) { if (T === P) damagePlayer(e.dmg, e.pos, { parryAttacker: e }); else hurtAlly(T, e.dmg * 0.8, e.pos); /* §99 only the melee striker can be parry-punished */ } }
       if (e.st >= e.atkDur) { e.state = 'chase'; e.atkCd = 0.7 + Math.random() * 1.0; releaseAttackToken(e); }
       break;
     }
@@ -5463,7 +5466,18 @@ function reconcileStoredEconomy() {
   const up = { ...stored.up }; for (const k of Object.keys(G.up || {})) up[k] = Math.max(up[k] || 0, G.up[k] || 0); G.up = up;
   SAVE = stored; _saveBaselineRaw=raw; _saveBaseline=JSON.parse(JSON.stringify(stored)); // §97 purchase delta must not subtract twice
 }
-function buy(u) {
+async function buy(u) {
+  // §99 same-track double-charge: two tabs inside buy() at once both
+  // reconciled against the same stored baseline, and the merge then
+  // charged both for one level. Serialise the transaction across
+  // tabs with Web Locks where available; older Safari/WebView keeps
+  // the synchronous path (race remains only there).
+  if (navigator.locks && navigator.locks.request) {
+    try { return await navigator.locks.request('elah-economy', () => buySync(u)); } catch (e) { /* fall through */ }
+  }
+  return buySync(u);
+}
+function buySync(u) {
   if (!P || P.state === 'dead') return false;
   reconcileStoredEconomy();
   if (!canBuy(u)) return false;
@@ -5497,7 +5511,7 @@ function upgradePanel(nextLabel) {
         c.setAttribute('aria-disabled', String(!affordable));
         c.setAttribute('aria-label', `${u.nm}. ${tx(u.dsKey,u.ds)}. ${tx('upgrade.level',`Level ${G.up[u.k]} / ${u.max || 3}`,{level:G.up[u.k],max:u.max || 3})}. ${costText}${reason ? '. ' + reason : ''}`);
         c.innerHTML = `<div class="ic">${u.ic}</div><div class="nm">${u.nm}</div><div class="ds">${tx(u.dsKey,u.ds)}</div><div class="lv">${tx('upgrade.level',`Level ${G.up[u.k]} / ${u.max || 3}`,{level:G.up[u.k],max:u.max || 3})}</div><div class="cost">${maxed ? tx('upgrade.max','MAX') : cost}</div>`;
-        c.onclick = (e) => { if ((G.flowId || 0) !== flow || panelTapThrough(e)) return; if (buy(u)) { const idx = choices.indexOf(u); render(); const card = box.children[idx]; card.classList.add('bought'); card.focus({ preventScroll: true }); } else if (reason) { toastText(reason, 2200); announceSrText(reason, true); } };
+        c.onclick = async (e) => { if ((G.flowId || 0) !== flow || panelTapThrough(e)) return; if (await buy(u)) { const idx = choices.indexOf(u); render(); const card = box.children[idx]; if (card) { card.classList.add('bought'); card.focus({ preventScroll: true }); } } else if (reason) { toastText(reason, 2200); announceSrText(reason, true); } };
         box.appendChild(c);
       }
       $('up-go').textContent = typeof nextLabel==='object'&&nextLabel?tx(nextLabel.key,nextLabel.fallback,nextLabel.params):nextLabel;
@@ -5508,7 +5522,7 @@ function upgradePanel(nextLabel) {
     render(); _panelOpenedAt=performance.now(); show('upgrade'); const prevPhase = G.phase; G.phase = 'upgrade';
     const go = (e) => { if ((G.flowId || 0) !== flow || panelTapThrough(e)) return; _upgradeRender=null; show('upgrade', false); $('up-go').onclick = null; if (G.phase === 'upgrade') G.phase = prevPhase === 'upgrade' ? 'play' : prevPhase; saveProgress(); res(); };
     $('up-go').onclick = go;
-    if (BOT) { let n = 0; const tick = () => { const u = choices.find(canBuy); if (u && n++ < 6) { buy(u); render(); after(250, tick); } else after(500, go); }; after(400, tick); }
+    if (BOT) { let n = 0; const tick = async () => { const u = choices.find(canBuy); if (u && n++ < 6) { await buy(u); render(); after(250, tick); } else after(500, go); }; after(400, tick); }
   });
 }
 // Level 6, sequence 1: the eight hundred (each soldier is weaker: STORY_L6.horde.hp)
@@ -7496,7 +7510,7 @@ function updateHud() {
   const _hb=G.boss||((G.growthBossRef&&G.growthBossRef.alive)?G.growthBossRef:null); const bp = G.fin ? (G.fin.prog * 100).toFixed(1) : _hb ? Math.max(0,_hb.hp / _hb.maxHp * 100).toFixed(1) : 0;
   const cd = LEVEL === 2 ? (100 - G.spirit).toFixed(0) : (P.slingCd / st.slingCd * 100 || 0).toFixed(0);
   const pushOn = !!(G.fin && !G.fin.collapsing && TEMPLE && Math.hypot(P.pos.x - TEMPLE.spot.x, P.pos.z - TEMPLE.spot.z) < 3.2);
-  const badgeState = _hb ? ((bossWindow(_hb) || _hb.state === 'reel') ? 'vuln' : (_hb.phase2 || _hb.hp / _hb.maxHp <= 0.35 ? 'enraged' : 'armoured')) : ''; const escStamina = G.stage==='escape'&&ESC ? Math.max(0,Math.min(100,ESC.stamina/STORY_L1.escape.stamina*100)) : null; const key = hpP + '|' + Math.round(P.hp) + '|' + st.maxHp + '|' + G.coins + '|' + G.armour + '|' + bp + '|' + cd + '|' + pushOn + '|' + Math.round(G.spirit) + '|' + (escStamina===null?'':Math.round(escStamina)) + '|' + badgeState + '|' + (SETTINGS.lang || 'en'); if (key === lastHud) return; lastHud = key;
+  const badgeState = _hb ? ((bossWindow(_hb) || _hb.state === 'reel') ? 'vuln' : (_hb.phase2 || _hb.hp / _hb.maxHp <= 0.35 ? 'enraged' : 'armoured')) : ''; const escStamina = G.stage==='escape'&&ESC ? Math.max(0,Math.min(100,ESC.stamina/STORY_L1.escape.stamina*100)) : null; const key = hpP + '|' + Math.round(P.hp) + '|' + st.maxHp + '|' + G.coins + '|' + G.armour + '|' + bp + '|' + cd + '|' + pushOn + '|' + Math.round(G.spirit) + '|' + (escStamina===null?'':Math.round(escStamina)) + '|' + badgeState + '|' + (SETTINGS.lang || 'en') + '|' + (_hb ? Math.round(_hb.hp) + '/' + _hb.maxHp + '/' + (_hb._phaseShown || (_hb.phase2 ? 2 : 1)) + '/' + (($('bname') || {}).textContent || '') : '') + '|' + (G.fin ? G.fin.prog.toFixed(3) : ''); /* §99 boss badge/aria carry exact hp/max/phase/name: rounded bp alone left them stale */ if (key === lastHud) return; lastHud = key;
   hud.hp.style.width = hpP + '%'; hud.ghost.style.width = hpP + '%'; hud.coins.textContent = G.coins; hud.armour.textContent = G.armour; hud.boss.style.width = bp + '%'; hud.cd.style.height = cd + '%';
   const _pb=(id,v,label)=>{const e=$(id);if(e){e.setAttribute('aria-valuenow',String(Math.round(+v)));e.setAttribute('aria-label',label);}};
   _pb('hp-bar',hpP,I18N?i18n(SETTINGS.lang||'en','hud.health',{current:Math.max(0,Math.round(P.hp)),max:st.maxHp}):'Health');
@@ -12236,7 +12250,7 @@ function startParry() {
   flashAt(P.pos.clone().setY(P.pos.y + 1.2), 0.9, 0.14, 0xffd700);
 }
 
-function handlePerfectParry(from) { G.parries=(G.parries||0)+1; if(G.isEndless&&(G._waveScoreParries||0)<12){G._waveScoreParries=(G._waveScoreParries||0)+1;G.scoreParries=(G.scoreParries||0)+1;} cvOnParry(); // §77 parry score capped per wave (one-enemy loop)
+function handlePerfectParry(from, parryAttacker) { G.parries=(G.parries||0)+1; if(G.isEndless&&(G._waveScoreParries||0)<12){G._waveScoreParries=(G._waveScoreParries||0)+1;G.scoreParries=(G.scoreParries||0)+1;} cvOnParry(); // §77 parry score capped per wave (one-enemy loop)
   SFX.parry();
   SFX.heavyDeflect && SFX.heavyDeflect();
   shake(0.55);
@@ -12255,7 +12269,7 @@ function handlePerfectParry(from) { G.parries=(G.parries||0)+1; if(G.isEndless&&
   gainSpirit(22); // rewarding deflect
 
   // Find attacking enemy in radius and shatter their poise!
-  const attacker = targets().filter(e => e.alive && !e.isBoss && !e.growthBoss && e.state === 'attack' && from && e.pos.distanceTo(from) < 0.75 && e.pos.distanceTo(P.pos) < 3.5).sort((a, b) => a.pos.distanceTo(P.pos) - b.pos.distanceTo(P.pos))[0]; // §63 punish the actual melee attacker, never a bystander (projectile parries punish nobody)
+  const attacker = (parryAttacker && parryAttacker.alive && !parryAttacker.isBoss && !parryAttacker.growthBoss) ? parryAttacker : null; // §63/§99 punish the actual melee attacker by identity, never a bystander (projectile/boss/chariot parries punish nobody; proximity inference punished melee bystanders)
   if (attacker) {
     attacker.poise = Math.max(0, (attacker.poise ?? attacker.maxPoise) - 55);
     const pushDir = attacker.pos.clone().sub(P.pos).setY(0).normalize();

@@ -54,7 +54,10 @@
   }
   function renderBanners() {
     bannerTimer = null;
-    if (!desiredBanners.size) return;
+    if (!desiredBanners.size) { // §99 observer must not wake on gameplay class mutations all session
+      if (bannerObserver) { bannerObserver.disconnect(); bannerObserver = null; }
+      return;
+    }
     if (document.hidden) return; // visibilitychange resumes below
     var hud = document.getElementById('hud');
     var blocked = document.querySelector('.screen.show:not(#menu):not(#title), #cinema-overlay, #mp-modal:not(.hidden), #lb-modal:not(.hidden)') || window.matchMedia('(orientation: portrait) and (pointer: coarse)').matches;
@@ -329,6 +332,16 @@
   }
   function checkForUpdate() {
     if (!registration) return;
+    // §99 a changed worker precaches ~4MB raw and hashes every file:
+    // never mid-battle, in a hidden tab, or on Save-Data/2G (music
+    // already respects metered data). The banner cannot show until a
+    // safe surface anyway; focus/visibility hooks retry there, and
+    // lastUpdateCheck is stamped only when a check actually runs.
+    if (document.hidden) return;
+    var conn = navigator.connection;
+    if (conn && (conn.saveData || /(^|-)2g$/.test(conn.effectiveType || ''))) return;
+    var hud = document.getElementById('hud');
+    if (document.querySelector('.screen.show:not(#menu):not(#title), #cinema-overlay, #mp-modal:not(.hidden), #lb-modal:not(.hidden)') || (hud && !hud.classList.contains('hidden'))) return;
     var t = Date.now();
     if (t - lastUpdateCheck < 60000) return;
     lastUpdateCheck = t;

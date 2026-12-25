@@ -422,7 +422,7 @@ function validateBundleManifest(manifest, label = 'bundle') {
     if (total > MAX_BUNDLE_BYTES) fail('bundle exceeds server snapshot caps (2000 files / 64 MiB)');
   }
   if (manifest.totalBytes !== total) fail('manifest totalBytes mismatch');
-  if (manifest.cacheHash !== undefined && !/^[a-f0-9]{12}$/.test(manifest.cacheHash)) fail('manifest cacheHash malformed'); // §98 SW verified-precache identity
+  if (!/^[a-f0-9]{12}$/.test(manifest.cacheHash || '')) fail('manifest cacheHash missing/malformed'); // §98/§99 SW verified-precache identity is mandatory: without it the SW refuses install/heal while verification reported success
   const byPath = new Map(manifest.files.map(f => [f.path, f]));
   for (const rel of REQUIRED_SHELL_FILES) {
     if (!byPath.has(rel)) fail(`required shell file missing from bundle: ${rel}`);
@@ -521,9 +521,9 @@ function verifyBundleTree(out, manifest, { label = 'bundle', assertNoQa = null, 
   if (verifySwCache && !verifySwCache(out, expected)) {
     throw new Error('sw.js cache hash does not match bundle content');
   }
-  if (manifest.cacheHash !== undefined) { // §98 manifest identity must be this bundle's stamp
+  { // §98/§99 manifest identity must be this bundle's CACHE_BASE stamp
     const swText = readFileBounded(path.join(out, 'sw.js'), byPath.get('sw.js')?.bytes ?? 0)?.toString('utf8') || '';
-    if (!new RegExp(`elah-${manifest.cacheHash}(?:-|['"])`).test(swText)) throw new Error('manifest cacheHash does not match sw.js stamp');
+    if (!new RegExp(`elah-${manifest.cacheHash}(?:-|['\"])`).test(swText)) throw new Error('manifest cacheHash does not match sw.js stamp');
   }
   return { total, files: manifest.files.length };
 }

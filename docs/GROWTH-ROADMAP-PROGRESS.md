@@ -3042,3 +3042,43 @@ code, not a public-online launch.
   hidden/disabled; nothing merged, deployed, signed, submitted,
   spent on, contacted about or enabled publicly. Evidence
   bot/headless/synthetic only; not premium, 10/10 or launch-ready.
+- §99 audit (2026-12-25, delight chose to keep audits going):
+  builder/server attribute parsing is a quote-aware tokenizer
+  (first duplicate wins, entities decoded after tokenising):
+  attribute-looking text inside another attribute's quoted value
+  can no longer fake the CSP meta or hide external
+  script/img/link/base URLs, and CSP meta inside
+  title/textarea/xmp/svg/math/plaintext is text, not a policy.
+  WHATWG off-origin forms refused (slash-backslash URLs, unquoted
+  style= url(), scheme-colon/leading-space/concatenated
+  fetch/import/beacon/.src=, literal WebSocket/Worker, xhr.open;
+  data:/blob: literals allowed). Manifest cacheHash mandatory in
+  builder and server and equal to the sw.js stamp; control
+  characters in manifest paths refused. Perfect parry punishes
+  only the actual melee striker by identity (projectile/boss/
+  chariot parries punish nobody). Same-track upgrade
+  double-charge serialised across tabs with Web Locks where
+  available. Simultaneous conflicting remaps keep the stored map
+  whole. Boss HUD key carries exact HP/max/phase/name and pillar
+  progress. PWA update checks gated on visible safe surface and
+  not Save-Data/2G; banner observer disconnects when idle.
+  Resize skips unchanged size, coalesces, single post resize.
+  Dictionary 801 keys (Yorùbá draft, native review pending).
+  Ceilings measured +100 bytes, code only.
+- Deferred (named): first-session music/SFX service-worker
+  warm-up, Android Gradle cache in APK workflow, mobile bundle
+  web-only files (~126 KB), perf heuristic blind spots,
+  per-chapter leaderboard UI, remaining English toasts/summaries
+  in Yorùbá mode, subpath API/cookie hosting, static compression
+  precompute, builder/server parity remainder, Adullam Defence
+  arena size, Goliath periodic throws, growth Spirit redesign,
+  native share/filesystem plugin, PWA maskable/Apple icons,
+  beta/status doc refresh, hidden-online capacity performance,
+  Android supply-chain remainder and remaining audit false
+  passes, native keep-screen-on/immersive bars, boot
+  parse/precache weight, endless mastery laststand crediting,
+  Vercel sw.js cache-header live check before beta. Still
+  delight/human gates unchanged. Online hidden/disabled; nothing
+  merged, deployed, signed, submitted, spent on, contacted about
+  or enabled publicly. Evidence bot/headless/synthetic only; not
+  premium, 10/10 or launch-ready.

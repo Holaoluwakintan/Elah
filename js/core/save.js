@@ -345,7 +345,15 @@ export function mergeSettings(localRaw, storedRaw, baselineRaw, defaults={}) {
   const local=normalizeSettings(localRaw||{},defaults), stored=normalizeSettings(storedRaw||{},defaults), base=normalizeSettings(baselineRaw||{},defaults);
   const out={...stored};
   for (const k of Object.keys(local)) {
-    if (k==='remap'||k==='padRemap') { out[k]={...stored[k]}; for (const a of Object.keys(local[k])) if (local[k][a]!==base[k][a]) out[k][a]=local[k][a]; }
+    if (k==='remap'||k==='padRemap') {
+      out[k]={...stored[k]}; for (const a of Object.keys(local[k])) if (local[k][a]!==base[k][a]) out[k][a]=local[k][a];
+      // §99 simultaneous conflicting remaps: per-action merge can
+      // duplicate a code and normalisation then invents a fallback
+      // binding neither tab chose. Keep the stored map whole instead
+      // (cameraRight/interact share a code by design).
+      const codes=Object.entries(out[k]).filter(([a])=>a!=='interact').map(([,v])=>v);
+      if (new Set(codes).size!==codes.length) out[k]={...stored[k]};
+    }
     else if (!_same(local[k],base[k])) out[k]=local[k];
   }
   return normalizeSettings(out,defaults);

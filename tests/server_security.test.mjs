@@ -43,6 +43,7 @@ function makeBundle(t, { qaStripped = true, gameJs = "const Q = (() => { const r
   try { require('../scripts/sw_cache.js').stampSwCache(dir); files['sw.js'] = fs.readFileSync(path.join(dir,'sw.js'),'utf8'); } catch {}
   const manifest = {
     name: 'elah-warrior', version: '0.0.0-fixture', realismIncluded: false, qaStripped,
+    cacheHash: ((files['sw.js'] || '').match(/elah-([a-f0-9]{12})-/) || [])[1] || '000000000000', // §99 mandatory manifest identity
     totalBytes: Object.values(files).reduce((n,b)=>n+Buffer.byteLength(b),0),
     files: Object.entries(files).map(([rel, body]) => ({
       path: rel, bytes: Buffer.byteLength(body),

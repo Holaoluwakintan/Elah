@@ -57,10 +57,13 @@ const FORBIDDEN = [
   /getOwnPropertyDescriptor\s*\(\s*(?:window|document|globalThis|self|top|parent)\b/,
   // §98 shipped JS must not load off-origin even if a surface drops
   // the CSP: absolute-URL fetch/import/beacon/Image-src/static-from.
-  /\b(?:fetch|sendBeacon)\s*\(\s*['"`](?:[a-z][a-z0-9+.-]*:)?\/\//i,
-  /\bimport\s*\(\s*['"`](?:[a-z][a-z0-9+.-]*:)?\/\//i,
+  /\b(?:fetch|sendBeacon)\s*\(\s*['\"`]\s*(?!(?:data|blob):)(?:[a-z][a-z0-9+.-]*:|[\\/]{2})/i, // §99 https:evil, leading space, /\evil spellings
+  /\bimport\s*\(\s*['\"`]\s*(?!(?:data|blob):)(?:[a-z][a-z0-9+.-]*:|[\\/]{2})/i,
   /\b(?:import|export)\b[^;]{0,200}?\bfrom\s*['"`](?:[a-z][a-z0-9+.-]*:)?\/\//i,
-  /\.src\s*=\s*['"`](?:[a-z][a-z0-9+.-]*:)?\/\//i,
+  /\.src\s*=\s*['\"`]\s*(?!(?:data|blob):)(?:[a-z][a-z0-9+.-]*:|[\\/]{2})/i,
+  /\bnew\s+(?:WebSocket|Worker|SharedWorker)\s*\(\s*['\"`]\s*(?!(?:data|blob):)(?:[a-z][a-z0-9+.-]*:|[\\/]{2})/i, // §99 literal off-origin socket/worker (shipped ws URL is a variable)
+  /\b(?:fetch|sendBeacon|import)\s*\(\s*['\"`](?!(?:data|blob):)[a-z][a-z0-9+.-]*:['\"`]\s*\+/i, // §99 'https:' + '//evil' concatenation
+  /\.open\s*\(\s*['\"`][A-Za-z]+['\"`]\s*,\s*['\"`]\s*(?!(?:data|blob):)(?:[a-z][a-z0-9+.-]*:|[\\/]{2})/i, // §99 xhr.open off-origin
 ];
 const QUERY_ALLOWLIST = new Set(['js/game.js', 'js/features.js']);
 // §90 normalised gate scan: spelling accumulation kept missing equivalent
@@ -265,9 +268,9 @@ function decodeCssEscapes(src) {
 function cssHasExternal(src) {
   const css = decodeCssEscapes(src).replace(/\s+/g, ' ');
   return /@import\b/i.test(css)
-    || /url\(\s*['"]?\s*(?:[a-z][a-z0-9+.-]*:)?\/\//i.test(css)
+    || /url\(\s*['"]?\s*(?:[a-z][a-z0-9+.-]*:)?[\\/]{2}/i.test(css)
     || /url\(\s*['"]?\s*(?!data:)[a-z][a-z0-9+.-]*:/i.test(css)
-    || /(?:-webkit-)?image-set\(\s*['"]\s*(?:(?:[a-z][a-z0-9+.-]*:)?\/\/|(?!data:)[a-z][a-z0-9+.-]*:)/i.test(css);
+    || /(?:-webkit-)?image-set\(\s*['"]\s*(?:(?:[a-z][a-z0-9+.-]*:)?[\\/]{2}|(?!data:)[a-z][a-z0-9+.-]*:)/i.test(css);
 }
 function manifestHasExternal(m) {
   const urls = [];
@@ -287,14 +290,36 @@ function manifestHasExternal(m) {
   });
 }
 function htmlAttrUrl(attrs, name) {
-  const m = String(attrs).match(new RegExp('\\b' + name + '\\s*=\\s*(?:"([^"]*)"|\'([^\']*)\'|([^\\s>]+))', 'i'));
-  return m ? (m[1] ?? m[2] ?? m[3] ?? '').replace(/[\t\r\n]/g, '').trim() : '';
+  // §99 quote-aware attribute tokenizer, first duplicate wins: the
+  // regex found attribute-looking text inside another attribute's
+  // quoted value (data-x="src=js/game.js " src=https://evil) before
+  // the real attribute, hiding external script/img/base URLs and
+  // faking the CSP meta. Entities decode after tokenising, matching
+  // browser parsing (&quot; never ends a value).
+  const s = String(attrs), want = name.toLowerCase(); let i = 0;
+  while (i < s.length) {
+    while (i < s.length && /[\s/]/.test(s[i])) i++;
+    if (i >= s.length) break;
+    let j = i; while (j < s.length && !/[\s=/>]/.test(s[j])) j++;
+    const attr = s.slice(i, j).toLowerCase(); i = j;
+    while (i < s.length && /\s/.test(s[i])) i++;
+    let value = '';
+    if (s[i] === '=') {
+      i++; while (i < s.length && /\s/.test(s[i])) i++;
+      const q = s[i];
+      if (q === '"' || q === "'") { const end = s.indexOf(q, i + 1); value = end < 0 ? s.slice(i + 1) : s.slice(i + 1, end); i = end < 0 ? s.length : end + 1; }
+      else { let k = i; while (k < s.length && !/[\s>]/.test(s[k])) k++; value = s.slice(i, k); i = k; }
+    }
+    if (attr === want) return decodeEntities(value).replace(/[\t\r\n]/g, '').trim();
+    if (!attr) i++;
+  }
+  return '';
 }
 function urlIsExternal(u, allowData) {
   const t = String(u).replace(/[\t\r\n]/g, '').replace(/^[\u0000-\u0020]+|[\u0000-\u0020]+$/g, '');
   if (!t) return false;
   if (allowData && /^(?:data|blob):/i.test(t)) return false;
-  return t.startsWith('\\\\') || /^(?:[a-z][a-z0-9+.-]*:)?\/\//i.test(t) || /^[a-z][a-z0-9+.-]*:/i.test(t);
+  return /^[\\/]{2}/.test(t) || /^[a-z][a-z0-9+.-]*:/i.test(t); // §99 /\evil and https:evil are off-origin under WHATWG parsing
 }
 
 // §98 CSP meta was a substring search: the exact string inside an HTML
@@ -350,7 +375,7 @@ function multiUrlHasExternal(v, allowData) {
   // contain commas, so check the first token of each comma part and
   // also any whitespace-separated absolute URL anywhere in the value.
   const t = String(v || '');
-  if (/(?:^|[\s,])(?:[a-z][a-z0-9+.-]*:)?\/\//i.test(t)) return true;
+  if (/(?:^|[\s,])(?:[a-z][a-z0-9+.-]*:)?[\\/]{2}/i.test(t)) return true;
   return t.split(',').some(part => {
     const tok = part.trim().split(/\s+/)[0] || '';
     return tok && urlIsExternal(tok, allowData);
@@ -362,12 +387,11 @@ const LOAD_BEARING_ATTRS = { link: ['href', 'src', 'imagesrcset'], img: ['src', 
 
 function hasPinnedCspMeta(src, label) {
   const text = blankHtmlComments(String(src)).replace(/[\t\r\n]/g, ' ');
-  const load = text.search(/<(?:script|link|img|style|video|audio|source|track|input|iframe|object|embed|form|base|template|noscript)\b/i);
+  const load = text.search(/<(?:script|link|img|style|video|audio|source|track|input|iframe|object|embed|form|base|template|noscript|title|textarea|xmp|svg|math|plaintext)\b/i); // §99 meta inside RCDATA/foreign content is text, not a policy
   return scanTags(text, 'meta', label).some(t => {
     if (load >= 0 && t.index > load) return false;
-    const dec = decodeEntities(t.attrs);
-    return htmlAttrUrl(dec, 'http-equiv').toLowerCase() === 'content-security-policy'
-      && htmlAttrUrl(dec, 'content') === CSP_META_CONTENT;
+    return htmlAttrUrl(t.attrs, 'http-equiv').toLowerCase() === 'content-security-policy'
+      && htmlAttrUrl(t.attrs, 'content') === CSP_META_CONTENT;
   });
 }
 
@@ -458,7 +482,7 @@ function assertNoQa(label, src) {
     const norm = decoded.replace(/[\t\r\n]/g, '');
     const spaced = decoded.replace(/[\t\r\n]/g, ' '); // §81 deleting newline joined <svg onload> into <svgonload>
     const bad = (re) => re.test(norm) || re.test(spaced);
-    const metaRefresh = scanTagAttrs(spaced, 'meta', label).some(attrs => /http-equiv\s*=\s*['"]?refresh/i.test(decodeEntities(attrs).replace(/[\t\r\n]/g, ''))); /* §84 bounded scan, was quadratic */
+    const metaRefresh = scanTagAttrs(String(src).replace(/[\t\r\n]/g, ' '), 'meta', label).some(attrs => htmlAttrUrl(attrs, 'http-equiv').toLowerCase() === 'refresh'); /* §84 bounded scan; §99 tokenizer on raw attrs */
     if ((/\.svg$/i.test(label) && bad(/<script\b/i)) || bad(/[\s/]on[a-z]+\s*=/i)
       || bad(/(?:href|src|action)\s*=\s*['"]?\s*javascript:/i)
       || metaRefresh
@@ -469,13 +493,13 @@ function assertNoQa(label, src) {
     // spelling (<style>@import, <link>, <img>, style=): CSP blocked the
     // loads, but the scan must not claim coverage it does not have.
     // <a href> stays allowed (credits links out legitimately).
-    const bodies = styleBodies(decoded);
+    const bodies = styleBodies(String(src)); // §99 raw: entity-decoding first let &quot; fake attribute boundaries
     if (!bodies) throw new Error(`strip_qa: unclosed/oversized style body in ${label}`);
     for (const body of bodies)
       if (cssHasExternal(stripCssComments(body))) throw new Error(`strip_qa: external CSS reference in ${label}`);
     for (const [tag, names] of Object.entries(LOAD_BEARING_ATTRS)) {
-      for (const attrs of scanTagAttrs(spaced, tag, label)) {
-        const dec = decodeEntities(attrs);
+      for (const attrs of scanTagAttrs(String(src).replace(/[\t\r\n]/g, ' '), tag, label)) {
+        const dec = attrs; // §99 htmlAttrUrl tokenises raw attrs, decodes the value
         for (const name of names) {
           const u = htmlAttrUrl(dec, name);
           const multi = name === 'srcset' || name === 'imagesrcset' || name === 'ping';
@@ -486,8 +510,8 @@ function assertNoQa(label, src) {
         if (st && cssHasExternal(st)) throw new Error(`strip_qa: external CSS reference in ${label}`);
       }
     }
-    for (const m of spaced.matchAll(/\bstyle\s*=\s*(?:"([^"]*)"|'([^']*)')/gi))
-      if (cssHasExternal(decodeEntities(m[1] ?? m[2] ?? ''))) throw new Error(`strip_qa: external CSS reference in ${label}`);
+    for (const m of String(src).matchAll(/\bstyle\s*=\s*(?:\"([^\"]*)\"|'([^']*)'|([^\s>]+))/gi))
+      if (cssHasExternal(decodeEntities(m[1] ?? m[2] ?? m[3] ?? ''))) throw new Error(`strip_qa: external CSS reference in ${label}`); // §99 unquoted style= too
     if (/\.svg$/i.test(label)) {
       if (/online=1|__elah|qaSpeed|botMenu/.test(src)) throw new Error(`strip_qa: forbidden QA pattern in ${label}`);
       return;
@@ -513,12 +537,8 @@ function assertNoQa(label, src) {
       if (i >= tagEnd && html[i] !== '>') throw new Error(`strip_qa: unclosed script tag in ${label}`);
       prevScriptEnd = i;
       const attrs = html.slice(m.index + m[0].length, i);
-      const decoded = attrs.replace(/&#x([0-9a-f]+);?/gi, (_, h) => String.fromCodePoint(Math.min(0x10FFFF, parseInt(h, 16))))
-        .replace(/&#(\d+);?/g, (_, d) => String.fromCodePoint(Math.min(0x10FFFF, Number(d))))
-        .replace(/&(colon|sol|Tab|NewLine);/gi, (_, n) => ({ colon: ':', sol: '/', tab: '\t', newline: '\n' })[n.toLowerCase()]);
-      const srcMatch = decoded.match(/\bsrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i);
-      const scriptSrc = srcMatch ? (srcMatch[1] ?? srcMatch[2] ?? srcMatch[3] ?? '').replace(/[\t\r\n]/g, '').trim() : '';
-      if (/^(?:[a-z][a-z0-9+.-]*:)?\/\//i.test(scriptSrc) || /^[a-z][a-z0-9+.-]*:/i.test(scriptSrc)) throw new Error(`strip_qa: external script in ${label}`); // §73 entity/space/tab-normalised
+      const scriptSrc = htmlAttrUrl(attrs, 'src'); // §99 tokenizer: data-x="src=js/game.js " cannot hide the real src
+      if (urlIsExternal(scriptSrc, false)) throw new Error(`strip_qa: external script in ${label}`); // §73/§99 entity/space/tab/backslash-normalised
       // §95 script src allowlist: a non-JS bundle file (credits.txt,
       // style.css, an SVG) is never JS-scanned, yet a classic script
       // tag would execute it where nosniff is not guaranteed
@@ -527,7 +547,7 @@ function assertNoQa(label, src) {
       if (nextClose !== -1 && nextClose < i) nextClose = htmlLower.indexOf('</script>', i); // -1 cached: no close tag anywhere
       const close = nextClose;
       const body = close < 0 ? '' : html.slice(i + 1, close);
-      if (/\btype\s*=\s*['"]?importmap\b/i.test(decoded)) { // §98 external importmap repoints bare imports off-origin
+      if (htmlAttrUrl(attrs, 'type').toLowerCase() === 'importmap') { // §98 external importmap repoints bare imports off-origin
         let map; try { map = JSON.parse(body); } catch (e) { throw new Error(`strip_qa: importmap is not JSON in ${label}`); }
         const vals = [];
         const walkMap = (v, d) => { if (!v || typeof v !== 'object' || d > 4) return; for (const x of Object.values(v)) { if (typeof x === 'string') vals.push(x); else walkMap(x, d + 1); } };
@@ -538,10 +558,7 @@ function assertNoQa(label, src) {
       if (body.trim()) assertNoQa(label + '.js', body);
     }
     for (const attrs of scanTagAttrs(html.replace(/[\t\r\n]/g, ' '), 'base', label)) { /* §84 bounded scan, was quadratic on repeated '<base ' */
-      const decoded = decodeEntities(attrs);
-      const hrefMatch = decoded.match(/\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i);
-      const href = hrefMatch ? (hrefMatch[1] ?? hrefMatch[2] ?? hrefMatch[3] ?? '').replace(/[\t\r\n]/g, '').trim() : '';
-      if (/^(?:[a-z][a-z0-9+.-]*:)?\/\//i.test(href) || /^[a-z][a-z0-9+.-]*:/i.test(href)) throw new Error(`strip_qa: external base in ${label}`); // §73 <base> cannot repoint relative scripts
+      if (urlIsExternal(htmlAttrUrl(attrs, 'href'), false)) throw new Error(`strip_qa: external base in ${label}`); // §73/§99 <base> cannot repoint relative scripts
     }
     if (/online=1|__elah|qaSpeed|botMenu/.test(src)) throw new Error(`strip_qa: forbidden QA pattern in ${label}`);
     if ((label === 'index.html' || label === 'credits.html') && !hasPinnedCspMeta(src, label))

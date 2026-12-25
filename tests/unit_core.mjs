@@ -1215,7 +1215,7 @@ test('§61 angel/sling/rally/relic teardown, gamepad steal, future settings, ui 
 
 test('§62 champions, scout, focus, relocalize, settings adoption, report toast', () => {
   const game = fs.readFileSync(new URL('../js/game.js', import.meta.url), 'utf8');
-  assert.match(game, /!e\.isBoss && !e\.growthBoss && e\.state === 'attack' && from && e\.pos\.distanceTo\(from\) < 0\.75 && e\.pos\.distanceTo\(P\.pos\) < 3\.5/);
+  assert.match(game, /!parryAttacker\.isBoss && !parryAttacker\.growthBoss/); // §99 identity supersedes §62 proximity
   assert.match(game, /function triggerPostureBreak\(e\) \{ if \(!e \|\| e\.isBoss \|\| e\.growthBoss\) return;/);
   assert.match(game, /!e\.isBoss && !e\.growthBoss && e\.vulnerable/);
   assert.match(game, /!e\.isBoss && !e\.growthBoss && e\.hp \/ e\.maxHp < 0\.20/);
@@ -1243,7 +1243,7 @@ test('§63 farming caps, parry target, chariot reset, cover/hub/toast, future se
   const css = fs.readFileSync(new URL('../style.css', import.meta.url), 'utf8');
   assert.match(game, /L6\.spawning && inside/);
   assert.match(game, /alive < 5 && F\.pulse < 12/);
-  assert.match(game, /e\.state === 'attack' && from && e\.pos\.distanceTo\(from\) < 0\.75/);
+  assert.match(game, /parryAttacker && parryAttacker\.alive/); // §99 identity supersedes §63 proximity
   assert.match(game, /P\.pos\.z = startZ; ground\(P\); \/\/ §63/);
   assert.match(game, /portraitCoverMq\.matches\) togglePause\(true\); \/\/ §63/);
   assert.match(game, /hp\.classList\.add\('hidden'\);hp\.onclick=null;/);
@@ -1761,7 +1761,7 @@ test('§85 shrine dead-vow preservation, panel tap-through, BFCache, beta tombst
   for (const handler of [/btn\.onclick=\(e\)=>\{if\(\(G\.flowId\|\|0\)!==flow\|\|panelTapThrough\(e\)\)/,
     /\$\('btn-extract'\)\.onclick=\(e\)=>\{if\(\(G\.flowId\|\|0\)!==flow\|\|panelTapThrough\(e\)\)/,
     /\$\('relic-skip'\)\.onclick = \(e\) => \{ if \(\(G\.flowId \|\| 0\) !== flow \|\| panelTapThrough\(e\)\)/,
-    /c\.onclick = \(e\) => \{ if \(\(G\.flowId \|\| 0\) !== flow \|\| panelTapThrough\(e\)\)/])
+    /c\.onclick = async \(e\) => \{ if \(\(G\.flowId \|\| 0\) !== flow \|\| panelTapThrough\(e\)\)/])
     assert.match(game, handler);
   assert.match(game, /addEventListener\('pageshow', e=>\{ if\(e&&e\.persisted\)\{location\.reload\(\);return;\}/);
   assert.match(game, /Number\.isFinite\(d\.clearedAt\)\)_betaClearedAt=d\.clearedAt/);
@@ -2106,4 +2106,23 @@ test('§98 chip floors never heal, HUD key carries HP numbers, probe context rel
   const stored = normalizeSave({ coins: 500, done: { 1: true } });
   const rolled = mergeSave(before, stored, normalizeSave({ coins: 100 }));
   assert.equal(rolled.coins, 500); assert.equal(rolled.done[1], true);
+});
+test('§99 remap merge conflict keeps stored map; parry identity; boss HUD key; buy locks; pwa update gate', () => {
+  const base = normalizeSettings({ remap: { sling: 'KeyJ', attack: 'KeyK', dodge: 'Space' } });
+  const local = normalizeSettings({ remap: { sling: 'KeyJ', attack: 'KeyK', dodge: 'KeyU' } });
+  const stored = normalizeSettings({ remap: { sling: 'KeyU', attack: 'KeyK', dodge: 'Space' } });
+  const m = mergeSettings(local, stored, base);
+  const codes = Object.entries(m.remap).filter(([a]) => a !== 'interact').map(([, v]) => v);
+  assert.equal(new Set(codes).size, codes.length, 'no duplicated binding invented by merge');
+  assert.equal(m.remap.sling, 'KeyU'); assert.equal(m.remap.dodge, 'Space', 'conflicting merge keeps stored map whole, no invented fallback');
+  const game = fs.readFileSync(new URL('../js/game.js', import.meta.url), 'utf8');
+  assert.match(game, /damagePlayer\(e\.dmg, e\.pos, \{ parryAttacker: e \}\)/);
+  assert.match(game, /handlePerfectParry\(from, opts\.parryAttacker\)/);
+  assert.ok(!game.includes("e.state === 'attack' && from && e.pos.distanceTo(from)"), 'proximity parry inference removed');
+  assert.match(game, /Math\.round\(_hb\.hp\) \+ '\/' \+ _hb\.maxHp/);
+  assert.match(game, /navigator\.locks\.request\('elah-economy'/);
+  assert.match(game, /await buy\(u\)/);
+  const pwa = fs.readFileSync(new URL('../js/pwa.js', import.meta.url), 'utf8');
+  assert.match(pwa, /conn\.saveData/);
+  assert.match(pwa, /bannerObserver\.disconnect\(\)/);
 });

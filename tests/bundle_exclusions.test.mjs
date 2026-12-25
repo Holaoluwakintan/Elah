@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const { excluded, forbiddenInBundle, REALISM_EXCLUDE_PREFIXES, REQUIRED_SHELL_FILES, planBundleSource } =
+const { excluded, forbiddenInBundle, REALISM_EXCLUDE_PREFIXES, REQUIRED_SHELL_FILES, planBundleSource, validateBundleManifest } =
   require('../scripts/bundle_exclusions.js');
 const read = (p) => fs.readFileSync(new URL('../' + p, import.meta.url), 'utf8');
 
@@ -159,4 +159,12 @@ test('§87 excluded-tree counting shares one enumeration budget', t => {
     isExcluded: rel => rel.startsWith('js/moderation-dev') });
   assert.deepEqual(plan.files, ['index.html']);
   assert.ok(plan.excludedFiles <= 20000, 'excluded count bounded by shared budget, got ' + plan.excludedFiles);
+});
+
+test('§99 manifest cacheHash is mandatory', () => {
+  const files = REQUIRED_SHELL_FILES.map(path => ({ path, bytes: 1, sha256: 'a'.repeat(64) }));
+  const base = { qaStripped: true, files, totalBytes: files.length };
+  assert.throws(() => validateBundleManifest({ ...base }), /cacheHash/);
+  assert.throws(() => validateBundleManifest({ ...base, cacheHash: 'xyz' }), /cacheHash/);
+  assert.doesNotThrow(() => validateBundleManifest({ ...base, cacheHash: '0123456789ab' }));
 });
