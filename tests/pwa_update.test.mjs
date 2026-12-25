@@ -113,7 +113,7 @@ test('PWA offline: navigation fallback is shell-only; asset match is own-cache o
   // Static asset offline with no own-cache hit resolves to the network
   // error path, never another cache's copy.
   let p;handlers.fetch({request:{method:'GET',mode:'cors',url:'https://elah.test/js/game.js',headers:new Map()},respondWith:x=>p=x});
-  assert.equal(await p,null);
+  const offlineAsset = await p; assert.ok(offlineAsset && offlineAsset.type === 'error', '§98 offline miss resolves Response.error(), never null');
 });
 
 test('PWA assets: precached paths are never runtime-put; runtime assets are',async()=>{
@@ -370,7 +370,7 @@ test('§88 range-miss background fetch deduped; runtime hit fetches nothing; rep
   const self={addEventListener:(n,f)=>handlers[n]=f,skipWaiting:async()=>{},clients:{claim:async()=>{}},
     location:{origin:'https://elah.test'},registration:{scope:'https://elah.test/'}};
   vm.runInNewContext(fs.readFileSync(new URL('../sw.js',import.meta.url),'utf8'),
-    {self,caches:{open:async()=>cache,keys:async()=>[],delete:async()=>true},URL,Response,Headers,
+    {self,caches:{open:async()=>cache,keys:async()=>[],delete:async()=>true},URL,Response,Headers,setTimeout,clearTimeout,
      Request:class{constructor(url,opts){this.url=url;this.cache=opts&&opts.cache}},
      fetch:async req=>{totalFetches++;if(typeof req==='string'){stringFetches++;await gate;return new Response('abcdefghij',{status:200});}return new Response('abcd',{status:206});}});
   const get=(url,headers={})=>{let p;const waits=[];handlers.fetch({request:{method:'GET',mode:'cors',url,headers:new Headers(headers)},respondWith:x=>p=x,waitUntil:x=>waits.push(x)});return {p,waits};};
@@ -403,7 +403,7 @@ test('§93 install copies runtime entries only when hash matches new manifest', 
       ['https://elah.test/audio/gone.mp3', 'gone'],
     ]);
     const newCache = { addAll: async () => {}, add: async () => {}, keys: async () => [],
-      match: async () => null, put: async req => { puts.push(req.url); } };
+      match: async () => null, put: async req => { if (typeof req !== 'string') puts.push(req.url); } };
     const oldCache = { keys: async () => [...oldEntries.keys()].map(url => ({ url })),
       match: async req => new Response(oldEntries.get(req.url)) };
     const currentCache = fs.readFileSync(new URL('../sw.js', import.meta.url), 'utf8')
@@ -425,8 +425,9 @@ test('§93 install copies runtime entries only when hash matches new manifest', 
     { path: 'audio/music_l1.mp3', bytes: 9, sha256: sha('new-music') },
   ] };
   const puts = await run(async req => {
-    assert.match(String(req.url || req), /build-manifest\.json/);
-    return new Response(JSON.stringify(manifest), { status: 200 });
+    if (String(req.url || req).includes('build-manifest.json'))
+      return new Response(JSON.stringify(manifest), { status: 200 });
+    return new Response('precache-bytes', { status: 200 }); // §98 verified-precache fetches
   });
   assert.deepEqual(puts, ['https://elah.test/audio/music_menu.mp3'],
     'unchanged music copied offline; changed and removed entries left behind');
@@ -441,4 +442,16 @@ test('§96 precache heal re-posts after reconnect update check, throttled', () =
   const check = pwa.slice(pwa.indexOf('function checkForUpdate()'), pwa.indexOf('function register()'));
   assert.match(check, /maybeHealPrecache\(reg\)/, 'online/focus update check re-heals, not only first register');
   assert.ok(check.indexOf('reg.waiting') < check.indexOf('maybeHealPrecache'), 'never heal into a waiting update shell');
+});
+
+test('§98 verified precache, range-flight timeout, banner observer', () => {
+  const sw = fs.readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
+  assert.match(sw, /manifest\.cacheHash !== CACHE_HASH/);
+  assert.match(sw, /verifiedAdd\(cache, path, hashes\)/);
+  assert.match(sw, /precache bytes do not match this build/);
+  assert.match(sw, /Promise\.race\(\[inFlight, new Promise\(r => setTimeout\(r, 4000\)\)\]\)/);
+  assert.match(sw, /catch\(\(\) => cached \|\| Response\.error\(\)\)/);
+  const pwa = fs.readFileSync(new URL('../js/pwa.js', import.meta.url), 'utf8');
+  assert.match(pwa, /new MutationObserver/);
+  assert.match(pwa, /if \(!bannerObserver\) bannerTimer = setTimeout\(renderBanners, 1000\)/);
 });

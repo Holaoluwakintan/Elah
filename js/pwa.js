@@ -37,6 +37,7 @@
   var bannerSeq = 0;
   var desiredBanners = new Map(); // banner -> priority (update > install)
   var bannerTimer = null;
+  var bannerObserver = null;
   function bannerPriority(banner) { return banner && banner.id === 'update-banner' ? 2 : 1; }
   var bannerReturnFocus = null;
   function hideBanner(banner) {
@@ -67,7 +68,20 @@
         document.body.classList.add('elah-banner-open'); // §68 reserve space above menu/title controls
       } else hideBanner(banner);
     });
-    bannerTimer = setTimeout(renderBanners, 1000);
+    // §98 no perpetual 1s poll while a banner is desired: screen/HUD/
+    // modal class changes (the only inputs that can flip `safe`) are
+    // observed directly; the timer remains only as a fallback where
+    // MutationObserver is unavailable.
+    if (!bannerObserver && typeof MutationObserver !== 'undefined' && document.body) {
+      bannerObserver = new MutationObserver(function (records) {
+        for (var i = 0; i < records.length; i++) {
+          var t = records[i].target;
+          if (t && t.matches && t.matches('.screen, #hud, #cinema-overlay, #mp-modal, #lb-modal')) { queueRender(); return; }
+        }
+      });
+      bannerObserver.observe(document.body, { attributes: true, attributeFilter: ['class'], subtree: true });
+    }
+    if (!bannerObserver) bannerTimer = setTimeout(renderBanners, 1000);
   }
   function queueRender() { if (!bannerTimer && !document.hidden) bannerTimer = setTimeout(renderBanners, 0); }
   document.addEventListener('visibilitychange', function () { if (!document.hidden) queueRender(); });

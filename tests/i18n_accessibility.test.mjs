@@ -1089,7 +1089,7 @@ test('§55 audit: language/save/settings/liveops/HUD/pad/beta client guards', as
   // Live-Ops group save/import: transactional rollback, no false
   // success, focus restored, import codes not truncated at 32 chars.
   assert.match(game, /function liveOpsSaveTransaction\(mutate, analyticsType, analyticsData\)/);
-  assert.match(game, /if \(!writeSave\(\)\) \{ SAVE = normalizeSave\(JSON\.parse\(before\)\); return false; \}/);
+  assert.match(game, /if \(!writeSave\(\)\) \{[\s\S]{0,600}mergeSave\(JSON\.parse\(before\), _saveBaseline/); // §98 rollback keeps cross-tab progress
   assert.match(game, /refocusLiveOps\('lo-save-group'\)/);
   assert.match(game, /refocusLiveOps\('lo-import-group'\)/);
   assert.match(game, /groupData\.maxLength=16384;/);

@@ -55,6 +55,12 @@ const FORBIDDEN = [
   /\bString\s*\.\s*(?:fromCharCode|fromCodePoint)\s*\(\s*\d|\b(?:atob|decodeURIComponent)\s*\(\s*['\"`]/,
   /Reflect\s*\.\s*get\s*\(\s*(?:window|document|globalThis|self|top|parent)\b/,
   /getOwnPropertyDescriptor\s*\(\s*(?:window|document|globalThis|self|top|parent)\b/,
+  // §98 shipped JS must not load off-origin even if a surface drops
+  // the CSP: absolute-URL fetch/import/beacon/Image-src/static-from.
+  /\b(?:fetch|sendBeacon)\s*\(\s*['"`](?:[a-z][a-z0-9+.-]*:)?\/\//i,
+  /\bimport\s*\(\s*['"`](?:[a-z][a-z0-9+.-]*:)?\/\//i,
+  /\b(?:import|export)\b[^;]{0,200}?\bfrom\s*['"`](?:[a-z][a-z0-9+.-]*:)?\/\//i,
+  /\.src\s*=\s*['"`](?:[a-z][a-z0-9+.-]*:)?\/\//i,
 ];
 const QUERY_ALLOWLIST = new Set(['js/game.js', 'js/features.js']);
 // §90 normalised gate scan: spelling accumulation kept missing equivalent
@@ -203,7 +209,7 @@ function blankLiteralContents(code) {
 // §84 quote-aware bounded tag scan (meta/base): the old [^>]* regexes
 // were quadratic on crafted repeated '<meta '/'<base ' input, hanging
 // the builder. An unclosed tag fails closed after 8 KiB.
-function scanTagAttrs(src, tag, label) {
+function scanTags(src, tag, label) {
   const out = [];
   let prevEnd = -1; /* §85 a '<meta' inside a previous tag's attrs is not a tag: skipping overlaps kills the quadratic rescan */
   for (const m of String(src).matchAll(new RegExp('<' + tag + '\\b', 'gi'))) {
@@ -219,10 +225,11 @@ function scanTagAttrs(src, tag, label) {
     }
     if (i >= tagEnd && src[i] !== '>') throw new Error(`strip_qa: unclosed ${tag} tag in ${label}`);
     prevEnd = i;
-    out.push(src.slice(m.index + m[0].length, i));
+    out.push({ attrs: src.slice(m.index + m[0].length, i), index: m.index, end: i });
   }
   return out;
 }
+function scanTagAttrs(src, tag, label) { return scanTags(src, tag, label).map(t => t.attrs); }
 const decodeEntities = (s) => String(s).replace(/&#x([0-9a-f]+);?/gi, (_, h) => String.fromCodePoint(Math.min(0x10FFFF, parseInt(h, 16))))
   .replace(/&#(\d+);?/g, (_, d) => String.fromCodePoint(Math.min(0x10FFFF, Number(d))))
   .replace(/&(colon|sol|Tab|NewLine);/gi, (_, n) => ({ colon: ':', sol: '/', tab: '\t', newline: '\n' })[n.toLowerCase()]);
@@ -288,6 +295,80 @@ function urlIsExternal(u, allowData) {
   if (!t) return false;
   if (allowData && /^(?:data|blob):/i.test(t)) return false;
   return t.startsWith('\\\\') || /^(?:[a-z][a-z0-9+.-]*:)?\/\//i.test(t) || /^[a-z][a-z0-9+.-]*:/i.test(t);
+}
+
+// §98 CSP meta was a substring search: the exact string inside an HTML
+// comment, <template> or after load-bearing content satisfied builder
+// and server verification while applying no policy, and unscanned
+// attributes (srcset/poster/ping/use/image) then loaded externally on
+// header-less surfaces (Capacitor www, generic static preview). Parse
+// real meta tags in comment-blanked text, require the pinned policy
+// before the first load-bearing element, scan the extra attributes,
+// and scan <style> bodies linearly (the lazy regex was quadratic on
+// repeated unclosed <style> tags, hanging verification).
+const CSP_META_CONTENT = "default-src 'self'; script-src 'self' 'sha256-ysRZfogXlxawiIWfKBuUvk70uo71lbSjpW3k4AQhWl8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self' data:; connect-src 'self' blob:; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-src 'none'";
+function blankHtmlComments(src) {
+  const s = String(src); let out = '', i = 0;
+  while (i < s.length) {
+    const open = s.indexOf('<!--', i);
+    if (open < 0) { out += s.slice(i); break; }
+    out += s.slice(i, open);
+    const close = s.indexOf('-->', open + 4);
+    const end = close < 0 ? s.length : close + 3;
+    out += ' '.repeat(end - open);
+    i = end;
+  }
+  return out;
+}
+function styleBodies(src) { // null = unclosed/oversized, fail closed
+  const s = String(src), lower = s.toLowerCase(), out = [];
+  let i = 0;
+  while (true) {
+    const open = lower.indexOf('<style', i);
+    if (open < 0) return out;
+    const after = s[open + 6];
+    if (after !== undefined && /[\w-]/.test(after)) { i = open + 6; continue; }
+    let j = open + 6, quote = null;
+    const tagEnd = Math.min(s.length, j + 8192);
+    while (j < tagEnd) {
+      const c = s[j];
+      if (quote) { if (c === quote) quote = null; }
+      else if (c === '"' || c === "'") quote = c;
+      else if (c === '>') break;
+      j++;
+    }
+    if (j >= tagEnd && s[j] !== '>') return null;
+    const close = lower.indexOf('</style', j + 1);
+    if (close < 0 || close - j > 1048576) return null;
+    out.push(s.slice(j + 1, close));
+    const gt = s.indexOf('>', close);
+    i = gt < 0 ? s.length : gt + 1;
+  }
+}
+function multiUrlHasExternal(v, allowData) {
+  // srcset/imagesrcset candidates and ping URL lists; data: URLs
+  // contain commas, so check the first token of each comma part and
+  // also any whitespace-separated absolute URL anywhere in the value.
+  const t = String(v || '');
+  if (/(?:^|[\s,])(?:[a-z][a-z0-9+.-]*:)?\/\//i.test(t)) return true;
+  return t.split(',').some(part => {
+    const tok = part.trim().split(/\s+/)[0] || '';
+    return tok && urlIsExternal(tok, allowData);
+  });
+}
+const LOAD_BEARING_ATTRS = { link: ['href', 'src', 'imagesrcset'], img: ['src', 'srcset'],
+  video: ['src', 'poster'], audio: ['src'], source: ['src', 'srcset'], track: ['src'],
+  input: ['src'], use: ['href', 'xlink:href'], image: ['href', 'xlink:href'], a: ['ping'] };
+
+function hasPinnedCspMeta(src, label) {
+  const text = blankHtmlComments(String(src)).replace(/[\t\r\n]/g, ' ');
+  const load = text.search(/<(?:script|link|img|style|video|audio|source|track|input|iframe|object|embed|form|base|template|noscript)\b/i);
+  return scanTags(text, 'meta', label).some(t => {
+    if (load >= 0 && t.index > load) return false;
+    const dec = decodeEntities(t.attrs);
+    return htmlAttrUrl(dec, 'http-equiv').toLowerCase() === 'content-security-policy'
+      && htmlAttrUrl(dec, 'content') === CSP_META_CONTENT;
+  });
 }
 
 function replaceExact(src, from, to, label) {
@@ -388,14 +469,18 @@ function assertNoQa(label, src) {
     // spelling (<style>@import, <link>, <img>, style=): CSP blocked the
     // loads, but the scan must not claim coverage it does not have.
     // <a href> stays allowed (credits links out legitimately).
-    for (const m of decoded.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style\s*>/gi))
-      if (cssHasExternal(stripCssComments(m[1]))) throw new Error(`strip_qa: external CSS reference in ${label}`);
-    for (const tag of ['link', 'img', 'video', 'audio', 'source', 'track', 'input']) {
+    const bodies = styleBodies(decoded);
+    if (!bodies) throw new Error(`strip_qa: unclosed/oversized style body in ${label}`);
+    for (const body of bodies)
+      if (cssHasExternal(stripCssComments(body))) throw new Error(`strip_qa: external CSS reference in ${label}`);
+    for (const [tag, names] of Object.entries(LOAD_BEARING_ATTRS)) {
       for (const attrs of scanTagAttrs(spaced, tag, label)) {
         const dec = decodeEntities(attrs);
-        for (const name of ['href', 'src']) {
+        for (const name of names) {
           const u = htmlAttrUrl(dec, name);
-          if (u && urlIsExternal(u, tag !== 'link')) throw new Error(`strip_qa: external ${tag} reference in ${label}`);
+          const multi = name === 'srcset' || name === 'imagesrcset' || name === 'ping';
+          if (u && (multi ? multiUrlHasExternal(u, tag !== 'a') : urlIsExternal(u, tag !== 'link')))
+            throw new Error(`strip_qa: external ${tag} reference in ${label}`);
         }
         const st = htmlAttrUrl(dec, 'style');
         if (st && cssHasExternal(st)) throw new Error(`strip_qa: external CSS reference in ${label}`);
@@ -442,6 +527,13 @@ function assertNoQa(label, src) {
       if (nextClose !== -1 && nextClose < i) nextClose = htmlLower.indexOf('</script>', i); // -1 cached: no close tag anywhere
       const close = nextClose;
       const body = close < 0 ? '' : html.slice(i + 1, close);
+      if (/\btype\s*=\s*['"]?importmap\b/i.test(decoded)) { // §98 external importmap repoints bare imports off-origin
+        let map; try { map = JSON.parse(body); } catch (e) { throw new Error(`strip_qa: importmap is not JSON in ${label}`); }
+        const vals = [];
+        const walkMap = (v, d) => { if (!v || typeof v !== 'object' || d > 4) return; for (const x of Object.values(v)) { if (typeof x === 'string') vals.push(x); else walkMap(x, d + 1); } };
+        walkMap(map, 0);
+        if (vals.some(u => urlIsExternal(u, false))) throw new Error(`strip_qa: external importmap in ${label}`);
+      }
       prevScriptEnd = close < 0 ? html.length : close + 9; /* §86 nested '<script' text is body, already scanned whole; rescanning each suffix was quadratic */
       if (body.trim()) assertNoQa(label + '.js', body);
     }
@@ -452,8 +544,7 @@ function assertNoQa(label, src) {
       if (/^(?:[a-z][a-z0-9+.-]*:)?\/\//i.test(href) || /^[a-z][a-z0-9+.-]*:/i.test(href)) throw new Error(`strip_qa: external base in ${label}`); // §73 <base> cannot repoint relative scripts
     }
     if (/online=1|__elah|qaSpeed|botMenu/.test(src)) throw new Error(`strip_qa: forbidden QA pattern in ${label}`);
-    if ((label === 'index.html' || label === 'credits.html')
-      && !String(src).includes(`http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-ysRZfogXlxawiIWfKBuUvk70uo71lbSjpW3k4AQhWl8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self' data:; connect-src 'self' blob:; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-src 'none'"`))
+    if ((label === 'index.html' || label === 'credits.html') && !hasPinnedCspMeta(src, label))
       throw new Error(`strip_qa: CSP meta missing/weakened in ${label}`);
     return;
   }

@@ -72,6 +72,64 @@ const PRECACHE_OPTIONAL = [
   './credits.html'
 ];
 Object.freeze(PRECACHE); Object.freeze(PRECACHE_OPTIONAL); // §86 literal lists are the stamped/verified contract
+// §98 install/heal/repopulate fetched whatever the server served at
+// that moment into this build's cache: a deploy flipping mid-install
+// (or between the page's update check and a heal) mixed two builds
+// into one cache, served cache-first until the next accepted update.
+// The builder manifest now carries cacheHash (this build's stamp);
+// precache bytes are SHA-256-verified against it, and a manifest from
+// another build verifies nothing here.
+const CACHE_HASH = (CACHE_BASE.match(/elah-([a-f0-9]{12})-/) || [])[1] || null;
+async function fetchManifestHashes() {
+  try {
+    const res = await fetch(new Request('build-manifest.json', { cache: 'no-cache' })); // fetched, never precached
+    if (!res || !res.ok) return null;
+    const text = await res.text();
+    if (text.length > 1024 * 1024) return null;
+    const manifest = JSON.parse(text);
+    if (!manifest || !Array.isArray(manifest.files)) return null;
+    if (CACHE_HASH && manifest.cacheHash !== CACHE_HASH) return null; // another build's manifest
+    const map = new Map();
+    for (const f of manifest.files) {
+      if (f && typeof f.path === 'string' && typeof f.sha256 === 'string' && /^[a-f0-9]{64}$/.test(f.sha256))
+        map.set(f.path, { sha256: f.sha256, bytes: f.bytes });
+    }
+    return map;
+  } catch (err) { return null; }
+}
+async function sha256Hex(buf) {
+  const digest = await self.crypto.subtle.digest('SHA-256', buf);
+  return [...new Uint8Array(digest)].map(b => b.toString(16).padStart(2, '0')).join('');
+}
+async function verifiedAdd(cache, path, hashes) {
+  const res = await fetch(new Request(path, { cache: 'no-cache' }));
+  if (!res || !res.ok) throw new Error('precache fetch failed: ' + path);
+  const buf = await res.arrayBuffer();
+  const want = hashes.get(path.slice(2));
+  if (!want && !CACHE_HASH) { // unstamped dev source, partial manifest
+    await cache.put(path, new Response(buf, { status: 200, headers: res.headers }));
+    return;
+  }
+  if (!want || (Number.isFinite(want.bytes) && buf.byteLength !== want.bytes) ||
+      await sha256Hex(buf) !== want.sha256)
+    throw new Error('precache bytes do not match this build: ' + path);
+  await cache.put(path, new Response(buf, { status: 200, headers: res.headers }));
+}
+async function addPrecache(cache, paths, hashes, required) {
+  if (hashes && self.crypto && self.crypto.subtle) {
+    await Promise.all(paths.map(path => verifiedAdd(cache, path, hashes)
+      .catch(err => { if (required) throw err; })));
+  } else if (CACHE_HASH && required) {
+    // Stamped build but no verifiable manifest: installing unverified
+    // bytes risks the mixed shell; fail install, old worker serves.
+    // (Heal/repopulate handle their own no-manifest refusal.)
+    throw new Error('build manifest unavailable for verified precache');
+  } else if (required) {
+    await cache.addAll(paths.map(path => new Request(path, { cache: 'no-cache' })));
+  } else {
+    await Promise.all(paths.map(path => cache.add(new Request(path, { cache: 'no-cache' })).catch(() => {})));
+  }
+}
 self.addEventListener('install', e => {
   e.waitUntil((async () => {
     const cache = await caches.open(CACHE);
@@ -81,8 +139,9 @@ self.addEventListener('install', e => {
     // because revalidation reaches the server. Runtime entries (music)
     // are copied from the old own-scope cache so an update does not
     // wipe them and force metered re-downloads.
-    await cache.addAll(PRECACHE.map(path => new Request(path, { cache: 'no-cache' })));
-    await Promise.all(PRECACHE_OPTIONAL.map(path => cache.add(new Request(path, { cache: 'no-cache' })).catch(() => {})));
+    const runtimeHashes = await fetchManifestHashes();
+    await addPrecache(cache, PRECACHE, runtimeHashes, true);
+    await addPrecache(cache, PRECACHE_OPTIONAL, runtimeHashes, false);
     // §93 runtime entries are copied only when their bytes still match
     // the new build: the builder manifest (build-manifest.json, sorted
     // paths + SHA-256) is fetched revalidated, and each old entry is
@@ -92,22 +151,6 @@ self.addEventListener('install', e => {
     // demand, while unchanged music keeps its offline copy with no
     // metered re-download. No manifest / no SubtleCrypto / unknown
     // path means no copy: never carry unverified bytes forward.
-    const runtimeHashes = await (async () => {
-      try {
-        const res = await fetch(new Request('build-manifest.json', { cache: 'no-cache' })); // fetched, never precached
-        if (!res || !res.ok) return null;
-        const text = await res.text();
-        if (text.length > 1024 * 1024) return null;
-        const manifest = JSON.parse(text);
-        if (!manifest || !Array.isArray(manifest.files)) return null;
-        const map = new Map();
-        for (const f of manifest.files) {
-          if (f && typeof f.path === 'string' && typeof f.sha256 === 'string' && /^[a-f0-9]{64}$/.test(f.sha256))
-            map.set(f.path, { sha256: f.sha256, bytes: f.bytes });
-        }
-        return map;
-      } catch (err) { return null; }
-    })();
     if (runtimeHashes && self.crypto && self.crypto.subtle) {
       for (const k of await caches.keys()) {
         if (k === CACHE || !ownScopeCache(k)) continue;
@@ -124,8 +167,7 @@ self.addEventListener('install', e => {
           try {
             const buf = await (hit.clone ? hit.clone() : hit).arrayBuffer();
             if (Number.isFinite(want.bytes) && buf.byteLength !== want.bytes) continue;
-            const digest = await self.crypto.subtle.digest('SHA-256', buf);
-            const hex = [...new Uint8Array(digest)].map(b => b.toString(16).padStart(2, '0')).join('');
+            const hex = await sha256Hex(buf);
             if (hex === want.sha256) await cache.put(req, hit).catch(() => {});
           } catch (err) { /* unverifiable entry stays behind */ }
         }
@@ -148,8 +190,12 @@ async function repopulatePrecache() {
   // metered data usually timed out mid-repopulate.
   const missing = [];
   for (const path of PRECACHE) if (!(await cache.match(path, { ignoreSearch: true }))) missing.push(path);
-  if (missing.length) await cache.addAll(missing.map(path => new Request(path, { cache: 'no-cache' })));
-  await Promise.all(PRECACHE_OPTIONAL.map(async path => { if (!(await cache.match(path, { ignoreSearch: true }))) await cache.add(new Request(path, { cache: 'no-cache' })).catch(() => {}); }));
+  const hashes = await fetchManifestHashes();
+  if (CACHE_HASH && !hashes && missing.length) throw new Error('build manifest unavailable for verified repopulate'); // §98 never refill from another build
+  if (missing.length) await addPrecache(cache, missing, hashes, true);
+  const missingOpt = [];
+  for (const path of PRECACHE_OPTIONAL) if (!(await cache.match(path, { ignoreSearch: true }))) missingOpt.push(path);
+  await addPrecache(cache, missingOpt, hashes, false);
 }
 // §68 precache self-heal: browser storage eviction can drop pinned
 // entries; a pinned miss was network-only forever and offline boot
@@ -162,7 +208,10 @@ async function healPrecache() {
   for (const path of [...PRECACHE, ...PRECACHE_OPTIONAL]) {
     if (!(await cache.match(path, { ignoreSearch: true }))) missing.push(path);
   }
-  await Promise.all(missing.map(path => cache.add(new Request(path, { cache: 'no-cache' })).catch(() => {})));
+  if (!missing.length) return 0;
+  const hashes = await fetchManifestHashes();
+  if (CACHE_HASH && !hashes) return 0; // §98 another build is live: heal would mix it into this cache
+  await addPrecache(cache, missing, hashes, false);
   return missing.length;
 }
 self.addEventListener('message', e => {
@@ -284,7 +333,9 @@ self.addEventListener('fetch', e => {
       // reproduced with three sequential partial ranges).
       const inFlight = ownFlight ? null : runtimeFetchInFlight.get(key);
       if (inFlight) {
-        try { await inFlight; } catch (err) {}
+        // §98 a stalled background download must not stall playback:
+        // wait briefly, then serve the foreground range directly.
+        try { await Promise.race([inFlight, new Promise(r => setTimeout(r, 4000))]); } catch (err) {}
         const filled = await cache.match(key, { ignoreSearch: true });
         if (filled) {
           const sliced = await rangeResponse(filled.clone ? filled.clone() : filled, rangeHeader);
@@ -325,7 +376,7 @@ self.addEventListener('fetch', e => {
         try { await cache.put(key, res.clone()); await trimRuntimeCache(cache); } catch (err) { /* quota */ }
       }
       return res;
-    }).catch(() => cached);
+    }).catch(() => cached || Response.error()); // §98 never resolve respondWith to null
     return cached || net;
   })());
 });

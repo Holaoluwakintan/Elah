@@ -1304,3 +1304,20 @@ test('§97 limiter flood cannot reset an exhausted bucket', () => {
   assert.equal(lim.hit('victim', 15, 60000).ok, true, 'window roll restores quota');
   assert.equal(lim.hit('new-after-roll', 5, 60000).ok, true, 'expired buckets pruned for new keys');
 });
+
+test('§98 unmute at cap: permanent then expired timed sanction is still active', t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'elah-mod98-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const store = new ModerationStore(dir);
+  const now = Date.now();
+  store.data.actions = [
+    { id: 'perm', action: 'mute', targetName: 'Victim', targetNameKey: identityNameKey('Victim'), targetSessionHash: '', minutes: 0, note: '', actor: 'a', at: now - 100000, expiresAt: null },
+    { id: 'timed', action: 'mute', targetName: 'Victim', targetNameKey: identityNameKey('Victim'), targetSessionHash: '', minutes: 1, note: '', actor: 'a', at: now - 90000, expiresAt: now - 30000 },
+  ];
+  for (let i = store.data.actions.length; i < MAX_ACTIONS; i++)
+    store.data.actions.push({ id: 'f' + i, action: 'mute', targetName: 'Filler' + i, targetNameKey: identityNameKey('Filler' + i), targetSessionHash: '', minutes: 0, note: '', actor: 'a', at: now - 80000, expiresAt: null });
+  assert.equal(store.isMuted({ name: 'Victim' }, now), true, 'expired timed mute leaves permanent mute active');
+  const entry = store._applyAction({ action: 'unmute', targetName: 'Victim', at: now });
+  assert.ok(store.data.actions.some(a => a.id === entry.id), 'real unmute is appended (expired entry trimmed), not a false no-op');
+  assert.equal(store.isMuted({ name: 'Victim' }, now), false);
+});

@@ -2989,3 +2989,56 @@ code, not a public-online launch.
   merged, deployed, signed, submitted, spent on, contacted about
   or enabled publicly. Evidence bot/headless/synthetic only; not
   premium, 10/10 or launch-ready.
+- §98 audit (2026-12-25, delight chose to keep audits going):
+  LiveOps rollback after a failed write no longer restores a stale
+  snapshot over another tab's sync-merged progress (pre-transaction
+  delta replayed onto stored save, mutation dropped). Goliath
+  blocked-forehead and shield-block chip floors no longer heal HP
+  below the floor. HUD cache key carries current/max HP so the
+  health badge and screen-reader label cannot go stale at equal
+  percentage. Quality-probe WebGL context released. Moderation
+  unmute/unblock at the 2000-action cap mirrors _active() exactly:
+  permanent sanction followed by an expired timed one is still
+  active, so the real un-action is appended instead of an audited
+  false no-op. CSP meta must be a real element before the first
+  load-bearing tag (comment/template/noscript/late copies refused,
+  builder+server parity); srcset/imagesrcset, video poster, anchor
+  ping, SVG use/image href and external importmap scanned;
+  shipped JS refused off-origin fetch/sendBeacon/dynamic+static
+  import/.src= URLs; <style> body scan linear (40k unclosed tags
+  fail closed fast, was quadratic). Service-worker install/heal/
+  repopulate verify precache bytes against the same build's
+  manifest (cacheHash identity in build-manifest.json, builder
+  verifies stamp); a deploy flip mid-install can no longer mix two
+  builds into one cache, and a stamped build with no verifiable
+  same-build manifest fails install so the old worker keeps
+  serving. Range-flight waiters time out after 4s to foreground
+  range; offline non-navigation miss resolves Response.error(),
+  never null. PWA banner 1s poll replaced by a targeted
+  MutationObserver on screen/HUD/modal class changes (timer only
+  where MutationObserver is unavailable). Perf budget gains a
+  first-playable raw budget (shell + hero GLB + post chain,
+  measured 4,010,768 B) and re-export graph edges. Dictionary 801
+  keys (Yorùbá draft, native review pending). Ceilings measured
+  +100 bytes, code only.
+- Deferred (named): same-track upgrade double-charge when both
+  tabs are inside buy() simultaneously or a purchase write fails
+  and merges later (normal stale-panel case already reconciles);
+  perf heuristic blind spots (mesh/texture counting scope, aliasing,
+  clone-in-loop, long-line warnings); per-chapter leaderboard UI,
+  remaining English toasts/summaries in Yorùbá mode, subpath
+  API/cookie hosting, static compression precompute,
+  builder/server parity remainder, Adullam Defence arena size,
+  Goliath periodic throws, growth Spirit redesign, native
+  share/filesystem plugin, PWA maskable/Apple icons, beta/status
+  doc refresh, hidden-online capacity performance, Android
+  supply-chain remainder, remaining Android audit false passes
+  (effective Gradle short names/suffixes, workflow uses/secret
+  allowlist, CI echo gates, WebView settings, intent-filters, icon
+  density sampling), native keep-screen-on scope (plugin), native
+  immersive bars, boot parse/precache weight, endless mastery
+  laststand crediting, Vercel sw.js cache-header live check before
+  beta. Still delight/human gates unchanged. Online
+  hidden/disabled; nothing merged, deployed, signed, submitted,
+  spent on, contacted about or enabled publicly. Evidence
+  bot/headless/synthetic only; not premium, 10/10 or launch-ready.

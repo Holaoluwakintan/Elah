@@ -151,6 +151,7 @@ function detectQuality() {
     const gl = document.createElement('canvas').getContext('webgl2') || document.createElement('canvas').getContext('webgl');
     if (!gl) return 'low';
     const ext = gl.getExtension('WEBGL_debug_renderer_info'); const r = ((ext && gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) || gl.getParameter(gl.RENDERER) || '').toLowerCase();
+    try { const lose = gl.getExtension('WEBGL_lose_context'); if (lose) lose.loseContext(); } catch (_) {} // §98 probe context must not count against the WebView context limit all session
     const mem = navigator.deviceMemory || 4, cores = navigator.hardwareConcurrency || 4, touch = matchMedia('(pointer:coarse)').matches;
     if (/swiftshader|llvmpipe|software|mali-[t4]|mali-g31|mali-g51|mali-g52|powervr|adreno \(tm\) [345]\d\d|adreno 5|sgx|ge8320|ge8322|img/.test(r) || mem <= 3 || cores <= 4 && touch) return 'low';
     if (touch) { if (/apple|adreno \(tm\) (7|8)\d\d|adreno (7|8)|mali-g7[1-9]\d|mali-g6[1-9]\d|immortalis|xclipse/.test(r) && mem >= 6) return 'high'; return 'med'; }
@@ -4463,7 +4464,7 @@ function hurtEnemy(e, dmg, dir, src, crit = false, from = P) {
   if (e.shieldHp > 0 && src !== 'spirit' && e.state !== 'hit') {
     const toP = Math.atan2(from.pos.x - e.pos.x, from.pos.z - e.pos.z);
     if (Math.abs(angDiff(e.yaw, toP)) < 1.2) {
-      e.shieldHp--; e.hp = Math.max(1, e.hp - dmg * 0.12); SFX.clang(); const sp = e.pos.clone().setY(e.pos.y + 1.2).addScaledVector(dir, -0.5); flashAt(sp, 1.1, 0.15, 0xffe0a0); dmgText(sp.setY(sp.y + 0.8), 'BLOCK', ''); e.vel.addScaledVector(dir, 2.5); LOG('blocked');
+      e.shieldHp--; e.hp = Math.max(e.hp > 1 ? 1 : e.hp, e.hp - dmg * 0.12); /* §98 chip floor must not heal fractional HP */ SFX.clang(); const sp = e.pos.clone().setY(e.pos.y + 1.2).addScaledVector(dir, -0.5); flashAt(sp, 1.1, 0.15, 0xffe0a0); dmgText(sp.setY(sp.y + 0.8), 'BLOCK', ''); e.vel.addScaledVector(dir, 2.5); LOG('blocked');
       if (e.shieldHp <= 0) breakShield(e); else if (!G.blockTold && from === P) { G.blockTold = true; toast(LEVEL === 3 ? tx('toast.shieldBearersBlock','Shield bearers block from the front. <b>Strike their side</b> while your servants hold their eyes.') : tx('toast.shieldCaptainsBlock','Shield captains block from the front. <b>Strike their side</b>, or loose the <b>SPIRIT</b> to shatter shields.'), 3600); }
       return;
     }
@@ -4833,7 +4834,7 @@ function bossHeadHit(b, s) {
     return;
   }
 
-  if (!open) { SFX.clang(); flashAt(p, 1.4, 0.2, 0xffe6a0); b.hp = Math.max(30, b.hp - 6); dmgText(p, 'CLANG', ''); toast('“…an helmet of brass upon his head…” Wait until he stumbles!<i>1 SAMUEL 17:5</i>', 2600); LOG('boss_head_blocked'); return; }
+  if (!open) { SFX.clang(); flashAt(p, 1.4, 0.2, 0xffe6a0); b.hp = Math.max(b.hp > 30 ? 30 : b.hp, b.hp - 6); /* §98 floor must not heal below it */ dmgText(p, 'CLANG', ''); toast('“…an helmet of brass upon his head…” Wait until he stumbles!<i>1 SAMUEL 17:5</i>', 2600); LOG('boss_head_blocked'); return; }
   const dmg = 60 + 15 * G.up.sling; b.hp -= dmg; b.flash = 1; LOG('boss_head', { dmg, hp: Math.round(b.hp) });
   SFX.hit(); SFX.clang(); blood(p, s.v.clone().setY(0).normalize(), 22, 1.3); flashAt(p, 2.2, 0.25); dmgText(p, Math.round(dmg) + '!', 'crit'); hitstop(0.12); shake(0.5);
   if (b.hp <= 0) { b.hp = 0; killBoss(b); return; }
@@ -7495,7 +7496,7 @@ function updateHud() {
   const _hb=G.boss||((G.growthBossRef&&G.growthBossRef.alive)?G.growthBossRef:null); const bp = G.fin ? (G.fin.prog * 100).toFixed(1) : _hb ? Math.max(0,_hb.hp / _hb.maxHp * 100).toFixed(1) : 0;
   const cd = LEVEL === 2 ? (100 - G.spirit).toFixed(0) : (P.slingCd / st.slingCd * 100 || 0).toFixed(0);
   const pushOn = !!(G.fin && !G.fin.collapsing && TEMPLE && Math.hypot(P.pos.x - TEMPLE.spot.x, P.pos.z - TEMPLE.spot.z) < 3.2);
-  const badgeState = _hb ? ((bossWindow(_hb) || _hb.state === 'reel') ? 'vuln' : (_hb.phase2 || _hb.hp / _hb.maxHp <= 0.35 ? 'enraged' : 'armoured')) : ''; const escStamina = G.stage==='escape'&&ESC ? Math.max(0,Math.min(100,ESC.stamina/STORY_L1.escape.stamina*100)) : null; const key = hpP + '|' + G.coins + '|' + G.armour + '|' + bp + '|' + cd + '|' + pushOn + '|' + Math.round(G.spirit) + '|' + (escStamina===null?'':Math.round(escStamina)) + '|' + badgeState + '|' + (SETTINGS.lang || 'en'); if (key === lastHud) return; lastHud = key;
+  const badgeState = _hb ? ((bossWindow(_hb) || _hb.state === 'reel') ? 'vuln' : (_hb.phase2 || _hb.hp / _hb.maxHp <= 0.35 ? 'enraged' : 'armoured')) : ''; const escStamina = G.stage==='escape'&&ESC ? Math.max(0,Math.min(100,ESC.stamina/STORY_L1.escape.stamina*100)) : null; const key = hpP + '|' + Math.round(P.hp) + '|' + st.maxHp + '|' + G.coins + '|' + G.armour + '|' + bp + '|' + cd + '|' + pushOn + '|' + Math.round(G.spirit) + '|' + (escStamina===null?'':Math.round(escStamina)) + '|' + badgeState + '|' + (SETTINGS.lang || 'en'); if (key === lastHud) return; lastHud = key;
   hud.hp.style.width = hpP + '%'; hud.ghost.style.width = hpP + '%'; hud.coins.textContent = G.coins; hud.armour.textContent = G.armour; hud.boss.style.width = bp + '%'; hud.cd.style.height = cd + '%';
   const _pb=(id,v,label)=>{const e=$(id);if(e){e.setAttribute('aria-valuenow',String(Math.round(+v)));e.setAttribute('aria-label',label);}};
   _pb('hp-bar',hpP,I18N?i18n(SETTINGS.lang||'en','hud.health',{current:Math.max(0,Math.round(P.hp)),max:st.maxHp}):'Health');
@@ -8458,13 +8459,24 @@ function getWarBondXP() {
 // happen and a later unrelated write cannot resurrect the rejected edit.
 function liveOpsSaveTransaction(mutate, analyticsType, analyticsData) {
   const before = JSON.stringify(SAVE);
+  const beforeBaselineRaw = _saveBaselineRaw, beforeBaseline = _saveBaseline;
   try {
     if (!SAVE.growth) SAVE = normalizeSave(SAVE);
     mutate(SAVE.growth);
     SAVE = normalizeSave(SAVE);
     if (analyticsType) SAVE.growth.analytics = [...(SAVE.growth.analytics || []), analyticsEvent(analyticsType, analyticsData || {})].slice(-100);
   } catch (e) { SAVE = normalizeSave(JSON.parse(before)); return false; }
-  if (!writeSave()) { SAVE = normalizeSave(JSON.parse(before)); return false; }
+  if (!writeSave()) {
+    // §98 writeSave may have sync-merged another tab's stored progress
+    // before setItem threw; restoring the stale snapshot while the
+    // baseline already equals stored raw would let the next write
+    // clobber that progress. Replay only the pre-transaction local
+    // delta onto the stored save, dropping just this mutation.
+    SAVE = _saveBaselineRaw !== beforeBaselineRaw && _saveBaseline
+      ? mergeSave(JSON.parse(before), _saveBaseline, beforeBaseline || {})
+      : normalizeSave(JSON.parse(before));
+    return false;
+  }
   return true;
 }
 function refocusLiveOps(id) {

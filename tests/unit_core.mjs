@@ -2093,3 +2093,17 @@ test('§97 mergeSettings: changed fields win, others adopt stored', () => {
   const m = mergeSettings(local, stored, base);
   assert.equal(m.lang, 'yo'); assert.equal(m.music, 0.2); assert.equal(m.difficulty, 'mighty');
 });
+test('§98 chip floors never heal, HUD key carries HP numbers, probe context released, LiveOps rollback keeps cross-tab progress', () => {
+  const game = fs.readFileSync(new URL('../js/game.js', import.meta.url), 'utf8');
+  assert.match(game, /b\.hp = Math\.max\(b\.hp > 30 \? 30 : b\.hp, b\.hp - 6\)/);
+  assert.match(game, /e\.hp = Math\.max\(e\.hp > 1 \? 1 : e\.hp, e\.hp - dmg \* 0\.12\)/);
+  assert.match(game, /const key = hpP \+ '\|' \+ Math\.round\(P\.hp\) \+ '\|' \+ st\.maxHp/);
+  assert.match(game, /WEBGL_lose_context/);
+  assert.match(game, /mergeSave\(JSON\.parse\(before\), _saveBaseline, beforeBaseline/);
+  // Rollback arithmetic: pre-transaction local vs old baseline replayed
+  // onto the other tab's stored save keeps its coins/done.
+  const before = normalizeSave({ coins: 100 });
+  const stored = normalizeSave({ coins: 500, done: { 1: true } });
+  const rolled = mergeSave(before, stored, normalizeSave({ coins: 100 }));
+  assert.equal(rolled.coins, 500); assert.equal(rolled.done[1], true);
+});

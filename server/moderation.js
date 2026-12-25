@@ -902,13 +902,18 @@ class ModerationStore {
       // in order but with a later `at` (clock correction) made the
       // timestamp comparison report success while the mute stayed.
       const covered = ([ch, key]) => {
-        let last = null;
+        // §98 mirror _active exactly: an expired timed sanction leaves
+        // prior state unchanged, so permanent-then-expired-timed is
+        // still active. Looking only at the last action reported an
+        // audited unmute success while the sanction stayed, and
+        // pre-empted the trim that would have made room.
+        let active = false;
         for (const a of this.data.actions) {
-          if ((a.action === kind || a.action === 'un' + kind) &&
-            (ch === 'n' ? a.targetNameKey === key : a.targetSessionHash === key)) last = a;
+          if (!(ch === 'n' ? a.targetNameKey === key : a.targetSessionHash === key)) continue;
+          if (a.action === kind && (!a.expiresAt || a.expiresAt > at)) active = true;
+          else if (a.action === 'un' + kind) active = false;
         }
-        return !!last && last.action === kind && (!last.expiresAt || last.expiresAt > at) &&
-          (isUn || (!entry.expiresAt ? !last.expiresAt : last.expiresAt >= entry.expiresAt));
+        return active;
       };
       if (isUn && channels.length && channels.every(c => !covered(c))) return entry; // duplicate sanction keeps §89 refusal
     }

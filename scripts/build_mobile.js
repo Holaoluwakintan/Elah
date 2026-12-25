@@ -87,7 +87,7 @@ try {
       copiedBytes += fs.statSync(dest).size - before;
     }
   }
-  { const before = fs.statSync(path.join(TMP, 'sw.js')).size; stampSwCache(TMP); copiedBytes += fs.statSync(path.join(TMP, 'sw.js')).size - before; }
+  let cacheHash; { const before = fs.statSync(path.join(TMP, 'sw.js')).size; cacheHash = stampSwCache(TMP); copiedBytes += fs.statSync(path.join(TMP, 'sw.js')).size - before; }
   // Required runtime files must be present.
   for (const f of ['index.html', 'style.css', 'js/game.js', 'js/pwa.js', 'manifest.webmanifest', 'assets/hero2.glb']) {
     if (!fs.existsSync(path.join(TMP, f))) throw new Error(`required mobile file missing from www/: ${f}`);
@@ -111,7 +111,7 @@ try {
     if (bundleExclusions.forbiddenInBundle(rel)) throw new Error(`forbidden file in mobile bundle: ${rel}`);
   }
   if (bundleExclusions.readRegularFileSync(path.join(TMP, 'sw.js'), 'sw.js').toString('utf8').includes('__ELAH_CACHE_HASH__')) throw new Error('sw.js cache hash was not stamped');
-  const manifest = { name: pkg.name, version: pkg.version, totalBytes: copiedBytes, qaStripped: !DEV_QA, files: manifestFiles };
+  const manifest = { name: pkg.name, version: pkg.version, totalBytes: copiedBytes, cacheHash, qaStripped: !DEV_QA, files: manifestFiles };
   { const manifestText = JSON.stringify(manifest, null, 2) + '\n'; if (Buffer.byteLength(manifestText) > 1024 * 1024) throw new Error('build manifest exceeds the 1 MiB cap'); bundleExclusions.writeRegularFileSync(path.join(TMP, 'build-manifest.json'), manifestText, 'build-manifest.json', { create: true }); /* §80 manifest write cannot follow a planted symlink */ }
   bundleExclusions.assertRegularTree(TMP);
   if (!DEV_QA) bundleExclusions.verifyBundleTree(TMP, manifest, { label: 'www', assertNoQa, verifySwCache }); // §79 final-verify before commit

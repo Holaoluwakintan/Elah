@@ -26,7 +26,8 @@ function precacheLists(swSource) {
     rest = rest.replace(/Object\.freeze\(PRECACHE(?:_OPTIONAL)?\);?/g, '')
       .replace(/\[\.\.\.PRECACHE, \.\.\.PRECACHE_OPTIONAL\]/g, '[]')
       .replace(/\bPRECACHE(?:_OPTIONAL)?\.map\b/g, 'LIST.map')
-      .replace(/for \(const path of PRECACHE\)/g, 'for (const path of LIST)');
+      .replace(/for \(const path of PRECACHE(?:_OPTIONAL)?\)/g, 'for (const path of LIST)')
+      .replace(/addPrecache\(cache, PRECACHE(?:_OPTIONAL)?,/g, 'addPrecache(cache, LIST,'); // §98 verified-precache call sites
     if (/\bPRECACHE(?:_OPTIONAL)?\b/.test(rest))
       throw new Error('sw.js: PRECACHE lists may only be read through the shipped literal uses');
   }

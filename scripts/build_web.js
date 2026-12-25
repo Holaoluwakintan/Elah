@@ -82,7 +82,7 @@ try {
       bytes += fs.statSync(dest).size - before;
     }
   }
-  { const before = fs.statSync(path.join(TMP, 'sw.js')).size; stampSwCache(TMP); bytes += fs.statSync(path.join(TMP, 'sw.js')).size - before; }
+  let cacheHash; { const before = fs.statSync(path.join(TMP, 'sw.js')).size; cacheHash = stampSwCache(TMP); bytes += fs.statSync(path.join(TMP, 'sw.js')).size - before; }
   // Defence in depth: nothing server-side may ever enter the web bundle.
   for (const rel of listFiles(TMP)) {
     if (!DEV_QA && /\.(?:js|html?|svg)$/.test(rel.toLowerCase().replace(/[. ]+$/,''))) assertNoQa(rel, bundleExclusions.readRegularFileSync(path.join(TMP, rel), rel).toString('utf8'));
@@ -92,7 +92,7 @@ try {
   }
   bundleExclusions.assertRegularTree(TMP); // §79 inner symlink swap refuses before manifest scan
   const manifest = {
-    name: pkg.name, version: pkg.version, totalBytes: bytes, realismIncluded: INCLUDE_REALISM_DEV, qaStripped: !DEV_QA,
+    name: pkg.name, version: pkg.version, totalBytes: bytes, cacheHash, realismIncluded: INCLUDE_REALISM_DEV, qaStripped: !DEV_QA,
     files: listFiles(TMP).map(rel => ({ path: rel, bytes: fs.statSync(path.join(TMP, rel)).size, sha256: sha256(path.join(TMP, rel), rel) })),
   };
   { const manifestText = JSON.stringify(manifest, null, 2) + '\n'; if (Buffer.byteLength(manifestText) > 1024 * 1024) throw new Error('build manifest exceeds the 1 MiB server cap'); bundleExclusions.writeRegularFileSync(path.join(TMP, 'build-manifest.json'), manifestText, 'build-manifest.json', { create: true }); /* §80 manifest write cannot follow a planted symlink */ }
