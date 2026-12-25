@@ -283,6 +283,37 @@ function trimActions(actions, cap = MAX_ACTIONS, now = Date.now()) {
           if(prev===undefined||drop.has(prev)||exp(a)>=exp(actions[prev]))bestPairByKey.set(id,i);}
       }
     }}
+  // Cancelled pairs (§83): an exact sanction/un-action pair that starts
+  // and ends inactive can leave together. Keeping only the un-action
+  // while evicting a unique active sanction silently lifts that sanction.
+  if(excess>0){
+    const state=new Map(),pending=new Map(),pairs=[];
+    const overlaps=(a,b)=>a.action.replace(/^un/,'')===b.action.replace(/^un/,'')&&keys(a).some(k=>keys(b).includes(k));
+    for(let i=0;i<n;i++){
+      if(drop.has(i))continue;
+      const a=actions[i],ks=keys(a).sort();
+      if(!ks.length)continue;
+      if(_isSanction(a)){
+        if(!_sanctionActive(a,now))continue;
+        for(const p of pending.values())if(overlaps(actions[p.index],a))p.tainted=true;
+        const beforeInactive=ks.every(k=>!state.get(a.action+'|'+k));
+        pending.set(a.action+'|'+ks.join('|'),{index:i,beforeInactive,tainted:false});
+        for(const k of ks)state.set(a.action+'|'+k,true);
+      }else if(a.action==='unmute'||a.action==='unblock'){
+        const kind=a.action.slice(2),id=kind+'|'+ks.join('|'),p=pending.get(id);
+        for(const q of pending.values())if(q!==p&&overlaps(actions[q.index],a))q.tainted=true;
+        if(p&&p.beforeInactive&&!p.tainted)pairs.push([p.index,i]);
+        pending.delete(id);
+        for(const k of ks)state.set(kind+'|'+k,false);
+      }
+    }
+    for(const [a,b] of pairs){
+      if(excess<=0)break;
+      if(drop.has(a)||drop.has(b))continue;
+      drop.add(a);excess--;
+      if(excess>0){drop.add(b);excess--;}
+    }
+  }
   if(excess>0){const cand=actions.map((a,i)=>[a,i]).filter(([a,i])=>!drop.has(i))
       .sort((x,y)=>((_sanctionActive(x[0],now)?0:1)-(_sanctionActive(y[0],now)?0:1))||((x[0].expiresAt||Infinity)-(y[0].expiresAt||Infinity))||(x[1]-y[1]));
     for(const [,i] of cand){if(excess<=0)break;drop.add(i);excess--;}}

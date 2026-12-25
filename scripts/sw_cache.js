@@ -18,7 +18,14 @@ function precachePaths(swSource) {
     for (const lit of m[1].matchAll(/'([^']*)'|"([^"]*)"|`([^`]*)`/g)) {
       const v = lit[1] ?? lit[2] ?? lit[3];
       if (!v.startsWith('./') || v.length <= 2) throw new Error(`sw.js: ${name} entry is not a ./ path: ${JSON.stringify(v)}`);
-      paths.push(v.slice(2));
+      const rel = v.slice(2);
+      // §83 a precache entry must stay inside the bundle and name a file:
+      // ../, ./ segments, empty segments, queries and hashes can make SW
+      // install fail or cache an unintended same-origin path.
+      if (/[?#\\]/.test(rel) || rel.split('/').some(seg => !seg || seg === '.' || seg === '..')) {
+        throw new Error(`sw.js: ${name} entry is not a safe bundle path: ${JSON.stringify(v)}`);
+      }
+      paths.push(rel);
     }
     const rest = m[1].replace(/'[^']*'|"[^"]*"|`[^`]*`/g, '').replace(/\/\/[^\n]*/g, '');
     if (/[^\s,]/.test(rest)) throw new Error(`sw.js: ${name} list contains an unparseable entry`);
@@ -37,7 +44,9 @@ function stampSwCache(outDir) {
   // must still create a fresh cache instead of serving stale offline.
   hash.update('sw.js').update('\0').update(source).update('\0');
   for (const rel of precachePaths(source)) {
-    if (!fs.existsSync(path.join(outDir, rel))) throw new Error(`sw.js precache file missing from bundle: ${rel}`);
+    let st = null;
+    try { st = fs.lstatSync(path.join(outDir, ...rel.split('/'))); } catch { /* reported below */ }
+    if (!st || !st.isFile()) throw new Error(`sw.js precache file missing from bundle: ${rel}`);
   }
   const walk = (dir, base = '') => {
     for (const e of fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0)) {
@@ -61,6 +70,7 @@ function verifySwCache(outDir, manifestPaths = null) {
   let source; try { source = readRegularFileSync(swPath, 'sw.js', 1024 * 1024).toString('utf8'); } catch { return false; }
   const m = source.match(/elah-([a-f0-9]{12})/) || source.match(/CACHE[^=]*=\s*['"][^'"]*?([a-f0-9]{12})/);
   if (!m || source.includes(TOKEN)) return false;
+  try { precachePaths(source); } catch { return false; } // §83 verify rejects escaping precache entries like stamp
   const unstamped = source.replaceAll(m[1], TOKEN);
   const hash = crypto.createHash('sha256');
   hash.update('sw.js').update('\0').update(unstamped).update('\0');

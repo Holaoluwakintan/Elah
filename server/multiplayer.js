@@ -492,13 +492,15 @@ function endlessWave(seed, wave, playerCount = 1) {
   const boss = wave % 5 === 0, elite = wave % 3 === 0 && !boss;
   const count = boss ? 4 + playerCount : Math.min(18, 4 + Math.floor(wave * 1.3) + playerCount + (elite ? 2 : 0));
   const list = [];
+  const rows = Math.ceil(count / 4);
+  const rowSpacing = rows > 1 ? Math.min(8, 12 / (rows - 1)) : 0; // §83 spawns stay inside SIM_BOUNDS instead of teleporting on first tick
   for (let i = 0; i < count; i++) {
     let kind = 'phil';
     if (elite && i === 0) kind = 'captain';
     else if (wave >= 2 && i % 3 === 0) kind = 'archer';
     else if (wave >= 3 && i % 4 === 0) kind = 'shield';
     else if (wave >= 6 && rng() < 0.16) kind = 'captain';
-    list.push([kind, Math.round((((i % 4) - 1.5) * 8 + (rng() - 0.5) * 6) * 10) / 10, Math.round((-24 - Math.floor(i / 4) * 8 - rng() * 6) * 10) / 10]);
+    list.push([kind, Math.round((((i % 4) - 1.5) * 8 + (rng() - 0.5) * 6) * 10) / 10, Math.round((-24 - Math.floor(i / 4) * rowSpacing - rng() * 2) * 10) / 10]);
   }
   const hpScale = 1 + (wave - 1) * 0.09 + (playerCount - 1) * 0.35;
   return { wave, boss, elite, list, hpScale, name: `${boss ? 'CHAMPION' : elite ? 'ELITE' : 'LAST STAND'} WAVE ${wave}` };
@@ -522,7 +524,7 @@ function spawnSlot(mode, index) {
 }
 
 module.exports = {
-  COOP_SUPPORTED_LEVELS, ARENA, MAX_SPEED, MOVE_SLACK, PLAYER_MAX_HP, RESPAWN_HP,
+  COOP_SUPPORTED_LEVELS, ARENA, SIM_BOUNDS, MAX_SPEED, MOVE_SLACK, PLAYER_MAX_HP, RESPAWN_HP,
   RESPAWN_MS, RECONNECT_GRACE_MS, ATTACKS, PVP_DAMAGE_SCALE,
   ENEMY_TYPES, BOSS, COOP_WAVES, ANIM_ALLOWLIST,
   inArena, validateMove, dist2d, facingOk, resolveAttack, stampCooldown,

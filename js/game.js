@@ -85,6 +85,7 @@ async function copyBootReport(btn,text){try{if(!navigator.clipboard||!navigator.
 // makes underlying UI inert, and relocalises in place without losing focus.
 function showRecovery(spec){
   _graphicsLost=true;_recoverySpec=spec;
+  document.getElementById('elah-boot-recovery')?.remove(); // §83 one recovery surface only
   const loading=document.getElementById('loading'),lt=document.getElementById('ltext');
   if(!loading||!lt)return;
   loading.setAttribute('role','alertdialog');loading.setAttribute('aria-modal','true');
@@ -7835,10 +7836,22 @@ async function shareFileOrDownload(file,shareData,blob,downloadedToast,revokeMs)
   }
   downloadBlob(blob,file.name,revokeMs);toastText(downloadedToast,3500);return 'downloaded';
 }
+let _recordCardSharing=false;
 async function shareRecordCard(){
-  const canvas=makeRecordCard();const blob=await new Promise(r=>canvas.toBlob(r,'image/png'));if(!blob||!blob.size){toastText(tx('endless.shareCancelled','Sharing was cancelled or unavailable.'),3000);return;} /* §82 null toBlob made a corrupt 'null' PNG */ const file=new File([blob],'elah-last-stand-record.png',{type:'image/png'});
-  trackGrowth('share_record',{score:endlessScore(!!G.extracted)});
-  await shareFileOrDownload(file,{files:[file],title:'ELAH Mighty Men: Last Stand',text:tx('share.text',`I scored ${endlessScore(!!G.extracted).toLocaleString()} in ${endlessVariant(G.endlessVariant).name}. Can you stand longer? ${challengeLink()}`,{score:endlessScore(!!G.extracted).toLocaleString(),variant:variantName(endlessVariant(G.endlessVariant)),link:challengeLink()})},blob,tx('toast.recordCardDownloaded','Record card downloaded — share it on WhatsApp Status.'));
+  if(_recordCardSharing)return; // §83 repeated clicks must not stack share sheets/downloads
+  _recordCardSharing=true;
+  try{
+    const flow=G.flowId||0;
+    const score=endlessScore(!!G.extracted),variant=endlessVariant(G.endlessVariant),link=challengeLink();
+    const text=tx('share.text',`I scored ${score.toLocaleString()} in ${variant.name}. Can you stand longer? ${link}`,{score:score.toLocaleString(),variant:variantName(variant),link});
+    const stillOpen=()=>(G.flowId||0)===flow&&$('horde-over-screen')&&$('horde-over-screen').classList.contains('show')&&!document.hidden;
+    const canvas=makeRecordCard();const blob=await new Promise(r=>canvas.toBlob(r,'image/png'));
+    if(!stillOpen())return; // §83 leaving the summary discards the stale card, like recordClip
+    if(!blob||!blob.size){toastText(tx('endless.shareCancelled','Sharing was cancelled or unavailable.'),3000);return;} /* §82 null toBlob made a corrupt 'null' PNG */
+    const file=new File([blob],'elah-last-stand-record.png',{type:'image/png'});
+    trackGrowth('share_record',{score});
+    await shareFileOrDownload(file,{files:[file],title:'ELAH Mighty Men: Last Stand',text},blob,tx('toast.recordCardDownloaded','Record card downloaded — share it on WhatsApp Status.'));
+  }finally{_recordCardSharing=false;}
 }
 async function copyChallenge(){const text=tx('share.challengeText',`ELAH challenge: beat my ${endlessScore(!!G.extracted).toLocaleString()} in ${endlessVariant(G.endlessVariant).name}. ${challengeLink()}`,{score:endlessScore(!!G.extracted).toLocaleString(),variant:variantName(endlessVariant(G.endlessVariant)),link:challengeLink()});trackGrowth('copy_challenge',{score:endlessScore(!!G.extracted)});try{await navigator.clipboard.writeText(text);toastText(tx('toast.challengeCopied','Challenge link copied.'),3000);}catch{toastText(tx('toast.challengeCopyManual','Copy blocked — open Live-Ops and paste a friend challenge there, or try COPY CHALLENGE again.'),4200);}}
 let _betaReportId=null;
@@ -7847,7 +7860,8 @@ let _betaClearedWhileEditing=false; // §79 tombstone arrived while focused: exp
 const BETA_DRAFT_IDS=['beta-category','beta-severity','beta-frequency','beta-feedback'];
 const BETA_REPORT_ID_RE=/^\d{8}-\d{4}-[A-Z0-9]{4}$/;
 function betaDraftStored(){try{const d=JSON.parse(localStorage.getItem('elah-beta-draft')||'null');return d&&typeof d==='object'&&!Array.isArray(d)?d:null;}catch(e){return null;}}
-function betaDraftHash(){const text=BETA_DRAFT_IDS.map(id=>{const el=$(id);return el?el.value:'';}).join('\u0000');let h=5381;for(let i=0;i<text.length;i++)h=((h<<5)+h+text.charCodeAt(i))>>>0;return text.length+':'+h.toString(36);}
+function betaDraftHash(values){const text=(values||BETA_DRAFT_IDS.map(id=>{const el=$(id);return el?el.value:'';})).join('\u0000');let h=5381;for(let i=0;i<text.length;i++)h=((h<<5)+h+text.charCodeAt(i))>>>0;return text.length+':'+h.toString(36);}
+function betaStoredDraftHash(stored){return betaDraftHash(BETA_DRAFT_IDS.map(id=>stored&&typeof stored[id]==='string'?stored[id]:''));}
 // §77 draft writes were silently swallowed: in private mode / full quota the
 // typed report vanished on reload with no warning. One helper, one warning
 // per failure episode, re-armed by the next successful write.
@@ -7882,8 +7896,9 @@ function markBetaExported(snapshot){
   // marked exported (CLEAR would skip its confirm) or overwritten here.
   const hash=snapshot?snapshot.hash:betaDraftHash(), reportId=snapshot?snapshot.reportId:betaReportId();
   if(betaDraftHash()!==hash||betaReportId()!==reportId)return false;
-  _betaExportedHash=hash;
   const stored=betaDraftStored()||{};
+  if(!_betaClearedWhileEditing&&!(snapshot&&snapshot.clearedWhileEditing)&&betaStoredDraftHash(stored)!==hash)return false; // §83 never overwrite a newer stored draft
+  _betaExportedHash=hash;
   if(_betaClearedWhileEditing||(snapshot&&snapshot.clearedWhileEditing)){
     // §79 cleared in another tab while editing here: the export left the
     // device, but writing the focused fields back would resurrect the
@@ -7897,6 +7912,25 @@ function markBetaExported(snapshot){
   return true;
 }
 function betaExportSnapshot(){return {hash:betaDraftHash(),reportId:betaReportId(),clearedWhileEditing:_betaClearedWhileEditing};}
+// §83 focused-field adoption intentionally leaves this tab stale. Before
+// export/clear, stored fields win over that stale DOM: adopt and abort
+// once instead of exporting empty text over another tab's feedback or
+// clearing unseen text without its confirmation. A local persist failure
+// is the exception: the DOM may be the only copy of local typing.
+function guardBetaDraftCurrent(){
+  if(_betaPersistWarned)return true;
+  const stored=betaDraftStored();
+  if(!stored||betaStoredDraftHash(stored)===betaDraftHash())return true;
+  if(_betaClearedWhileEditing&&typeof stored.clearedAt==='number')return true;
+  for(const id of BETA_DRAFT_IDS){const el=$(id);if(el)el.value=typeof stored[id]==='string'?stored[id]:'';}
+  _betaReportId=typeof stored.reportId==='string'&&BETA_REPORT_ID_RE.test(stored.reportId)?stored.reportId:null;
+  _betaExportedHash=typeof stored.exportedHash==='string'?stored.exportedHash:null;
+  if(typeof stored.clearedAt==='number')_betaClearedAt=Math.max(_betaClearedAt,stored.clearedAt);
+  _betaClearedWhileEditing=false;
+  renderDiagnostics();
+  toastText(tx('settings.draftChangedElsewhere','This draft changed in another tab — the newer draft is now shown and kept.'),5000);
+  return false;
+}
 function betaDiagnostics(){
   const nav = performance.getEntriesByType ? performance.getEntriesByType('navigation')[0] : null;
   const doneList = Object.keys(SAVE.done || {}).filter(k => SAVE.done[k] && /^(?:[1-9]|[12]\d|3[0-6])$/.test(k)).map(Number).sort((a,b)=>a-b);
@@ -7949,12 +7983,14 @@ function renderSessionSummary(){
 }
 let _betaClearedAt=0;
 async function clearBetaDraft(){
+  if(!guardBetaDraftCurrent())return; // §83 unseen stored draft must be shown before clear
   // §68 confirm before wiping an unexported draft (mis-tap beside SHARE).
   const hasDraft=BETA_DRAFT_IDS.some(id=>{const el=$(id);return el&&el.value&&el.selectedIndex!==0||(el&&el.id==='beta-feedback'&&el.value.trim());});
   const clearSnap=betaExportSnapshot(); // §77 confirm covers this exact draft only
   if(hasDraft&&betaDraftHash()!==_betaExportedHash){
     if(!(await confirmDialog({titleKey:'settings.clearDraft',titleFallback:'CLEAR DRAFT',textKey:'settings.clearDraftConfirm',textFallback:'Clear this beta draft? It has not been copied, downloaded or shared yet, and clearing cannot be undone.',okKey:'settings.clearDraft',okFallback:'CLEAR DRAFT'})))return;
-    if(betaDraftHash()!==clearSnap.hash||betaReportId()!==clearSnap.reportId){toastText(tx('settings.draftChangedElsewhere','This draft changed in another tab — clear cancelled so the newer draft is kept.'),5000);renderDiagnostics();return;}
+    if(!guardBetaDraftCurrent())return;
+    if(betaDraftHash()!==clearSnap.hash||betaReportId()!==clearSnap.reportId){toastText(tx('settings.draftChangedElsewhere','This draft changed in another tab — the newer draft is now shown and kept.'),5000);renderDiagnostics();return;}
   }
   _betaReportId=null; _betaExportedHash=null;
   for(const id of ['beta-category','beta-severity','beta-frequency']){const el=$(id);if(el)el.selectedIndex=0;}
@@ -7972,11 +8008,13 @@ async function clearBetaDraft(){
   renderDiagnostics();
 }
 async function copyBetaReport(){
+  if(!guardBetaDraftCurrent())return;
   const text = betaDiagnostics(); const snap = betaExportSnapshot();
   try { await navigator.clipboard.writeText(text); markBetaExported(snap); toastText(tx('toast.betaCopied','✅ Beta report copied — paste it to the Blossom team.'), 3200); }
   catch (e) { renderDiagnostics(); const el=$('beta-diagnostics'); if(el){const r=document.createRange();r.selectNodeContents(el);const sel=getSelection();sel.removeAllRanges();sel.addRange(r);el.focus&&el.focus();toastText(tx('toast.betaCopyBlocked','Copy blocked — diagnostics selected; copy manually or download.'),3500);}else downloadBetaReport(); }
 }
 function downloadBetaReport(){
+  if(!guardBetaDraftCurrent())return;
   try {
     downloadBlob(new Blob([betaDiagnostics()], { type: 'text/plain' }), 'elah-beta-report.txt');
     markBetaExported(); // §73 only after the download dispatch succeeds
@@ -7988,6 +8026,7 @@ function downloadBetaReport(){
   }
 }
 async function shareBetaReport(){
+  if(!guardBetaDraftCurrent())return;
   const text = betaDiagnostics(); const snap = betaExportSnapshot();
   if (navigator.share) { try { await navigator.share({ title: 'ELAH beta report', text }); markBetaExported(snap); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
   copyBetaReport();
@@ -8861,6 +8900,7 @@ function switchLevel(l) {
   if (!BOT && !isOpen(l)) return;   // strict locking; ?bot is QA-only (refused switch must not cancel story timers)
   if (l === LEVEL && WORLD === WORLD_OF(l)) return;
   bumpFlow();
+  if ($('title') && $('title').classList.contains('show')) { clearGameplayInput(); G.phase = 'title'; } // §83 defensive: selecting a chapter never resumes hidden Adullam input
   LEVEL = l; SAVE.level = l; writeSave(); clearLatches(); clearBiomeOverlay(); buildWorld(WORLD_OF(l)); makeHero(); setLevelUI(); renderTitle(); LOG('switch_level', { l });
 }
 // level cards are built from LEVEL_ORDER (see the top of this file)
@@ -12383,7 +12423,7 @@ function buildAdullam() {
       desc: tx('adullam.zone.table.desc','Select and launch an unlocked campaign battle across the Holy Land.'),
       pos: new THREE.Vector3(-6, 0, -4.5),
       dist: 3.2,
-      action: () => { show('title'); renderTitle(); }
+      action: () => { clearGameplayInput(); G.phase = 'title'; show('title'); renderTitle(); } // §83 level select is not Adullam gameplay behind a screen
     },
     {
       id: 'altar',

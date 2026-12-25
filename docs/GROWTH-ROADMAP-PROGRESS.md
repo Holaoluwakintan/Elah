@@ -2527,3 +2527,31 @@ code, not a public-online launch.
   hidden/disabled; nothing merged, deployed, signed, submitted,
   spent on, contacted about or enabled publicly. Evidence
   bot/headless/synthetic only; not premium, 10/10 or launch-ready.
+
+## §83 audit (2026-12-25)
+- Gameplay/client: Adullam War Map clears gameplay input and leaves
+  hub phase before level select, so held movement, blur/portrait
+  pause and gamepad Start cannot act behind title/menu; chapter
+  switching defensively resyncs title phase. Beta export/clear
+  adopts a newer stored draft before acting instead of overwriting
+  or clearing another tab’s unseen focused-field feedback.
+  Record-card sharing snapshots score/variant/challenge before
+  async encoding, discards when the summary is left/hidden and
+  refuses stacked clicks. Boot recovery and the PWA watchdog no
+  longer stack duplicate recovery surfaces.
+- Hidden online/builders: moderation trim drops an exact cancelled
+  sanction pair before evicting a unique active sanction; server
+  endless spawn rows stay inside simulation bounds instead of
+  teleporting on first tick; SW precache entries cannot escape
+  the bundle, carry query/hash/empty segments or name a
+  directory/symlink, and verify rejects escaping entries.
+- Deferred (named): per-chapter leaderboard UI, remaining English
+  toasts/damage text/settings summaries in Yorùbá mode as a
+  native-reviewed draft batch, subpath/hosting model, static
+  compression precompute/first-hit cost, builder/server bundle
+  parity remainder, Adullam Defence arena override, Goliath
+  periodic throws and growth-chapter Spirit redesign. Still
+  delight/human gates unchanged. Online hidden/disabled; nothing
+  merged, deployed, signed, submitted, spent on, contacted about or
+  enabled publicly. Evidence bot/headless/synthetic only; not
+  premium, 10/10 or launch-ready.

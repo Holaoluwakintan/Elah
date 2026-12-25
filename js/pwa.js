@@ -144,6 +144,7 @@
     var loading = document.getElementById('loading');
     if (!loading || !loading.classList.contains('show')) return;
     if (document.getElementById('elah-boot-recovery')) return;
+    if (document.getElementById('recovery-message') || loading.getAttribute('role') === 'alertdialog') return; // §83 game recovery already owns this failure
     var bar = document.createElement('div');
     bar.id = 'elah-boot-recovery';
     bar.setAttribute('role', 'alert');

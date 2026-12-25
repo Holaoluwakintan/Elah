@@ -1712,3 +1712,18 @@ test('§82 old chapter death window cannot resurrect or bank completion', () => 
   assert.doesNotMatch(game, /SAVE\.done\[(?:10|11|12)\] = true/, 'guarded winGame owns completion');
   assert.doesNotMatch(game, /while \([^)]*G\.phase !== 'lost'\)/, 'no old sequence loop tests lost only');
 });
+
+test('§83 SW precache entries cannot escape or name directories', () => {
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const path = require('node:path');
+  const { precachePaths, stampSwCache } = require('../scripts/sw_cache.js');
+  for (const bad of ['./../outside.txt', './js/../index.html', './assets//app.js', './app.js?x=1', './app.js#x', './app\\js'])
+    assert.throws(() => precachePaths(`const PRECACHE = ["${bad.replace(/\\/g, '\\\\')}"]; const PRECACHE_OPTIONAL = [];`), /safe bundle path/, bad);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'elah83-sw-'));
+  try {
+    fs.mkdirSync(path.join(dir, 'assets'));
+    fs.writeFileSync(path.join(dir, 'sw.js'), "const CACHE='elah-__ELAH_CACHE_HASH__'; const PRECACHE = ['./assets']; const PRECACHE_OPTIONAL = [];");
+    assert.throws(() => stampSwCache(dir), /precache file missing/);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});

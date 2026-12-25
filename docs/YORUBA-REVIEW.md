@@ -585,7 +585,7 @@ phrasing delight wants echoed.
 | `settings.difficultyStory` | STORY | ÌTÀN |  |
 | `settings.difficultyWarrior` | WARRIOR | AKÍKANJÚ |  |
 | `settings.downloadReport` | DOWNLOAD REPORT | GBÀ ÌRÒYÌN SÍLẸ̀ |  |
-| `settings.draftChangedElsewhere` | This draft changed in another tab — clear cancelled so the newer draft is kept. | Àkọsílẹ̀ yìí yí padà ní tab mìíràn — a fagilé pípa rẹ́ kí àkọsílẹ̀ tuntun lè wà. |  |
+| `settings.draftChangedElsewhere` | This draft changed in another tab — the newer draft is now shown and kept. | Àkọsílẹ̀ yìí yí padà ní tab mìíràn — a ti fi àkọsílẹ̀ tuntun hàn, a sì pa á mọ́. |  |
 | `settings.draftClearedElsewhere` | This draft was cleared in another tab. New typing starts a fresh report. | A ti pa àkọsílẹ̀ yìí rẹ́ ní tab mìíràn. Ìkọ̀wé tuntun bẹ̀rẹ̀ ìròyìn tuntun. |  |
 | `settings.draftNotSaved` | ⚠ This beta draft could not be saved on this device — copy, download or share the report before closing. | ⚠ A kò lè fi àkọsílẹ̀ beta yìí pamọ́ sórí ẹ̀rọ yìí — daakọ, gbà á sílẹ̀ tàbí pín ìròyìn náà kí o tó ti í. |  |
 | `settings.eraseAll` | ERASE ALL DATA ON THIS DEVICE | PA GBOGBO DÁTÀ LÓRÍ Ẹ̀RỌ YÌÍ RẸ́ |  |

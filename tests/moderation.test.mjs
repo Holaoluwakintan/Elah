@@ -959,7 +959,7 @@ test('§68 trim cannot resurrect cancelled permanent sanction; duplicates first-
     {id:'f2',action:'block',targetNameKey:'amy',expiresAt:null},
   ];
   const kept=trimActions(acts,3,now).map(a=>a.id);
-  assert.ok(kept.includes('un'),'un-action kept while later sanction is only timed: '+kept.join(','));
+  assert.deepEqual(kept,['timed','f1','f2'],'§83 cancelled permanent pair leaves together; timed expiry cannot resurrect it');
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'elah-mod68-'));
   t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
   fs.writeFileSync(path.join(dir,'moderation.json'),JSON.stringify({version:1,actions:[],scoreFlags:{},reports:[
@@ -1048,4 +1048,19 @@ test('§82 compact self-harm, compounds and reserved affixes', () => {
   for (const ok of ['Modupe','Model','Modern','Supporter','Devon','Elahson','Ola']) assert.equal(isReservedName(ok), false, ok);
   assert.equal(containsBlockedTerm('hello'), false);
   assert.equal(containsBlockedTerm('class'), false);
+});
+
+test('§83 trim drops cancelled pair before unique active sanction', () => {
+  const now = 100000;
+  const a = (id, action, targetNameKey, expiresAt = null) => ({ id, action, targetNameKey, targetSessionHash: '', expiresAt });
+  assert.deepEqual(trimActions([
+    a('mute', 'mute', 'ade'), a('unmute', 'unmute', 'ade'),
+    a('bola', 'block', 'bola', now + 1000), a('chi', 'block', 'chi'),
+  ], 2, now).map(x => x.id), ['bola', 'chi']);
+  // An earlier sanction means the un-action still protects against
+  // resurrection; trimming must not keep that earlier sanction active.
+  const kept = trimActions([
+    a('m0', 'mute', 'ade'), a('m1', 'mute', 'ade'), a('un', 'unmute', 'ade'), a('b', 'block', 'bola'),
+  ], 2, now).map(x => x.id);
+  assert.ok(kept.includes('b') && kept.includes('un') && !kept.includes('m0') && !kept.includes('m1'), kept.join(','));
 });

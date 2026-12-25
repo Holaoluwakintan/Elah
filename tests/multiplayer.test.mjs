@@ -936,3 +936,13 @@ test('§70 PvP advertised level must be Level 1 (create + lobby update)', async 
   const err2 = await a.waitFor(m => m.type === 'error');
   assert.match(err2.message, /PvP currently runs in the Valley of Elah/);
 });
+
+test('§83 server endless spawns stay inside simulation bounds', () => {
+  for (const seed of ['ABCD2345', 'ROOMCODE', 'seed-83'])
+    for (let wave = 1; wave <= 30; wave++)
+      for (let players = 1; players <= 4; players++) {
+        const plan = MP.endlessWave(seed, wave, players);
+        assert.ok(plan.list.every(([, x, z]) => x >= MP.SIM_BOUNDS.x0 && x <= MP.SIM_BOUNDS.x1 && z >= MP.SIM_BOUNDS.z0 && z <= MP.SIM_BOUNDS.z1),
+          `${seed} wave ${wave} players ${players}: ${JSON.stringify(plan.list)}`);
+      }
+});

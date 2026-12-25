@@ -1188,3 +1188,18 @@ test('§82 gamepad focus ring, portrait focus, share/install failures', () => {
   assert.doesNotMatch(game, /'Finish Level \{level\}'/);
   assert.match(pwa, /failed prompt is not a dismissal/);
 });
+
+test('§83 stale beta draft, record card, War Map phase and recovery surface', () => {
+  const game = readFileSync(new URL('../js/game.js', import.meta.url), 'utf8');
+  const pwa = readFileSync(new URL('../js/pwa.js', import.meta.url), 'utf8');
+  assert.match(game, /function guardBetaDraftCurrent\(\)/);
+  assert.ok((game.match(/if\(!guardBetaDraftCurrent\(\)\)return;/g) || []).length >= 5, 'clear/copy/download/share all guard stale DOM');
+  assert.match(game, /never overwrite a newer stored draft/);
+  assert.match(game, /let _recordCardSharing=false;/);
+  assert.match(game, /const score=endlessScore\(\!\!G\.extracted\),variant=endlessVariant\(G\.endlessVariant\),link=challengeLink\(\);/);
+  assert.match(game, /leaving the summary discards the stale card/);
+  assert.match(game, /action: \(\) => \{ clearGameplayInput\(\); G\.phase = 'title'; show\('title'\); renderTitle\(\); \}/);
+  assert.match(game, /selecting a chapter never resumes hidden Adullam input/);
+  assert.match(game, /one recovery surface only/);
+  assert.match(pwa, /game recovery already owns this failure/);
+});
