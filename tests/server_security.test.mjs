@@ -1050,3 +1050,42 @@ test('§70 disabled admin stays 404 after rate-limit threshold; room/PvP guards 
   const buildWeb = fs.readFileSync(new URL('../scripts/build_web.js', import.meta.url), 'utf8');
   assert.match(buildWeb, /--include-realism-dev requires --dev-qa/);
 });
+
+test('§72 secure cookie erase clears both names; plain name ignored when secure', async t => {
+  const ctx = await startApp(t, { publicOrigin: 'https://game.example.com', allowedOrigins: ['https://game.example.com'] });
+  const issued = await api(ctx, 'POST', '/api/session', { body: {}, origin: 'https://game.example.com' });
+  assert.equal(issued.res.status, 200);
+  assert.match(issued.setCookie, /^__Host-elah_session=/);
+  assert.match(issued.setCookie, /; Secure/);
+  const token = issued.setCookie.split(';')[0].split('=')[1];
+  // Plain-name presentation (subdomain toss) is not accepted as existing:
+  // a fresh __Host- cookie is issued instead.
+  const tossed = await api(ctx, 'POST', '/api/session', { body: {}, origin: 'https://game.example.com', cookie: `elah_session=${token}` });
+  assert.equal(tossed.res.status, 200);
+  assert.match(tossed.setCookie || '', /^__Host-elah_session=/);
+  assert.notEqual(tossed.setCookie.split(';')[0].split('=')[1], token);
+  // The real __Host- cookie is accepted without reissue.
+  const again = await api(ctx, 'POST', '/api/session', { body: {}, origin: 'https://game.example.com', cookie: `__Host-elah_session=${token}` });
+  assert.equal(again.res.status, 200);
+  assert.equal(again.setCookie, null);
+  // Erase clears both names, __Host- with Secure.
+  const del = await api(ctx, 'DELETE', '/api/session', { origin: 'https://game.example.com', cookie: `__Host-elah_session=${token}` });
+  assert.equal(del.res.status, 200);
+  assert.match(del.setCookie, /__Host-elah_session=;[^,]*Max-Age=0; Secure/);
+  assert.match(del.setCookie, /(?:^|, )elah_session=;[^,]*Max-Age=0/);
+});
+
+test('§72 per-peer cap wiring + shutdown lock order', async t => {
+  const src = fs.readFileSync(new URL('../server.js', import.meta.url), 'utf8');
+  assert.match(src, /config\.trustedProxies\.some\(rule => ipMatches\(peer, rule\)\)\) return;/);
+  assert.match(src, /const key = abuseIpKey\(peer\); \/\/ IPv6 rotates inside its \/64/);
+  assert.match(src, /server\.close\(\(\) => \{ instanceLock\.release\(\); resolve\(\); \}\)/);
+  assert.doesNotMatch(src, /function shutdown\(\) \{\n    instanceLock\.release\(\);/);
+  // Behavioural: lock stays held until shutdown resolves, then frees.
+  const ctx = await startApp(t, {});
+  assert.equal(ctx.app.instanceLock.held, true);
+  const done = ctx.app.shutdown();
+  assert.equal(ctx.app.instanceLock.held, true, 'lock held during shutdown');
+  await done;
+  assert.equal(ctx.app.instanceLock.held, false, 'lock released after close');
+});

@@ -10,6 +10,8 @@ button{font:inherit;cursor:pointer;border:0}
 #bars .top{top:0}#bars .bot{bottom:0}
 body.cine #bars .bar{height:9vh}
 body.cine #hud,body.cine #touch{opacity:0;pointer-events:none}
+body.cine #hud *,body.cine #touch *{pointer-events:none!important} /* §72 invisible controls must not stay tappable under cine */
+body.cine #touch,body.cine #topbtns{visibility:hidden} /* and out of the accessibility tree; #prompt stays live */
 /* HUD */
 #hud{position:fixed;inset:0;pointer-events:none;z-index:6;transition:opacity .4s}
 #hp-wrap{position:absolute;left:max(14px,env(safe-area-inset-left));top:10px;width:min(34vw,280px)}

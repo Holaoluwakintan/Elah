@@ -307,7 +307,8 @@ function createElahServer(options = {}) {
         if (rel === 'sw.js' && data.toString('utf8').includes('__ELAH_CACHE_HASH__')) return null;
         if (/\.(?:js|html?)$/i.test(rel)) { // §71 HTML scanned too
           const js = data.toString('utf8');
-          if (/window(?:\.__elah|\[['"]__elah['"]\])|\.(?:get|has)\s*(?:\?\.)?\s*\(\s*['"`](?:bot|online|realism|dev|l|hd|shotx|qaSpeed|qaRender|botMenu)['"`]\s*\)|['"](?:qaSpeed|qaRender|botMenu)['"]|(?:location|document\.location|window\.location)\.search\s*(?:\.|\[)|\blocation\s*(?:\.href\s*\.\s*(?:includes|indexOf|match|search)|\[\s*['"](?:search|href)['"]\s*\])|\bdocument\.URL\b|\.(?:get|has)\s*\[|\[\s*['"](?:get|has)['"]\s*\]\s*\(|['"](?:bo|onli|real|de|qaSpe|qaRen|botMe)['"]\s*\+|(?:globalThis|self|window)\s*(?:\.__elah|\[\s*['"]__elah['"]\s*\])|\.search\s*(?:\.|\[|\?\.)|\{\s*[^}]*\b(?:search|searchParams|href)\b[^}]*\}\s*=\s*(?:window\.|document\.)?location\b|\b(?:params|Q)\s*\.\s*toString\s*\(\s*\)|['"`](?:bot|online|realism|dev|qaSpeed|qaRender|botMenu)=|\\u00(?:62|6c|6f|72|64)|\[\s*['"`](?:__el|__ela)['"`]\s*\+|=\s*(?:window\.|document\.)?location\.search\b/.test(js)) return null; // §71 parity with strip_qa FORBIDDEN
+          if (/window(?:\.__elah|\[['"]__elah['"]\])|\.(?:get|has)\s*(?:\?\.)?\s*\(\s*['"`](?:bot|online|realism|dev|l|hd|shotx|qaSpeed|qaRender|botMenu)['"`]\s*\)|['"](?:qaSpeed|qaRender|botMenu)['"]|(?:location|document\.location|window\.location)\.search\s*(?:\.|\[)|\blocation\s*(?:\.href\s*\.\s*(?:includes|indexOf|match|search)|\[\s*['"](?:search|href)['"]\s*\])|\bdocument\.URL\b|\.(?:get|has)\s*\[|\[\s*['"](?:get|has)['"]\s*\]\s*\(|['"](?:bo|onli|real|de|qaSpe|qaRen|botMe)['"]\s*\+|(?:globalThis|self|window)\s*(?:\.__elah|\[\s*['"]__elah['"]\s*\])|\.search\s*(?:\.|\[|\?\.)|\{\s*[^}]*\b(?:search|searchParams|href)\b[^}]*\}\s*=\s*(?:window\.|document\.)?location\b|\b(?:params|Q)\s*\.\s*toString\s*\(\s*\)|['"`](?:bot|online|realism|dev|qaSpeed|qaRender|botMenu)=|\\u00(?:62|6c|6f|72|64)|\[\s*['"`](?:__el|__ela)['"`]\s*\+|=\s*(?:window\.|document\.)?location\.search\b|\.(?:get|has)\s*\.\s*bind\s*\(|\b(?:window|document|globalThis|self)\s*\[\s*['\x60][^'\x60]*['\x60]\s*\+|\[\s*['\x60](?:loc|loca|locat|sear|searc|href)['\x60]\s*\+|['\x60](?:onl|rea|qaS|qaR|botM)['\x60]\s*\+/.test(js)) return null; // §72 parity with strip_qa FORBIDDEN
+          if (/<script\b(?:[^>"']|"[^"]*"|'[^']*')*?\bsrc\s*=\s*['"]?(?:https?:)?\/\//i.test(js)) return null; // §72 external script, unquoted or '>' in a quoted attr
           if (rel !== 'js/game.js' && rel !== 'js/features.js' && js.includes('URLSearchParams')) return null; // §66
           if (rel === 'js/game.js' && !['const BOT = false;', 'const QA_SPEED = 1;', 'const BOT_MENU = false;', 'const QA_RENDER = 1;', 'const HD = 0;', 'const LQ = null,', 'const SHOT_X = 1;'].every(x => js.includes(x))) return null;
           if (rel === 'js/features.js' && !['const devOnline = false;', 'proceduralArena: false,', 'realismPreview: false,'].every(x => js.includes(x))) return null;
@@ -501,10 +502,24 @@ function createElahServer(options = {}) {
   }
 
   // ------------------------------------------------------------ sessions
+  function sessionSecureContext(req) {
+    return isHttps(req) || (config.publicOrigin && config.publicOrigin.startsWith('https:')) || config.allowedOrigins.some(o => o.startsWith('https:'));
+  }
+  function clearSessionCookies(req) {
+    // §72 erase clears BOTH names: the __Host- cookie is the real one in
+    // secure deployments, and a plain leftover must not survive either.
+    const secure = sessionSecureContext(req) || String(req.headers.origin || '').startsWith('https:');
+    return [
+      `__Host-${SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0; Secure`,
+      `${SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${secure ? '; Secure' : ''}`,
+    ];
+  }
   function sessionFromRequest(req) {
     if (!config.secretOk) return null;
     const cookies = parseCookies(req.headers.cookie);
-    const token = cookies['__Host-' + SESSION_COOKIE] || cookies[SESSION_COOKIE]; // §71 secure deployments use __Host-
+    // §72 in a secure context the plain name is never read: accepting it
+    // would let a subdomain-tossed cookie fixate the guest session.
+    const token = cookies['__Host-' + SESSION_COOKIE] || (sessionSecureContext(req) ? null : cookies[SESSION_COOKIE]);
     const payload = verifySigned(config.secret, token, 'guest-session', now());
     if (!payload || typeof payload.sid !== 'string' || !/^[A-Za-z0-9_-]{16,64}$/.test(payload.sid)) return null;
     return payload;
@@ -513,7 +528,7 @@ function createElahServer(options = {}) {
     const t = now();
     const payload = { v: 1, typ: 'guest-session', sid: crypto.randomBytes(24).toString('base64url'), iat: t, exp: t + SESSION_TTL_MS };
     const token = issueSigned(config.secret, payload);
-    const secure = isHttps(req) || (config.publicOrigin && config.publicOrigin.startsWith('https:')) || config.allowedOrigins.some(o => o.startsWith('https:'));
+    const secure = sessionSecureContext(req);
     const attrs = [ // §71 __Host- prefix blocks subdomain cookie tossing when Secure
       `${secure ? '__Host-' : ''}${SESSION_COOKIE}=${token}`, 'Path=/', 'HttpOnly', 'SameSite=Lax',
       `Max-Age=${Math.floor(SESSION_TTL_MS / 1000)}`,
@@ -672,8 +687,7 @@ function createElahServer(options = {}) {
       if (rateLimited(req, res, `api:${abuseIpKey(ip)}`, config.apiRateLimit ?? 180, 60_000)) return;
       if (!eraseOriginAllowed(req)) return sendError(req, res, 403, 'Origin not allowed');
       if (req.headers['x-elah-client'] !== '1') return sendError(req, res, 403, 'Missing client header');
-      const eraseSecure = isHttps(req) || String(req.headers.origin || '').startsWith('https:') || (config.publicOrigin && config.publicOrigin.startsWith('https:'));
-      res.setHeader('Set-Cookie', `${SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${eraseSecure ? '; Secure' : ''}`);
+      res.setHeader('Set-Cookie', clearSessionCookies(req));
       return sendJson(req, res, 200, { ok: true });
     }
     // The HTTP API shares the WebSocket onlineReady gate exactly:
@@ -715,7 +729,7 @@ function createElahServer(options = {}) {
         return sendJson(req, res, 200, { guest: true, expiresAt: new Date(session.exp).toISOString() });
       }
       if (route === 'DELETE /api/session') {
-        res.setHeader('Set-Cookie', `${SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${(isHttps(req) || (config.publicOrigin && config.publicOrigin.startsWith('https:'))) ? '; Secure' : ''}`);
+        res.setHeader('Set-Cookie', clearSessionCookies(req));
         return sendJson(req, res, 200, { ok: true });
       }
       if (route === 'GET /api/leaderboard') {
@@ -1008,12 +1022,17 @@ function createElahServer(options = {}) {
     const perIpCap = Math.max(16, Math.floor(maxHttpConnections / 8));
     const httpConnectionsByIp = new Map();
     server.on('connection', socket => {
-      const ip = socket.remoteAddress || '?';
-      if (ip === '127.0.0.1' || ip === '::1' || ip === '::ffff:127.0.0.1') return;
-      const n = (httpConnectionsByIp.get(ip) || 0) + 1;
+      const peer = canonicalIp(socket.remoteAddress || '');
+      if (!peer || isLoopbackIp(peer)) return;
+      // §72 a configured trusted proxy carries every user: capping its
+      // peer bucket would cap the whole site (global cap still bounds
+      // FDs, per-client limits apply post-header via clientIp).
+      if (config.trustedProxies.length && config.trustedProxies.some(rule => ipMatches(peer, rule))) return;
+      const key = abuseIpKey(peer); // IPv6 rotates inside its /64
+      const n = (httpConnectionsByIp.get(key) || 0) + 1;
       if (n > perIpCap) { socket.destroy(); return; }
-      httpConnectionsByIp.set(ip, n);
-      socket.on('close', () => { const c = (httpConnectionsByIp.get(ip) || 1) - 1; if (c <= 0) httpConnectionsByIp.delete(ip); else httpConnectionsByIp.set(ip, c); });
+      httpConnectionsByIp.set(key, n);
+      socket.on('close', () => { const c = (httpConnectionsByIp.get(key) || 1) - 1; if (c <= 0) httpConnectionsByIp.delete(key); else httpConnectionsByIp.set(key, c); });
     });
   }
   server.headersTimeout = 15_000;
@@ -2186,7 +2205,6 @@ function createElahServer(options = {}) {
   });
 
   function shutdown() {
-    instanceLock.release();
     clearInterval(simTimer);
     for (const room of rooms.values()) {
       clearRoomTimer(room);
@@ -2198,7 +2216,7 @@ function createElahServer(options = {}) {
     rooms.clear();
     for (const client of [...wsClients]) closeWS(client, 1001);
     if (server.closeAllConnections) server.closeAllConnections();
-    return new Promise(resolve => server.close(() => resolve()));
+    return new Promise(resolve => server.close(() => { instanceLock.release(); resolve(); })); // §72 lock held until fully closed: no second owner mid-shutdown
   }
 
   return { server, config, store, moderation, rooms, wsClients, shutdown, onlineReady, staticRoot, staticReady, instanceLock };

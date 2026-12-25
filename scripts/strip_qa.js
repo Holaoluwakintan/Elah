@@ -28,6 +28,10 @@ const FORBIDDEN = [
   /\\u00(?:62|6c|6f|72|64)/i, // §71 unicode-escaped gate letters in shipped JS
   /\[\s*['"`](?:__el|__ela)['"`]\s*\+/, // §71 window['__el'+'ah']
   /=\s*(?:window\.|document\.)?location\.search\b/, // §71 const s=location.search
+  /\.(?:get|has)\s*\.\s*bind\s*\(/, // §72 bound alias: params.get.bind(params)('online')
+  /\b(?:window|document|globalThis|self)\s*\[\s*['"`][^'"`]*['"`]\s*\+/, // §72 window['loc'+'ation']
+  /\[\s*['"`](?:loc|loca|locat|sear|searc|href)['"`]\s*\+/, // §72 concatenated location/search member
+  /['"`](?:onl|rea|qaS|qaR|botM)['"`]\s*\+/, // §72 'onl'+'ine=1' gate-name concat
 ];
 const QUERY_ALLOWLIST = new Set(['js/game.js', 'js/features.js']);
 
@@ -98,9 +102,23 @@ function stripFeaturesJs(src) {
 
 function assertNoQa(label, src) {
   if (/\.html?$/i.test(label)) { // §71 inline/added scripts in HTML scanned too
-    for (const m of String(src).matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) {
-      if (/\bsrc\s*=\s*['"](?:https?:)?\/\//i.test(m[1])) throw new Error(`strip_qa: external script in ${label}`);
-      if (m[2].trim()) assertNoQa(label + '.js', m[2]);
+    // Quote-aware tag scan: src may be unquoted, and a quoted attribute
+    // may contain '>' before src (both bypassed the old [^>]* regex).
+    const html = String(src);
+    for (const m of html.matchAll(/<script\b/gi)) {
+      let i = m.index + m[0].length, quote = null;
+      while (i < html.length) {
+        const c = html[i];
+        if (quote) { if (c === quote) quote = null; }
+        else if (c === '"' || c === "'") quote = c;
+        else if (c === '>') break;
+        i++;
+      }
+      const attrs = html.slice(m.index + m[0].length, i);
+      if (/\bsrc\s*=\s*['"]?(?:https?:)?\/\//i.test(attrs)) throw new Error(`strip_qa: external script in ${label}`);
+      const close = html.toLowerCase().indexOf('</script>', i);
+      const body = close < 0 ? '' : html.slice(i + 1, close);
+      if (body.trim()) assertNoQa(label + '.js', body);
     }
     if (/online=1|__elah|qaSpeed|botMenu/.test(src)) throw new Error(`strip_qa: forbidden QA pattern in ${label}`);
     return;

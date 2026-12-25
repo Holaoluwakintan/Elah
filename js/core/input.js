@@ -36,7 +36,11 @@ export function createPressQueue(nowFn, actions = ['attack', 'sling', 'dodge', '
 // radians/second; caller multiplies by dt and sensitivity settings.
 export function gyroYawRate({ beta = 0, gamma = 0, baseBeta = 0, baseGamma = 0, angle = 0 } = {}) {
   const a = ((Math.round(angle / 90) % 4) + 4) % 4;
-  const raw = a === 1 ? -(beta - baseBeta) : a === 3 ? (beta - baseBeta) : a === 2 ? -(gamma - baseGamma) : (gamma - baseGamma);
+  // Wrap deltas across the sensor boundary: beta 179 vs base -179 is a
+  // 2-degree tilt, not 358; gamma wraps at +-90 the same way.
+  const wrap = (d, period) => { if (!Number.isFinite(d)) return d; d %= period; if (d > period / 2) d -= period; if (d < -period / 2) d += period; return d; };
+  const dBeta = wrap(beta - baseBeta, 360), dGamma = wrap(gamma - baseGamma, 180);
+  const raw = a === 1 ? -dBeta : a === 3 ? dBeta : a === 2 ? -dGamma : dGamma;
   if (!Number.isFinite(raw)) return 0;
   const excess = Math.max(0, Math.min(20, Math.abs(raw) - 2.5));
   return Math.sign(raw) * excess * 0.12;

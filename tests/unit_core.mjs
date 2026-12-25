@@ -882,7 +882,7 @@ test('§50 audit: erase/WebGL/pause/resize/Joshua/non-combat', () => {
   assert.match(game, /SAVE\.coins = Math\.max\(0, G\.coins - \(G\._joshuaBonus/, 'bonus excluded from save');
   assert.match(game, /function expireJoshuaBonus/, 'bonus expires at run end');
   // Non-combat pools/copy/feedback.
-  assert.match(game, /LEVEL>12\|\|\(G\.isEndless&&G\.nonCombat\)/, 'Stephen/Lions Den exclude dead Joshua covenant');
+  assert.match(game, /LEVEL>12\|\|LEVEL===9\|\|\(G\.isEndless&&G\.nonCombat\)/, 'Stephen/Lions Den/growth/Daniel exclude dead Joshua covenant');
   assert.match(game, /toast\.nonCombatDaniel/, 'Daniel named in Lions Den');
   assert.match(game, /if \(G\.nonCombat\) \{ trySpirit\(\); break; \}/, 'sling press gives prayer feedback');
   for (let wave = 1; wave <= 12; wave++) {
@@ -1066,7 +1066,7 @@ test('§57 death/panel, boss adds, momentum, gyro, biome, back/PWA guards', () =
   assert.equal(assault.momentumReady, true); assert.equal(assault.momentum, 1); assert.equal(assault.momentumCycles, 1);
   for (let i = 0; i < 2; i++) assault = objectiveTick(assault, { kill: true }, 0);
   assert.equal(assault.momentumCycles, 2);
-  assert.equal(gyroYawRate({ gamma: 2, baseGamma: 0, angle: 0 }), 0);
+  assert.ok(gyroYawRate({ gamma: 2, baseGamma: 0, angle: 0 }) === 0);
   assert.ok(Math.abs(gyroYawRate({ gamma: 12.5, baseGamma: 0, angle: 0 }) - 1.2) < 1e-9);
   assert.ok(gyroYawRate({ beta: -12.5, baseBeta: 0, angle: 90 }) > 0);
   assert.ok(gyroYawRate({ beta: 12.5, baseBeta: 0, angle: 270 }) > 0);
@@ -1419,4 +1419,39 @@ test('§70 stagger/stun concurrent, champion hard-control, Joshua/Goliath/input/
   assert.ok(pwa.indexOf("addEventListener('updatefound'") < pwa.indexOf('ELAH_HEAL_PRECACHE'));
   assert.doesNotMatch(net, /1999000000/);
   assert.match(net, /storedSeq <= 1900000000/);
+});
+
+test('§72 rout/shield/joshua/continue/upgrade/ephod + client guards', () => {
+  const game = fs.readFileSync(new URL('../js/game.js', import.meta.url), 'utf8');
+  const css = fs.readFileSync(new URL('../style.css', import.meta.url), 'utf8');
+  // Routed host breaks completion; Hobah chase spawns are not routed.
+  assert.match(game, /o\.state='flee';o\.fleeing=true;o\.routed=true;/);
+  assert.match(game, /e\.routed \|\| \(!e\.alive/);
+  assert.match(game, /G\.enemies\.some\(e=>e\.alive&&!e\.routed\)/);
+  assert.doesNotMatch(game, /spots\.forEach\(\(\[x, z\], j\) => \{ const e = spawnEnemy\(j === 2 \? 'archer' : 'phil', x, z, 0\); e\.state = 'flee'; e\.fleeing = true; e\.routed/);
+  // Shield panel pick heals the max-HP delta; Joshua dead picks filtered.
+  assert.match(game, /P\.hp=Math\.min\(_newMax,P\.hp\+Math\.max\(0,_newMax-_oldMax\)\)/);
+  assert.match(game, /c\.id==='joshua'&&!shrine&&\(LEVEL>12\|\|LEVEL===9/);
+  assert.match(game, /LEVEL<=12&&LEVEL!==9\)\{G\.coins\+=30/);
+  // Continue restores campaign level; endless upgrade survives all relics.
+  assert.match(game, /!G\.isEndless&&!\['play','cine','adullam','upgrade','blessing'\]\.includes\(G\.phase\)&&ORD\(SAVE\.level\)&&isOpen\(SAVE\.level\)\)LEVEL=SAVE\.level;/);
+  assert.match(game, /if\(G\.hordeWave%3===0\)\{if\(G\.relics\.length<RELIC_DEFS\.length\)/);
+  assert.match(game, /e\.isBoss \|\| e\.growthBoss \|\| e\.kind === 'captain'/);
+  // Client: caption name, rotate exemption, covered-open focus, beta ID,
+  // fullscreen entries, cine controls inert to touch.
+  assert.match(game, /soundCaption\('caption\.bossTell',\{name\}\)/);
+  assert.match(game, /'sound-caption','rotate'\]\.includes\(el\.id\)/);
+  assert.match(game, /if\(el\.inert\)\{const r=\$\('rotate'\)/);
+  assert.match(game, /d\.reportId===_betaReportId&&typeof d\.exportedHash==='string'&&!_betaExportedHash\)_betaExportedHash=d\.exportedHash;/);
+  assert.match(game, /\$\('btn-retry'\)\.onclick = \(\) => \{ requestPlayDisplay\(\);/);
+  assert.match(game, /ho-btn-again'\)\.onclick=\(\)=>\{requestPlayDisplay\(\);/);
+  assert.match(game, /if\(!document\.fullscreenElement\)await document\.documentElement\.requestFullscreen/);
+  assert.match(css, /body\.cine #hud \*,body\.cine #touch \*\{pointer-events:none!important\}/);
+  assert.match(css, /body\.cine #touch,body\.cine #topbtns\{visibility:hidden\}/);
+  // Gyro wrap: tiny movement across the boundary is near-zero rate.
+  assert.ok(gyroYawRate({ beta: 179, baseBeta: -179, angle: 90 }) === 0);
+  assert.ok(gyroYawRate({ beta: -179, baseBeta: 179, angle: 90 }) === 0);
+  assert.ok(gyroYawRate({ gamma: 89, baseGamma: -89, angle: 0 }) === 0);
+  assert.ok(gyroYawRate({ gamma: -89, baseGamma: 89, angle: 0 }) === 0);
+  assert.ok(Math.abs(gyroYawRate({ gamma: 12.5, baseGamma: 0, angle: 0 }) - 1.2) < 1e-9);
 });

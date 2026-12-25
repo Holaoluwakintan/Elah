@@ -2041,6 +2041,39 @@ code, not a public-online launch.
   launch. Online hidden/disabled; nothing merged, deployed, signed,
   submitted, spent or contacted. Evidence bot/headless/synthetic only.
 
+### §72 — audit batch: rout/covenant/continue, portrait/cine/gyro, cookie/cap/QA guards (2026-12-25)
+- Gameplay: champion/Abraham routed adds no longer delay stage/wave
+  completion (visual rout kept; Hobah chase still waits); Shield of
+  Faith panel pick heals its +50 max-HP delta like the shrine route;
+  Horn of Joshua excluded where its coins cannot be spent (growth
+  chapters, Daniel, Lions' Den; shrine vow keeps its warning, Daniel
+  shrine grant removed); menu Continue restores the campaign level
+  after endless/Adullam set LEVEL=1; endless upgrade panel stays
+  after all 8 relics are owned; Golden Ephod x1.3 now applies to
+  growth/endless champions as promised.
+- Client/accessibility: beta draft exported marker adopted while
+  editing so the next edit rotates the report ID; rotate prompt
+  exempt from modal inert and covered dialogs open inert with focus
+  on the prompt; cine-mode HUD/touch children no longer tappable or
+  in the accessibility tree; gyro yaw wraps beta/gamma deltas across
+  the sensor boundary; boss-intro sound caption passes the boss name;
+  fullscreen/landscape helper also on retry, fight-again, live-ops
+  and Adullam returns, and locks landscape even when already
+  fullscreen.
+- Hidden-online server/builders: secure session cookie erase clears
+  both __Host- and plain names and the plain name is never read in a
+  secure context (subdomain-toss fixation closed); per-peer HTTP cap
+  exempts configured trusted proxies and aggregates IPv6 by /64;
+  QA scanner rejects bound-alias get/has, concatenated
+  location/search/gate spellings and unquoted or quoted-'>' external
+  scripts, server parity kept; shutdown releases the instance lock
+  only after the server has closed; package_preview.sh canonicalises
+  a relative output directory.
+- Deferred (named): §71/§70 deferred lists unchanged. Still
+  delight/human gates unchanged. Online hidden/disabled; nothing
+  merged, deployed, signed, submitted, spent on, contacted about or
+  enabled publicly. Evidence bot/headless/synthetic only.
+
 ### §71 — audit batch: sprint/angel/wall, cinema/display/save, connection/cookie/QA guards (2026-12-25)
 - Gameplay: Carmel chariot sprint anchored at z>=6 (pre-positioning
   north cannot skip or shrink it; caught reset returns there); angel

@@ -8,6 +8,7 @@ NAME="elah-local-preview-${STAMP}"
 WORK="$(mktemp -d /tmp/elah-preview.XXXXXX)"
 trap 'rm -rf "$WORK"' EXIT
 mkdir -p "$OUT_DIR" "$WORK/$NAME"
+OUT_DIR="$(cd "$OUT_DIR" && pwd)" # §72 relative out dir must survive the cd below
 cd "$ROOT"
 node scripts/build_web.js
 cp -R dist-web "$WORK/$NAME/elah-web"

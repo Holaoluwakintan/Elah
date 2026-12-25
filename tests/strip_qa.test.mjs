@@ -75,3 +75,15 @@ test('§71 strip rejects alias/escaped/HTML QA spellings', () => {
   assert.throws(()=>stripQa.assertNoQa('index.html','<script src="https://evil.example/x.js"></script>'),/external script/);
   stripQa.assertNoQa('index.html','<script src="js/game.js"></script>');
 });
+
+test('§72 strip rejects bound-alias/concat/external-script spellings', () => {
+  for (const src of ["const g=params.get.bind(params); if(g('online')==='1'){}",
+    "const s=window['loc'+'ation'].search; if(s.includes('onl'+'ine=1')){}",
+    "const s=location['sear'+'ch'];"])
+    assert.throws(()=>stripQa.assertNoQa('js/net.js',src),/forbidden/,src);
+  assert.throws(()=>stripQa.assertNoQa('index.html','<script src=https://evil.example/x.js></script>'),/external script/);
+  assert.throws(()=>stripQa.assertNoQa('index.html','<script data-x=">" src="https://evil.example/x.js"></script>'),/external script/);
+  assert.throws(()=>stripQa.assertNoQa('index.html',"<script data-x='>' src='//evil.example/x.js'></script>"),/external script/);
+  stripQa.assertNoQa('index.html','<script data-x=">" src="js/game.js"></script>');
+  stripQa.assertNoQa('js/extra.js',"const o={}; o['lo'+'cal']=1;");
+});

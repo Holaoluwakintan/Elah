@@ -663,7 +663,7 @@ check('audit batch: endless exit + overlay teardown + daily key + fight-again va
 check('audit batch: cross-tab adoption + settings label click + retry resumed (no fresh token)',
   /addEventListener\('storage'/.test(gameJs) && /querySelectorAll\('\.srow label'\)/.test(gameJs)
   && !/<label for="set-(vib|motion|subs|contrast)"/.test(indexHtml)
-  && /btn-retry'\)\.onclick = \(\) => \{ bumpFlow\(\); G\.resumed=true; G\.matchToken='';/.test(gameJs));
+  && /btn-retry'\)\.onclick = \(\) => \{ requestPlayDisplay\(\); bumpFlow\(\); G\.resumed=true; G\.matchToken='';/.test(gameJs));
 check('audit batch: Actor hp default (endless variant hero not immortal)',
   /this\.hp = this\.maxHp = 100/.test(gameJs));
 check('audit batch: bundle builders refuse symlinks',
