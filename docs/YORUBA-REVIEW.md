@@ -24,7 +24,7 @@ speaker / pastor / hymn-Bible wording check. Watch diacritics (tone
 marks and underdots ẹ ọ ṣ change meaning), loanwords, and Bible/hymn
 phrasing delight wants echoed.
 
-## All 799 keys
+## All 801 keys
 
 | Key | English | Yorùbá (draft) | Delight decision |
 |---|---|---|---|
@@ -680,8 +680,10 @@ phrasing delight wants echoed.
 | `settings.saveCopiedFutureNative` | Future-version save copied for safekeeping. This version cannot restore it. | A ti da ìfipamọ́ ẹ̀yà ọjọ́ iwájú kọ fún ìpamọ́. Ẹ̀yà yìí kò le dá a padà. |  |
 | `settings.saveCopiedNative` | Save copied. Paste it somewhere safe; use Import and paste it back to restore. | A ti da ìfipamọ́ náà kọ. Lẹ̀ ẹ́ sí ibi ààbò; lo Kó Wọlé kí o sì lẹ̀ ẹ́ padà láti dá a padà. |  |
 | `settings.saveCopiedRawNative` | Unreadable save copied as raw quarantine text. This version cannot restore it. | A ti da ìfipamọ́ tí a kò le kà kọ gẹ́gẹ́ bí ọ̀rọ̀ ìpamọ́. Ẹ̀yà yìí kò le dá a padà. |  |
-| `settings.saveCopyNativeFailed` | Save could not be copied in the app. Try Export again, or export from the web version. | A kò lè da ìfipamọ́ náà kọ nínú app náà. Gbìyànjú Kó Jáde lẹ́ẹ̀kan sí i, tàbí kó o jáde láti ẹ̀yà web. |  |
+| `settings.saveCopyNativeFailed` | Automatic copy failed. Select all and copy the save text shown in Settings. | Dídàkọ aládàáṣiṣẹ́ kùnà. Yan gbogbo rẹ̀ kí o sì da ọ̀rọ̀ ìfipamọ́ tí a fi hàn ní Ètò kọ. |  |
 | `settings.saveExportFuture` | Future-version save exported for safekeeping. This version cannot restore it. | A ti kó ìfipamọ́ ìtẹ̀jáde ọjọ́ iwájú jáde fún ìtọ́jú. Ìtẹ̀jáde yìí kò lè dá a padà. |  |
+| `settings.saveExportManual` | COPY SAVE TEXT | DA Ọ̀RỌ̀ ÌFIPAMỌ́ KỌ |  |
+| `settings.saveExportManualLabel` | Select all and copy this save text somewhere safe: | Yan gbogbo rẹ̀ kí o sì da ọ̀rọ̀ ìfipamọ́ yìí kọ sí ibi ààbò: |  |
 | `settings.saveExportRaw` | Unreadable save exported as raw quarantine text. This version cannot restore it. | A ti kó ìfipamọ́ tí a kò lè kà jáde gẹ́gẹ́ bí ọ̀rọ̀ ìyàsọ́tọ̀. Ìtẹ̀jáde yìí kò lè dá a padà. |  |
 | `settings.saveExportUnavailable` | Save export failed: the stored save could not be read. | Kíkó ìfipamọ́ jáde kùnà: a kò lè ka ìfipamọ́ tí a pa mọ́. |  |
 | `settings.saveExported` | Save exported! Keep elah-warrior-save.txt safe. | A ti kó ìfipamọ́ náà jáde! Pa elah-warrior-save.txt mọ́ dáadáa. |  |
@@ -832,7 +834,7 @@ phrasing delight wants echoed.
 
 - **Status: DRAFT — shipped as labelled draft, pending delight /
   native-speaker review. Not approved, not final.**
-- Coverage: all 799 dictionary keys listed above.
+- Coverage: all 801 dictionary keys listed above.
 - Next step: delight corrects/approves each row (or marks rows for a
   second native reviewer); approved wording lands in `js/core/i18n.js`
   in a separate reviewed change, then this sheet is regenerated.

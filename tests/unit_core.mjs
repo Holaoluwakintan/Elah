@@ -1997,3 +1997,35 @@ test('§94 endless summary exits and recorded-track retry/save-data', async () =
   assert.match(sw, /blob\.slice\(start, end \+ 1\)/);
   assert.match(sw, /connection\.saveData/);
 });
+
+test('§95 transactional buy, manual export fallback, execute prayer, AQE sub-DPR, unsupported browser, safe area', async () => {
+  const fs = await import('node:fs');
+  const game = fs.readFileSync(new URL('../js/game.js', import.meta.url), 'utf8');
+  const buyFn = game.slice(game.indexOf('function reconcileStoredEconomy'), game.indexOf('function upgradePanel'));
+  assert.match(buyFn, /classifySaveRaw\(raw\)/);
+  assert.match(buyFn, /reconcileStoredEconomy\(\);\s*\n\s*if \(!canBuy\(u\)\) return false;/, 're-read + reconcile before affordability re-check');
+  assert.match(buyFn, /SAVE\.coins = Math\.max\(0, \(SAVE\.coins \|\| 0\) - bankedCoinCost\)/);
+  assert.match(buyFn, /writeSave\(\);/, 'purchase persisted immediately, other tab re-read sees it');
+  // Manual-copy fallback on both native export paths.
+  assert.equal((game.match(/!showManualSaveExport\(body\)/g) || []).length, 2);
+  const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  assert.match(html, /id="save-export-text"[^>]*readonly/);
+  // Keyboard Execute falls back to prayer in non-combat, damage stays gated.
+  const execFn = game.slice(game.indexOf('function tryExecute'), game.indexOf('async function triggerExecution'));
+  assert.match(execFn, /if \(G\.phase === 'play' && G\.nonCombat\) return trySpirit\(\);/);
+  // AQE sub-1.0 ladder for Low, restored before post/shadow/bloom.
+  assert.match(game, /steps: \['bloom', 'dpr', 'shadows', 'post', 'subdpr'\]/);
+  assert.match(game, /DPR = Math\.max\(0\.65, DPR - 0\.15\)/);
+  const upFn = game.slice(game.indexOf('  upgrade() {'), game.indexOf('  renderHud()'));
+  assert.ok(upFn.indexOf("step: 'subdpr'") < upFn.indexOf("step: 'post_on'"), 'sub-DPR restored before post');
+  // Old browser: immediate unsupported message, no repair loop.
+  const pwa = fs.readFileSync(new URL('../js/pwa.js', import.meta.url), 'utf8');
+  assert.match(pwa, /HTMLScriptElement\.supports\('importmap'\)/);
+  assert.match(pwa, /elah-unsupported/);
+  assert.ok(pwa.indexOf('elah-unsupported') < pwa.indexOf('elah-boot-recovery'), 'unsupported check precedes watchdog');
+  // Safe-area insets move the actual controls, not just container padding.
+  const css = fs.readFileSync(new URL('../style.css', import.meta.url), 'utf8');
+  assert.match(css, /--sat:env\(safe-area-inset-top/);
+  assert.match(css, /#b-attack\{[^}]*bottom:calc\(22px \+ var\(--sab\)\)/);
+  assert.match(css, /#topbtns\{[^}]*top:calc\(8px \+ var\(--sat\)\)/);
+});

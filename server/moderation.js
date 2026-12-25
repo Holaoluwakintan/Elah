@@ -44,6 +44,7 @@ const CONFUSABLES = {
   '\u0561':'a','\u0565':'e','\u0585':'o','\u0578':'n','\u057d':'u','\u057f':'t','\u0570':'h','\u0571':'j',
   '\u13b7':'m','\uab87':'m','\u1946':'o','\u15b4':'f', // §79 Cherokee/Tai Le/Canadian lookalikes (adᎷin, m᥆d, ᖴuck)
   '\u13a2':'i','\u13a3':'o','\u13a4':'u','\u1403':'i','\u1405':'o','\u140a':'a','\uab72':'i','\uab73':'o','\uab74':'u', // §80 Cherokee/Canadian I/O/U/A lookalikes (admᎢn, mᎣd, sᎤpport, admᐃn)
+  '\uab70':'a', // §95 Cherokee lowercase ꭰ (ꭰdmin/ꭰsshole passed reserved + profanity + identity)
 };
 // Invisible filler letters render as blank but are \p{L}: Ade+U+3164
 // looked identical to Ade with a different identity key (§79).
@@ -896,12 +897,19 @@ class ModerationStore {
     if (this.data.actions.length >= MAX_ACTIONS) { // §94 desired state already holds: audited no-op, not a capacity refusal loop
       const kind = action.replace(/^un/, ''), isUn = action.startsWith('un');
       const channels = [entry.targetNameKey && ['n', entry.targetNameKey], entry.targetSessionHash && ['h', entry.targetSessionHash]].filter(Boolean);
-      const covered = ([ch, key]) => this.data.actions.some(a => a.action === kind &&
-        (ch === 'n' ? a.targetNameKey === key : a.targetSessionHash === key) &&
-        (!a.expiresAt || a.expiresAt > at) &&
-        (isUn || (!entry.expiresAt ? !a.expiresAt : a.expiresAt >= entry.expiresAt)) &&
-        !this.data.actions.some(u => u.action === 'un' + kind && u.at >= a.at &&
-          (ch === 'n' ? u.targetNameKey === key : u.targetSessionHash === key)));
+      // §95 sanction state is insertion-order based (_active), so the
+      // no-op decision must be too: an unmute restored before the mute
+      // in order but with a later `at` (clock correction) made the
+      // timestamp comparison report success while the mute stayed.
+      const covered = ([ch, key]) => {
+        let last = null;
+        for (const a of this.data.actions) {
+          if ((a.action === kind || a.action === 'un' + kind) &&
+            (ch === 'n' ? a.targetNameKey === key : a.targetSessionHash === key)) last = a;
+        }
+        return !!last && last.action === kind && (!last.expiresAt || last.expiresAt > at) &&
+          (isUn || (!entry.expiresAt ? !last.expiresAt : last.expiresAt >= entry.expiresAt));
+      };
       if (isUn && channels.length && channels.every(c => !covered(c))) return entry; // duplicate sanction keeps §89 refusal
     }
     const candidate = [...this.data.actions, entry];

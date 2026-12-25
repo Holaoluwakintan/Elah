@@ -344,6 +344,21 @@ addEventListener('storage',e=>{try{
 }catch(_){}});
 
 // ── Save export/import utilities ──────────────────────────────
+// §95 native export manual-copy fallback: clipboard-only export left
+// an Android player with clipboard denied unable to back up at all
+// (worst for future/read-only preserved saves). Show the exact body
+// in a dedicated readonly box, selected, never clobbering a pasted
+// import. Success toast still only after clipboard resolves.
+function showManualSaveExport(body) {
+  const box = $('save-export-box'), ta = $('save-export-text');
+  if (!box || !ta) return false;
+  box.hidden = false; box.open = true; ta.value = body;
+  ta.focus({ preventScroll: false }); ta.select();
+  try { ta.setSelectionRange(0, ta.value.length); } catch (e) {}
+  toastText(tx('settings.saveCopyNativeFailed', 'Automatic copy failed. Select all and copy the save text shown in Settings.'), 7000);
+  if (typeof announceSrText === 'function') announceSrText(tx('settings.saveCopyNativeFailed', 'Automatic copy failed. Select all and copy the save text shown in Settings.'), true);
+  return true;
+}
 async function exportSave() {
   try {
     // §65 classify before downloading: a future/unreadable blob must not
@@ -379,7 +394,7 @@ async function exportSave() {
       filename = `elah-save-${localDate}-L${(typeof NUM==='function'&&NUM(exportData.level||1))||exportData.level||1}-${done}of36.txt`;
       message = '✅ '+tx('settings.saveExported','Save exported! Keep elah-warrior-save.txt safe.').replace('elah-warrior-save.txt',filename);
     }
-    if(isNativeShell()){try{await navigator.clipboard.writeText(body);toastText(nativeMessage||tx('settings.saveCopiedNative','Save copied. Paste it somewhere safe; use Import and paste it back to restore.'),6000);}catch(e){toastText(tx('settings.saveCopyNativeFailed','Save could not be copied in the app. Try Export again, or export from the web version.'),6000);}return;}
+    if(isNativeShell()){try{await navigator.clipboard.writeText(body);toastText(nativeMessage||tx('settings.saveCopiedNative','Save copied. Paste it somewhere safe; use Import and paste it back to restore.'),6000);}catch(e){if(!showManualSaveExport(body))toastText(tx('settings.saveCopyNativeFailed','Automatic copy failed. Select all and copy the save text shown in Settings.'),6000);}return;}
     const blob = new Blob([body], { type: 'text/plain' });
     const url  = URL.createObjectURL(blob);
     const a    = Object.assign(document.createElement('a'), { href: url, download: filename });
@@ -571,7 +586,7 @@ async function exportPreserved(entry) {
   }
   if (isNativeShell()) { /* §88 preserved copy may be the only safekeeping route: copy for real, toast only on success */
     try { await navigator.clipboard.writeText(body); toastText(nativeMessage || tx('settings.saveCopiedNative','Save copied. Paste it somewhere safe; use Import and paste it back to restore.'), 6000); }
-    catch (e) { toastText(tx('settings.saveCopyNativeFailed','Save could not be copied in the app. Try Export again, or export from the web version.'), 6000); }
+    catch (e) { if (!showManualSaveExport(body)) toastText(tx('settings.saveCopyNativeFailed','Automatic copy failed. Select all and copy the save text shown in Settings.'), 6000); }
     return;
   }
   const blob = new Blob([body], { type: 'text/plain' });
@@ -5399,7 +5414,43 @@ function updateHeroArmorVisuals() {
   }
 }
 
-function buy(u) { if (!P || P.state==='dead' || !canBuy(u)) return false; G.coins -= u.cost.coin || 0; G._joshuaBonus = Math.max(0, (G._joshuaBonus || 0) - (u.cost.coin || 0)); G.armour -= u.cost.armour || 0; G.up[u.k]++; if (u.k === 'bronze') { P.hp = STATS().maxHp; updateHeroArmorVisuals(); } if (u.k === 'men') for (const a of ALLIES) { const r = a.hp / a.maxHp; a.maxHp = STATS().allyHp; a.hp = a.maxHp * Math.max(r, 0.6); } SFX.buy(); LOG('upgrade', { k: u.k, lvl: G.up[u.k] }); return true; }
+// §95 transactional buy: two tabs with the panel open could each spend
+// the same coins on different tracks (buy saved only at panel close,
+// and the storage merge kept both upgrades via per-track max while
+// clamping coins at zero). Re-read the stored save, reconcile this
+// tab's unbanked delta against it (same formula as the storage
+// handler), re-check affordability, then persist the purchase against
+// the stored baseline immediately so the other tab's re-read sees it.
+// Only the purchase is banked: unbanked spoils stay unbanked (panel
+// close still saveProgress()es the full purse), and a purchase paid
+// from unbanked spoils converts them, it does not duplicate them.
+function reconcileStoredEconomy() {
+  let raw = null; try { raw = localStorage.getItem(SAVE_KEY); } catch (e) { return; }
+  if (!raw) return;
+  const c = classifySaveRaw(raw);
+  if (c.kind !== 'v2') return; // future/corrupt stored copy: writeSave stays read-only, never clobber
+  const stored = normalizeSave(c.data), prev = SAVE;
+  const bonus = G._joshuaBonus || 0;
+  G.coins = Math.max(bonus, stored.coins + bonus + ((G.coins - bonus) - (prev.coins || 0)));
+  G.armour = Math.max(0, stored.armour + (G.armour - (prev.armour || 0)));
+  const up = { ...stored.up }; for (const k of Object.keys(G.up || {})) up[k] = Math.max(up[k] || 0, G.up[k] || 0); G.up = up;
+  SAVE = stored;
+}
+function buy(u) {
+  if (!P || P.state === 'dead') return false;
+  reconcileStoredEconomy();
+  if (!canBuy(u)) return false;
+  const coinCost = u.cost.coin || 0, armourCost = u.cost.armour || 0;
+  const bankedCoinCost = Math.max(0, coinCost - (G._joshuaBonus || 0)); // Joshua bonus coins are run-only, never banked
+  G.coins -= coinCost; G._joshuaBonus = Math.max(0, (G._joshuaBonus || 0) - coinCost); G.armour -= armourCost; G.up[u.k]++;
+  SAVE.coins = Math.max(0, (SAVE.coins || 0) - bankedCoinCost);
+  SAVE.armour = Math.max(0, (SAVE.armour || 0) - armourCost);
+  SAVE.up = Object.assign(UP0(), SAVE.up, { [u.k]: Math.max((SAVE.up && SAVE.up[u.k]) || 0, G.up[u.k]) });
+  writeSave();
+  if (u.k === 'bronze') { P.hp = STATS().maxHp; updateHeroArmorVisuals(); }
+  if (u.k === 'men') for (const a of ALLIES) { const r = a.hp / a.maxHp; a.maxHp = STATS().allyHp; a.hp = a.maxHp * Math.max(r, 0.6); }
+  SFX.buy(); LOG('upgrade', { k: u.k, lvl: G.up[u.k] }); return true;
+}
 function upgradePanel(nextLabel) {
   const flow = G.flowId || 0;
   return new Promise((res) => {
@@ -7477,13 +7528,17 @@ const AQE = {
   DOWN_WAIT: 3,    // seconds before downgrading
   UP_WAIT: 10,     // seconds before upgrading
   // Quality step ladder (descending order — first true step is taken)
-  steps: ['bloom', 'dpr', 'shadows', 'post'],
+  steps: ['bloom', 'dpr', 'shadows', 'post', 'subdpr'],
   stepIndex: () => {
     if (bloomPass && bloomPass.enabled) return 0; // bloom on → first to drop
     if (DPR > 1.01) return 1;
     if (sun.castShadow) return 2;
     if (POST) return 3;
-    return 4; // already at minimum
+    // §95 Low is already DPR 1/no shadow/no post: the weakest devices
+    // got zero pixel relief. Sub-1.0 render scale is the last step
+    // (DOM HUD stays crisp; only the canvas buffer scales).
+    if (DPR > 0.66) return 4;
+    return 5; // already at minimum
   },
   downgrade() {
     const idx = AQE.stepIndex();
@@ -7503,13 +7558,24 @@ const AQE = {
       POST = false;
       document.body.classList.remove('post');
       LOG('aqe_downgrade', { step: 'post_off' });
+    } else if (idx <= 4 && DPR > 0.66) {
+      DPR = Math.max(0.65, DPR - 0.15);
+      renderer.setPixelRatio(DPR);
+      onResize();
+      LOG('aqe_downgrade', { step: 'subdpr', dpr: DPR });
     }
     AQE.lowFor = 0;
     AQE.renderHud();
   },
   upgrade() {
-    // Re-enable the most recently disabled feature
-    if (!POST && QP[QUALITY].post && composer && !Q.has('nopost')) { // §90 no composer (load failed) or explicit opt-out: never claim post on
+    // §95 restore sub-1.0 render scale before re-enabling post/shadow/
+    // bloom (reverse of the downgrade ladder).
+    if (DPR < Math.min(1, window.devicePixelRatio || 1) - 0.01) {
+      DPR = Math.min(1, window.devicePixelRatio || 1, DPR + 0.15);
+      renderer.setPixelRatio(DPR);
+      onResize();
+      LOG('aqe_upgrade', { step: 'subdpr', dpr: DPR });
+    } else if (!POST && QP[QUALITY].post && composer && !Q.has('nopost')) { // §90 no composer (load failed) or explicit opt-out: never claim post on
       POST = true;
       document.body.classList.toggle('post', POST);
       LOG('aqe_upgrade', { step: 'post_on' });
@@ -8186,7 +8252,7 @@ function applyLanguage(){
   setI('set-hudscale-label','settings.hudScale');setI('set-inverty-label','settings.invertY');setI('set-leftstick-label','settings.leftStickCamera');setI('set-nnote','settings.narratorNote');
   setI('set-difficulty-label','settings.difficulty');setI('set-difficulty-note','settings.difficultyNote');
   setI('set-subsize-label','a11y.subtitleSize');setI('set-save-note','settings.saveNote');setI('set-apply','settings.restartToApply');
-  setI('save-paste-summary','settings.pasteSave');setI('save-paste-label','settings.pasteSaveLabel');setI('set-import-paste','settings.importPastedSave');
+  setI('save-export-summary','settings.saveExportManual');setI('save-export-label','settings.saveExportManualLabel');setI('save-paste-summary','settings.pasteSave');setI('save-paste-label','settings.pasteSaveLabel');setI('set-import-paste','settings.importPastedSave');
   {const sp=$('save-paste');if(sp)sp.placeholder=i18n(lang,'settings.pasteSavePlaceholder');}
   setI('save-recovery-summary','settings.recoveryTitle');setI('save-recovery-note','settings.recoveryNote');setI('save-recovery-readonly','settings.recoveryReadOnly');safe(()=>renderRecovery());
   safe(()=>renderSessionSummary());
@@ -12174,7 +12240,10 @@ function tryTrainingExecute() {
 function tryExecute() {
   if (!P || P.hp <= 0 || P.state === 'dead' || P.bound) return false; // §80 direct gamepad path bypassed idle/move queue and resurrected the dead
   if (G.phase === 'adullam') return (P.state === 'idle' || P.state === 'move') && tryTrainingExecute();
-  if (G.phase !== 'play' || G.nonCombat || (P.state !== 'idle' && P.state !== 'move')) return false;
+  // §95 keyboard Execute was a dead silent control in non-combat modes
+  // (gamepad Execute and sling already fall back to prayer/witness).
+  if (G.phase === 'play' && G.nonCombat) return trySpirit();
+  if (G.phase !== 'play' || (P.state !== 'idle' && P.state !== 'move')) return false;
   const vulnEnemy = targets().find(e => e.alive && !e.isBoss && !e.growthBoss && e.vulnerable && e.pos.distanceTo(P.pos) < 3.4);
   if (vulnEnemy) {
     triggerExecution(vulnEnemy);

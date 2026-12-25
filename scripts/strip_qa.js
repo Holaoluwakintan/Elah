@@ -14,10 +14,10 @@ const FORBIDDEN = [
   /\.(?:get|has)\s*(?:\?\.)?\s*\(\s*['"`](?:bot|online|realism|dev|l|hd|shotx|qaSpeed|qaRender|botMenu)['"`]\s*\)/, // §70 optional-chaining get?.('online')
   /['"]qaSpeed['"]/, /['"]qaRender['"]/, /['"]botMenu['"]/,
   /window(?:\.__elah|\[['"]__elah['"]\])/,
-  /(?:location|document\.location|window\.location)\.search\s*(?:\.|\[)/,
+  /(?:location|document\s*\.\s*location|window\s*\.\s*location)\s*\.\s*search\s*(?:\.|\[)/,
   // §67 alternate spellings
   /\blocation\s*(?:\.href\s*\.\s*(?:includes|indexOf|match|search)|\[\s*['"](?:search|href)['"]\s*\])/, // §67 probing, not navigation
-  /\bdocument\.URL\b/,
+  /\bdocument\s*\.\s*URL\b/,
   /\.(?:get|has)\s*\[|\[\s*['"](?:get|has)['"]\s*\]\s*\(/,
   /['"](?:bo|onli|real|de|qaSpe|qaRen|botMe)['"]\s*\+/,
   /(?:globalThis|self|window)\s*(?:\.__elah|\[\s*['"]__elah['"]\s*\])/,
@@ -26,7 +26,7 @@ const FORBIDDEN = [
   /['"`](?:bot|online|realism|dev|qaSpeed|qaRender|botMenu)=/, // §71 includes('online=1') any receiver
   /\\u00(?:62|6c|6f|72|64)/i, // §71 unicode-escaped gate letters in shipped JS
   /\[\s*['"`](?:__el|__ela)['"`]\s*\+/, // §71 window['__el'+'ah']
-  /=\s*(?:window\.|document\.)?location\.search\b/, // §71 const s=location.search
+  /=\s*(?:window\s*\.\s*|document\s*\.\s*)?location\s*\.\s*search\b/, // §71 const s=location.search
   /\.(?:get|has)\s*\.\s*bind\s*\(/, // §72 bound alias: params.get.bind(params)('online')
   /\b(?:window|document|globalThis|self)\s*\[\s*['"`][^'"`]*['"`]\s*\+/, // §72 window['loc'+'ation']
   /\[\s*['"`](?:loc|loca|locat|sea|sear|searc|href)['"`]\s*\+/, // §72/§86 concatenated location/search member (sea+rch too)
@@ -34,7 +34,7 @@ const FORBIDDEN = [
   /\[\s*`(?:get|has|__elah)`\s*\]/, // §73 params[`get`] / window[`__elah`]
   /\.(?:get|has)\s*(?:\?\.)?\s*\(\s*`[^`]*\$\{/, // §73 params.get(`on${'line'}`)
   /['"`](?:b|o|on|onlin|r|re|reali|realis|d|q|qa|qaSp|qaSpe|qaSpee|qaRe|qaRen|qaRend|qaRende|botMe|botMen)['"`]\s*\+/, // §73 any-prefix gate concat
-  /\blocation\.search\s*=(?!=)/, // §78 inline script must not rewrite the query into a gate (?online'+'=1)
+  /\blocation\s*\.\s*search\s*=(?!=)/, // §78 inline script must not rewrite the query into a gate (?online'+'=1)
   /\b(?:baseURI|documentURI)\b/, // §81 document.baseURI carries ?online=1
   /getEntriesByType\s*\(\s*['"`]navigation['"`]\s*\)[^\n;]{0,256}\.\s*name\b/, // §81 navigation entry name is full URL (duration stays allowed)
   /getEntriesByType\s*\(\s*['"`]navigation['"`]\s*\)\s*\[\s*\d+\s*\]\s*\.\s*name\b/, // §86 newline before [0].name
@@ -42,7 +42,7 @@ const FORBIDDEN = [
   /Reflect\s*\.\s*get\s*\([^)]{0,256}\blocation\b/, // §81 Reflect.get(location,'search'); §84 bounded (was quadratic on repeated Reflect.get(x,)
   /getOwnPropertyDescriptor\s*\([^)]{0,256}\blocation\b/, // §81 descriptor getter spelling; §84 bounded
   /\[\s*['"`](?:baseURI|documentURI)['"`]\s*\]/,
-  /(?<!URLSearchParams\s*)\(\s*(?:window\.|document\.)?location\.search\s*\)/, // §89 parenthesised raw query alias
+  /(?<!URLSearchParams\s*)\(\s*(?:window\s*\.\s*|document\s*\.\s*)?location\s*\.\s*search\s*\)/, // §89 parenthesised raw query alias
   /\.searchParams\s*\.\s*(?:toString|entries|keys|values|forEach)\b/, // §89 raw query enumeration in gate files
   /\b\w+\s*\.\s*toString\s*\(\s*\)\s*\.\s*(?:includes|indexOf|match|search)\s*\(\s*['"`](?:bot|online|realism|dev|qaSpeed|qaRender|botMenu)\b/,
 ];
@@ -106,6 +106,89 @@ function hasDestructuredLocation(src) {
   return false;
 }
 
+
+// §95 string/regex-aware comment strip + literal blanking. A comment
+// between object and member (location/*x*/.search) defeated every
+// member-access pattern, and a string/regex literal containing the
+// exact stripped gate text satisfied the exact-shape checks while
+// computed keys enabled the gates. Scans therefore also run on a
+// comment-stripped copy, and exact/count/shape checks run on code
+// with literal contents blanked (template ${…} code kept).
+function stripJsComments(src) {
+  const s = String(src); let out = '', i = 0, prev = '';
+  const regexAllowed = () => !prev || '(,=:[!&|?{};+-*%<>^~'.includes(prev) ||
+    /(?:^|\W)(?:return|typeof|case|in|of|new|delete|void|instanceof|yield|await)$/.test(prev);
+  while (i < s.length) {
+    const c = s[i], n = s[i + 1];
+    if (c === '/' && n === '/') { const nl = s.indexOf('\n', i); i = nl < 0 ? s.length : nl; out += ' '; continue; }
+    if (c === '/' && n === '*') { const close = s.indexOf('*/', i + 2); i = close < 0 ? s.length : close + 2; out += ' '; continue; }
+    if (c === "'" || c === '"' || c === '`') {
+      out += c; i++;
+      while (i < s.length && s[i] !== c) { if (s[i] === '\\') { out += s.slice(i, i + 2); i += 2; continue; } out += s[i]; i++; }
+      if (i < s.length) { out += s[i]; i++; }
+      prev = c; continue;
+    }
+    if (c === '/' && regexAllowed()) { // regex literal: copy whole, // inside is not a comment
+      let j = i + 1, inClass = false;
+      while (j < s.length && s[j] !== '\n') {
+        if (s[j] === '\\') { j += 2; continue; }
+        if (s[j] === '[') inClass = true;
+        else if (s[j] === ']') inClass = false;
+        else if (s[j] === '/' && !inClass) break;
+        j++;
+      }
+      if (j < s.length && s[j] === '/') { out += s.slice(i, j + 1); i = j + 1; prev = '/'; continue; }
+    }
+    out += c;
+    if (!/\s/.test(c)) prev = /[\w$]/.test(c) ? (prev + c).slice(-12) : c;
+    i++;
+  }
+  return out;
+}
+function blankLiteralContents(code) {
+  const s = String(code); let out = '', i = 0, prev = '';
+  const regexAllowed = () => !prev || '(,=:[!&|?{};+-*%<>^~'.includes(prev) ||
+    /(?:^|\W)(?:return|typeof|case|in|of|new|delete|void|instanceof|yield|await)$/.test(prev);
+  while (i < s.length) {
+    const c = s[i];
+    if (c === "'" || c === '"') {
+      out += c; i++;
+      while (i < s.length && s[i] !== c && s[i] !== '\n') { if (s[i] === '\\') i++; out += ' '; i++; }
+      if (i < s.length && s[i] === c) { out += c; i++; }
+      prev = c; continue;
+    }
+    if (c === '`') { // blank template text, keep ${…} expression code
+      out += c; i++;
+      while (i < s.length && s[i] !== '`') {
+        if (s[i] === '\\') { out += '  '; i += 2; continue; }
+        if (s[i] === '$' && s[i + 1] === '{') {
+          let depth = 0, j = i + 1;
+          while (j < s.length) { if (s[j] === '{') depth++; else if (s[j] === '}' && --depth === 0) break; j++; }
+          out += '${' + blankLiteralContents(s.slice(i + 2, j)) + '}';
+          i = j + 1; continue;
+        }
+        out += s[i] === '\n' ? '\n' : ' '; i++;
+      }
+      if (i < s.length) { out += '`'; i++; }
+      prev = '`'; continue;
+    }
+    if (c === '/' && regexAllowed()) {
+      let j = i + 1, inClass = false;
+      while (j < s.length && s[j] !== '\n') {
+        if (s[j] === '\\') { j += 2; continue; }
+        if (s[j] === '[') inClass = true;
+        else if (s[j] === ']') inClass = false;
+        else if (s[j] === '/' && !inClass) break;
+        j++;
+      }
+      if (j < s.length && s[j] === '/' && j > i + 1) { out += '/' + ' '.repeat(j - i - 1) + '/'; i = j + 1; prev = '/'; continue; }
+    }
+    out += c;
+    if (!/\s/.test(c)) prev = /[\w$]/.test(c) ? (prev + c).slice(-12) : c;
+    i++;
+  }
+  return out;
+}
 
 // §84 quote-aware bounded tag scan (meta/base): the old [^>]* regexes
 // were quadratic on crafted repeated '<meta '/'<base ' input, hanging
@@ -276,6 +359,11 @@ function assertNoQa(label, src) {
       const srcMatch = decoded.match(/\bsrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i);
       const scriptSrc = srcMatch ? (srcMatch[1] ?? srcMatch[2] ?? srcMatch[3] ?? '').replace(/[\t\r\n]/g, '').trim() : '';
       if (/^(?:[a-z][a-z0-9+.-]*:)?\/\//i.test(scriptSrc) || /^[a-z][a-z0-9+.-]*:/i.test(scriptSrc)) throw new Error(`strip_qa: external script in ${label}`); // §73 entity/space/tab-normalised
+      // §95 script src allowlist: a non-JS bundle file (credits.txt,
+      // style.css, an SVG) is never JS-scanned, yet a classic script
+      // tag would execute it where nosniff is not guaranteed
+      // (Capacitor www, generic static preview).
+      if (scriptSrc && !/^(?:\.\/)?(?:(?:js|vendor)\/[\w./-]+\.js|sw\.js)$/.test(scriptSrc.replace(/\\/g, '/')) || scriptSrc.split('/').includes('..')) throw new Error(`strip_qa: script src outside shipped JS allowlist in ${label}`);
       if (nextClose !== -1 && nextClose < i) nextClose = htmlLower.indexOf('</script>', i); // -1 cached: no close tag anywhere
       const close = nextClose;
       const body = close < 0 ? '' : html.slice(i + 1, close);
@@ -295,20 +383,25 @@ function assertNoQa(label, src) {
     return;
   }
   const flat = String(src).replace(/\s+/g, ' '); /* §92 .get<16k spaces>( was quadratic; exact gate checks below keep raw src */
-  for (const re of FORBIDDEN) {
-    if (re.test(flat)) throw new Error(`strip_qa: forbidden QA pattern ${re} still present in ${label}`);
-  }
-  { // §90 normalised scan; the one exact stripped live construction in
+  // §95 comment between object and member (location/*x*/.search,
+  // window/*x*/.__elah) defeated every member pattern: also scan a
+  // comment-stripped copy (raw scan kept: several patterns match
+  // string literals on purpose).
+  const flatCode = stripJsComments(String(src)).replace(/\s+/g, ' ');
+  for (const text of [flat, flatCode]) {
+    for (const re of FORBIDDEN) {
+      if (re.test(text)) throw new Error(`strip_qa: forbidden QA pattern ${re} still present in ${label}`);
+    }
+    // §90 normalised scan; the one exact stripped live construction in
     // game.js is removed first (count asserted below), everything else
     // touching location.search in any spelling refuses.
-    let norm = normalizeGateScan(flat);
+    let norm = normalizeGateScan(text);
     if (String(label).replace(/\\/g, '/') === 'js/game.js') norm = norm.replace('new URLSearchParams(location.search)', 'new URLSearchParams()').split('location.pathname + location.search').join('location.pathname'); // §90 exact history-preserve reads
     for (const re of [...FORBIDDEN, ...EXTRA_FORBIDDEN]) {
       if (re.test(norm)) throw new Error(`strip_qa: forbidden QA pattern ${re} still present in ${label}`);
     }
-    if (hasDestructuredLocation(norm)) throw new Error(`strip_qa: forbidden QA pattern destructured location still present in ${label}`);
+    if (hasDestructuredLocation(norm) || hasDestructuredLocation(text)) throw new Error(`strip_qa: forbidden QA pattern destructured location still present in ${label}`);
   }
-  if (hasDestructuredLocation(flat)) throw new Error(`strip_qa: forbidden QA pattern destructured location still present in ${label}`);
   const rel = String(label).replace(/\\/g, '/');
   if (!QUERY_ALLOWLIST.has(rel) && /URLSearchParams|\bsearchParams\b/.test(src)) {
     throw new Error(`strip_qa: URLSearchParams query access outside gate files in ${label}`); /* §78 new URL(location.href).searchParams spelling too */
@@ -323,23 +416,13 @@ function assertNoQa(label, src) {
      Gate checks now run on comment-stripped code, each gate key and
      gate constant must be assigned exactly once, and any gate value
      other than the stripped wiring is rejected. */
-  const code = (() => {
-    let out = '', i = 0;
-    while (i < src.length) {
-      const c = src[i], n = src[i + 1];
-      if (c === '/' && n === '/') { const nl = src.indexOf('\n', i); i = nl < 0 ? src.length : nl; continue; }
-      if (c === '/' && n === '*') { const close = src.indexOf('*/', i + 2); i = close < 0 ? src.length : close + 2; out += ' '; continue; }
-      if (c === "'" || c === '"' || c === '`') {
-        out += c; i++;
-        while (i < src.length && src[i] !== c) { if (src[i] === '\\') { out += src.slice(i, i + 2); i += 2; continue; } out += src[i]; i++; }
-        if (i < src.length) { out += src[i]; i++; }
-        continue;
-      }
-      out += c; i++;
-    }
-    return out;
-  })();
-  const codeHas = (exact) => code.includes(exact);
+  const rawCode = stripJsComments(String(src));
+  // §95 exact/count/shape checks run on literal-blanked code: a string
+  // or regex containing the stripped gate text must not satisfy them
+  // while computed keys (['online']: true) enable the gates. The one
+  // allowlist exact containing string literals is checked on rawCode.
+  const code = blankLiteralContents(rawCode);
+  const codeHas = (exact) => (exact.includes("'") ? rawCode : code).includes(exact);
   const count = (re) => (code.match(re) || []).length;
   if (QUERY_ALLOWLIST.has(rel)) { /* §89 only exact stripped constructions may touch the live query */
     if (/\.searchParams(?![\s]*\.\s*(?:delete|set|has)\s*\()/.test(code)) throw new Error(`strip_qa: raw searchParams access in ${label}`);
@@ -401,4 +484,4 @@ function assertFileParses(file, source) {
   require('child_process').execFileSync(process.execPath, ['--check', file], { stdio: 'pipe' });
 }
 
-module.exports = { stripGameJs, stripFeaturesJs, stripBundleFile, assertNoQa, assertFileParses, FORBIDDEN, EXTRA_FORBIDDEN, normalizeGateScan, hasDestructuredLocation };
+module.exports = { stripGameJs, stripFeaturesJs, stripBundleFile, assertNoQa, assertFileParses, FORBIDDEN, EXTRA_FORBIDDEN, normalizeGateScan, hasDestructuredLocation, stripJsComments, blankLiteralContents };

@@ -200,6 +200,90 @@ function stripCssCommentsBounded(src) {
 }
 
 
+// §95 string/regex-aware comment strip + literal blanking. A comment
+// between object and member (location/*x*/.search) defeated every
+// member-access pattern, and a string/regex literal containing the
+// exact stripped gate text satisfied the exact-shape checks while
+// computed keys enabled the gates. Scans therefore also run on a
+// comment-stripped copy, and exact/count/shape checks run on code
+// with literal contents blanked (template ${…} code kept).
+function stripJsComments(src) {
+  const s = String(src); let out = '', i = 0, prev = '';
+  const regexAllowed = () => !prev || '(,=:[!&|?{};+-*%<>^~'.includes(prev) ||
+    /(?:^|\W)(?:return|typeof|case|in|of|new|delete|void|instanceof|yield|await)$/.test(prev);
+  while (i < s.length) {
+    const c = s[i], n = s[i + 1];
+    if (c === '/' && n === '/') { const nl = s.indexOf('\n', i); i = nl < 0 ? s.length : nl; out += ' '; continue; }
+    if (c === '/' && n === '*') { const close = s.indexOf('*/', i + 2); i = close < 0 ? s.length : close + 2; out += ' '; continue; }
+    if (c === "'" || c === '"' || c === '`') {
+      out += c; i++;
+      while (i < s.length && s[i] !== c) { if (s[i] === '\\') { out += s.slice(i, i + 2); i += 2; continue; } out += s[i]; i++; }
+      if (i < s.length) { out += s[i]; i++; }
+      prev = c; continue;
+    }
+    if (c === '/' && regexAllowed()) { // regex literal: copy whole, // inside is not a comment
+      let j = i + 1, inClass = false;
+      while (j < s.length && s[j] !== '\n') {
+        if (s[j] === '\\') { j += 2; continue; }
+        if (s[j] === '[') inClass = true;
+        else if (s[j] === ']') inClass = false;
+        else if (s[j] === '/' && !inClass) break;
+        j++;
+      }
+      if (j < s.length && s[j] === '/') { out += s.slice(i, j + 1); i = j + 1; prev = '/'; continue; }
+    }
+    out += c;
+    if (!/\s/.test(c)) prev = /[\w$]/.test(c) ? (prev + c).slice(-12) : c;
+    i++;
+  }
+  return out;
+}
+function blankLiteralContents(code) {
+  const s = String(code); let out = '', i = 0, prev = '';
+  const regexAllowed = () => !prev || '(,=:[!&|?{};+-*%<>^~'.includes(prev) ||
+    /(?:^|\W)(?:return|typeof|case|in|of|new|delete|void|instanceof|yield|await)$/.test(prev);
+  while (i < s.length) {
+    const c = s[i];
+    if (c === "'" || c === '"') {
+      out += c; i++;
+      while (i < s.length && s[i] !== c && s[i] !== '\n') { if (s[i] === '\\') i++; out += ' '; i++; }
+      if (i < s.length && s[i] === c) { out += c; i++; }
+      prev = c; continue;
+    }
+    if (c === '`') { // blank template text, keep ${…} expression code
+      out += c; i++;
+      while (i < s.length && s[i] !== '`') {
+        if (s[i] === '\\') { out += '  '; i += 2; continue; }
+        if (s[i] === '$' && s[i + 1] === '{') {
+          let depth = 0, j = i + 1;
+          while (j < s.length) { if (s[j] === '{') depth++; else if (s[j] === '}' && --depth === 0) break; j++; }
+          out += '${' + blankLiteralContents(s.slice(i + 2, j)) + '}';
+          i = j + 1; continue;
+        }
+        out += s[i] === '\n' ? '\n' : ' '; i++;
+      }
+      if (i < s.length) { out += '`'; i++; }
+      prev = '`'; continue;
+    }
+    if (c === '/' && regexAllowed()) {
+      let j = i + 1, inClass = false;
+      while (j < s.length && s[j] !== '\n') {
+        if (s[j] === '\\') { j += 2; continue; }
+        if (s[j] === '[') inClass = true;
+        else if (s[j] === ']') inClass = false;
+        else if (s[j] === '/' && !inClass) break;
+        j++;
+      }
+      if (j < s.length && s[j] === '/' && j > i + 1) { out += '/' + ' '.repeat(j - i - 1) + '/'; i = j + 1; prev = '/'; continue; }
+    }
+    out += c;
+    if (!/\s/.test(c)) prev = /[\w$]/.test(c) ? (prev + c).slice(-12) : c;
+    i++;
+  }
+  return out;
+}
+
+
 // §87 linear destructured-location scan (regex was quadratic on
 // crafted '{search search…' bundle JS at startup verification).
 function hasDestructuredLocation(src) {
@@ -381,7 +465,7 @@ function createElahServer(options = {}) {
         if (/\.(?:js|html?|svg|css|webmanifest)$/i.test(rel)) { /* §81 CSS/manifest parity */
           const js = data.toString('utf8');
           const isJs = /\.js$/i.test(rel), isHtml = /\.html?$/i.test(rel);
-          const forbiddenJs = (src) => { const flat = String(src).replace(/\s+/g, ' '); const norm = flat.replace(/\\u\{([0-9a-fA-F]+)\}/g, (_, h) => { const n = parseInt(h, 16); return n <= 0x10FFFF ? String.fromCodePoint(n) : '\uFFFD'; }).replace(/\\u([0-9a-fA-F]{4})/g, (_, h) => String.fromCharCode(parseInt(h, 16))).replace(/\\x([0-9a-fA-F]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16))).replace(/\[\s*['"`]([A-Za-z_$][A-Za-z0-9_$]*)['"`]\s*\]/g, '.$1').replace(/\?\./g, '.').replace(/\(\s*((?:window|document|self|top|parent|globalThis)\s*\.\s*location|location)\s*\)/g, '$1').replace(/\[\s*`([A-Za-z_$][A-Za-z0-9_$]*)?\$\{\s*['"`]([A-Za-z0-9_$]*)['"`]\s*\}([A-Za-z0-9_$]*)`\s*\]/g, (_, a, b, c) => '.' + (a || '') + b + (c || '')).replace(/new URL\(\s*(?:'\.'\s*,\s*)?location\.href\s*\)(?!\s*\.\s*(?:search|searchParams)\b)/g, 'new URL()').replace(/\blocation\.href\s*=(?!=)/g, 'location.assign=').replace('new URLSearchParams(location.search)', 'new URLSearchParams()').split('location.pathname + location.search').join('location.pathname'); const extra = /\blocation\s*\.\s*search\b|\b(?:self|top|parent|window|document|globalThis)\s*\.\s*location\s*\.\s*href\s*\.\s*(?:includes|indexOf|match|search|split)\b|\blocation\s*\.\s*href\s*\.\s*split\b|new\s+URL\s*\([^)]{0,256}\blocation\b[^)]{0,256}\)\s*\.\s*(?:search|searchParams)\b|\{[^}]{0,256}\bsearchParams\b[^}]{0,256}\}\s*=\s*new\s+URL\b|\.(?:get|has)\s*\.\s*(?:call|apply)\s*\(|getEntries(?:ByType)?\s*\([^)]{0,128}\)\s*(?:\[[^\]]{0,32}\]\s*)?\.\s*name\b|\blocation\s*\.\s*search\b|\blocation\s*\.\s*href\b|\blocation\s*\[\s*`[^`]*\$\{|(?:^|[=(:,;]|\breturn\s+|\bcase\s+)\s*(?:window\s*\.\s*|document\s*\.\s*|self\s*\.\s*|top\s*\.\s*|parent\s*\.\s*|globalThis\s*\.\s*)?location\s*(?=[;,)\]}]|\|\||&&|\?)|(?:^|[=(:,;]|\breturn\s+|\bcase\s+)\s*document\s*(?=[;,)\]}]|\|\||&&|\?)|(?:&&|\|\||\?\?|\?|\[)\s*(?:window\s*\.\s*|document\s*\.\s*|self\s*\.\s*|top\s*\.\s*|parent\s*\.\s*|globalThis\s*\.\s*)?location\s*(?=[;,)\]}?:]|&&|\|\|)|(?:&&|\|\||\?\?|\?|\[)\s*document\s*(?=[;,)\]}?:]|&&|\|\|)|\b\w+\s*\[\s*\d+\s*\]\s*\.\s*name\b|\bimport\s*\.\s*meta\b|\.(?:includes|indexOf|match|search)\s*\(\s*['"`]#?(?:bot|online|realism|dev|qaSpeed|qaRender|botMenu)\b|\.hash\s*===?\s*['"`]#(?:bot|online|realism|dev|qaSpeed|qaRender|botMenu)\b/; return hasDestructuredLocation(flat) || hasDestructuredLocation(norm) || /\\u00(?:62|6c|6f|72|64)/i.test(src) || /window(?:\.__elah|\[['"]__elah['"]\])|\.(?:get|has)\s*(?:\?\.)?\s*\(\s*['"`](?:bot|online|realism|dev|l|hd|shotx|qaSpeed|qaRender|botMenu)['"`]\s*\)|['"](?:qaSpeed|qaRender|botMenu)['"]|(?:location|document\.location|window\.location)\.search\s*(?:\.|\[)|\blocation\s*(?:\.href\s*\.\s*(?:includes|indexOf|match|search)|\[\s*['"](?:search|href)['"]\s*\])|\bdocument\.URL\b|\.(?:get|has)\s*\[|\[\s*['"](?:get|has)['"]\s*\]\s*\(|['"](?:bo|onli|real|de|qaSpe|qaRen|botMe)['"]\s*\+|(?:globalThis|self|window)\s*(?:\.__elah|\[\s*['"]__elah['"]\s*\])|\.search\s*(?:\.|\[|\?\.)|\b(?:params|Q)\s*\.\s*toString\s*\(\s*\)\s*\.\s*(?:includes|indexOf|match|search)\b|['"`](?:bot|online|realism|dev|qaSpeed|qaRender|botMenu)=|\[\s*['"`](?:__el|__ela)['"`]\s*\+|=\s*(?:window\.|document\.)?location\.search\b|\.(?:get|has)\s*\.\s*bind\s*\(|\b(?:window|document|globalThis|self)\s*\[\s*['"\x60][^'"\x60]*['"\x60]\s*\+|\[\s*['"\x60](?:loc|loca|locat|sea|sear|searc|href)['"\x60]\s*\+|['"\x60](?:onl|rea|qaS|qaR|botM)['"\x60]\s*\+|\[\s*`(?:get|has|__elah)`\s*\]|\.(?:get|has)\s*(?:\?\.)?\s*\(\s*`[^`]*\$\{|['"`](?:b|o|on|onlin|r|re|reali|realis|d|q|qa|qaSp|qaSpe|qaSpee|qaRe|qaRen|qaRend|qaRende|botMe|botMen)['"`]\s*\+|\blocation\.search\s*=(?!=)|\b(?:baseURI|documentURI)\b|getEntriesByType\s*\(\s*['\x60]navigation['\x60]\s*\)[^\n;]{0,256}\.\s*name\b|getEntriesByType\s*\(\s*['\x60]navigation['\x60]\s*\)\s*\[\s*\d+\s*\]\s*\.\s*name\b|\bString\s*\(\s*(?:window\.|document\.)?location\s*\)|\blocation\s*\.\s*toString\s*\(|\$\{\s*(?:window\.|document\.)?location\s*\}|['"\x60]\s*\+\s*(?:window\.|document\.)?location(?![\w$.])|\b(?:window\.|document\.)?location\s*\+\s*['"\x60]|Reflect\s*\.\s*get\s*\([^)]{0,256}\blocation\b|getOwnPropertyDescriptor\s*\([^)]{0,256}\blocation\b|(?<!URLSearchParams\s*)\(\s*(?:window\.|document\.)?location\.search\s*\)|\.searchParams\s*\.\s*(?:toString|entries|keys|values|forEach)\b|\b\w+\s*\.\s*toString\s*\(\s*\)\s*\.\s*(?:includes|indexOf|match|search)\s*\(\s*['\"`](?:bot|online|realism|dev|qaSpeed|qaRender|botMenu)\b/.test(flat) || /window(?:\.__elah|\[['"]__elah['"]\])|\.(?:get|has)\s*(?:\?\.)?\s*\(\s*['"`](?:bot|online|realism|dev|l|hd|shotx|qaSpeed|qaRender|botMenu)['"`]\s*\)|['"](?:qaSpeed|qaRender|botMenu)['"]|(?:location|document\.location|window\.location)\.search\s*(?:\.|\[)|\blocation\s*(?:\.href\s*\.\s*(?:includes|indexOf|match|search)|\[\s*['"](?:search|href)['"]\s*\])|\bdocument\.URL\b|\.(?:get|has)\s*\[|\[\s*['"](?:get|has)['"]\s*\]\s*\(|['"](?:bo|onli|real|de|qaSpe|qaRen|botMe)['"]\s*\+|(?:globalThis|self|window)\s*(?:\.__elah|\[\s*['"]__elah['"]\s*\])|\.search\s*(?:\.|\[|\?\.)|\b(?:params|Q)\s*\.\s*toString\s*\(\s*\)\s*\.\s*(?:includes|indexOf|match|search)\b|['"`](?:bot|online|realism|dev|qaSpeed|qaRender|botMenu)=|\[\s*['"`](?:__el|__ela)['"`]\s*\+|=\s*(?:window\.|document\.)?location\.search\b|\.(?:get|has)\s*\.\s*bind\s*\(|\b(?:window|document|globalThis|self)\s*\[\s*['"\x60][^'"\x60]*['"\x60]\s*\+|\[\s*['"\x60](?:loc|loca|locat|sea|sear|searc|href)['"\x60]\s*\+|['"\x60](?:onl|rea|qaS|qaR|botM)['"\x60]\s*\+|\[\s*`(?:get|has|__elah)`\s*\]|\.(?:get|has)\s*(?:\?\.)?\s*\(\s*`[^`]*\$\{|['"`](?:b|o|on|onlin|r|re|reali|realis|d|q|qa|qaSp|qaSpe|qaSpee|qaRe|qaRen|qaRend|qaRende|botMe|botMen)['"`]\s*\+|\blocation\.search\s*=(?!=)|\b(?:baseURI|documentURI)\b|getEntriesByType\s*\(\s*['\x60]navigation['\x60]\s*\)[^\n;]{0,256}\.\s*name\b|getEntriesByType\s*\(\s*['\x60]navigation['\x60]\s*\)\s*\[\s*\d+\s*\]\s*\.\s*name\b|\bString\s*\(\s*(?:window\.|document\.)?location\s*\)|\blocation\s*\.\s*toString\s*\(|\$\{\s*(?:window\.|document\.)?location\s*\}|['"\x60]\s*\+\s*(?:window\.|document\.)?location(?![\w$.])|\b(?:window\.|document\.)?location\s*\+\s*['"\x60]|Reflect\s*\.\s*get\s*\([^)]{0,256}\blocation\b|getOwnPropertyDescriptor\s*\([^)]{0,256}\blocation\b|(?<!URLSearchParams\s*)\(\s*(?:window\.|document\.)?location\.search\s*\)|\.searchParams\s*\.\s*(?:toString|entries|keys|values|forEach)\b|\b\w+\s*\.\s*toString\s*\(\s*\)\s*\.\s*(?:includes|indexOf|match|search)\s*\(\s*['\"`](?:bot|online|realism|dev|qaSpeed|qaRender|botMenu)\b/.test(norm) || extra.test(norm); }; /* §90/§91/§92 normalised raw-query gate parity */ /* §73/§78/§84 parity with strip_qa FORBIDDEN, type-scoped like the builder: CSS .search selectors / comment URLs and bare params.toString() are not JS gate probes */
+          const forbiddenJs = (src, _stripped) => { if (!_stripped) { const stripped = stripJsComments(String(src)); if (stripped !== String(src) && forbiddenJs(stripped, true)) return true; } /* §95 comment between object and member parity */ const flat = String(src).replace(/\s+/g, ' '); const norm = flat.replace(/\\u\{([0-9a-fA-F]+)\}/g, (_, h) => { const n = parseInt(h, 16); return n <= 0x10FFFF ? String.fromCodePoint(n) : '\uFFFD'; }).replace(/\\u([0-9a-fA-F]{4})/g, (_, h) => String.fromCharCode(parseInt(h, 16))).replace(/\\x([0-9a-fA-F]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16))).replace(/\[\s*['"`]([A-Za-z_$][A-Za-z0-9_$]*)['"`]\s*\]/g, '.$1').replace(/\?\./g, '.').replace(/\(\s*((?:window|document|self|top|parent|globalThis)\s*\.\s*location|location)\s*\)/g, '$1').replace(/\[\s*`([A-Za-z_$][A-Za-z0-9_$]*)?\$\{\s*['"`]([A-Za-z0-9_$]*)['"`]\s*\}([A-Za-z0-9_$]*)`\s*\]/g, (_, a, b, c) => '.' + (a || '') + b + (c || '')).replace(/new URL\(\s*(?:'\.'\s*,\s*)?location\.href\s*\)(?!\s*\.\s*(?:search|searchParams)\b)/g, 'new URL()').replace(/\blocation\.href\s*=(?!=)/g, 'location.assign=').replace('new URLSearchParams(location.search)', 'new URLSearchParams()').split('location.pathname + location.search').join('location.pathname'); const extra = /\blocation\s*\.\s*search\b|\b(?:self|top|parent|window|document|globalThis)\s*\.\s*location\s*\.\s*href\s*\.\s*(?:includes|indexOf|match|search|split)\b|\blocation\s*\.\s*href\s*\.\s*split\b|new\s+URL\s*\([^)]{0,256}\blocation\b[^)]{0,256}\)\s*\.\s*(?:search|searchParams)\b|\{[^}]{0,256}\bsearchParams\b[^}]{0,256}\}\s*=\s*new\s+URL\b|\.(?:get|has)\s*\.\s*(?:call|apply)\s*\(|getEntries(?:ByType)?\s*\([^)]{0,128}\)\s*(?:\[[^\]]{0,32}\]\s*)?\.\s*name\b|\blocation\s*\.\s*search\b|\blocation\s*\.\s*href\b|\blocation\s*\[\s*`[^`]*\$\{|(?:^|[=(:,;]|\breturn\s+|\bcase\s+)\s*(?:window\s*\.\s*|document\s*\.\s*|self\s*\.\s*|top\s*\.\s*|parent\s*\.\s*|globalThis\s*\.\s*)?location\s*(?=[;,)\]}]|\|\||&&|\?)|(?:^|[=(:,;]|\breturn\s+|\bcase\s+)\s*document\s*(?=[;,)\]}]|\|\||&&|\?)|(?:&&|\|\||\?\?|\?|\[)\s*(?:window\s*\.\s*|document\s*\.\s*|self\s*\.\s*|top\s*\.\s*|parent\s*\.\s*|globalThis\s*\.\s*)?location\s*(?=[;,)\]}?:]|&&|\|\|)|(?:&&|\|\||\?\?|\?|\[)\s*document\s*(?=[;,)\]}?:]|&&|\|\|)|\b\w+\s*\[\s*\d+\s*\]\s*\.\s*name\b|\bimport\s*\.\s*meta\b|\.(?:includes|indexOf|match|search)\s*\(\s*['"`]#?(?:bot|online|realism|dev|qaSpeed|qaRender|botMenu)\b|\.hash\s*===?\s*['"`]#(?:bot|online|realism|dev|qaSpeed|qaRender|botMenu)\b/; return hasDestructuredLocation(flat) || hasDestructuredLocation(norm) || /\\u00(?:62|6c|6f|72|64)/i.test(src) || /window(?:\.__elah|\[['"]__elah['"]\])|\.(?:get|has)\s*(?:\?\.)?\s*\(\s*['"`](?:bot|online|realism|dev|l|hd|shotx|qaSpeed|qaRender|botMenu)['"`]\s*\)|['"](?:qaSpeed|qaRender|botMenu)['"]|(?:location|document\s*\.\s*location|window\s*\.\s*location)\s*\.\s*search\s*(?:\.|\[)|\blocation\s*(?:\.href\s*\.\s*(?:includes|indexOf|match|search)|\[\s*['"](?:search|href)['"]\s*\])|\bdocument\s*\.\s*URL\b|\.(?:get|has)\s*\[|\[\s*['"](?:get|has)['"]\s*\]\s*\(|['"](?:bo|onli|real|de|qaSpe|qaRen|botMe)['"]\s*\+|(?:globalThis|self|window)\s*(?:\.__elah|\[\s*['"]__elah['"]\s*\])|\.search\s*(?:\.|\[|\?\.)|\b(?:params|Q)\s*\.\s*toString\s*\(\s*\)\s*\.\s*(?:includes|indexOf|match|search)\b|['"`](?:bot|online|realism|dev|qaSpeed|qaRender|botMenu)=|\[\s*['"`](?:__el|__ela)['"`]\s*\+|=\s*(?:window\s*\.\s*|document\s*\.\s*)?location\s*\.\s*search\b|\.(?:get|has)\s*\.\s*bind\s*\(|\b(?:window|document|globalThis|self)\s*\[\s*['"\x60][^'"\x60]*['"\x60]\s*\+|\[\s*['"\x60](?:loc|loca|locat|sea|sear|searc|href)['"\x60]\s*\+|['"\x60](?:onl|rea|qaS|qaR|botM)['"\x60]\s*\+|\[\s*`(?:get|has|__elah)`\s*\]|\.(?:get|has)\s*(?:\?\.)?\s*\(\s*`[^`]*\$\{|['"`](?:b|o|on|onlin|r|re|reali|realis|d|q|qa|qaSp|qaSpe|qaSpee|qaRe|qaRen|qaRend|qaRende|botMe|botMen)['"`]\s*\+|\blocation\s*\.\s*search\s*=(?!=)|\b(?:baseURI|documentURI)\b|getEntriesByType\s*\(\s*['\x60]navigation['\x60]\s*\)[^\n;]{0,256}\.\s*name\b|getEntriesByType\s*\(\s*['\x60]navigation['\x60]\s*\)\s*\[\s*\d+\s*\]\s*\.\s*name\b|\bString\s*\(\s*(?:window\.|document\.)?location\s*\)|\blocation\s*\.\s*toString\s*\(|\$\{\s*(?:window\.|document\.)?location\s*\}|['"\x60]\s*\+\s*(?:window\.|document\.)?location(?![\w$.])|\b(?:window\.|document\.)?location\s*\+\s*['"\x60]|Reflect\s*\.\s*get\s*\([^)]{0,256}\blocation\b|getOwnPropertyDescriptor\s*\([^)]{0,256}\blocation\b|(?<!URLSearchParams\s*)\(\s*(?:window\s*\.\s*|document\s*\.\s*)?location\s*\.\s*search\s*\)|\.searchParams\s*\.\s*(?:toString|entries|keys|values|forEach)\b|\b\w+\s*\.\s*toString\s*\(\s*\)\s*\.\s*(?:includes|indexOf|match|search)\s*\(\s*['\"`](?:bot|online|realism|dev|qaSpeed|qaRender|botMenu)\b/.test(flat) || /window(?:\.__elah|\[['"]__elah['"]\])|\.(?:get|has)\s*(?:\?\.)?\s*\(\s*['"`](?:bot|online|realism|dev|l|hd|shotx|qaSpeed|qaRender|botMenu)['"`]\s*\)|['"](?:qaSpeed|qaRender|botMenu)['"]|(?:location|document\s*\.\s*location|window\s*\.\s*location)\s*\.\s*search\s*(?:\.|\[)|\blocation\s*(?:\.href\s*\.\s*(?:includes|indexOf|match|search)|\[\s*['"](?:search|href)['"]\s*\])|\bdocument\s*\.\s*URL\b|\.(?:get|has)\s*\[|\[\s*['"](?:get|has)['"]\s*\]\s*\(|['"](?:bo|onli|real|de|qaSpe|qaRen|botMe)['"]\s*\+|(?:globalThis|self|window)\s*(?:\.__elah|\[\s*['"]__elah['"]\s*\])|\.search\s*(?:\.|\[|\?\.)|\b(?:params|Q)\s*\.\s*toString\s*\(\s*\)\s*\.\s*(?:includes|indexOf|match|search)\b|['"`](?:bot|online|realism|dev|qaSpeed|qaRender|botMenu)=|\[\s*['"`](?:__el|__ela)['"`]\s*\+|=\s*(?:window\s*\.\s*|document\s*\.\s*)?location\s*\.\s*search\b|\.(?:get|has)\s*\.\s*bind\s*\(|\b(?:window|document|globalThis|self)\s*\[\s*['"\x60][^'"\x60]*['"\x60]\s*\+|\[\s*['"\x60](?:loc|loca|locat|sea|sear|searc|href)['"\x60]\s*\+|['"\x60](?:onl|rea|qaS|qaR|botM)['"\x60]\s*\+|\[\s*`(?:get|has|__elah)`\s*\]|\.(?:get|has)\s*(?:\?\.)?\s*\(\s*`[^`]*\$\{|['"`](?:b|o|on|onlin|r|re|reali|realis|d|q|qa|qaSp|qaSpe|qaSpee|qaRe|qaRen|qaRend|qaRende|botMe|botMen)['"`]\s*\+|\blocation\s*\.\s*search\s*=(?!=)|\b(?:baseURI|documentURI)\b|getEntriesByType\s*\(\s*['\x60]navigation['\x60]\s*\)[^\n;]{0,256}\.\s*name\b|getEntriesByType\s*\(\s*['\x60]navigation['\x60]\s*\)\s*\[\s*\d+\s*\]\s*\.\s*name\b|\bString\s*\(\s*(?:window\.|document\.)?location\s*\)|\blocation\s*\.\s*toString\s*\(|\$\{\s*(?:window\.|document\.)?location\s*\}|['"\x60]\s*\+\s*(?:window\.|document\.)?location(?![\w$.])|\b(?:window\.|document\.)?location\s*\+\s*['"\x60]|Reflect\s*\.\s*get\s*\([^)]{0,256}\blocation\b|getOwnPropertyDescriptor\s*\([^)]{0,256}\blocation\b|(?<!URLSearchParams\s*)\(\s*(?:window\s*\.\s*|document\s*\.\s*)?location\s*\.\s*search\s*\)|\.searchParams\s*\.\s*(?:toString|entries|keys|values|forEach)\b|\b\w+\s*\.\s*toString\s*\(\s*\)\s*\.\s*(?:includes|indexOf|match|search)\s*\(\s*['\"`](?:bot|online|realism|dev|qaSpeed|qaRender|botMenu)\b/.test(norm) || extra.test(norm); }; /* §90/§91/§92 normalised raw-query gate parity */ /* §73/§78/§84 parity with strip_qa FORBIDDEN, type-scoped like the builder: CSS .search selectors / comment URLs and bare params.toString() are not JS gate probes */
           if (isJs && forbiddenJs(js)) return null;
           if ((isHtml || /\.svg$/i.test(rel) || /\.webmanifest$/i.test(rel)) && /online=1|__elah|qaSpeed|botMenu/.test(js)) return null;
           const htmlDecoded = js.replace(/&#x([0-9a-f]+);?/gi, (_, h) => String.fromCodePoint(Math.min(0x10FFFF, parseInt(h, 16)))).replace(/&#(\d+);?/g, (_, d) => String.fromCodePoint(Math.min(0x10FFFF, Number(d)))).replace(/&(colon|sol|Tab|NewLine);/gi, (_, n) => ({ colon: ':', sol: '/', tab: '\t', newline: '\n' })[n.toLowerCase()]).replace(/[\t\r\n]/g, ' '); const htmlNorm = htmlDecoded.replace(/ /g,'') + '\n' + htmlDecoded; /* §81 dual norm: deleted-ws joins <svg onload>, spaced keeps handler boundary */
@@ -400,7 +484,7 @@ function createElahServer(options = {}) {
               t.body = nextClose < 0 ? '' : htmlDecoded.slice(t.end + 1, nextClose);
               coveredUntil = nextClose < 0 ? htmlDecoded.length : nextClose + 9;
             }
-            if (outerScripts.some(t => external(attrUrl(t.attrs, 'src')))) return null; // §73 external script
+            if (outerScripts.some(t => { const u = attrUrl(t.attrs, 'src'); return external(u) || (u && (!/^(?:\.\/)?(?:(?:js|vendor)\/[\w./-]+\.js|sw\.js)$/.test(u.replace(/\\/g, '/')) || u.split('/').includes('..'))); })) return null; // §73 external script; §95 non-JS script src allowlist parity
             for (const t of outerScripts) if (t.body.trim() && (forbiddenJs(t.body) || /URLSearchParams|\bsearchParams\b/.test(t.body))) return null; // §87 inline-body parity with builder
           }
           if (/\.(?:html?|svg)$/i.test(rel) && ((/\.svg$/i.test(rel) && /<script\b/i.test(htmlNorm)) || /[\s/]on[a-z]+\s*=/i.test(htmlNorm) || /(?:href|src|action)\s*=\s*['"]?\s*javascript:/i.test(htmlNorm) || (() => { const metas = scanTagAttrsBounded(htmlDecoded, 'meta'); return !metas || metas.some(t => /http-equiv\s*=\s*['\"]?refresh/i.test(t.attrs.replace(/ /g, ''))); })() || /<(?:iframe|form|object|embed)\b/i.test(htmlNorm) || (/\.svg$/i.test(rel) && /(?:href|xlink:href)\s*=\s*['"]?\s*(?:[a-z][a-z0-9+.-]*:)?\/\//i.test(htmlNorm)))) return null; // §80 inline handlers/javascript:/refresh/frame/form + scripted SVG refused (CSP meta is not the only gate)
@@ -411,18 +495,15 @@ function createElahServer(options = {}) {
           /* §78 parity with strip_qa: gate checks run on comment-stripped
              code; duplicate gate properties/constants and non-stripped
              gate values are refused (block comments satisfied §77). */
-          const code = (() => { let out = '', i = 0; while (i < js.length) { const c = js[i], n = js[i + 1];
-            if (c === '/' && n === '/') { const nl = js.indexOf('\n', i); i = nl < 0 ? js.length : nl; continue; }
-            if (c === '/' && n === '*') { const close = js.indexOf('*/', i + 2); i = close < 0 ? js.length : close + 2; out += ' '; continue; }
-            if (c === "'" || c === '"' || c === '`') { out += c; i++; while (i < js.length && js[i] !== c) { if (js[i] === '\\') { out += js.slice(i, i + 2); i += 2; continue; } out += js[i]; i++; } if (i < js.length) { out += js[i]; i++; } continue; }
-            out += c; i++; } return out; })();
-          const codeHas = (exact) => code.includes(exact);
+          const rawCode = stripJsComments(js);
+          const code = blankLiteralContents(rawCode); /* §95 fake literal gate text must not satisfy exact checks */
+          const codeHas = (exact) => (exact.includes("'") ? rawCode : code).includes(exact);
           const count = (re) => (code.match(re) || []).length;
           if (rel === 'js/game.js' && (!["for (const k of ['q','challenge','nomusic','intro'])", 'const BOT = false;', 'const QA_SPEED = 1;', 'const BOT_MENU = false;', 'const QA_RENDER = 1;', 'const HD = 0;', 'const LQ = null,', 'const SHOT_X = 1;'].every(codeHas) || ['BOT', 'BOT_MENU', 'QA_SPEED', 'QA_RENDER', 'HD', 'SHOT_X'].some(name => count(new RegExp('\\b' + name + '\\s*=(?!=)', 'g')) !== 1))) return null;
           if (rel === 'js/features.js' && (!['const params = new URLSearchParams();', 'const devOnline = false;', 'online: devOnline,', 'multiplayer: devOnline,', 'leaderboard: devOnline,', 'proceduralArena: false,', 'realismPreview: false,'].every(codeHas) || ['online', 'multiplayer', 'leaderboard', 'proceduralArena', 'realismPreview'].some(key => count(new RegExp('\\b' + key + '\\s*:', 'g')) !== 1) || count(/\bdevOnline\s*=(?!=)/g) !== 1 || count(/\bparams\s*=(?!=)/g) !== 1 || /\b(?:online|multiplayer|leaderboard)\s*:(?!\s*devOnline\b)/.test(code) || /\b(?:proceduralArena|realismPreview)\s*:(?!\s*false\b)/.test(code) || !/export\s+const\s+FEATURES\s*=\s*Object\.freeze\(\{\s*online:\s*devOnline,\s*multiplayer:\s*devOnline,\s*leaderboard:\s*devOnline,\s*proceduralArena:\s*false,\s*realismPreview:\s*false,?\s*\}\);/.test(code))) return null; // §75/§78/§79 exact frozen gate shape parity (computed/spread duplicates refused)
         }
         if (/\.js$/i.test(rel) && (rel === 'js/game.js' || rel === 'js/features.js')) { /* §89 only exact stripped live-query constructions */
-          const codeOnly = data.toString('utf8').replace(/\/\/[^\n]*/g, '');
+          const codeOnly = blankLiteralContents(stripJsComments(data.toString('utf8'))); /* §95 fake literal live-query text does not count */
           if (/\.searchParams(?![\s]*\.\s*(?:delete|set|has)\s*\()/.test(codeOnly)) return null;
           const liveParams = (codeOnly.match(/new\s+URLSearchParams\s*\(\s*(?:window\.|document\.)?location\.search\s*\)/g) || []).length;
           if (liveParams !== (rel === 'js/game.js' ? 1 : 0)) return null;

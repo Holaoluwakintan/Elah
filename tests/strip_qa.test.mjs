@@ -354,3 +354,26 @@ test('§94 expression-position alias and precache alias/spread refused', () => {
     base.replace('Object.freeze', "PRECACHE.push('./js/net.js'); Object.freeze"),
   ]) assert.throws(() => precacheLists(mut), /PRECACHE/, mut);
 });
+
+test('§95 fake literal gate text, comment-split members, non-JS script src refused', () => {
+  const fakeFeatures = 'const fake = "const params = new URLSearchParams(); const devOnline = false; export const FEATURES = Object.freeze({ online: devOnline, multiplayer: devOnline, leaderboard: devOnline, proceduralArena: false, realismPreview: false, });";\n'
+    + "export const FEATURES = Object.freeze({ ['online']: true, ['multiplayer']: true, ['leaderboard']: true, ['proceduralArena']: true, ['realismPreview']: true });";
+  assert.throws(() => stripQa.assertNoQa('js/features.js', fakeFeatures), /expected stripped assignment|exact frozen|must appear exactly once/);
+  const fakeRegex = 'const fake = /const params = new URLSearchParams\\(\\); const devOnline = false;/;\n'
+    + "export const FEATURES = Object.freeze({ ['online']: true, multiplayer: true, leaderboard: true, proceduralArena: false, realismPreview: false });";
+  assert.throws(() => stripQa.assertNoQa('js/features.js', fakeRegex), /expected stripped assignment|exact frozen|must appear exactly once|non-stripped/);
+  for (const src of [
+    'const s = location/*x*/.search;',
+    'const L = window/*x*/.location; const s = L.search;',
+    'const d = document/*x*/.URL;',
+    'window/*x*/.__elah = {};',
+    'const s = location//x\n.search;',
+  ]) assert.throws(() => stripQa.assertNoQa('js/other.js', src), /forbidden/, src);
+  // A regex containing // is not a comment; shipped spellings stay allowed.
+  stripQa.assertNoQa('js/other.js', "const re = /https:\\/\\//; location.reload();");
+  const csp = 'http-equiv="Content-Security-Policy" content="default-src \'self\'; script-src \'self\' \'sha256-ysRZfogXlxawiIWfKBuUvk70uo71lbSjpW3k4AQhWl8=\'; style-src \'self\' \'unsafe-inline\'; img-src \'self\' data: blob:; media-src \'self\' blob:; font-src \'self\' data:; connect-src \'self\' blob:; worker-src \'self\'; object-src \'none\'; base-uri \'none\'; form-action \'self\'; frame-src \'none\'"';
+  for (const src of ['credits.txt', 'style.css', 'assets/icon.svg', '../js/game.js', 'js/game.js?x=1']) {
+    assert.throws(() => stripQa.assertNoQa('index.html', `<meta ${csp}><script src="${src}"></script>`), /script src outside/, src);
+  }
+  stripQa.assertNoQa('index.html', `<meta ${csp}><script src="js/pwa.js" defer></script><script type="module" src="js/game.js"></script>`);
+});

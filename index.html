@@ -121,6 +121,11 @@
       <textarea id="save-paste" rows="3" maxlength="262144" autocomplete="off" spellcheck="false" placeholder="Paste save text here"></textarea>
       <div class="beta-actions"><button id="set-import-paste" type="button">IMPORT PASTED SAVE</button></div>
     </details>
+    <details class="beta-box" id="save-export-box" hidden>
+      <summary id="save-export-summary">COPY SAVE TEXT</summary>
+      <label class="beta-label" for="save-export-text" id="save-export-label">Select all and copy this save text somewhere safe:</label>
+      <textarea id="save-export-text" rows="3" readonly autocomplete="off" spellcheck="false"></textarea>
+    </details>
     <details class="beta-box" id="save-recovery-box" hidden>
       <summary id="save-recovery-summary">RECOVER PRESERVED SAVES</summary>
       <div class="snote" id="save-recovery-note">Copies kept when a save could not be read, was from a newer version, or before an import replaced it. Restoring keeps your current progress as the backup copy, so restoring again undoes it.</div>

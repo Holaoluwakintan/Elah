@@ -2898,3 +2898,32 @@ code, not a public-online launch.
   debugging and ProGuard keep rule. Dictionary 799 keys (Yorùbá
   draft, native review pending). Ceilings measured +100 bytes,
   code only.
+- §95 audit (2026-12-25, delight chose to keep audits going):
+  transactional buy closes cross-tab upgrade double-spend (re-read,
+  reconcile unbanked delta, re-check, persist purchase delta);
+  native export manual-copy fallback; keyboard Execute prays in
+  non-combat. Builders/server: literal-blanked exact gate checks,
+  comment-stripped gate scan, script-src JS allowlist, parity.
+  Moderation order-based capacity unmute + Cherokee ꭰ fold. AQE
+  sub-1.0 render-scale step for Low, pre-importmap unsupported
+  message instead of Repair loop, safe-area insets move controls.
+  Dictionary 801 keys (Yorùbá draft, native review pending).
+  Ceilings measured +100 bytes, code only.
+- Deferred (named): per-chapter leaderboard UI, remaining English
+  toasts/summaries in Yorùbá mode as a native-reviewed batch,
+  subpath API/cookie hosting model, static compression precompute,
+  builder/server parity remainder, Adullam Defence arena size,
+  Goliath periodic throws, growth Spirit redesign, native
+  share/filesystem plugin with device verification, PWA
+  maskable/Apple icons, beta/status doc refresh, hidden-online
+  capacity performance, Android supply-chain remainder, remaining
+  Android audit false passes (icon/splash density sampling, CI
+  lint/native tests), import transaction cross-tab overwrite,
+  Android keep-screen-on scope + web wake lock, menu full-rate
+  rendering/god-ray cost, native immersive bars, boot
+  parse/precache weight, whether every endless variant should
+  credit mastery.laststand. Still delight/human gates unchanged.
+  Online hidden/disabled; nothing merged, deployed, signed,
+  submitted, spent on, contacted about or enabled publicly.
+  Evidence bot/headless/synthetic only; not premium, 10/10 or
+  launch-ready.

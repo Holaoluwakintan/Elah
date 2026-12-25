@@ -7,6 +7,27 @@
 (function () {
   'use strict';
   var native = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+  // §95 pre-importmap browsers/WebViews (Chrome/WebView <89, Safari
+  // <16.4) cannot resolve the module graph; the 20s watchdog offered
+  // Repair, which deletes the offline copy and reloads into the same
+  // failure. Say so immediately, with the remedy, and stop: no
+  // watchdog, install prompt or service worker on a dead shell.
+  var importMaps = !!(window.HTMLScriptElement && HTMLScriptElement.supports && HTMLScriptElement.supports('importmap'));
+  if (!importMaps) {
+    var showUnsupported = function () {
+      var loading = document.getElementById('loading');
+      var bar = document.createElement('div');
+      bar.id = 'elah-unsupported';
+      bar.setAttribute('role', 'alert');
+      bar.style.cssText = 'position:fixed;left:12px;right:12px;bottom:12px;z-index:4100;background:#241708;color:#ffe9bd;border:1px solid #c9973f;border-radius:12px;padding:14px;font:14px system-ui,sans-serif;text-align:center';
+      bar.textContent = 'This browser is too old to run ELAH. Please update your browser' + (native ? ' or Android System WebView' : '') + ', or open ELAH in a current browser. Your save is kept on this device.';
+      document.body.appendChild(bar);
+      if (loading) loading.classList.remove('show');
+    };
+    if (document.body) showUnsupported();
+    else document.addEventListener('DOMContentLoaded', showUnsupported);
+    return;
+  }
   var standalone = window.matchMedia('(display-mode: standalone)').matches || window.matchMedia('(display-mode: fullscreen)').matches || window.navigator.standalone === true; // §65 manifest prefers fullscreen
 
   // ---- install prompt -------------------------------------------------

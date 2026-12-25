@@ -1262,3 +1262,33 @@ test('§94 five-chunk split evasion, capacity no-op, restored future records', (
   assert.throws(() => store._applyAction({ action: 'mute', targetName: 'BrandNew', minutes: 0, at: now }),
     e => e.code === 'MODERATION_CAPACITY');
 });
+
+test('§95 Cherokee lowercase confusable; capacity unmute decision is order-based', () => {
+  assert.equal(isReservedName('\uab70dmin'), true);
+  assert.equal(isReservedName('offici\uab70l'), true);
+  assert.equal(containsBlockedTerm('\uab70sshole'), true);
+  assert.equal(identityNameKey('\uab70de'), identityNameKey('Ade'));
+  const now = Date.now();
+  const store = new ModerationStore(fs.mkdtempSync(path.join(os.tmpdir(), 'elah-mod95-cap-')));
+  // Restored store: unmute precedes the mute in insertion order but
+  // carries a later `at` (clock correction). State is order-based, so
+  // Target is muted; a fresh unmute must not report success as a
+  // no-op while the mute stays (it either applies or refuses).
+  store.data.actions = [
+    ...Array.from({ length: MAX_ACTIONS - 2 }, (_, i) => ({
+      id: 'u' + i, action: 'mute', targetName: 'User' + i, targetNameKey: 'user' + i,
+      targetSessionHash: '', minutes: 0, note: '', actor: 'mod', at: now - 10000, expiresAt: null,
+    })),
+    { id: 'un', action: 'unmute', targetName: 'Target', targetNameKey: 'target', targetSessionHash: '', minutes: 0, note: '', actor: 'mod', at: now + 1000, expiresAt: null },
+    { id: 'mu', action: 'mute', targetName: 'Target', targetNameKey: 'target', targetSessionHash: '', minutes: 0, note: '', actor: 'mod', at: now - 1000, expiresAt: null },
+  ];
+  assert.equal(store.isMuted({ name: 'Target' }, now), true);
+  let applied = false;
+  try {
+    store._applyAction({ action: 'unmute', targetName: 'Target', minutes: 0, at: now });
+    applied = true;
+  } catch (e) {
+    assert.equal(e.code, 'MODERATION_CAPACITY', 'refusal must be honest, not false success');
+  }
+  if (applied) assert.equal(store.isMuted({ name: 'Target' }, now), false, 'reported unmute must lift the mute');
+});
