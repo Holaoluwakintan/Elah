@@ -6,6 +6,21 @@ every store upload and never decreases. The service-worker cache name
 embeds the version so PWA updates cannot be trapped on a stale build.
 
 ## 2.0.0 — unreleased (roadmap Phases 0–10 + growth build, 2026-12-23)
+- Audit batch §61 (2026-12-25): angel rescue pillar/actor and slow
+  motion no longer survive extraction into the next endless run;
+  Abram rally stun actually stops chasing enemies; Samson cannot
+  dodge-cancel into a forbidden sling stone; Jawbone/Chariot relics
+  skip delayed invisible spawns and Chariot picks random targets.
+  PWA update discovery watches installing-at-register workers,
+  retries registration, checks on resume, and install/update banners
+  queue by priority instead of stacking behind pause. A held or
+  drifting second gamepad cannot steal control; future settings
+  survive older tabs; beta diagnostics list hidden dialogs. Dev
+  moderation gains exact-session actions in UI and CLI, name/session
+  sanctions cancel independently, trim never drops a distinct
+  session identity for a duplicate, WebSocket strikes decay, and
+  lobby visibility can be restored after co-op-endless. Online
+  remains hidden/disabled.
 - Audit batch §60 (2026-12-25): explicit cover heights for prison bars
   (incl. sides), temple pillars, biome columns, gate towers, furnace,
   cliffs, cave mouth and low wall/ship rails, so projectiles and melee

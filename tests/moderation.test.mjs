@@ -614,3 +614,32 @@ test('§60 trimActions preserves unique active sanction over duplicates, linear 
   const many=Array.from({length:50000},(_,i)=>({id:String(i),action:'mute',targetNameKey:'k'+(i%100),expiresAt:null}));
   const t0=Date.now(); assert.equal(trimActions(many,2000,now).length,2000); assert.ok(Date.now()-t0<2000);
 });
+
+test('§61 exact-session sanctions, channel un-actions, trim identity sets', t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'elah-mod61-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const moderation = new ModerationStore(dir);
+  const store = new LeaderboardStore(dir);
+  const hash = require('node:crypto').createHash('sha256').update('offender-session').digest('hex');
+  const out = executeAdminAction({ moderation, store, action: 'mute', targetName: '', targetSessionHash: hash, at: 1000, idempotencyKey: 'exact-mute-61' });
+  assert.equal(out.status, 201);
+  assert.equal(moderation.isMuted({ name: 'Bob', sessionId: 'offender-session' }, 2000), true);
+  assert.equal(moderation.isMuted({ name: 'Bob', sessionId: 'innocent-session' }, 2000), false);
+  assert.equal(moderation.isMuted({ name: 'Robert', sessionId: 'offender-session' }, 2000), true);
+  moderation.addAction({ action: 'unmute', targetName: 'Anyone', at: 3000 });
+  assert.equal(moderation.isMuted({ name: 'Anyone', sessionId: 'offender-session' }, 4000), true, 'name-only unmute does not cancel exact mute');
+  moderation.addAction({ action: 'unmute', targetSessionHash: hash, at: 5000 });
+  assert.equal(moderation.isMuted({ name: 'Anyone', sessionId: 'offender-session' }, 6000), false);
+  const acts=[
+    {id:'m1',action:'mute',targetNameKey:'bob',targetSessionHash:'h1',expiresAt:null},
+    {id:'m2',action:'mute',targetNameKey:'bob',targetSessionHash:'h2',expiresAt:null},
+    {id:'dup1',action:'block',targetNameKey:'zed',expiresAt:null},
+    {id:'dup2',action:'block',targetNameKey:'zed',expiresAt:null},
+  ];
+  const kept=trimActions(acts,3,10000).map(a=>a.id);
+  assert.ok(kept.includes('m1')&&kept.includes('m2'),kept.join(','));
+  const ui=fs.readFileSync(new URL('../js/moderation-dev.js',import.meta.url),'utf8');
+  assert.match(ui,/Mute exact session/); assert.match(ui,/targetSessionHash:b\.dataset\.hash/);
+  const cli=fs.readFileSync(new URL('../scripts/moderation_admin.js',import.meta.url),'utf8');
+  assert.match(cli,/mute-session/);
+});

@@ -12,26 +12,44 @@
   // ---- install prompt -------------------------------------------------
   var deferredInstall = null;
   // Banners must never cover touch controls mid-battle: queue until the
-  // HUD is hidden (menu/title/win) or the game is paused.
+  // HUD is hidden (menu/title); paused is a modal and blocks banners.
   var bannerSeq = 0;
+  var desiredBanners = new Map(); // banner -> priority (update > install)
+  var bannerTimer = null;
+  function bannerPriority(banner) { return banner && banner.id === 'update-banner' ? 2 : 1; }
+  function hideBanner(banner) {
+    if (!banner) return;
+    if (banner.contains && document.activeElement && banner.contains(document.activeElement)) document.activeElement.blur();
+    banner.classList.add('hidden');
+  }
+  function renderBanners() {
+    bannerTimer = null;
+    if (!desiredBanners.size) return;
+    if (document.hidden) return; // visibilitychange resumes below
+    var hud = document.getElementById('hud');
+    var blocked = document.querySelector('.screen.show:not(#menu):not(#title), #cinema-overlay, #mp-modal:not(.hidden), #lb-modal:not(.hidden)') || window.matchMedia('(orientation: portrait) and (pointer: coarse)').matches;
+    var safe = !blocked && (!hud || hud.classList.contains('hidden'));
+    var winner = null;
+    desiredBanners.forEach(function (pri, banner) { if (!winner || pri > desiredBanners.get(winner)) winner = banner; });
+    desiredBanners.forEach(function (pri, banner) {
+      if (safe && banner === winner) banner.classList.remove('hidden'); else hideBanner(banner);
+    });
+    bannerTimer = setTimeout(renderBanners, 1000);
+  }
+  function queueRender() { if (!bannerTimer && !document.hidden) bannerTimer = setTimeout(renderBanners, 0); }
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) queueRender(); });
   function cancelBanner(banner) {
     if (!banner) return;
     banner.dataset.elahBannerToken = String(++bannerSeq);
-    banner.classList.add('hidden');
+    desiredBanners.delete(banner);
+    hideBanner(banner);
+    queueRender();
   }
   function showWhenSafe(banner) {
     if (!banner) return;
-    var token = String(++bannerSeq);
-    banner.dataset.elahBannerToken = token;
-    (function poll() {
-      if (banner.dataset.elahBannerToken !== token) return; // dismissed/installed/superseded
-      var hud = document.getElementById('hud');
-      var paused = document.getElementById('paused');
-      var blocked = document.querySelector('.screen.show:not(#paused):not(#menu):not(#title), #cinema-overlay, #mp-modal:not(.hidden), #lb-modal:not(.hidden)') || window.matchMedia('(orientation: portrait) and (pointer: coarse)').matches;
-      var safe = !blocked && (!hud || hud.classList.contains('hidden') || (paused && paused.classList.contains('show')));
-      if (safe) banner.classList.remove('hidden'); else banner.classList.add('hidden');
-      setTimeout(poll, 1000);
-    })();
+    banner.dataset.elahBannerToken = String(++bannerSeq);
+    desiredBanners.set(banner, bannerPriority(banner));
+    queueRender();
   }
   var installBanner = document.getElementById('pwa-banner');
   var installBtn = document.getElementById('pwa-install-btn');
@@ -109,33 +127,54 @@
     showWhenSafe(updateBanner);
   });
   if (updateBtn) updateBtn.addEventListener('click', function () {
-    if (!waitingWorker) { location.reload(); return; }
+    if (!waitingWorker || waitingWorker.state === 'redundant') { location.reload(); return; }
     updateInitiated = true;
     waitingWorker.postMessage({ type: 'SKIP_WAITING' });
+    setTimeout(function () { if (!reloading) { reloading = true; location.reload(); } }, 3000);
   });
   if (updateDismiss) updateDismiss.addEventListener('click', function () {
     // Dismissing keeps playing this version; the update applies on the
     // next full restart (all tabs closed), never mid-battle.
     dismissedWorker = waitingWorker; cancelBanner(updateBanner);
   });
+  var registration = null;
+  var registerAttempts = 0;
+  var lastUpdateCheck = 0;
+  function watchInstalling(worker) {
+    if (!worker) return;
+    worker.addEventListener('statechange', function () {
+      if (worker.state === 'installed' && navigator.serviceWorker.controller) offerUpdate(worker);
+    });
+    if (worker.state === 'installed' && navigator.serviceWorker.controller) offerUpdate(worker);
+  }
+  function checkForUpdate() {
+    if (!registration) return;
+    var t = Date.now();
+    if (t - lastUpdateCheck < 60000) return;
+    lastUpdateCheck = t;
+    registration.update().catch(function () {});
+  }
   function register() {
     navigator.serviceWorker.register('./sw.js').then(function (reg) {
+      registration = reg;
+      registerAttempts = 0;
       if (reg.waiting && navigator.serviceWorker.controller) offerUpdate(reg.waiting);
-      reg.addEventListener('updatefound', function () {
-        var installing = reg.installing;
-        if (!installing) return;
-        installing.addEventListener('statechange', function () {
-          if (installing.state === 'installed' && navigator.serviceWorker.controller) offerUpdate(installing);
-        });
-      });
-      // Long sessions (installed PWA left open) still learn about updates.
-      setInterval(function () { reg.update().catch(function () {}); }, 60 * 60 * 1000);
-    }).catch(function () { /* offline support is progressive enhancement */ });
+      watchInstalling(reg.installing);
+      reg.addEventListener('updatefound', function () { watchInstalling(reg.installing); });
+      setInterval(checkForUpdate, 60 * 60 * 1000);
+    }).catch(function () {
+      registerAttempts += 1;
+      if (registerAttempts <= 5) setTimeout(register, Math.min(60000, 2000 * Math.pow(2, registerAttempts - 1)));
+    });
   }
-  // Deferred until after load + idle so precaching never competes with
-  // first paint / hero download.
-  window.addEventListener('load', function () {
+  window.addEventListener('online', function () { if (!registration) register(); else checkForUpdate(); });
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) checkForUpdate(); });
+  window.addEventListener('pageshow', checkForUpdate);
+  window.addEventListener('focus', checkForUpdate);
+  function deferredRegister() {
     if (window.requestIdleCallback) requestIdleCallback(register, { timeout: 5000 });
     else setTimeout(register, 1500);
-  });
+  }
+  if (document.readyState === 'complete') deferredRegister();
+  else window.addEventListener('load', deferredRegister);
 })();

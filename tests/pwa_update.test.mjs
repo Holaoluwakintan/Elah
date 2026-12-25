@@ -293,3 +293,15 @@ test('§59 activation cleans own-scope caches from any version', async () => {
   let p; handlers.activate({ waitUntil: x => p = x }); await p;
   assert.deepEqual(deleted.sort(), ['elah-older-2.1.0-beta-s00002f', 'elah-oldhash-1.9.0-s00002f']);
 });
+
+test('§61 PWA installing-at-register, retry/resume, banner queue',()=>{
+  const pwa=fs.readFileSync(new URL('../js/pwa.js',import.meta.url),'utf8');
+  assert.match(pwa,/watchInstalling\(reg\.installing\)/);
+  assert.match(pwa,/registerAttempts <= 5/);
+  assert.match(pwa,/visibilitychange.*checkForUpdate|checkForUpdate\(\).*visibility/s);
+  assert.match(pwa,/pageshow.*checkForUpdate/);
+  assert.match(pwa,/desiredBanners/);
+  assert.match(pwa,/bannerPriority/);
+  assert.match(pwa,/waitingWorker\.state === 'redundant'/);
+  assert.doesNotMatch(pwa,/paused.*classList\.contains\('show'\)\)\)/);
+});

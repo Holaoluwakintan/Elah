@@ -74,6 +74,16 @@ try {
         });
       } else if (cmd === 'resolve' || cmd === 'dismiss') {
         out(act({ action: cmd === 'resolve' ? 'resolve_report' : 'dismiss_report', reportId: arg }));
+      } else if (['mute-session', 'unmute-session', 'block-session', 'unblock-session'].includes(cmd)) {
+        if (!/^[a-f0-9]{64}$/.test(arg || '')) throw new Error('session hash must be 64 hex chars');
+        let minutes = 0;
+        let actionNote = note;
+        if (rest.length && /^\d+$/.test(rest[0])) {
+          minutes = Math.min(525600, Number(rest[0]));
+          actionNote = cleanNote(rest.slice(1).join(' '));
+          if (actionNote === null) throw new Error('Invalid note');
+        }
+        out(act({ action: cmd.replace('-session', ''), targetSessionHash: arg, minutes, note: actionNote }));
       } else if (['mute', 'unmute', 'block', 'unblock'].includes(cmd)) {
         // Usage: mute <name> [minutes] [note...]. Name is one shell argument.
         const name = cleanDisplayName(arg, null);
@@ -91,7 +101,7 @@ try {
       } else if (cmd === 'flag-score' || cmd === 'unflag-score') {
         out(act({ action: cmd === 'flag-score' ? 'flag_score' : 'unflag_score', scoreId: arg }));
       } else {
-        console.error('Usage: list [level] [limit] [offset] | resolve <reportId> [note] | dismiss <reportId> [note] | mute|unmute|block|unblock <name> [minutes] [note] | hide-score|restore-score|flag-score|unflag-score <scoreId> [note]');
+        console.error('Usage: list [level] [limit] [offset] | resolve <reportId> [note] | dismiss <reportId> [note] | mute|unmute|block|unblock <name> [minutes] [note] | mute-session|unmute-session|block-session|unblock-session <sha256> [minutes] [note] | hide-score|restore-score|flag-score|unflag-score <scoreId> [note]');
         exitCode = 2;
       }
     }

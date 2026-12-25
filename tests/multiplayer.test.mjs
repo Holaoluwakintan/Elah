@@ -870,3 +870,25 @@ test('§59 empty WebSocket continuation flood is capped by fragment count', asyn
   assert.equal(a.closed, true, 'server closes the socket at the fragment cap');
   assert.equal(ctx.app.wsClients.size, 0);
 });
+
+test('§61 strike window decays; lobby visibility restorable, endless stays private', async t => {
+  const nowRef = { t: Date.now() };
+  const ctx = await startApp(t, CFG, nowRef);
+  const a = await wsConnect(ctx, { cookie: await guestCookie(ctx) });
+  t.after(() => a.destroy());
+  for (let i = 0; i < 4; i++) { a.send({ type: 'bogus' }); await a.waitFor(m => m.type === 'error'); }
+  nowRef.t += 2 * 60 * 60 * 1000;
+  a.send({ type: 'bogus' }); await a.waitFor(m => m.type === 'error');
+  assert.equal(a.closed, false, 'old strikes decayed');
+  a.send({ type: 'create_room', name: 'Alice', mode: 'coop', level: 1, hero: 'david', visibility: 'public' });
+  const joined = await a.waitFor(m => m.type === 'room_joined');
+  a.send({ type: 'update_lobby', mode: 'coop-endless' });
+  let upd = await a.waitFor(m => m.type === 'lobby_updated' && m.room.mode === 'coop-endless');
+  assert.equal(upd.room.visibility, 'private');
+  a.send({ type: 'update_lobby', mode: 'coop', visibility: 'public' });
+  upd = await a.waitFor(m => m.type === 'lobby_updated' && m.room.mode === 'coop' && m.room.visibility === 'public');
+  assert.equal(upd.room.code, joined.room.code);
+  a.send({ type: 'update_lobby', mode: 'coop-endless', visibility: 'public' });
+  const err = await a.waitFor(m => m.type === 'error');
+  assert.match(err.message, /visibility/i);
+});

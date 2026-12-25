@@ -1054,7 +1054,7 @@ test('§57 death/panel, boss adds, momentum, gyro, biome, back/PWA guards', () =
   assert.match(game, /if \(ALLIES\.length && e\.alive\)/);
   assert.match(game, /G\.isEndless && P\.look === 'samson'/);
   assert.match(game, /\['play','adullam','cine','upgrade','won','lost'\]\.includes\(G\.phase\)/);
-  assert.match(pwa, /screen\.show:not\(#paused\):not\(#menu\):not\(#title\)/);
+  assert.match(pwa, /screen\.show:not\(#menu\):not\(#title\)/);
   assert.match(server, /function abuseIpKey/);
   assert.match(server, /if \(!standing\.length \|\| waiting\.length/);
   let assault = { type: 'assault', momentum: 0 };
@@ -1135,7 +1135,7 @@ test('§59 panel teardown, dummy, ship adds, heat, diagnostics, back, export, re
   assert.match(game, /damagePlayer\(3, P\.pos\.clone\(\)\.add\(new THREE\.Vector3\(0, 0, 1\)\), \{ environment: true \}\)/);
   assert.match(game, /function damagePlayer\(dmg, from, opts = \{\}\)/);
   assert.match(game, /!opts\.environment && P\.state === 'parry'/);
-  assert.match(game, /const uiScreens=\[\.\.\.document\.querySelectorAll\('\.screen\.show'\)\]/);
+  assert.match(game, /const uiScreens=\[\.\.\.new Set/); assert.match(game, /_dialogStack\.filter\(_dialogVisible\)/);
   assert.match(game, /`ui: \$\{uiScreens\.join\('>'\) \|\| '-'\}`/);
   assert.match(game, /function armBackSentinel\(\)/);
   assert.match(game, /function startLevel\(\) \{\s*bumpFlow\(\); armBackSentinel\(\); hideRunDialogs\(\);/);
@@ -1186,4 +1186,21 @@ test('§60 cover heights, melee cover, telegraphs, ally targets, cross-tab/impor
   assert.equal(selectActiveGamepad([null,pad()],-1,{}).index,1);
   for(const k of ['settings.importSummaryConfirm','settings.importDowngradeWarning','settings.importReadOnlyWarning','settings.settingsPreservedNotice']){
     assert.ok(I18N_STRINGS.en[k],k); assert.ok(I18N_STRINGS.yo[k],k);}
+});
+
+test('§61 angel/sling/rally/relic teardown, gamepad steal, future settings, ui stack', () => {
+  const game = fs.readFileSync(new URL('../js/game.js', import.meta.url), 'utf8');
+  assert.match(game, /LEVEL===2\|\|G\.phase!=='play'\)return false/);
+  assert.match(game, /e\.stun = Math\.max\(e\.stun \|\| 0, 1\.0\); releaseAttackToken\(e\); e\.state = 'hit'/);
+  assert.match(game, /en\.obj\.visible && en\.state !== 'spawn'/);
+  assert.match(game, /targets = G\.enemies\.filter\(e => e\.alive && e\.obj\.visible && e\.state !== 'spawn'\)/);
+  assert.match(game, /G\.angel=null;if\(typeof ANGEL/);
+  assert.match(game, /_dialogStack\.filter\(_dialogVisible\)/);
+  const pad=(pressed=[],axes=[],mapping='standard')=>({connected:true,mapping,buttons:Array.from({length:16},(_,i)=>({pressed:pressed.includes(i)})),axes});
+  // Held/drifting second pad never steals; fresh crossing does.
+  assert.equal(selectActiveGamepad([pad([0,1,2,3],[0.9]),pad()],1,{0:[true,true,true,true]},{0:[0.9]}).index,1);
+  assert.equal(selectActiveGamepad([pad([],[0.9]),pad()],1,{},{0:[0]}).index,0);
+  assert.equal(selectActiveGamepad([pad([0]),pad()],1,{0:[false]}).index,0);
+  const future=normalizeSettings({_v:2,futureMode:'x',futureBlob:'y'.repeat(5000)},{});
+  assert.equal(future._v,2); assert.equal(future.futureBlob.length,5000);
 });

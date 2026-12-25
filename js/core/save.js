@@ -93,9 +93,13 @@ export function normalizeSettings(raw, defaults = {}) {
   };
   // Preserve bounded unknown fields: a newer build's settings (or an
   // older tab adopting then saving) must not silently destroy them.
+  const future = typeof s._v === 'number' && s._v > 1;
+  if (future) out._v = s._v;
   for (const [k,v] of Object.entries(s)) {
     if (k in out || k==='__proto__' || k==='constructor' || k==='prototype' || !/^[A-Za-z][A-Za-z0-9_-]{0,40}$/.test(k)) continue;
-    try { const j=JSON.stringify(v); if (j && j.length<=4096) out[k]=JSON.parse(j); } catch {}
+    // Future settings must round-trip verbatim through an older tab:
+    // dropping _v/large unknown fields silently downgrades them.
+    try { const j=JSON.stringify(v); if (j && (future ? j.length<=65536 : j.length<=4096)) out[k]=JSON.parse(j); } catch {}
   }
   return out;
 }

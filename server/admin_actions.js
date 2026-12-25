@@ -46,9 +46,9 @@ function executeAdminAction({ moderation, store, action, reportId, scoreId, targ
       return { status: out.status, body: out.result, replayed: !!out.replayed };
     }
     if (['mute', 'unmute', 'block', 'unblock'].includes(action)) {
-      const name = targetName === undefined ? '' : cleanDisplayName(targetName, null);
-      const hash = targetSessionHash === undefined ? '' : targetSessionHash;
-      if ((targetName !== undefined && !name) ||
+      const name = (targetName === undefined || targetName === null || targetName === '') ? '' : cleanDisplayName(targetName, null);
+      const hash = (targetSessionHash === undefined || targetSessionHash === null) ? '' : targetSessionHash;
+      if (((targetName !== undefined && targetName !== null && targetName !== '') && !name) ||
           (hash && !/^[a-f0-9]{64}$/.test(hash)) || (!name && !hash)) {
         throw adminError(400, 'Invalid moderation target');
       }

@@ -178,15 +178,51 @@ function trimActions(actions, cap = MAX_ACTIONS, now = Date.now()) {
       if(a.action==='unmute'||a.action==='unblock'){const kind=a.action.slice(2),ks=keys(a);if(ks.length&&ks.every(k=>later.has(kind+'|'+k)))inert.push(i);}
       else if(_sanctionActive(a,now))for(const k of keys(a))later.add(a.action+'|'+k);}
     for(const i of inert.reverse()){if(excess<=0)break;drop.add(i);excess--;}}
-  // superseded duplicates: keep strongest (latest expiry; permanent=inf)
-  if(excess>0){const best=new Map();const exp=a=>a.expiresAt||Infinity;
-    for(let i=0;i<n;i++){const a=actions[i];if(drop.has(i)||!_sanctionActive(a,now))continue;
-      for(const k of keys(a)){const id=a.action+'|'+k,prev=best.get(id);
-        // an intervening un-action between prev and i makes both load-bearing
-        if(prev!==undefined&&actions.slice(prev+1,i).some(x=>x.action==='un'+a.action&&keys(x).includes(k)))best.set(id,i);
-        else if(prev===undefined)best.set(id,i);
-        else if(exp(a)>=exp(actions[prev])){if(!drop.has(prev)&&excess>0){drop.add(prev);excess--;}best.set(id,i);}
-        else if(excess>0){drop.add(i);excess--;break;}}}}
+  // Superseded duplicates: a sanction is redundant when a stronger
+  // or equal later sanction covers every identity channel it covers
+  // (singleton subset of a name+hash pair, or identical sets), with
+  // no intervening un-action on those channels. Sharing only a name
+  // while carrying different hashes is never redundant.
+  if(excess>0){const exp=a=>a.expiresAt||Infinity;
+    const bestSingle=new Map(),bestPairByKey=new Map(),bestPair=new Map(),lastUn=new Map();
+    const afterUn=(idx,ks)=>ks.every(k=>idx>(lastUn.get(k)??-1));
+    for(let i=0;i<n;i++){const a=actions[i];if(drop.has(i))continue;
+      const ks=keys(a).sort();
+      if(a.action==='unmute'||a.action==='unblock'){for(const k of ks)lastUn.set(k,i);continue;}
+      if(!_sanctionActive(a,now)||!ks.length)continue;
+      const kind=a.action;
+      // Current redundant against an earlier superset?
+      let redundant=false;
+      if(ks.length===1){
+        for(const prev of [bestSingle.get(kind+'|'+ks[0]),bestPairByKey.get(kind+'|'+ks[0])]){
+          if(prev!==undefined&&!drop.has(prev)&&exp(actions[prev])>=exp(a)&&afterUn(prev,ks)){redundant=true;break;}
+        }
+      } else {
+        const prev=bestPair.get(kind+'|'+ks.join('|'));
+        if(prev!==undefined&&!drop.has(prev)&&exp(actions[prev])>=exp(a)&&afterUn(prev,ks))redundant=true;
+      }
+      if(redundant){if(excess>0){drop.add(i);excess--;}continue;}
+      // Current supersedes earlier subsets / identical sets.
+      const victims=new Set();
+      if(ks.length===1){const prev=bestSingle.get(kind+'|'+ks[0]);if(prev!==undefined)victims.add(prev);}
+      else{
+        for(const k of ks){const prev=bestSingle.get(kind+'|'+k);if(prev!==undefined)victims.add(prev);}
+        const prev=bestPair.get(kind+'|'+ks.join('|'));if(prev!==undefined)victims.add(prev);
+      }
+      for(const prev of victims){
+        if(prev===i||drop.has(prev))continue;
+        const pks=keys(actions[prev]);
+        if(exp(a)>=exp(actions[prev])&&afterUn(prev,pks)&&excess>0){drop.add(prev);excess--;}
+      }
+      if(ks.length===1){
+        const id=kind+'|'+ks[0],prev=bestSingle.get(id);
+        if(prev===undefined||drop.has(prev)||exp(a)>=exp(actions[prev]))bestSingle.set(id,i);
+      } else {
+        bestPair.set(kind+'|'+ks.join('|'),i);
+        for(const k of ks){const id=kind+'|'+k,prev=bestPairByKey.get(id);
+          if(prev===undefined||drop.has(prev)||exp(a)>=exp(actions[prev]))bestPairByKey.set(id,i);}
+      }
+    }}
   if(excess>0){const cand=actions.map((a,i)=>[a,i]).filter(([a,i])=>!drop.has(i))
       .sort((x,y)=>((_sanctionActive(x[0],now)?0:1)-(_sanctionActive(y[0],now)?0:1))||((x[0].expiresAt||Infinity)-(y[0].expiresAt||Infinity))||(x[1]-y[1]));
     for(const [,i] of cand){if(excess<=0)break;drop.add(i);excess--;}}
@@ -538,11 +574,16 @@ class ModerationStore {
     const idx=this._actionIndex(), seen=new Set(), order=[];
     for(const k of [nameKey&&'n:'+nameKey,h&&'h:'+h].filter(Boolean))for(const i of idx.get(k)||[])if(!seen.has(i)){seen.add(i);order.push(i);}
     order.sort((a,b)=>a-b);
-    let active=false;
+    // Name and exact-session are separate channels: a name-only
+    // unmute must not silently cancel an exact-session mute (and an
+    // exact unmute does not lift a broader name sanction).
+    let nameActive=false, hashActive=false;
     for(const i of order){const a=this.data.actions[i];
-      if(a.action===kind&&(!a.expiresAt||a.expiresAt>at))active=true;
-      if(a.action===`un${kind}`)active=false;}
-    return active;
+      const byName=!!(nameKey&&a.targetNameKey===nameKey);
+      const byHash=!!(h&&a.targetSessionHash===h);
+      if(a.action===kind&&(!a.expiresAt||a.expiresAt>at)){if(byName)nameActive=true;if(byHash)hashActive=true;}
+      if(a.action===`un${kind}`){if(byName)nameActive=false;if(byHash)hashActive=false;}}
+    return nameActive||hashActive;
   }
   isMuted(identity, at) { return this.healthy && this._active('mute', identity, at); }
   isBlocked(identity, at) { return this.healthy && this._active('block', identity, at); }

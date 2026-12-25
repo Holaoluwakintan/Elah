@@ -3241,7 +3241,7 @@ function setupInput() {
 // CONSOLE GAMEPAD / CONTROLLER SUPPORT (HTML5 Gamepad API)
 // ============================================================
 const GP = {
-  lastButtons: {}, prevByIndex:{}, activeIndex:-1,
+  lastButtons: {}, prevByIndex:{}, prevAxesByIndex:{}, activeIndex:-1,
   connected: false,
   rumble: (dur = 100, weak = 0.5, strong = 0.85) => {
     try {
@@ -3273,7 +3273,7 @@ window.addEventListener('gamepadconnected', (e) => {
 window.addEventListener('gamepaddisconnected', (e) => {
   const remaining = navigator.getGamepads ? [...navigator.getGamepads()].some(g => g && g.connected) : false;
   const wasActive = e.gamepad && e.gamepad.index===GP.activeIndex;
-  GP.connected = remaining; if(wasActive){GP.activeIndex=-1;GP.lastButtons={};} delete GP.prevByIndex[e.gamepad?e.gamepad.index:-1]; IN.kx=0; IN.ky=0; IN.pushPad=false; IN.attackPad=false;
+  GP.connected = remaining; if(wasActive){GP.activeIndex=-1;GP.lastButtons={};} delete GP.prevByIndex[e.gamepad?e.gamepad.index:-1]; delete GP.prevAxesByIndex[e.gamepad?e.gamepad.index:-1]; IN.kx=0; IN.ky=0; IN.pushPad=false; IN.attackPad=false;
   if (!remaining && padRemapListening) { const action = padRemapListening; padRemapListening = null; renderPadRemap(action); }
   const wasPlaying=(wasActive||!remaining)&&typeof G!=='undefined'&&(G.phase==='play'||G.phase==='adullam')&&!G.paused;
   if(wasPlaying)togglePause(true);
@@ -3282,12 +3282,12 @@ window.addEventListener('gamepaddisconnected', (e) => {
 
 function pollGamepad(dt = 1 / 60) {
   const gps = navigator.getGamepads ? navigator.getGamepads() : [];
-  const sel=selectActiveGamepad(gps,GP.activeIndex,GP.prevByIndex);
+  const sel=selectActiveGamepad(gps,GP.activeIndex,GP.prevByIndex,GP.prevAxesByIndex);
   GP.connected=!!sel.pad;
   if (!sel.pad) { GP.activeIndex=-1; return; }
   const gp=sel.pad;
   if(sel.switched){GP.activeIndex=sel.index;GP.lastButtons={};(gp.buttons||[]).forEach((b,i)=>GP.lastButtons[i]=!!(b&&(typeof b==='object'?b.pressed:b>0.5)));IN.kx=0;IN.ky=0;IN.pushPad=false;IN.attackPad=false;}
-  [...gps].forEach((g,i)=>{if(g)GP.prevByIndex[i]=(g.buttons||[]).map(b=>!!(b&&(typeof b==='object'?b.pressed:b>0.5)));});
+  [...gps].forEach((g,i)=>{if(g){GP.prevByIndex[i]=(g.buttons||[]).map(b=>!!(b&&(typeof b==='object'?b.pressed:b>0.5)));GP.prevAxesByIndex[i]=[...(g.axes||[])];}});
   if (gp.buttons.some(b => b && (typeof b === 'object' ? b.pressed : b > 0.5)) || gp.axes.some(a => Math.abs(a || 0) > 0.55)) _lastInputKind = 'gamepad';
 
   const deadzone = 0.18;
@@ -3786,7 +3786,7 @@ function staffHit() {
   }
   if (hits) { hitstop(strong ? 0.09 : 0.055); shake(strong ? 0.25 : 0.14); gainSpirit(6 * hits); }
 }
-function startSling() { if(G.nonCombat){trySpirit();return false;} // prayer feedback, never a silent dead press
+function startSling() { if(LEVEL===2||G.phase!=='play')return false; if(G.nonCombat){trySpirit();return false;} // Samson has no sling on any cancel path; prayer feedback, never a silent dead press
   if (P.slingCd > 0) return false;
   const tg = (G.boss && G.boss.alive && bossWindow(G.boss)) ? G.boss : pickTarget(32, 1.9, true); if (tg) P.yaw = Math.atan2(tg.pos.x - P.pos.x, tg.pos.z - P.pos.z);
   P.slingTarget = tg; P.state = 'sling'; P.st = 0; P.released = false;
@@ -4086,7 +4086,7 @@ function spiritAbramRally() {
   FX.sring.visible = true; FX.sringT = 0; FX.sring.position.set(P.pos.x, P.pos.y + 0.08, P.pos.z);
   for (const a of ALLIES) { if (a.down) continue; a.hp = Math.min(a.maxHp, a.hp + a.maxHp * 0.4); flashAt(a.pos.clone().setY(a.pos.y + 1.0), 2, 0.3, 0xffd36a); a.rallyBuff = 8.0; }
   const st = STATS(); P.hp = Math.min(st.maxHp, P.hp + st.maxHp * 0.2); dmgText(P.pos.clone().setY(P.pos.y + 0.5), '+HEAL', 'heal');
-  const R = 6; for (const e of G.enemies) { if (!e.alive || !e.obj.visible) continue; const d = Math.hypot(e.pos.x - P.pos.x, e.pos.z - P.pos.z); if (d > R) continue; e.stun = Math.max(e.stun || 0, 1.0); }
+  const R = 6; for (const e of G.enemies) { if (!e.alive || !e.obj.visible) continue; const d = Math.hypot(e.pos.x - P.pos.x, e.pos.z - P.pos.z); if (d > R) continue; e.stun = Math.max(e.stun || 0, 1.0); releaseAttackToken(e); e.state = 'hit'; e.st = 0; if (e.play) e.play('Hit_Chest', { loop: false, restart: true, ts: 0.9 }); }
 }
 function spiritBenaiahSeize() {
   const st = STATS(); LOG('spirit', { hero: 'benaiah' });
@@ -4966,7 +4966,7 @@ const RELIC_DEFS = [
     ref: 'Judges 15:16 (KJV)',
     onKill(e, pos) {
       G._jawKills = (G._jawKills || 0) + 1;
-      if (G._jawKills % 8 === 0) { SFX.spirit && SFX.spirit(); dustRing(pos, 14, 6, 5); shake(0.6); bloomPulse(0.8, 0.4); for (const en of G.enemies) if (en.alive && en.pos.distanceTo(pos) < 7) { en.stagger = 2.0; en.state = 'hit'; en.st = 0; en.stun = 2.0; releaseAttackToken(en); } }
+      if (G._jawKills % 8 === 0) { SFX.spirit && SFX.spirit(); dustRing(pos, 14, 6, 5); shake(0.6); bloomPulse(0.8, 0.4); for (const en of G.enemies) if (en.alive && en.obj.visible && en.state !== 'spawn' && en.pos.distanceTo(pos) < 7) { en.stagger = 2.0; en.state = 'hit'; en.st = 0; en.stun = 2.0; releaseAttackToken(en); } }
     },
   },
   {
@@ -4975,7 +4975,7 @@ const RELIC_DEFS = [
     ref: '2 Kings 2:11 (KJV)',
     onFrame(dt) {
       G._chariotT = (G._chariotT || 0) + dt;
-      if (G._chariotT >= 30) { G._chariotT = 0; let n = 0; for (const e of [...G.enemies]) { if (e.alive && n < 3) { flashAt(e.pos.clone().setY(e.pos.y+1), 1.5, 0.3, 0xff6020); const dir = e.pos.clone().sub(P.pos).setY(0); if (dir.lengthSq() < 0.01) dir.set(0, 0, -1); hurtEnemy(e, 40, dir.normalize(), 'spirit', true); n++; } } if (n) { toast('"The LORD sent thunder and rain that day." · 1 Sam 12:18', 2500); bloomPulse(1.2, 0.5); } }
+      if (G._chariotT >= 30) { G._chariotT = 0; let n = 0; const targets = G.enemies.filter(e => e.alive && e.obj.visible && e.state !== 'spawn'); for (let i = targets.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [targets[i], targets[j]] = [targets[j], targets[i]]; } for (const e of targets) { if (e.alive && n < 3) { flashAt(e.pos.clone().setY(e.pos.y+1), 1.5, 0.3, 0xff6020); const dir = e.pos.clone().sub(P.pos).setY(0); if (dir.lengthSq() < 0.01) dir.set(0, 0, -1); hurtEnemy(e, 40, dir.normalize(), 'spirit', true); n++; } } if (n) { toast('"The LORD sent thunder and rain that day." · 1 Sam 12:18', 2500); bloomPulse(1.2, 0.5); } }
     },
   },
   {
@@ -5447,10 +5447,10 @@ function resetRun(full) {
   for (const s of stones) { s.life = 0; s.hostile = false; s.m.visible = false; s.netSeq = s.netProjectileId = s.netOwnerId = null; }
   if (P) { P._rage = false; P._rageFx = false; P.parryWindow = 0.24; P.counterCrit = null; }
   prompt('');
-  if (G.jawItem) { scene.remove(G.jawItem.m); scene.remove(G.jawItem.gl); G.jawItem = null; }
+  if (G.jawItem) { scene.remove(G.jawItem.m); scene.remove(G.jawItem.gl); G.jawItem.m.geometry.dispose(); G.jawItem.gl.material.dispose(); G.jawItem = null; }
   if (full) { exitEndless(); G.parries = 0; G.deaths = 0; G.activeSeconds = 0; G.resumed = false; G.coins = SAVE.coins; G.armour = SAVE.armour; G.up = Object.assign(UP0(), SAVE.up); updateHeroArmorVisuals(); G.kills = 0; G.covenant = null; G.relics = []; G._joshuaCoins = false; G._joshuaBonus = 0; G._jawKills = 0; G._chariotT = 0; G._brookStoneReady = false; updateRelicHUD && updateRelicHUD(); }
   buildWorld(WORLD_OF(LEVEL), true); // replay/retry/title: stateful worlds (Jericho wall, Carmel storm/trench, heaps, lights) must not leak into the next run
-  G.nonCombat=false;G.objective=null;G.growthBossRef=null;if(typeof clearObjectiveRing==='function')clearObjectiveRing();G.angelUsed = false; syncAngelIcon(); if (G.angel) { G.angel = null; if (ANGEL) ANGEL.obj.visible = false; FX.pillar.visible = false; } G.fin = null; G.stage = null; G.wave = 0; G.spirit = 0; if (typeof setLockedTarget === 'function') setLockedTarget(null);
+  G.nonCombat=false;G.objective=null;G.growthBossRef=null;if(typeof clearObjectiveRing==='function')clearObjectiveRing();G.angelUsed = false; syncAngelIcon(); G.angel = null; if (ANGEL) ANGEL.obj.visible = false; FX.pillar.visible = false; if (FX.pillar.material) FX.pillar.material.opacity = 0; G.slow = 1; G.slowT = 0; G.hitstop = 0; G.fin = null; G.stage = null; G.wave = 0; G.spirit = 0; if (typeof setLockedTarget === 'function') setLockedTarget(null);
   if (LEVEL === 2 && WORLD !== 'lehi' && full) buildWorld('lehi');
   if (LEVEL === 3 && WORLD !== 'dan') buildWorld('dan');
   if (LEVEL === 4 && WORLD !== 'moab') buildWorld('moab'); if (LEVEL === 4) benaiahWeapon(false);
@@ -7491,7 +7491,7 @@ async function startEndlessHorde(mode='laststand',seed=null,challenge=null,varia
   G.isEndless=true;G.endlessMode=mode;G.endlessSeed=seed||(mode==='daily'?dailySeed():mode==='weekly'?weeklyBoss().seed:`laststand-${Date.now()}`);
   { const wk=mode==='weekly'?weeklyBossForWeek(Number((String(G.endlessSeed).match(/elah-week-(-?\d+)/)||[])[1]??weeklyBoss().week)):null;
     G.weeklyBossKind=wk?wk.kind:null;G.weeklyModifier=wk?wk.modifier:null;G.weeklyBossName=wk?wk.name:null; }
-  G.hordeWave=1;G.kills=0;G.parries=0;G.deaths=0;G.relics=[];G.covenant=null;G.blessings=[];G.blessingMods={dmg:1,spirit:1,cd:1,parry:0,maxHp:0};G.extracted=false;G.endlessT0=now();G.endlessActive=0;G.t0=now();G.phase='cine';G.spirit=0;G.angelUsed=false;syncAngelIcon();G.angel=null;G.boss=null;G.growthBossRef=null;clearDead();clearCaptives();for(const b of (G.extraBosses||[])){b.remove();if(b.marker)scene.remove(b.marker);}G.extraBosses=[];for(const x of spoils){x.live=false;x.count=0;x.m.visible=false;}for(const x of arrows){x.life=0;x.m.visible=false;}for(const x of stones){x.life=0;x.m.visible=false;}prompt('');
+  G.hordeWave=1;G.kills=0;G.parries=0;G.deaths=0;G.relics=[];G.covenant=null;G.blessings=[];G.blessingMods={dmg:1,spirit:1,cd:1,parry:0,maxHp:0};G.extracted=false;G.endlessT0=now();G.endlessActive=0;G.t0=now();G.phase='cine';G.spirit=0;G.angelUsed=false;syncAngelIcon();G.angel=null;if(typeof ANGEL!=='undefined'&&ANGEL)ANGEL.obj.visible=false;if(typeof FX!=='undefined'&&FX.pillar){FX.pillar.visible=false;if(FX.pillar.material)FX.pillar.material.opacity=0;}G.slow=1;G.slowT=0;G.hitstop=0;G.boss=null;G.growthBossRef=null;clearDead();clearCaptives();for(const b of (G.extraBosses||[])){b.remove();if(b.marker)scene.remove(b.marker);}G.extraBosses=[];for(const x of spoils){x.live=false;x.count=0;x.m.visible=false;}for(const x of arrows){x.life=0;x.m.visible=false;}for(const x of stones){x.life=0;x.m.visible=false;}prompt('');
   if(!SAVE.growth)SAVE=normalizeSave(SAVE);SAVE.growth.runs++;SESSION.endless++;trackGrowth('endless_start',{mode,seed:G.endlessSeed});
   G.dailyKey=mode==='daily'?((String(G.endlessSeed).match(/\d{4}-\d{2}-\d{2}/)||[])[0]||dateKey()):null;clearBiomeOverlay();buildWorld(variant.world,true);makeHero();if(P.look!==variant.hero){P.remove();P=new Actor(variant.hero,1.02,variant.hero);P.pos.set(0,0,10);ground(P);P.yaw=Math.PI;P.play('Idle_Loop');}setLevelUI();$('who-name').textContent=mode==='daily'?`DAILY · ${variant.short}`:mode==='weekly'?'WEEKLY BOSS':variant.short;updateHeroArmorVisuals();P.hp=STATS().maxHp;P.state='idle';P.bound=false;P._rage=false;P._rageFx=false;P.parryWindow=0.24;spawnAllies(variant.allies);toast(`<b>${variantName(variant).toUpperCase()}</b><br>${tx('endless.variant.'+variant.id+'.objective',variant.objective)}<br><i>${tx('endless.variant.'+variant.id+'.hazard',variant.hazard)}</i>`,4200);announceSr('announce.objective',{objective:tx('endless.variant.'+variant.id+'.objective',variant.objective)});
   $('hud').classList.remove('hidden');if(isTouch||BOT)$('touch').classList.remove('hidden');
@@ -7616,7 +7616,7 @@ function betaDiagnostics(){
   const endlessLive=!!G.isEndless||!!($('horde-over-screen')&&$('horde-over-screen').classList.contains('show'));
   const diagWave=endlessLive?(G.hordeWave||'-'):((G.phase==='play'||G.phase==='cine'||G.phase==='upgrade')?(G.wave||'-'):'-');
   const bossRef=[G.boss,G.growthBossRef,...(G.extraBosses||[])].find(b=>b&&b.alive&&b.obj&&b.obj.visible)||null;
-  const uiScreens=[...document.querySelectorAll('.screen.show')].map(el=>el.id).filter(Boolean);
+  const uiScreens=[...new Set([...document.querySelectorAll('.screen.show')].map(el=>el.id).filter(id=>id&&!_dialogStack.includes(id)).concat(_dialogStack.filter(_dialogVisible),document.body.classList.contains('cine')?['cinema']:[]))];
   return [
     'ELAH WARRIOR beta report',
     `report id: ${reportId}`,
@@ -10357,7 +10357,7 @@ async function initMultiplayerUI() {
       }
       mpSelectedMode = mode;
       $('mp-level-select-wrap').style.display = mode === 'coop' ? 'flex' : 'none';
-      const vis = $('mp-visibility'); if (vis && mode === 'coop-endless') vis.value = 'private';
+      const vis = $('mp-visibility'); if (vis && mode === 'coop-endless') { if (vis.value !== 'private') vis.dataset.beforeEndless = vis.value; vis.value = 'private'; vis.disabled = true; } else if (vis) { vis.disabled = false; if (vis.dataset.beforeEndless) { vis.value = vis.dataset.beforeEndless; delete vis.dataset.beforeEndless; } }
       if (focus) card.focus({ preventScroll: true });
     };
     modeCards.forEach((card, i) => {
@@ -11627,6 +11627,7 @@ function triggerPostureBreak(e) { if (!e || e.isBoss) return; bloomPulse(0.9, 0.
   e.vulnerable = true;
   e.vulnerableT = 4.5;
   e.state = 'hit';
+  e.st = 0;
   e.stun = 4.5;
   if (e.play) e.play('Death01', { loop: false, ts: 0.22, restart: true });
   SFX.shatter();
@@ -12140,7 +12141,7 @@ async function enterAdullam(fromWin = false) {
   // keep simulating in the sanctuary (reproduced §49).
   clearDead(); if (G.boss) { G.boss.remove(); if (G.boss.marker) scene.remove(G.boss.marker); G.boss = null; }
   for (const b of (G.extraBosses || [])) { b.remove(); if (b.marker) scene.remove(b.marker); } G.extraBosses = [];
-  clearCaptives(); clearAllies(); escClear(); cineClear(); clearChariots(); if (typeof clearObjectiveRing === 'function') clearObjectiveRing(); if (G.jawItem) { scene.remove(G.jawItem.m); scene.remove(G.jawItem.gl); G.jawItem = null; } if (typeof CARMEL !== 'undefined' && CARMEL && CARMEL.ahabChariot) { CARMEL.ahabChariot.remove(); CARMEL.ahabChariot = null; }
+  clearCaptives(); clearAllies(); escClear(); cineClear(); clearChariots(); if (typeof clearObjectiveRing === 'function') clearObjectiveRing(); if (G.jawItem) { scene.remove(G.jawItem.m); scene.remove(G.jawItem.gl); G.jawItem.m.geometry.dispose(); G.jawItem.gl.material.dispose(); G.jawItem = null; } if (typeof CARMEL !== 'undefined' && CARMEL && CARMEL.ahabChariot) { CARMEL.ahabChariot.remove(); CARMEL.ahabChariot = null; }
   for (const x of spoils) { x.live = false; x.count = 0; x.m.visible = false; }
   for (const x of arrows) { x.life = 0; x.m.visible = false; }
   for (const x of stones) { x.life = 0; x.hostile = false; x.m.visible = false; }

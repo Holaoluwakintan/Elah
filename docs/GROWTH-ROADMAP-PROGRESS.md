@@ -1709,3 +1709,37 @@ code, not a public-online launch.
   refs, P0-6, Android/signing/store, Yorùbá native review, human/
   device/SR/balance, history, online launch. Online hidden/disabled;
   nothing merged, deployed, signed, submitted, spent or contacted.
+
+### §61 — audit batch: angel/sling/rally/relics, PWA/gamepad/settings, exact-session moderation (2026-12-25)
+- Gameplay: angel pillar/actor and slow/hitstop teardown unconditional on
+  reset and endless start (extraction + Fight Again no longer leaves a
+  frozen rescue pillar at spawn); Abram rally stun enters hit state;
+  Samson dodge-cancel cannot sling (guard inside startSling, play phase
+  only); Jawbone/Chariot relics skip delayed invisible spawns and
+  Chariot targets are shuffled as described; jaw item disposal and
+  posture-break st reset.
+- Client/PWA/input/beta: SW installing-at-register watched, register
+  retry with backoff + online retry, throttled update checks on
+  resume/pageshow/focus/online, redundant-worker UPDATE reloads;
+  install/update banners are a priority queue (one visible, paused
+  blocks, hidden document stops polling, focus blurred on hide);
+  held/drifting second gamepad cannot steal (fresh button/axis
+  crossing only); future settings round-trip _v and large unknown
+  fields through older tabs; beta ui: stack includes hidden dialogs
+  in open order plus cinema.
+- Hidden-online server/moderation: exact-session mute/block/unmute/
+  unblock in moderation UI (report + action history + hash manual
+  target) and CLI (*-session commands); empty name with hash accepted;
+  name and session sanctions are separate channels (name-only unmute
+  cannot cancel exact mute); trimActions redundancy requires identity
+  superset, never shared-name/different-hash; WS strikes decay in a
+  5-minute sliding window; lobby visibility host-restorable after
+  co-op-endless, public endless still rejected, client select restores.
+- Deferred (named): subpath API/WS/cookie deployment model (hosting
+  decision), Adullam Defence arena override (design/balance),
+  open confirm/card/prompt re-localization on cross-tab language
+  change, static compression precompute (measured not worthwhile).
+- Still delight/human: hosting/multi-instance, character commission/
+  refs, P0-6, Android/signing/store, Yorùbá native review, human/
+  device/SR/balance, history, online launch. Online hidden/disabled;
+  nothing merged, deployed, signed, submitted, spent or contacted.

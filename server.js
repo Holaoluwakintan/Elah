@@ -1433,7 +1433,10 @@ function createElahServer(options = {}) {
 
 
   function wsError(client, message) {
-    client.strikes += 1;
+    const t = now();
+    client.strikeAt = (client.strikeAt || []).filter(at => t - at < 5 * 60_000);
+    client.strikeAt.push(t);
+    client.strikes = client.strikeAt.length;
     sendWS(client, { type: 'error', message });
     if (client.strikes >= 5) closeWS(client, 1008);
   }
@@ -1590,7 +1593,7 @@ function createElahServer(options = {}) {
 
     switch (msg.type) {
       case 'update_lobby': {
-        if (room.state !== 'lobby' || !hasOnlyKeys(msg, ['type', 'hero', 'ready', 'level', 'mode']) || limited('lobby', 60, 10_000)) return wsError(client, 'Invalid lobby update');
+        if (room.state !== 'lobby' || !hasOnlyKeys(msg, ['type', 'hero', 'ready', 'level', 'mode', 'visibility']) || limited('lobby', 60, 10_000)) return wsError(client, 'Invalid lobby update');
         // Validate-then-commit: a combined update either applies whole
         // or not at all; partial mutation diverged lobby views.
         const next = { hero: player.hero, ready: player.ready, level: room.level, mode: room.mode, visibility: room.visibility };
@@ -1621,6 +1624,10 @@ function createElahServer(options = {}) {
             next.level = 1;
           }
           if (next.mode === 'coop-endless') next.visibility = 'private';
+        }
+        if (msg.visibility !== undefined) {
+          if (room.hostId !== client.playerId || !['public', 'private'].includes(msg.visibility) || (next.mode === 'coop-endless' && msg.visibility !== 'private')) { sendWS(client, { type: 'lobby_updated', room: roomSnapshot(room) }); return wsError(client, 'Invalid visibility'); }
+          next.visibility = msg.visibility;
         }
         const changed = next.hero !== player.hero || next.ready !== player.ready || next.level !== room.level || next.mode !== room.mode || next.visibility !== room.visibility || resetAllReady || resetOwnReady;
         player.hero = next.hero;
@@ -1924,7 +1931,7 @@ function createElahServer(options = {}) {
     const client = {
       socket, ip, sessionId: session.sid, sessionExp: session.exp,
       playerId: `p${nextPlayerSeq++}_${crypto.randomBytes(6).toString('base64url')}`,
-      roomCode: null, strikes: 0, closed: false, cleaned: false,
+      roomCode: null, strikes: 0, strikeAt: [], closed: false, cleaned: false,
       lastSeen: now(), awaitingPongSince: 0, heartbeat: null,
     };
     wsClients.add(client);
