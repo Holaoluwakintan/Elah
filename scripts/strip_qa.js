@@ -32,6 +32,9 @@ const FORBIDDEN = [
   /\b(?:window|document|globalThis|self)\s*\[\s*['"`][^'"`]*['"`]\s*\+/, // §72 window['loc'+'ation']
   /\[\s*['"`](?:loc|loca|locat|sear|searc|href)['"`]\s*\+/, // §72 concatenated location/search member
   /['"`](?:onl|rea|qaS|qaR|botM)['"`]\s*\+/, // §72 'onl'+'ine=1' gate-name concat
+  /\[\s*`(?:get|has|__elah)`\s*\]/, // §73 params[`get`] / window[`__elah`]
+  /\.(?:get|has)\s*(?:\?\.)?\s*\(\s*`[^`]*\$\{/, // §73 params.get(`on${'line'}`)
+  /['"`](?:b|o|on|onlin|r|re|reali|realis|d|q|qa|qaSp|qaSpe|qaSpee|qaRe|qaRen|qaRend|qaRende|botMe|botMen)['"`]\s*\+/, // §73 any-prefix gate concat
 ];
 const QUERY_ALLOWLIST = new Set(['js/game.js', 'js/features.js']);
 
@@ -42,6 +45,8 @@ function replaceExact(src, from, to, label) {
 
 function stripGameJs(src) {
   let s = src;
+  s = replaceExact(s, "const Q = new URLSearchParams(location.search);",
+    "const Q = (() => { const raw = new URLSearchParams(location.search); const out = new URLSearchParams(); for (const k of ['q','challenge','nomusic','intro']) if (raw.has(k)) out.set(k, raw.get(k)); return out; })(); // §73 public query allowlist only", 'public query allowlist');
   s = replaceExact(s, "const BOT = Q.has('bot');",
     'const BOT = false; // QA bot stripped from public bundle (scripts/strip_qa.js)', 'BOT');
   s = replaceExact(s, "const QA_SPEED = BOT ? Math.max(1, Math.min(4, +Q.get('qaSpeed') || 1)) : 1;",
@@ -90,6 +95,8 @@ function stripGameJs(src) {
 
 function stripFeaturesJs(src) {
   let s = src;
+  s = replaceExact(s, "const params = new URLSearchParams(location.search);",
+    'const params = new URLSearchParams(); // §73 no live query object in public bundle', 'empty params');
   s = replaceExact(s, "const devOnline = params.get('online') === '1';",
     'const devOnline = false; // public bundle: online stays hidden (scripts/strip_qa.js)', 'online');
   s = replaceExact(s, "proceduralArena: params.get('dev') === '1',",
@@ -115,10 +122,23 @@ function assertNoQa(label, src) {
         i++;
       }
       const attrs = html.slice(m.index + m[0].length, i);
-      if (/\bsrc\s*=\s*['"]?(?:https?:)?\/\//i.test(attrs)) throw new Error(`strip_qa: external script in ${label}`);
+      const decoded = attrs.replace(/&#x([0-9a-f]+);?/gi, (_, h) => String.fromCodePoint(parseInt(h, 16)))
+        .replace(/&#(\d+);?/g, (_, d) => String.fromCodePoint(Number(d)))
+        .replace(/&(colon|sol|Tab|NewLine);/gi, (_, n) => ({ colon: ':', sol: '/', tab: '\t', newline: '\n' })[n.toLowerCase()]);
+      const srcMatch = decoded.match(/\bsrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i);
+      const scriptSrc = srcMatch ? (srcMatch[1] ?? srcMatch[2] ?? srcMatch[3] ?? '').replace(/[\t\r\n]/g, '').trim() : '';
+      if (/^(?:[a-z][a-z0-9+.-]*:)?\/\//i.test(scriptSrc) || /^[a-z][a-z0-9+.-]*:/i.test(scriptSrc)) throw new Error(`strip_qa: external script in ${label}`); // §73 entity/space/tab-normalised
       const close = html.toLowerCase().indexOf('</script>', i);
       const body = close < 0 ? '' : html.slice(i + 1, close);
       if (body.trim()) assertNoQa(label + '.js', body);
+    }
+    for (const m of html.matchAll(/<base\b([^>]*)>/gi)) {
+      const decoded = m[1].replace(/&#x([0-9a-f]+);?/gi, (_, h) => String.fromCodePoint(parseInt(h, 16)))
+        .replace(/&#(\d+);?/g, (_, d) => String.fromCodePoint(Number(d)))
+        .replace(/&(colon|sol|Tab|NewLine);/gi, (_, n) => ({ colon: ':', sol: '/', tab: '\t', newline: '\n' })[n.toLowerCase()]);
+      const hrefMatch = decoded.match(/\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i);
+      const href = hrefMatch ? (hrefMatch[1] ?? hrefMatch[2] ?? hrefMatch[3] ?? '').replace(/[\t\r\n]/g, '').trim() : '';
+      if (/^(?:[a-z][a-z0-9+.-]*:)?\/\//i.test(href) || /^[a-z][a-z0-9+.-]*:/i.test(href)) throw new Error(`strip_qa: external base in ${label}`); // §73 <base> cannot repoint relative scripts
     }
     if (/online=1|__elah|qaSpeed|botMenu/.test(src)) throw new Error(`strip_qa: forbidden QA pattern in ${label}`);
     return;
@@ -132,13 +152,13 @@ function assertNoQa(label, src) {
   }
   // Exact stripped gate values, not just absence of known spellings.
   if (rel === 'js/game.js') {
-    for (const exact of ['const BOT = false;', 'const QA_SPEED = 1;', 'const BOT_MENU = false;',
+    for (const exact of ["for (const k of ['q','challenge','nomusic','intro'])", 'const BOT = false;', 'const QA_SPEED = 1;', 'const BOT_MENU = false;',
       'const QA_RENDER = 1;', 'const HD = 0;', 'const LQ = null,', 'const SHOT_X = 1;']) {
       if (!src.includes(exact)) throw new Error(`strip_qa: expected stripped assignment ${exact} in ${label}`);
     }
   }
   if (rel === 'js/features.js') {
-    for (const exact of ['const devOnline = false;', 'proceduralArena: false,', 'realismPreview: false,']) {
+    for (const exact of ['const params = new URLSearchParams();', 'const devOnline = false;', 'proceduralArena: false,', 'realismPreview: false,']) {
       if (!src.includes(exact)) throw new Error(`strip_qa: expected stripped assignment ${exact} in ${label}`);
     }
   }

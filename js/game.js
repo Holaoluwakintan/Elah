@@ -3364,6 +3364,7 @@ window.addEventListener('gamepadconnected', (e) => {
   const name = (e.gamepad.id || 'CONTROLLER').replace(/\(.*\)/, '').trim().toUpperCase();
   toastText(tx('toast.controllerReady',`🎮 ${name.slice(0,24)} READY`,{name:name.slice(0,24)}), 3500); announceSr('announce.controllerConnected');
   SFX.shofar && SFX.shofar();
+  if ($('settings')?.classList.contains('show')) renderSettings(); // §73 vibration availability follows the pad
 });
 window.addEventListener('gamepaddisconnected', (e) => {
   const remaining = navigator.getGamepads ? [...navigator.getGamepads()].some(g => g && g.connected) : false;
@@ -3372,6 +3373,7 @@ window.addEventListener('gamepaddisconnected', (e) => {
   if (!remaining && padRemapListening) { const action = padRemapListening; padRemapListening = null; renderPadRemap(action); }
   const wasPlaying=(wasActive||!remaining)&&typeof G!=='undefined'&&(G.phase==='play'||G.phase==='adullam')&&!G.paused;
   if(wasPlaying)togglePause(true);
+  if ($('settings')?.classList.contains('show')) { const vibFocused=document.activeElement===$('set-vib'); renderSettings(); if(vibFocused&&$('set-vib').disabled)$('set-done').focus({preventScroll:true}); } // §73 no stale enabled vibration row / lost focus
   toastText(tx(wasPlaying?'toast.controllerDisconnectedPaused':'toast.controllerDisconnected',wasPlaying?'🎮 CONTROLLER DISCONNECTED — PAUSED':'🎮 CONTROLLER DISCONNECTED'), 3500); announceSr('announce.controllerDisconnected',{},true);
 });
 
@@ -3455,6 +3457,7 @@ function pollGamepad(dt = 1 / 60) {
     const root = ui || $('paused');
     if (typeof portraitCoverMq !== 'undefined' && portraitCoverMq.matches && !['paused','settings','confirm-dialog','loading'].includes(root.id)) return; // §70 covered dialog/menu is not gamepad-operable unseen
     const items = visibleFocusables(root);
+    if (['menu','title'].includes(root.id)) for (const banner of document.querySelectorAll('.pwa-banner:not(.hidden)')) if (!banner.inert) items.push(...visibleFocusables(banner)); // §73 gamepad can install/update/dismiss
     const moveFocus = (dx, dy) => {
       if (!items.length) return;
       const cur = items.includes(document.activeElement) ? document.activeElement : null;
@@ -3503,6 +3506,8 @@ function pollGamepad(dt = 1 / 60) {
     }
     if (uiPressed[1]) {
       if (!_graphicsLost && G.skipStory) { G.skipStory(); return; }
+      const banner = document.activeElement?.closest?.('.pwa-banner:not(.hidden)');
+      if (banner && items.includes(document.activeElement)) { banner.querySelector('[id$="-dismiss-btn"]')?.click(); return; } // §73 B dismisses the banner, not the screen behind it
       const back = { settings: (typeof settingsSetup !== 'undefined' && settingsSetup) ? null : 'set-done', 'feats-modal': 'feats-close', 'liveops-modal': 'lo-close', paused: 'btn-resume', title: 'btn-back', 'confirm-dialog': 'confirm-cancel', card: null, 'lb-modal': 'lb-close', 'mp-modal': 'mp-btn-close' }[root.id];
       if (back && $(back)) $(back).click();
     }
@@ -4686,7 +4691,7 @@ function hurtBoss(b, dmg, dir, src) {
 }
 function bossHeadHit(b, s) {
   if (b.serverBoss || (NET && NET.isMultiplayer && NET.isCoop)) return;
-  if (LEVEL !== 1) return hurtBoss(b, s.dmg * (LEVEL === 4 ? 0.45 : LEVEL === 3 ? 1.4 : 1.2), s.v.clone().setY(0).normalize(), 'sling');
+  if (LEVEL !== 1) return hurtBoss(b, s.dmg * difficultyProfile().dealt * (LEVEL === 4 ? 0.45 : LEVEL === 3 ? 1.4 : 1.2), s.v.clone().setY(0).normalize(), 'sling'); // §73 head hits use dealt scaling
   const p = b.headPos(new THREE.Vector3()); const open = bossWindow(b);
 
   // ── Phase 2: Goliath CATCHES the stone! ────────────────
@@ -5154,7 +5159,9 @@ function cvOnKill(e) { const pos = e.pos.clone(); const cv = activeCovenant(); i
 function cvOnSpirit() { const cv = activeCovenant(); if (cv && cv.onSpirit) cv.onSpirit(); }
 function cvOnParry() { for (const r of activeRelics()) if (r.onParry) r.onParry(); }
 function cvOnSling(dmg) { const cv = activeCovenant(); return cv && cv.onSling ? cv.onSling(dmg) : dmg; }
-function cvOnWaveStart() { const cv = activeCovenant(); if (cv && cv.onWaveStart) cv.onWaveStart(); relicOnWaveStart(); }
+function covenantOnSegmentStart() { const cv = activeCovenant(); if (cv && cv.onWaveStart) cv.onWaveStart(); } // §73 flow chapters arm Brook without a Helm heal
+function cvOnWaveStart() { covenantOnSegmentStart(); relicOnWaveStart(); }
+const hostStillFighting = () => G.enemies.some(e => e.alive && !e.routed); // §73 routed host is broken; Hobah chase is the deliberate exception
 function relicOnWaveStart(){for(const r of activeRelics())if(r.onWaveStart)r.onWaveStart();}
 
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -5395,7 +5402,7 @@ async function runWaves(from, pre = false) {
   }
   if (G.relics.length < RELIC_DEFS.length) await relicPanel();
   snapshotEconomy(`L${LEVEL}:finale`,true); // after relic choice retry will not repeat
-  relicOnWaveStart(); // finale is the next wave for relics (Helmet/Brook); covenant already fired
+  cvOnWaveStart(); // §73 finale is the next wave for relics and Brook (Helmet/Brook refresh once)
   if (LEVEL === 2) await finale(); else if (LEVEL === 3) await kingFight(); else if (LEVEL === 4) await pitFight(); else if (LEVEL === 5) await chariotSeq(); else if (LEVEL === 6) { G.horde = false; await barleySeq(); } else await bossFight();
 }
 async function bossFight(isRetry = false) { snapshotEconomy(`L${LEVEL}:boss`);
@@ -5725,7 +5732,7 @@ const ICON_HIDE = '<svg viewBox="0 0 64 64"><path d="M8 52 Q10 26 30 22 Q52 18 5
 function escClear() { if (ESC) for (const h of ESC.hunters) h.remove(); ESC = null; $('goal').classList.add('hidden'); $('vignette').classList.remove('danger'); }
 function setEscapeUI(on) {
   // Visible label + accessible name swap together; exit restores both.
-  if (on) { $('b-attack').innerHTML = ICON_RUN; $('b-sling').innerHTML = ICON_HIDE; $('b-attack').querySelector('span').textContent = tx('hud.sprint','SPRINT'); $('b-sling').querySelector('span').textContent = tx('hud.hide','HIDE'); $('b-attack').setAttribute('aria-label', tx('hud.sprint','SPRINT')); $('b-sling').setAttribute('aria-label', tx('hud.hide','HIDE')); $('b-dodge').querySelector('span').textContent = tx('hud.roll','ROLL'); $('b-dodge').setAttribute('aria-label', tx('hud.roll','ROLL')); $('sp-wrap').classList.remove('hidden'); $('sp-wrap').querySelector('.splabel').textContent = tx('hud.stamina','STAMINA'); $('goal').classList.remove('hidden'); document.body.classList.add('escape'); syncLatchVisuals(); }
+  if (on) { $('b-attack').innerHTML = ICON_RUN; $('b-sling').innerHTML = ICON_HIDE; $('b-attack').querySelector('span').textContent = tx('hud.sprint','SPRINT'); $('b-sling').querySelector('span').textContent = tx('hud.hide','HIDE'); $('b-attack').setAttribute('aria-label', tx('hud.sprint','SPRINT')); $('b-sling').setAttribute('aria-label', tx('hud.hide','HIDE')); $('b-dodge').querySelector('span').textContent = tx('hud.roll','ROLL'); $('b-dodge').setAttribute('aria-label', tx('hud.roll','ROLL')); $('sp-wrap').classList.remove('hidden'); $('sp-wrap').querySelector('.splabel').textContent = tx('hud.stamina','STAMINA'); $('goal').querySelector('span').textContent=tx('goal.cave','CAVE OF ADULLAM'); $('goal').classList.remove('hidden'); document.body.classList.add('escape'); syncLatchVisuals(); } // §73 localised escape goal
   else { clearSprintLatch(); $('b-dodge').querySelector('span').textContent = tx('hud.btnDodge','DODGE'); $('b-dodge').setAttribute('aria-label', tx('action.dodge','Dodge')); $('sp-wrap').querySelector('.splabel').textContent = tx('hud.spirit','SPIRIT'); document.body.classList.remove('escape'); setLevelUI(); syncLatchVisuals(); }
 }
 const sprintHeld = () => !!((SETTINGS.sprintMode === 'toggle' ? IN.sprintLatch : (IN.sprintBtn || IN.keys[SETTINGS.remap.attack])) || IN.keys.ShiftLeft || IN.keys.ShiftRight || (BOT && BOTI.sprint));
@@ -6649,7 +6656,7 @@ async function barleySeq() { snapshotEconomy(`L${LEVEL}:barley`);
   await until(() => L6.hold <= 0 || G.phase === 'lost'); if (G.phase === 'lost') return;
   L6.spawning = false; if (BETH) BETH.barleyRing.visible = false; prompt('');
   toast(S.end + `<i>${S.endRef} (KJV)</i>`, 5600); LOG('barley_held');
-  await until(() => G.enemies.every(e => !e.alive) || G.phase === 'lost'); if (G.phase === 'lost') return;
+  await until(() => !hostStillFighting() || G.phase === 'lost'); if (G.phase === 'lost') return;
   ALLIES.forEach(a => { a.benched = false; }); await sleep(900); clearDead();
   await upgradePanel('THE FIELD OF LENTILES');
   await lentilSeq();
@@ -6662,12 +6669,12 @@ async function lentilSeq() { snapshotEconomy(`L${LEVEL}:lentiles`);
   L6.field = 100; if (BETH) { BETH.lentilRing.visible = true; BETH.lentil.scale.y = 1; }
   await sleep(1800);
   for (let gi = 0; gi < S.groups.length; gi++) {
-    if (gi) await Promise.race([sleep(S.gap * 1000), until(() => G.enemies.every(e => !e.alive))]);
+    if (gi) await Promise.race([sleep(S.gap * 1000), until(() => !hostStillFighting())]);
     if (G.phase === 'lost' || L6.field <= 0) break;
     for (const [k, x, z] of S.groups[gi]) { const e = spawnEnemy(k, x, z, Math.random() * 0.8); if (k !== 'archer') e.raid = { x: S.x + (Math.random() - 0.5) * 4, z: S.z + (Math.random() - 0.5) * 4 }; }
     toast(gi ? '<b>More of the troop</b> run for the lentiles!' : '<b>They run for the lentiles!</b> Cut them down before they trample the field.', 2800); SFX.horn();
   }
-  await until(() => G.enemies.every(e => !e.alive) || G.phase === 'lost' || L6.field <= 0);
+  await until(() => !hostStillFighting() || G.phase === 'lost' || L6.field <= 0);
   if (G.phase === 'lost') return;
   if (L6.field <= 0) { fieldLost(); return; }
   if (BETH) BETH.lentilRing.visible = false; toast(S.end + `<i>${S.endRef} (KJV)</i>`, 5200); LOG('field_saved', { field: Math.round(L6.field) });
@@ -6733,7 +6740,7 @@ function updateL6(dt) {
     lbl = `HOLD THE BARLEY · ${Math.max(0, Math.ceil(L6.hold))}s`;
   }
   if (G.stage === 'lentiles') {
-    const S = STORY_L6.lentiles; let n = 0; for (const e of G.enemies) if (e.alive && e.raid && Math.hypot(e.pos.x - S.x, e.pos.z - S.z) < S.r) n++;
+    const S = STORY_L6.lentiles; let n = 0; for (const e of G.enemies) if (e.alive && !e.routed && e.raid && Math.hypot(e.pos.x - S.x, e.pos.z - S.z) < S.r) n++;
     if (n) { L6.field = Math.max(0, L6.field - S.trample * n * dt); if (BETH) BETH.lentil.scale.y = 0.25 + 0.75 * L6.field / 100; }
     lbl = `THE FIELD OF LENTILES · ${Math.ceil(L6.field)}%` + (n ? ` · ${n} TRAMPLING` : '');
   }
@@ -6851,7 +6858,7 @@ async function riverSeq() { snapshotEconomy(`L${LEVEL}:river`);
     else await sleep(300);
     $('wave').textContent = seqTag() + `CHARIOTS IN THE MUD · ${stuck} / ${S.stuck}`;
   }
-  await until(() => G.enemies.every(e => !e.alive) || G.phase === 'lost'); if (G.phase === 'lost') return;
+  await until(() => !hostStillFighting() || G.phase === 'lost'); if (G.phase === 'lost') return;
   await sleep(700); await kishonFlood();
 }
 async function kishonFlood() {
@@ -6876,7 +6883,7 @@ async function pursueSisera() { snapshotEconomy(`L${LEVEL}:pursue`);
   const sis = cineActor('phil', 'sisera', P.pos.x + 4, P.pos.z - 12, 0, 'Sprint_Loop', 1.06, 0.95);
   G.storyTick = (dt) => { if (!sis.obj.visible) return; const tx = T.x - sis.pos.x, tz = T.z + 2.2 - sis.pos.z, td = Math.hypot(tx, tz); if (td > 0.6) { sis.yaw = Math.atan2(tx, tz); sis.pos.x += tx / td * 5.2 * dt; sis.pos.z += tz / td * 5.2 * dt; ground(sis); } else sis.obj.visible = false; };
   for (const [k, x, z] of STORY_L5.rearguard) spawnEnemy(k, x, z, 0.3);
-  await until(() => G.enemies.every(e => !e.alive) || G.phase === 'lost'); if (G.phase === 'lost') return;
+  await until(() => !hostStillFighting() || G.phase === 'lost'); if (G.phase === 'lost') return;
   await sleep(900); await until(() => spoils.every(s => !s.live || s.t > 4));
   KISHON.beam.material.opacity = 0.28; prompt('THE TENT OF JAEL'); toast('<b>Sisera has fled into a tent.</b> Follow the light.', 3000);
   await until(() => Math.hypot(P.pos.x - T.x, P.pos.z - (T.z + 2.4)) < 2.6 || G.phase === 'lost'); if (G.phase === 'lost') return;
@@ -7184,7 +7191,7 @@ function bot(dt) {
   // Clear garrison/adds before duelling a later boss (a player does not
   // stand in arrow fire trading with the king); still dodge boss charges
   // and still punish boss windows.
-  const addsFirst = b && LEVEL !== 1 && G.enemies.some(e => e.alive) && !bossWindow(b)
+  const addsFirst = b && LEVEL !== 1 && hostStillFighting() && !bossWindow(b)
     && b.state !== 'charge' && b.state !== 'slamWind' && b.state !== 'chargeWind';
   if (b && b.alive && b.state !== 'intro' && !addsFirst) {
     const dx = b.pos.x - P.pos.x, dz = b.pos.z - P.pos.z, d = Math.hypot(dx, dz);
@@ -7730,11 +7737,12 @@ function makeRecordCard(){
   x.font='italic 34px Georgia';x.fillText('“David his ten thousands.”',360,865);x.font='600 26px system-ui';x.fillText('1 Samuel 18:7',360,915);fit(tx('share.standLonger','CAN YOU STAND LONGER?'),1060,36,'700','system-ui');fit(G.endlessMode==='daily'?tx('share.dailySeed','Daily Trial · same seed for everyone'):tx('share.challengeFriend','Challenge a friend in ELAH'),1120,24,'400','system-ui');
   return c;
 }
+function downloadBlob(blob,filename,revokeMs=2000){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=filename;document.body.appendChild(a);try{a.click();}finally{a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),revokeMs);}} // §73 in-document anchor; throws instead of false success
 async function shareRecordCard(){
   const canvas=makeRecordCard();const blob=await new Promise(r=>canvas.toBlob(r,'image/png'));const file=new File([blob],'elah-last-stand-record.png',{type:'image/png'});
   trackGrowth('share_record',{score:endlessScore(!!G.extracted)});
   if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:'ELAH Mighty Men: Last Stand',text:tx('share.text',`I scored ${endlessScore(!!G.extracted).toLocaleString()} in ${endlessVariant(G.endlessVariant).name}. Can you stand longer? ${challengeLink()}`,{score:endlessScore(!!G.extracted).toLocaleString(),variant:variantName(endlessVariant(G.endlessVariant)),link:challengeLink()})});return;}
-  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=file.name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);toastText(tx('toast.recordCardDownloaded','Record card downloaded — share it on WhatsApp Status.'),3500);
+  downloadBlob(blob,file.name);toastText(tx('toast.recordCardDownloaded','Record card downloaded — share it on WhatsApp Status.'),3500);
 }
 async function copyChallenge(){const text=tx('share.challengeText',`ELAH challenge: beat my ${endlessScore(!!G.extracted).toLocaleString()} in ${endlessVariant(G.endlessVariant).name}. ${challengeLink()}`,{score:endlessScore(!!G.extracted).toLocaleString(),variant:variantName(endlessVariant(G.endlessVariant)),link:challengeLink()});trackGrowth('copy_challenge',{score:endlessScore(!!G.extracted)});try{await navigator.clipboard.writeText(text);toastText(tx('toast.challengeCopied','Challenge link copied.'),3000);}catch{toastText(tx('toast.challengeCopyManual','Copy blocked — open Live-Ops and paste a friend challenge there, or try COPY CHALLENGE again.'),4200);}}
 let _betaReportId=null;
@@ -7844,9 +7852,15 @@ async function copyBetaReport(){
   catch (e) { renderDiagnostics(); const el=$('beta-diagnostics'); if(el){const r=document.createRange();r.selectNodeContents(el);const sel=getSelection();sel.removeAllRanges();sel.addRange(r);el.focus&&el.focus();toastText(tx('toast.betaCopyBlocked','Copy blocked — diagnostics selected; copy manually or download.'),3500);}else downloadBetaReport(); }
 }
 function downloadBetaReport(){
-  const blob = new Blob([betaDiagnostics()], { type: 'text/plain' });
-  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'elah-beta-report.txt'; a.click(); markBetaExported();
-  after(2000, () => URL.revokeObjectURL(a.href)); toastText(tx('toast.betaDownloaded','✅ Beta report downloaded.'), 3200);
+  try {
+    downloadBlob(new Blob([betaDiagnostics()], { type: 'text/plain' }), 'elah-beta-report.txt');
+    markBetaExported(); // §73 only after the download dispatch succeeds
+    toastText(tx('toast.betaDownloaded','✅ Beta report downloaded.'), 3200);
+  } catch (e) {
+    renderDiagnostics(); const el=$('beta-diagnostics');
+    if(el){const r=document.createRange();r.selectNodeContents(el);const sel=getSelection();sel.removeAllRanges();sel.addRange(r);el.focus&&el.focus();}
+    toastText(tx('toast.betaDownloadBlocked','Download blocked — diagnostics selected; copy manually.'),3500);
+  }
 }
 async function shareBetaReport(){
   const text = betaDiagnostics();
@@ -7977,7 +7991,7 @@ function applyLanguage(){
   const skip=$('story-skip');if(skip)skip.textContent=i18n(lang,'prompt.tapToSkip');
   let escUI=false;try{escUI=G.stage==='escape';}catch(_){}
   for(const[id,k]of[['b-parry','action.parry'],['b-exec','action.execute'],['b-lock','action.lockOn'],['btn-pause','action.pause'],['btn-mute','action.sound'],['c','hud.gameView'],['endless-variants','menu.endlessVariants'],['set-music','settings.musicVolume'],['set-sfx','settings.soundVolume'],['set-camera','settings.cameraSensitivity'],['set-hudscale','settings.hudScale'],['set-textscale','settings.textScale'],['set-touch-opacity','settings.touchOpacity'],['set-gyrosens','settings.gyroSensitivity'],['sp-bar',escUI?'hud.staminaBar':'hud.spiritBar']])aria(id,k);safe(()=>syncAngelIcon());
-  if(escUI){setI('spirit-label','hud.stamina');}
+  if(escUI){setI('spirit-label','hud.stamina');const goal=$('goal');if(goal&&!goal.classList.contains('hidden'))goal.querySelector('span').textContent=i18n(lang,'goal.cave');}
   safe(()=>syncCombatLabels()); safe(()=>{lastHud='';});
   {const bs=$('beta-summary');if(bs)bs.textContent=lang==='yo'?i18n(lang,'settings.feedback')+' & '+i18n(lang,'settings.diagnostics'):'BETA FEEDBACK & DIAGNOSTICS';const bc=$('beta-checklist');if(bc&&bc.querySelector('b'))bc.querySelector('b').textContent=lang==='yo'?i18n(lang,'settings.betaChecklist'):'Beta checklist';}
   }
@@ -8044,7 +8058,7 @@ async function recordClip(){
     const blob=new Blob(chunks,{type:rec.mimeType||'video/webm'});const ext=(rec.mimeType||'').includes('mp4')?'mp4':'webm';
     const file=new File([blob],'elah-last-stand.'+ext,{type:blob.type});trackGrowth('record_clip',{bytes:blob.size});
     if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:'ELAH Mighty Men: Last Stand',text:tx('share.clipText','Can you stand longer in ELAH?')});return;}
-    const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=file.name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000);
+    downloadBlob(blob,file.name,3000);
     toastText(tx('toast.clipDownloaded','Clip downloaded — share it on WhatsApp Status.'),3400);
   }catch(e){toastText(tx('toast.clipCancelled','Clip recording was cancelled or unavailable.'),3000);}
   finally{_clipRecording=false;try{if(rec&&rec.state!=='inactive')rec.stop();}catch(e){}if(stream)stream.getTracks().forEach(t=>t.stop());}
@@ -8656,6 +8670,7 @@ function levelCardState(b) {
 function renderTitle() {
   $('tsub').innerHTML = (ORD(LEVEL) && ORD(LEVEL).arc ? `<span class="arc-title">${ORD(LEVEL).arc}</span> · ` : '') + ((ORD(LEVEL) && ORD(LEVEL).sub) || '');
   document.querySelectorAll('.lvc:not(.soon)').forEach(levelCardState);
+  {const cards=[...document.querySelectorAll('#tsel .lvc')];if(cards.length&&!$('tsel').contains(document.activeElement)){const sel=cards.find(c=>+c.dataset.l===LEVEL)||cards[0];cards.forEach(c=>c.tabIndex=c===sel?0:-1);}} // §73 one Tab stop into the carousel
   // Control hint generated from actual state: chapter loadout (incl.
   // Books II-III + non-combat Stephen), remapped keys, touch layout,
   // sprint mode, language (Yorùbá DRAFT via title.hint* keys).
@@ -8736,6 +8751,25 @@ function switchLevel(l) {
     }
     box.appendChild(b);
   }
+  // §73 roving tabindex: arrows/Home/End/Page keys move focus only;
+  // Enter still selects an open card or explains a locked one.
+  const levelCards=[...box.children];
+  const setLevelCardTabbable=card=>levelCards.forEach(c=>c.tabIndex=c===card?0:-1);
+  setLevelCardTabbable(levelCards.find(c=>+c.dataset.l===LEVEL)||levelCards[0]);
+  levelCards.forEach((card,i)=>{
+    card.addEventListener('focus',()=>setLevelCardTabbable(card));
+    card.onkeydown=e=>{
+      const step={'ArrowRight':1,'ArrowDown':1,'ArrowLeft':-1,'ArrowUp':-1,'PageDown':6,'PageUp':-6}[e.key];
+      let j=null;
+      if(step)j=Math.max(0,Math.min(levelCards.length-1,i+step));
+      else if(e.key==='Home')j=0;
+      else if(e.key==='End')j=levelCards.length-1;
+      if(j===null)return;
+      e.preventDefault();e.stopPropagation();
+      levelCards[j].focus({preventScroll:true});
+      levelCards[j].scrollIntoView({block:'nearest',inline:'nearest'});
+    };
+  });
   // Lazy level-card art: only fetch a card image when it nears the
   // carousel viewport, not all 12 on first level-select open.
   const loadArt = (el) => { if (el.dataset.art) { el.style.backgroundImage = `url("${el.dataset.art}")`; delete el.dataset.art; } };
@@ -9090,14 +9124,14 @@ async function flow7() {
   await jerichoMarchSeq();
 }
 
-async function jerichoMarchSeq() {
+async function jerichoMarchSeq() { covenantOnSegmentStart();
   G.resumeWave = 1; G.stage = 'march'; G.phase = 'play';
   seqBanner(1); $('wave').textContent = seqTag() + 'CIRCUIT OF THE ARK'; await sleep(400);
   spawnAllies(4);
   toast('Compass the city with the Ark. Repel the Canaanite sorties from the breach!', 3600);
   const W1 = [['phil', -12, -18], ['shield', -15, -16], ['archer', -18, -22], ['phil', 16, -16], ['captain', 18, -12], ['shield', 14, -20]];
   for (const [k, x, z] of W1) spawnEnemy(k, x, z, 0.4);
-  while (G.enemies.some(e => e.alive) && G.phase !== 'lost') {
+  while (hostStillFighting() && G.phase !== 'lost') {
     await sleep(350);
   }
   if (G.phase === 'lost') return;
@@ -9305,14 +9339,14 @@ async function flow8() {
   await gideonInfiltrationSeq();
 }
 
-async function gideonInfiltrationSeq() {
+async function gideonInfiltrationSeq() { covenantOnSegmentStart();
   G.resumeWave = 1; G.stage = 'infiltrate'; G.phase = 'play';
   seqBanner(1); $('wave').textContent = seqTag() + 'APPROACH THE MIDIANITE CAMP'; await sleep(400);
   spawnAllies(3);
   toast('Descend the hill under cover of night. Ambush the outer patrol watchmen!', 4000);
   const patrol = [['phil', -10, -6], ['archer', 10, -8], ['captain', 0, -12]];
   for (const [k, x, z] of patrol) spawnEnemy(k, x, z, 0.3);
-  while (G.enemies.some(e => e.alive) && G.phase !== 'lost') {
+  while (hostStillFighting() && G.phase !== 'lost') {
     await sleep(350);
   }
   if (G.phase === 'lost') return;
@@ -9734,7 +9768,7 @@ async function flow10() {
   await carmelDefendAltarSeq();
 }
 
-async function carmelDefendAltarSeq() {
+async function carmelDefendAltarSeq() { covenantOnSegmentStart();
   G.resumeWave = 1; G.stage = 'defend'; G.phase = 'play';
   seqBanner(1); $('wave').textContent = seqTag() + 'DEFEND THE TWELVE STONES'; await sleep(400);
   toast('The false prophets charge the holy altar! Hold the circle of stones!', 4200);
@@ -9743,14 +9777,14 @@ async function carmelDefendAltarSeq() {
   const wave1 = [['phil', -8, -12], ['phil', 8, -12], ['archer', 0, -16], ['captain', -12, -8], ['captain', 12, -8]];
   for (const [k, x, z] of wave1) spawnEnemy(k, x, z, 0.25);
 
-  while (G.enemies.some(e => e.alive) && G.phase !== 'lost') {
+  while (hostStillFighting() && G.phase !== 'lost') {
     await sleep(350);
   }
   if (G.phase === 'lost') return;
   await carmelWaterTrenchSeq();
 }
 
-async function carmelWaterTrenchSeq() {
+async function carmelWaterTrenchSeq() { covenantOnSegmentStart();
   G.resumeWave = 2; G.stage = 'trench'; G.phase = 'play';
   seqBanner(2); $('wave').textContent = seqTag() + 'DRENCH THE SACRIFICE WITH WATER'; await sleep(400);
   toast('“Fill four barrels with water, and pour it on the burnt sacrifice…”', 4000);
@@ -9770,7 +9804,7 @@ async function carmelWaterTrenchSeq() {
 
   // Exit when Spirit is spent (spirit drops below the 100 just granted; passive
   // regen means it may never read exactly 0 at a poll) or the guard is defeated.
-  while (G.enemies.some(e => e.alive) && G.spirit >= 100 && G.phase !== 'lost') {
+  while (hostStillFighting() && G.spirit >= 100 && G.phase !== 'lost') {
     await sleep(350);
   }
   if (G.phase === 'lost') return;
@@ -10313,7 +10347,7 @@ async function flow11() {
   await hezekiahConduitDefenseSeq();
 }
 
-async function hezekiahConduitDefenseSeq() {
+async function hezekiahConduitDefenseSeq() { covenantOnSegmentStart();
   G.resumeWave = 1; G.stage = 'conduit'; G.phase = 'play';
   seqBanner(1); $('wave').textContent = seqTag() + 'DEFEND THE CONDUIT OF THE UPPER POOL'; await sleep(400);
   spawnAllies(3);
@@ -10326,7 +10360,7 @@ async function hezekiahConduitDefenseSeq() {
   ];
   for (const [k, x, z] of wave1) spawnEnemy(k, x, z, 0.25);
 
-  while (G.enemies.some(e => e.alive) && G.phase !== 'lost') {
+  while (hostStillFighting() && G.phase !== 'lost') {
     await sleep(350);
   }
   if (G.phase === 'lost') return;

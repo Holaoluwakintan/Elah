@@ -87,3 +87,28 @@ test('§72 strip rejects bound-alias/concat/external-script spellings', () => {
   stripQa.assertNoQa('index.html','<script data-x=">" src="js/game.js"></script>');
   stripQa.assertNoQa('js/extra.js',"const o={}; o['lo'+'cal']=1;");
 });
+
+test('§73 strip removes query surface + rejects backtick/concat/entity/base spellings', () => {
+  const gameOut = stripQa.stripBundleFile('js/game.js', game);
+  assert.match(gameOut, /for \(const k of \['q','challenge','nomusic','intro'\]\)/);
+  assert.ok(!gameOut.includes("const Q = new URLSearchParams(location.search);"), 'live full query object gone');
+  const featOut = stripQa.stripBundleFile('js/features.js', features);
+  assert.match(featOut, /const params = new URLSearchParams\(\);/);
+  assert.ok(!featOut.includes('new URLSearchParams(location.search)'), 'features has no live query object');
+  for (const src of [
+    "params[`get`](`online`)==='1'",
+    "params.get('on'+'line')",
+    "params.get(`on${'line'}`)",
+    "window[`__elah`]={}",
+    "Q.get('b'+'ot')",
+    "Q.get('o'+'nline')",
+  ]) assert.throws(() => stripQa.assertNoQa('js/extra.js', src), /forbidden/, src);
+  for (const html of [
+    '<script src="&#104;ttps://evil.example/x.js"></script>',
+    '<script src=" https://evil.example/x.js"></script>',
+    '<script src="ht\ttps://evil.example/x.js"></script>',
+    '<base href="https://evil.example/"><script src="js/game.js"></script>',
+    '<base href="//evil.example/"><script src="js/game.js"></script>',
+  ]) assert.throws(() => stripQa.assertNoQa('index.html', html), /external (script|base)/, html);
+  stripQa.assertNoQa('index.html', '<base href="./"><script src="js/game.js"></script>');
+});

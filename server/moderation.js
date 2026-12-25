@@ -762,7 +762,8 @@ class ModerationStore {
       return entry;
     });
   }
-  // Newest-first page of reports/actions/audit plus totals, so admin
+  // Triage-ordered reports (open/repeat-target first, §73) and newest-
+  // first actions/audit plus totals, so admin
   // API/CLI/UI can page past the old fixed 200 with limit/offset.
   // scoreFlags/pendingIntents stay whole (bounded maps/queues the UI
   // needs for flag state); their totals are reported too.
@@ -772,6 +773,20 @@ class ModerationStore {
     const n = Number.isFinite(limit) ? Math.min(1000, Math.max(1, Math.floor(limit))) : 200;
     const start = Number.isFinite(offset) ? Math.min(100000, Math.max(0, Math.floor(offset))) : 0;
     const page = rows => rows.slice().reverse().slice(start, start + n);
+    // §73 triage order for reports only: open before closed, repeat
+    // targets first, newest first inside each group. Closed history can
+    // no longer bury the only open report past page 1.
+    const openCounts = new Map();
+    for (const r of this.data.reports) if (r.status === 'open') openCounts.set(r.targetSessionHash, (openCounts.get(r.targetSessionHash) || 0) + 1);
+    const reportPage = this.data.reports.map((r, i) => ({ r, i })).sort((a, b) => {
+      const ao = a.r.status === 'open', bo = b.r.status === 'open';
+      if (ao !== bo) return ao ? -1 : 1;
+      if (ao) {
+        const byTarget = (openCounts.get(b.r.targetSessionHash) || 0) - (openCounts.get(a.r.targetSessionHash) || 0);
+        if (byTarget) return byTarget;
+      }
+      return (Number(b.r.at) || 0) - (Number(a.r.at) || 0) || b.i - a.i;
+    }).slice(start, start + n).map(x => x.r);
     const totals = {
       reports: this.data.reports.length,
       actions: this.data.actions.length,
@@ -780,7 +795,7 @@ class ModerationStore {
       pendingIntents: this.data.adminIntents.length,
     };
     return {
-      reports: page(this.data.reports),
+      reports: reportPage,
       actions: page(this.data.actions),
       scoreFlags: { ...this.data.scoreFlags },
       audit: page(this.data.audit),

@@ -23,7 +23,7 @@ const { isDeepStrictEqual } = require('util');
 // scores exist. 36 chapters x 100 = 3600 rows worst case, still bounded.
 const MAX_PER_LEVEL = 100;
 const MAX_STORE_BYTES = 8 * 1024 * 1024;
-const MAX_NONCES = 10000;
+const MAX_NONCES = 15000; // §73 > 120/min budget x 120min token TTL (14,400), no sustained-load blackout
 function compareScores(a, b) {
   return b.kills - a.kills || a.time - b.time || String(a.date).localeCompare(String(b.date));
 }
@@ -285,4 +285,4 @@ class LeaderboardStore {
   }
 }
 
-module.exports = { LeaderboardStore, retainScores, compareScores, compareSpeed, MAX_PER_LEVEL };
+module.exports = { LeaderboardStore, retainScores, compareScores, compareSpeed, MAX_PER_LEVEL, MAX_NONCES };

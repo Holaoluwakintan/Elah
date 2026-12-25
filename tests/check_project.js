@@ -655,7 +655,7 @@ check('store prep assets/docs present, not published', exists('docs/STORE-LAUNCH
 check('P0 beta report fields/category/save prominence/reset export-first/erase-all/helmet finale',
   /beta-category/.test(indexHtml) && /beta-severity/.test(indexHtml) && /report id:/.test(gameJs)
   && /fps min\/median/.test(gameJs) && /settings\.eraseAll/.test(gameJs) && /eraseAllElahData/.test(gameJs)
-  && /relicOnWaveStart\(\); \/\/ finale/.test(gameJs) && indexHtml.indexOf('set-export-save') < indexHtml.indexOf('set-q-label'));
+  && /cvOnWaveStart\(\); \/\/ §73 finale/.test(gameJs) && indexHtml.indexOf('set-export-save') < indexHtml.indexOf('set-q-label'));
 check('audit batch: endless exit + overlay teardown + daily key + fight-again variant',
   /function exitEndless/.test(gameJs) && /exitEndless\(\); clearBiomeOverlay\(\);/.test(gameJs)
   && /function clearBiomeOverlay/.test(gameJs) && /BOOK2_OVERLAY\.parent===W/.test(gameJs)

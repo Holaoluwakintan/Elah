@@ -7,8 +7,13 @@ store submission, signing artifact, or online launch.
 
 - `elah-web/` — allowlisted web/PWA bundle built by `scripts/build_web.js`
   with `build-manifest.json` hashes.
+- `README-FIRST.md` — this preview package note.
 - `README-FIRST.txt` — plain-language run instructions.
 - `BETA-TESTER-PACK.md` — what to test and report.
+- `BETA-INVITE-RECRUITMENT.md` — tester invite and recruitment notes.
+- `BETA-FEEDBACK-TRIAGE.md` — how beta reports are triaged.
+- `PLAY-LISTING-FINAL-DRAFT.md` — draft store listing (not submitted).
+- `ANDROID-VERSION-PACKAGE-DECISION.md` — Android version/package decision note.
 - `SHA256SUMS.txt` — checksums for files in the zip.
 
 ## Run it

@@ -33,7 +33,13 @@ Realism is excluded from this public-safe preview pending per-file asset provena
 Nothing is sent automatically; beta reports are copy/download only.
 TXT
 (cd "$WORK/$NAME" && find . -type f ! -name SHA256SUMS.txt -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS.txt)
-rm -f "$OUT_DIR/$NAME.zip" "$OUT_DIR/$NAME.zip.sha256"
-(cd "$WORK" && zip -qr "$OUT_DIR/$NAME.zip" "$NAME")
-sha256sum "$OUT_DIR/$NAME.zip" | tee "$OUT_DIR/$NAME.zip.sha256"
-unzip -l "$OUT_DIR/$NAME.zip" | tail -n 5
+# §73 atomic replace: a failed zip must not destroy the previous preview.
+TMP_ZIP="$OUT_DIR/.$NAME.zip.tmp.$$"
+TMP_SHA="$OUT_DIR/.$NAME.zip.sha256.tmp.$$"
+trap 'rm -rf "$WORK"; rm -f "$TMP_ZIP" "$TMP_SHA"' EXIT
+(cd "$WORK" && zip -qr "$TMP_ZIP" "$NAME")
+mv "$TMP_ZIP" "$OUT_DIR/$NAME.zip"
+sha256sum "$OUT_DIR/$NAME.zip" > "$TMP_SHA"
+mv "$TMP_SHA" "$OUT_DIR/$NAME.zip.sha256"
+cat "$OUT_DIR/$NAME.zip.sha256"
+if command -v unzip >/dev/null 2>&1; then unzip -l "$OUT_DIR/$NAME.zip" | tail -n 5; fi

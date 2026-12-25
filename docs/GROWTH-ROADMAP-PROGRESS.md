@@ -2149,3 +2149,45 @@ code, not a public-online launch.
   launch. Online hidden/disabled; nothing merged, deployed, signed,
   submitted, spent or contacted. Evidence bot/headless/synthetic only.
 
+### §73 — audit batch: rout/Brook/boss, banner/carousel/download, QA/moderation/nonce/preview (2026-12-25)
+- Gameplay: routed enemies no longer delay barley/lentil/river/pursuit/
+  Jericho/Gideon/Carmel/Hezekiah sequence transitions or trample the
+  lentil field; Hobah chase remains alive-only because catching the
+  fleeing host is the objective. Stone from the Brook arms at Jericho,
+  Gideon, Carmel defend/trench and Hezekiah conduit segment starts
+  (covenant-only, no added Helm heal), and the finale refreshes Brook
+  and Helm exactly once. Non-L1 boss head hits now use difficulty dealt
+  scaling like body hits; Goliath fixed forehead pacing unchanged.
+- Client/accessibility/beta: PWA install/update banners are reachable
+  by gamepad on menu/title, B dismisses the focused banner, install
+  banner is a live status; level carousel has roving tabindex with
+  Arrow/Home/End/Page focus movement only (locked cards still explain
+  strict locking on Enter); record-card, beta-report and clip downloads
+  use an in-document anchor, beta exported is marked only after dispatch
+  succeeds and failure selects diagnostics for manual copy (1 new key,
+  775 total, Yorùbá DRAFT, native review pending); Vibration Settings
+  rerenders on pad connect/disconnect with focus rescue; escape goal
+  label localises; pooled damage numbers are aria-hidden.
+- Hidden-online server/builders: public bundle query surface is removed
+  rather than only scanned (features params empty; game Q allowlists
+  q/challenge/nomusic/intro), QA scanner and server parity reject
+  backtick member access, any-prefix gate concatenation, template gate
+  interpolation, entity/space/tab-normalised external scripts and
+  external <base>; moderation report snapshot triages open and
+  repeat-target reports before closed history; nonce cap raised to
+  15,000, above the 14,400 sustained budget/TTL need; preview packaging
+  zips to a temp file and atomically replaces only on success, unzip
+  listing is best-effort, and the contents doc lists every copied doc.
+  Perf/asset ceilings moved to measured +100B, code only, no new assets,
+  requests or draw calls.
+- Deferred (named): Adullam dummy execution/combo promise, iOS manual
+  install guidance, cross-tab dynamic panel relocalisation, remaining
+  English toasts/damage text/settings summaries in Yorùbá mode as a
+  native-reviewed draft batch, WS trickle-frame buffer copying,
+  invite-link auto-reconnect/resume ack, per-chapter leaderboard UI,
+  static identity;q=0/If-Range, subpath/hosting model, static
+  compression precompute, Adullam Defence arena override and Goliath
+  periodic throws. Still delight/human gates unchanged. Online
+  hidden/disabled; nothing merged, deployed, signed, submitted, spent
+  on, contacted about or enabled publicly. Evidence bot/headless/
+  synthetic only; not premium, 10/10 or launch-ready.

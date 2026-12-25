@@ -1455,3 +1455,44 @@ test('§72 rout/shield/joshua/continue/upgrade/ephod + client guards', () => {
   assert.ok(gyroYawRate({ gamma: -89, baseGamma: 89, angle: 0 }) === 0);
   assert.ok(Math.abs(gyroYawRate({ gamma: 12.5, baseGamma: 0, angle: 0 }) - 1.2) < 1e-9);
 });
+
+test('§73 routed sequences, Brook segments, boss scaling + client guards', () => {
+  const game = fs.readFileSync(new URL('../js/game.js', import.meta.url), 'utf8');
+  const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  // A routed host is broken everywhere except Hobah, where catching the
+  // fleeing host is the objective itself.
+  assert.match(game, /const hostStillFighting = \(\) => G\.enemies\.some\(e => e\.alive && !e\.routed\);/);
+  assert.ok((game.match(/hostStillFighting\(\)/g) || []).length >= 11, 'all Book I sequence waits + bot adds use it');
+  assert.match(game, /async function chaseToHobah\(\) \{[\s\S]*?await until\(\(\) => G\.enemies\.every\(e => !e\.alive\)/);
+  assert.match(game, /e\.alive && !e\.routed && e\.raid/, 'routed raiders no longer trample lentils');
+  // Brook arms at flow-segment starts without a Helm heal; finale uses
+  // the full wave hook exactly once.
+  assert.match(game, /function covenantOnSegmentStart\(\) \{ const cv = activeCovenant\(\); if \(cv && cv\.onWaveStart\) cv\.onWaveStart\(\); \}/);
+  assert.match(game, /function cvOnWaveStart\(\) \{ covenantOnSegmentStart\(\); relicOnWaveStart\(\); \}/);
+  for (const fn of ['jerichoMarchSeq','gideonInfiltrationSeq','carmelDefendAltarSeq','carmelWaterTrenchSeq','hezekiahConduitDefenseSeq'])
+    assert.match(game, new RegExp(`async function ${fn}\\(\\) \\{ covenantOnSegmentStart\\(\\);`), fn);
+  assert.match(game, /cvOnWaveStart\(\); \/\/ §73 finale/);
+  // Non-L1 boss head hits take difficulty dealt scaling like body hits.
+  assert.match(game, /hurtBoss\(b, s\.dmg \* difficultyProfile\(\)\.dealt \*/);
+  // PWA banners are gamepad-reachable on menu/title; B dismisses banner.
+  assert.match(game, /\['menu','title'\]\.includes\(root\.id\)[\s\S]*?\.pwa-banner:not\(\.hidden\)/);
+  assert.match(game, /banner\.querySelector\('\[id\$="-dismiss-btn"\]'\)\?\.click\(\); return;/);
+  assert.match(html, /id="pwa-banner" class="pwa-banner hidden" role="status"/);
+  assert.match(html, /id="dmg-layer" aria-hidden="true"/);
+  // Downloads use an in-document anchor; beta exported only after success.
+  assert.match(game, /function downloadBlob\(blob,filename,revokeMs=2000\)\{[^}]*document\.body\.appendChild\(a\);try\{a\.click\(\);\}finally\{a\.remove\(\);/);
+  assert.ok((game.match(/downloadBlob\(/g) || []).length >= 4, 'record card, beta report and clip share the helper');
+  assert.match(game, /downloadBlob\(new Blob\(\[betaDiagnostics\(\)\][\s\S]*?markBetaExported\(\); \/\/ §73 only after/);
+  assert.match(game, /toast\.betaDownloadBlocked/);
+  // Level carousel: one Tab stop, arrows move focus only.
+  assert.match(game, /§73 roving tabindex/);
+  assert.match(game, /'ArrowRight':1,'ArrowDown':1,'ArrowLeft':-1,'ArrowUp':-1,'PageDown':6,'PageUp':-6/);
+  assert.match(game, /levelCards\[j\]\.focus\(\{preventScroll:true\}\);/);
+  assert.match(game, /cards\.forEach\(c=>c\.tabIndex=c===sel\?0:-1\)/);
+  // Vibration row follows pad connect/disconnect with focus rescue.
+  assert.match(game, /vibration availability follows the pad/);
+  assert.match(game, /vibFocused&&\$\('set-vib'\)\.disabled\)\$\('set-done'\)\.focus/);
+  // Escape goal label localises on entry and language change.
+  assert.match(game, /\$\('goal'\)\.querySelector\('span'\)\.textContent=tx\('goal\.cave'/);
+  assert.match(game, /goal\.querySelector\('span'\)\.textContent=i18n\(lang,'goal\.cave'\)/);
+});

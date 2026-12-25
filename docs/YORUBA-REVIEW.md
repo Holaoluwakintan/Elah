@@ -24,7 +24,7 @@ speaker / pastor / hymn-Bible wording check. Watch diacritics (tone
 marks and underdots ẹ ọ ṣ change meaning), loanwords, and Bible/hymn
 phrasing delight wants echoed.
 
-## All 774 keys
+## All 775 keys
 
 | Key | English | Yorùbá (draft) | Delight decision |
 |---|---|---|---|
@@ -723,6 +723,7 @@ phrasing delight wants echoed.
 | `toast.ambushRead` | Ambush read — Spirit rises. | Ìbùba ti hàn — Ẹ̀mí ń dìde. |  |
 | `toast.betaCopied` | ✅ Beta report copied — paste it to the Blossom team. Draft kept until you clear it. | ✅ Ìròyìn beta ti dàkọ — lẹ̀ ẹ́ sí ẹgbẹ́ Blossom. A pa àkọsílẹ̀ mọ́ títí tí o fi pa á rẹ́. |  |
 | `toast.betaCopyBlocked` | Copy blocked — diagnostics selected; copy manually or download. | Ìdàkọ kò ṣiṣẹ́ — a ti yan àyẹ̀wò náà; dà á kọ fúnra rẹ. |  |
+| `toast.betaDownloadBlocked` | Download blocked — diagnostics selected; copy manually. | Ìgbàsílẹ̀ kò ṣiṣẹ́ — a ti yan àyẹ̀wò náà; dà á kọ fúnra rẹ. |  |
 | `toast.betaDownloaded` | ✅ Beta report downloaded. | ✅ Ìròyìn beta ti gbà. |  |
 | `toast.challengeCopied` | Challenge link copied. | Ìjápọ̀ ìpèníjà ti dàkọ. |  |
 | `toast.challengeCopyManual` | Copy blocked — open Live-Ops and paste a friend challenge there, or try COPY CHALLENGE again. | Ìdàkọ kò ṣiṣẹ́ — ṣí Live-Ops kí o sì lẹ̀ ìpèníjà ọ̀rẹ́ síbẹ̀, tàbí tún gbìyànjú DÀKỌ ÌPÈNÍJÀ. |  |
@@ -807,7 +808,7 @@ phrasing delight wants echoed.
 
 - **Status: DRAFT — shipped as labelled draft, pending delight /
   native-speaker review. Not approved, not final.**
-- Coverage: all 774 dictionary keys listed above.
+- Coverage: all 775 dictionary keys listed above.
 - Next step: delight corrects/approves each row (or marks rows for a
   second native reviewer); approved wording lands in `js/core/i18n.js`
   in a separate reviewed change, then this sheet is regenerated.

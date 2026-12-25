@@ -12,20 +12,20 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const { createElahServer, envConfig, REQUIRED_SHELL_FILES } = require('../server.js');
 const bundleExclusions = require('../scripts/bundle_exclusions.js');
-const { LeaderboardStore, retainScores } = require('../server/store.js');
+const { LeaderboardStore, retainScores, MAX_NONCES } = require('../server/store.js');
 const { InstanceLock, STALE_MS } = require('../server/instance_lock.js');
 
 const SECRET = 'test-secret-that-is-at-least-32-chars-long';
 
 // Minimal QA-stripped public bundle fixture: the server must serve this
 // (not the repo source) unless dev-source is explicitly opted into.
-function makeBundle(t, { qaStripped = true, gameJs = 'const BOT = false; const QA_SPEED = 1; const BOT_MENU = false; const QA_RENDER = 1; const HD = 0; const LQ = null, LQO = null; const SHOT_X = 1; // stripped\n', omit = null, extraFiles = {} } = {}) {
+function makeBundle(t, { qaStripped = true, gameJs = "for (const k of ['q','challenge','nomusic','intro']) {} const BOT = false; const QA_SPEED = 1; const BOT_MENU = false; const QA_RENDER = 1; const HD = 0; const LQ = null, LQO = null; const SHOT_X = 1; // stripped\n", omit = null, extraFiles = {} } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'elah-bundle-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const files = {
     'index.html': '<!doctype html><title>ELAH fixture</title>',
     'js/game.js': gameJs,
-    'js/features.js': 'const devOnline = false; const F={proceduralArena: false, realismPreview: false,}; // stripped\n',
+    'js/features.js': 'const params = new URLSearchParams(); const devOnline = false; const F={proceduralArena: false, realismPreview: false,}; // stripped\n',
     'sw.js': 'const CACHE_BASE = "elah-__ELAH_CACHE_HASH__-fixture";\nconst PRECACHE = [];\nconst PRECACHE_OPTIONAL = [];\n',
   };
   // Full required shell (parity with build_web --check): placeholders
@@ -746,7 +746,7 @@ test('instance lock stale takeover cannot steal a rival fresh lock', t => {
 });
 
 test('static compression honours Accept-Encoding q values, HEAD and ETag lists', async t => {
-  const big = 'const BOT = false; const QA_SPEED = 1; const BOT_MENU = false; const QA_RENDER = 1; const HD = 0; const LQ = null, LQO = null; const SHOT_X = 1;\n' + 'x'.repeat(5000) + '\n';
+  const big = "for (const k of ['q','challenge','nomusic','intro']) {} const BOT = false; const QA_SPEED = 1; const BOT_MENU = false; const QA_RENDER = 1; const HD = 0; const LQ = null, LQO = null; const SHOT_X = 1;\n" + 'x'.repeat(5000) + '\n';
   const ctx = await startApp(t, { staticDir: makeBundle(t, { gameJs: big }) });
   const get = (headers, method = 'GET') => fetch(ctx.base + '/js/game.js', { headers, method });
   // br refused by q=0: gzip is used, never Brotli.
@@ -831,7 +831,7 @@ test('§58 nonce cap refuses instead of evicting; IPv6 /64 sub-limits; uppercase
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const nowMs = Date.now();
   const usedNonces = {};
-  for (let i = 0; i < 9999; i++) usedNonces['filler-' + i] = nowMs + 3600000;
+  for (let i = 0; i < MAX_NONCES - 1; i++) usedNonces['filler-' + i] = nowMs + 3600000;
   fs.writeFileSync(path.join(dir, 'leaderboard.json'), JSON.stringify({ version: 1, scores: [], usedNonces }));
   const store = new LeaderboardStore(dir);
   const entry = { id: 'cap-1', name: 'A', hero: 'david', level: 1, kills: 5, time: 60, verified: true, date: '2026-12-25' };
@@ -847,7 +847,7 @@ test('§58 nonce cap refuses instead of evicting; IPv6 /64 sub-limits; uppercase
   const overDir = fs.mkdtempSync(path.join(os.tmpdir(), 'elah-nonce-over-'));
   t.after(() => fs.rmSync(overDir, { recursive: true, force: true }));
   const over = {};
-  for (let i = 0; i < 10001; i++) over['n-' + i] = nowMs + 3600000;
+  for (let i = 0; i < MAX_NONCES + 1; i++) over['n-' + i] = nowMs + 3600000;
   fs.writeFileSync(path.join(overDir, 'leaderboard.json'), JSON.stringify({ version: 1, scores: [], usedNonces: over }));
   assert.equal(new LeaderboardStore(overDir).healthy, false);
 
@@ -1088,4 +1088,29 @@ test('§72 per-peer cap wiring + shutdown lock order', async t => {
   assert.equal(ctx.app.instanceLock.held, true, 'lock held during shutdown');
   await done;
   assert.equal(ctx.app.instanceLock.held, false, 'lock released after close');
+});
+
+test('§73 nonce cap covers sustained budget; server QA parity + preview atomicity', async t => {
+  assert.ok(MAX_NONCES > 120 * 120, 'cap exceeds 120/min x 120min sustained need');
+  const src = fs.readFileSync(new URL('../server.js', import.meta.url), 'utf8');
+  assert.match(src, /§73 parity with strip_qa FORBIDDEN/);
+  assert.match(src, /htmlNorm/);
+  assert.match(src, /external base/);
+  assert.match(src, /for \(const k of \['q','challenge','nomusic','intro'\]\)/);
+  assert.match(src, /const params = new URLSearchParams\(\);/);
+  // A bundle whose game.js probes a gate with a backtick member access
+  // must fail server verification and never be served as the public game.
+  const ctx = await startApp(t, { staticDir: makeBundle(t, {
+    gameJs: "for (const k of ['q','challenge','nomusic','intro']) {} const BOT = false; const QA_SPEED = 1; const BOT_MENU = false; const QA_RENDER = 1; const HD = 0; const LQ = null, LQO = null; const SHOT_X = 1; params[`get`](`online`);\n",
+  }) });
+  const res = await fetch(ctx.base + '/js/game.js');
+  assert.equal(res.status, 503, 'tampered QA bundle fails closed');
+  const preview = fs.readFileSync(new URL('../scripts/package_preview.sh', import.meta.url), 'utf8');
+  assert.match(preview, /TMP_ZIP=/);
+  assert.match(preview, /mv "\$TMP_ZIP" "\$OUT_DIR\/\$NAME\.zip"/);
+  assert.doesNotMatch(preview, /rm -f "\$OUT_DIR\/\$NAME\.zip"/);
+  assert.match(preview, /command -v unzip/);
+  const previewDoc = fs.readFileSync(new URL('../docs/PREVIEW-PACKAGE.md', import.meta.url), 'utf8');
+  for (const name of ['README-FIRST.md','BETA-INVITE-RECRUITMENT.md','BETA-FEEDBACK-TRIAGE.md','PLAY-LISTING-FINAL-DRAFT.md','ANDROID-VERSION-PACKAGE-DECISION.md'])
+    assert.ok(previewDoc.includes(name), name);
 });

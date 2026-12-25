@@ -976,3 +976,22 @@ test('§70 staff/brand reserved names; stores refuse oversize persist; paging ig
   assert.match(ui, /\['reports','actions','leaderboard'\]/);
   assert.doesNotMatch(ui, /\['reports','actions','audit','leaderboard'\]/);
 });
+
+test('§73 report triage: open/repeat-target first, closed cannot bury open', t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'elah-mod73-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const moderation = new ModerationStore(dir);
+  const oldOpen = moderation.addReport({ reporterName: 'Old', reporterSessionId: 'old-reporter', targetName: 'Solo', targetSessionId: 'solo', reason: 'chat', at: 1000 });
+  const repeat1 = moderation.addReport({ reporterName: 'R1', reporterSessionId: 'r1', targetName: 'Repeat', targetSessionId: 'repeat', reason: 'chat', at: 2000 });
+  const repeat2 = moderation.addReport({ reporterName: 'R2', reporterSessionId: 'r2', targetName: 'Repeat', targetSessionId: 'repeat', reason: 'cheat', at: 3000 });
+  for (let i = 0; i < 60; i++) {
+    const closed = moderation.addReport({ reporterName: 'C' + i, reporterSessionId: 'closed-' + i, targetName: 'Closed' + i, targetSessionId: 'closed-target-' + i, reason: 'chat', at: 10000 + i });
+    moderation.setReportStatus(closed.id, 'resolved', 'done', 20000 + i);
+  }
+  const page1 = moderation.snapshot(50, 0);
+  assert.deepEqual(page1.reports.slice(0, 3).map(r => r.id), [repeat2.id, repeat1.id, oldOpen.id]);
+  assert.equal(page1.reports.filter(r => r.status === 'open').length, 3, 'all open reports on page 1');
+  assert.equal(page1.totals.reports, 63);
+  const page2 = moderation.snapshot(50, 50);
+  assert.ok(page2.reports.every(r => r.status !== 'open'), 'closed history follows open queue');
+});
