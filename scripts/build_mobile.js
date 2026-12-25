@@ -144,7 +144,7 @@ try {
     if (bundleExclusions.forbiddenInBundle(rel)) throw new Error(`forbidden file in mobile bundle: ${rel}`);
   }
   if (fs.readFileSync(path.join(TMP, 'sw.js'), 'utf8').includes('__ELAH_CACHE_HASH__')) throw new Error('sw.js cache hash was not stamped');
-  fs.writeFileSync(path.join(TMP, 'build-manifest.json'), JSON.stringify({ name: pkg.name, version: pkg.version, totalBytes: copiedBytes, qaStripped: !DEV_QA, files: manifestFiles }, null, 2) + '\n');
+  { const manifestText = JSON.stringify({ name: pkg.name, version: pkg.version, totalBytes: copiedBytes, qaStripped: !DEV_QA, files: manifestFiles }, null, 2) + '\n'; if (Buffer.byteLength(manifestText) > 1024 * 1024) throw new Error('build manifest exceeds the 1 MiB cap'); fs.writeFileSync(path.join(TMP, 'build-manifest.json'), manifestText); }
   bundleExclusions.commitTmpOut(TMP, WWW); // previous bundle survives any failure above
   var builtPkg = pkg;
 } catch (e) {

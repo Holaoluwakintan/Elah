@@ -24,7 +24,7 @@ speaker / pastor / hymn-Bible wording check. Watch diacritics (tone
 marks and underdots ẹ ọ ṣ change meaning), loanwords, and Bible/hymn
 phrasing delight wants echoed.
 
-## All 755 keys
+## All 756 keys
 
 | Key | English | Yorùbá (draft) | Delight decision |
 |---|---|---|---|
@@ -653,6 +653,7 @@ phrasing delight wants echoed.
 | `settings.sessionSummary` | Progress: {done}/36 chapters · Last Stand best {score} · Wave {wave} | Ìtẹ̀síwájú: {done}/36 ìpele · Àmì Last Stand tó dára jùlọ {score} · Ìgbì {wave} |  |
 | `settings.settingsCrossTabNotice` | Another tab wrote settings that could not be read. A copy was preserved and your current settings are still in use. | Tábù mìíràn kọ ètò tí a kò lè kà. A pa ẹ̀dà kan mọ́, ètò rẹ lọ́wọ́lọ́wọ́ sì ṣì wà ní lílò. |  |
 | `settings.settingsCrossTabUnpreservedNotice` | Another tab wrote settings that could not be read, and a copy could not be preserved. Your current settings are still in use. | Tábù mìíràn kọ ètò tí a kò lè kà, a kò sì lè pa ẹ̀dà kan mọ́. Ètò rẹ lọ́wọ́lọ́wọ́ ṣì wà ní lílò. |  |
+| `settings.settingsFutureNotice` | These settings came from a newer version of ELAH. Changes here apply only until you close the game and will not be saved. | Ètò wọ̀nyí wá láti ìtẹ̀jáde ELAH tuntun. Àyípadà níbí yóò ṣiṣẹ́ títí tí o fi pa eré náà, a kò sì ní pa wọ́n mọ́. |  |
 | `settings.settingsPreservedNotice` | Your saved settings could not be read, so a copy was preserved and safe defaults are in use. Check Settings before playing. | A kò lè ka ètò rẹ tí a pa mọ́, nítorí náà a pa ẹ̀dà kan mọ́ a sì ń lo ètò ààbò. Ṣàyẹ̀wò Ètò ṣáájú kí o tó ṣeré. |  |
 | `settings.settingsUnpreservedNotice` | Your saved settings could not be read and a copy could not be preserved, so safe defaults are in use. The unreadable copy remains until you change Settings. | A kò lè ka ètò rẹ tí a pa mọ́, a kò sì lè pa ẹ̀dà kan mọ́, nítorí náà a ń lo ètò ààbò. Ẹ̀dà tí a kò lè kà yóò wà títí tí o fi yí Ètò padà. |  |
 | `settings.setupBanner` | Welcome — choose language, difficulty, text size and controls. You can change everything later in Settings. | Káàbọ̀ — yan èdè, ìṣòro, ìwọ̀n ọ̀rọ̀ àti ìdarí. O lè yí gbogbo rẹ̀ padà lẹ́yìn náà nínú Ètò. |  |
@@ -788,7 +789,7 @@ phrasing delight wants echoed.
 
 - **Status: DRAFT — shipped as labelled draft, pending delight /
   native-speaker review. Not approved, not final.**
-- Coverage: all 755 dictionary keys listed above.
+- Coverage: all 756 dictionary keys listed above.
 - Next step: delight corrects/approves each row (or marks rows for a
   second native reviewer); approved wording lands in `js/core/i18n.js`
   in a separate reviewed change, then this sheet is regenerated.

@@ -383,7 +383,7 @@ test('in-game confirm dialog + first-run flash warning', async () => {
   assert.equal(normalizeSettings({ flashWarningSeen: 'yes' }).flashWarningSeen, false, 'corrupt value cannot suppress the warning');
   assert.match(game, /if\(BOT\)return;/);
   assert.match(game, /if\(!SETTINGS\.flashWarningSeen\)\{/);
-  assert.match(game, /if\(!SETTINGS\.setupDone && typeof openSettings==='function'\) openSettings\('menu',true\);/);
+  assert.match(game, /if\(!SETTINGS\.setupDone && !SETTINGS_FUTURE && typeof openSettings==='function'\) openSettings\('menu',true\);/);
   assert.match(game, /SETTINGS\.flashWarningSeen=true;/);
   assert.match(game, /if\(reduce\)\{SETTINGS\.flashReduction=true;applyAccessibilitySettings\(\);\}/);
   assert.ok(game.includes("'a11y.flashWarningTitle'") && game.includes("'a11y.flashWarning'"));
@@ -854,7 +854,7 @@ test('§41 instruction i18n + hold/auto-lock + setup + text scale + one-hand+lar
   const css = fs.readFileSync(new URL('../style.css', import.meta.url), 'utf8');
   const groups = ['prompt.', 'toast.', 'liveops.', 'feats.', 'feat.', 'upgrade.'];
   for (const g of groups) assert.ok(Object.keys(STRINGS.en).some(k => k.startsWith(g)), g);
-  assert.equal(Object.keys(STRINGS.en).length, 755); // 751 before §62 + skip/settings notices
+  assert.equal(Object.keys(STRINGS.en).length, 756); // 755 before §64 + future-settings notice
   assert.deepEqual(Object.keys(STRINGS.yo).sort(), Object.keys(STRINGS.en).sort());
   for (const k of ['settings.play','settings.controls','settings.graphicsSound','settings.setupBanner','settings.textScale','settings.holdAttack','settings.autoLock','settings.touchOneRightLarge','settings.touchOneLeftLarge','liveops.title','feats.title','upgrade.title','toast.lockOff','prompt.slingForeheadNow']) {
     assert.ok(STRINGS.en[k] && STRINGS.yo[k] && STRINGS.yo[k] !== STRINGS.en[k], k);

@@ -1250,3 +1250,27 @@ test('§63 farming caps, parry target, chariot reset, cover/hub/toast, future se
   assert.match(game, /multiset merge: identical tied rows/);
   assert.equal(classifySettingsRaw(JSON.stringify({_v:2,lang:'ha'})).kind, 'future');
 });
+
+test('§64 future-settings notice, standalone Back, aria/remap, Spirit/boss/rally/growth', () => {
+  const game = fs.readFileSync(new URL('../js/game.js', import.meta.url), 'utf8');
+  assert.match(game, /SETTINGS_FUTURE_NOTICE/);
+  assert.match(game, /settingsFuture=\$\{!!SETTINGS_FUTURE\}/);
+  assert.match(game, /!SETTINGS\.setupDone && !SETTINGS_FUTURE/);
+  assert.ok(I18N_STRINGS.en['settings.settingsFutureNotice']);
+  assert.ok(I18N_STRINGS.yo['settings.settingsFutureNotice']);
+  assert.match(game, /display-mode: standalone/);
+  assert.match(game, /function backSentinelEnabled/);
+  assert.match(game, /ariaTx\('b-exec', nonCombat \? 'objective\.endurance' : 'action\.execute'/);
+  assert.match(game, /ariaTx\('b-parry', 'action\.parry'/);
+  assert.match(game, /remapListening=remapListening===action\?null:action/);
+  assert.match(game, /closest\('#remap-grid,#pad-remap-grid'\)/);
+  assert.match(game, /phase===3&&\(e\._phaseShown\|\|1\)<2\)bossPhase\(e,2,name\)/);
+  assert.match(game, /\(a\.rallyBuff\|\|0\)>0\?1\.35:1/);
+  assert.match(game, /\(a\.rallyBuff\|\|0\)>0\?0\.65:1/);
+  assert.match(game, /cvOnWaveStart\(\); prompt\(`\$\{ch\.name\}/);
+  assert.match(game, /spoilWait<9/);
+  assert.match(game, /G\.growthBossRef=null;\$\('boss-wrap'\)\.classList\.add\('hidden'\);prompt\(''\);\}else await until/);
+  // Spirit abilities use canonical targets (bosses included), boss-safe.
+  assert.ok((game.match(/for \(const e of targets\(\)\)/g) || []).length >= 8);
+  assert.match(game, /const all = targets\(\);/);
+});

@@ -89,9 +89,9 @@ function detectQuality() {
   } catch (e) { return 'med'; }
 }
 const _prefersReduced = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-let SETTINGS_BOOT_NOTICE=false; let SETTINGS_BOOT_UNPRESERVED=false; let SETTINGS_FUTURE=false; let _pendingAdoptedLevel=null; // §63 future settings read-only on write
+let SETTINGS_BOOT_NOTICE=false; let SETTINGS_BOOT_UNPRESERVED=false; let SETTINGS_FUTURE=false; let SETTINGS_FUTURE_NOTICE=false; let _pendingAdoptedLevel=null; // §63 future settings read-only on write
 function quarantineSettings(raw){try{if(!raw)return false;for(let i=1;i<=10;i++){const k='elah-settings-quarantine'+(i>1?'-'+i:'');const ex=localStorage.getItem(k);if(ex===raw)return true;if(!ex){localStorage.setItem(k,raw);return true;}}}catch(e){}return false;}
-const _settingsBoot=(()=>{let raw=null;try{raw=localStorage.getItem(SET_KEY);}catch(e){}const c=classifySettingsRaw(raw);if(c.kind==='corrupt'){SETTINGS_BOOT_UNPRESERVED=!quarantineSettings(raw);SETTINGS_BOOT_NOTICE=true;return {};}if(c.kind==='future')SETTINGS_FUTURE=true;return c.data||{};})();
+const _settingsBoot=(()=>{let raw=null;try{raw=localStorage.getItem(SET_KEY);}catch(e){}const c=classifySettingsRaw(raw);if(c.kind==='corrupt'){SETTINGS_BOOT_UNPRESERVED=!quarantineSettings(raw);SETTINGS_BOOT_NOTICE=true;return {};}if(c.kind==='future'){SETTINGS_FUTURE=true;SETTINGS_FUTURE_NOTICE=true;}return c.data||{};})();
 const SETTINGS = normalizeSettings(_settingsBoot,
   { shake: !_prefersReduced, reducedMotion: _prefersReduced });
 function applyAccessibilitySettings(){if(!document.body)return;document.body.classList.toggle('subs-off',!SETTINGS.subs);document.body.classList.toggle('subs-large',SETTINGS.subtitleSize==='large');document.body.classList.toggle('subs-xlarge',SETTINGS.subtitleSize==='xlarge');document.body.classList.toggle('high-contrast',!!SETTINGS.highContrast);document.body.classList.toggle('reduced-motion',SETTINGS.reducedMotion);document.body.classList.toggle('flash-reduction',!!SETTINGS.flashReduction);document.documentElement.style.setProperty('--hud-scale',String(SETTINGS.hudScale||1));document.documentElement.style.setProperty('--text-scale',String(SETTINGS.textScale||1));document.querySelectorAll('[data-build-version]').forEach(el=>el.textContent='ELAH WARRIOR v'+BUILD_VERSION);}
@@ -254,7 +254,7 @@ addEventListener('storage',e=>{try{
   else if(e.key==='elah-beta-draft'){ if(typeof adoptBetaDraft==='function')adoptBetaDraft(e.newValue); }
   else if(e.key===SET_KEY){
     const cls=classifySettingsRaw(e.newValue);if(cls.kind==='corrupt'){const kept=quarantineSettings(e.newValue);const msg=kept?tx('settings.settingsCrossTabNotice','Another tab wrote settings that could not be read. A copy was preserved and your current settings are still in use.'):tx('settings.settingsCrossTabUnpreservedNotice','Another tab wrote settings that could not be read, and a copy could not be preserved. Your current settings are still in use.');toastText(msg,6000);announceSrText(msg,true);return;}
-    const parsed=cls.data||{}; SETTINGS_FUTURE = cls.kind==='future';
+    const parsed=cls.data||{}; const wasFuture=SETTINGS_FUTURE; SETTINGS_FUTURE = cls.kind==='future'; if(SETTINGS_FUTURE&&!wasFuture){const msg=tx('settings.settingsFutureNotice','These settings came from a newer version of ELAH. Changes here apply only until you close the game and will not be saved.');toastText(msg,7000);announceSrText(msg,true);}
     const prev={...SETTINGS};
     {const next=normalizeSettings(parsed,{shake:!_prefersReduced,reducedMotion:_prefersReduced});for(const k of Object.keys(SETTINGS))if(!Object.hasOwn(next,k))delete SETTINGS[k];Object.assign(SETTINGS,next);} // removed future fields must not resurrect (§62)
     applyAccessibilitySettings();
@@ -2920,7 +2920,7 @@ function bossPatternTrigger(e,phase){
   LOG('boss_pattern',{pattern:pattern.id,action,phase,level:LEVEL});
 }
 function bossPhase(e,phase,name){
-  if(!e||e._phaseShown>=phase)return;e._phaseShown=phase;e.speed=(e.speed||3)*(phase===2?1.07:1.12);e.dmg=(e.dmg||10)*(phase===2?1.08:1.14);bossPatternTrigger(e,phase);
+  if(!e||e._phaseShown>=phase)return; if(phase===3&&(e._phaseShown||1)<2)bossPhase(e,2,name); // burst cannot skip phase 2 pattern/multipliers (§64)e._phaseShown=phase;e.speed=(e.speed||3)*(phase===2?1.07:1.12);e.dmg=(e.dmg||10)*(phase===2?1.08:1.14);bossPatternTrigger(e,phase);
   SFX.horn&&SFX.horn();shake(reducedMotion()?.1:.4);flashAt(e.pos.clone().setY(e.pos.y+2.3),3.6,.55,phase===2?0xffd98a:0xff7a40);
   toast(`<b>${tx('boss.phase',(name||e.kind||'BOSS').toUpperCase()+' · PHASE '+phase,{name:(name||e.kind||'BOSS').toUpperCase(),phase})}</b><br><i>${phase===2?tx('boss.phase2Tell','He presses harder — watch the tell.'):tx('boss.phase3Tell','Final fury — dodge, parry, finish him.')}</i>`,3200);
   LOG('boss_phase',{kind:e.kind,phase}); announceSr('announce.bossPhase',{name:name||e.kind||'Boss',phase},true); soundCaption('caption.bossPhase',{name:name||e.kind||'Boss',phase}); soundCaption('caption.horn');
@@ -3696,8 +3696,8 @@ async function maybeFlashWarning(){
   }
   // First-run setup reuses Settings (language/difficulty/text/controls);
   // DONE marks it complete. Existing users default setupDone=true.
-  if(!SETTINGS.setupDone && typeof openSettings==='function') openSettings('menu',true);
-  if(SETTINGS_BOOT_NOTICE){SETTINGS_BOOT_NOTICE=false;const msg=SETTINGS_BOOT_UNPRESERVED?tx('settings.settingsUnpreservedNotice','Your saved settings could not be read and a copy could not be preserved, so safe defaults are in use. The unreadable copy remains until you change Settings.'):tx('settings.settingsPreservedNotice','Your saved settings could not be read, so a copy was preserved and safe defaults are in use. Check Settings before playing.');toastText(msg,7000);announceSrText(msg,true);} if(SAVE_BOOT_NOTICE){SAVE_BOOT_NOTICE=false;const msg=tx('settings.recoveryNotice','A preserved save copy needs attention — open Settings, then Recover Preserved Saves.');toastText(msg,7000);announceSrText(msg,true);if(!I18N)ensureI18n().then(()=>announceSr('settings.recoveryNotice',{},true));}
+  if(!SETTINGS.setupDone && !SETTINGS_FUTURE && typeof openSettings==='function') openSettings('menu',true); // future setup completion cannot persist (§64)
+  if(SETTINGS_FUTURE_NOTICE){SETTINGS_FUTURE_NOTICE=false;const msg=tx('settings.settingsFutureNotice','These settings came from a newer version of ELAH. Changes here apply only until you close the game and will not be saved.');toastText(msg,7000);announceSrText(msg,true);} if(SETTINGS_BOOT_NOTICE){SETTINGS_BOOT_NOTICE=false;const msg=SETTINGS_BOOT_UNPRESERVED?tx('settings.settingsUnpreservedNotice','Your saved settings could not be read and a copy could not be preserved, so safe defaults are in use. The unreadable copy remains until you change Settings.'):tx('settings.settingsPreservedNotice','Your saved settings could not be read, so a copy was preserved and safe defaults are in use. Check Settings before playing.');toastText(msg,7000);announceSrText(msg,true);} if(SAVE_BOOT_NOTICE){SAVE_BOOT_NOTICE=false;const msg=tx('settings.recoveryNotice','A preserved save copy needs attention — open Settings, then Recover Preserved Saves.');toastText(msg,7000);announceSrText(msg,true);if(!I18N)ensureI18n().then(()=>announceSr('settings.recoveryNotice',{},true));}
 }
 document.addEventListener('keydown', (e) => {
   const top = topDialogEl();
@@ -3904,7 +3904,7 @@ function updatePlayer(dt) {
       if (p.st >= p.atkDur * 0.7) {
         if (take('parry', 0.35)) { startParry(); break; }
         if (takeAttack(0.35)) { startAttack(); break; }
-        if (take('sling', 0.35) && p.slingCd <= 0) { startSling(); break; }
+        if (take('sling', 0.35)) { if (G.nonCombat) { trySpirit(); break; } if (G.spirit >= spiritCost() && trySpirit()) break; if (LEVEL === 2 && G.fin && !G.fin.collapsing && pushHeld() && nearSpot()) { startPush(); break; } if (LEVEL !== 2 && p.slingCd <= 0) { startSling(); break; } }
       }
       if (p.st >= p.atkDur) p.state = 'idle';
       break;
@@ -4036,23 +4036,23 @@ function samsonSpiritBlast() {
   for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2; puff(P.pos.clone().add(new THREE.Vector3(Math.cos(a) * 1.5, 0.4, Math.sin(a) * 1.5)), 1.8, 1.0, new THREE.Vector3(Math.cos(a) * 7, 0.6, Math.sin(a) * 7)); }
   if (P.bound) breakBonds();
   const R = 8.5;
-  for (const e of G.enemies) {
+  for (const e of targets()) {
     if (!e.alive || !e.obj.visible) continue; const dx = e.pos.x - P.pos.x, dz = e.pos.z - P.pos.z, d = Math.hypot(dx, dz); if (d > R) continue;
     const dir = new THREE.Vector3(dx, 0, dz).normalize(); if (e.shieldHp > 0) breakShield(e);
-    hurtEnemy(e, st.wave * (1 - d / R * 0.45), dir, 'spirit', true); e.vel.addScaledVector(dir, 15 * (1 - d / R * 0.5));
-    if (e.alive) { releaseAttackToken(e); e.state = 'hit'; e.st = 0; e.stun = 1.9; e.play('Hit_Chest', { loop: false, restart: true, ts: 0.8 }); }
+    hurtEnemy(e, st.wave * (1 - d / R * 0.45), dir, 'spirit', true); if(!e.isBoss)e.vel.addScaledVector(dir, 15 * (1 - d / R * 0.5));
+    if (e.alive && !e.isBoss) { releaseAttackToken(e); e.state = 'hit'; e.st = 0; e.stun = 1.9; e.play('Hit_Chest', { loop: false, restart: true, ts: 0.8 }); }
   }
   for (const a of arrows) if (a.life > 0 && a.m.position.distanceTo(P.pos) < R) { a.life = 0; a.m.visible = false; }
   if (P.heave && G.fin && !G.fin.collapsing) { G.fin.prog = Math.min(1, G.fin.prog + 0.2); dmgText(P.pos.clone().setY(P.pos.y + 2.4), 'MIGHTY HEAVE', 'crit'); SFX.rumble(); }
   // GoT extra: bone-fracture ground crack — secondary shockwave at half-radius
   if (WORLD === 'lehi') {
     const R2 = 5; G.slow = Math.max(G.slow || 0, 0.25); G.slowT = Math.max(G.slowT || 0, 0.6);
-    for (const e of G.enemies) {
+    for (const e of targets()) {
       if (!e.alive || !e.obj.visible) continue;
       const dx = e.pos.x - P.pos.x, dz = e.pos.z - P.pos.z, d = Math.hypot(dx, dz);
       if (d > R2 && d <= 14) { // outer ring — throw enemies to ground
         const dir2 = new THREE.Vector3(dx, 0, dz).normalize();
-        e.vel.addScaledVector(dir2, 9 * (1 - d / 14 * 0.5));
+        if(e.isBoss){hurtEnemy(e,st.wave*0.5,dir2,'spirit',true);continue;} e.vel.addScaledVector(dir2, 9 * (1 - d / 14 * 0.5));
         if (e.alive) { e.state = 'hit'; e.st = 0; e.stun = Math.max(e.stun || 0, 2.4); e.play('Hit_Chest', { loop: false, restart: true, ts: 0.7 }); }
       }
     }
@@ -4068,13 +4068,13 @@ function spiritDavidRicochet() {
   const hit = new Set(); let cur = P.pos.clone(); const R = 14;
   for (let bounce = 0; bounce < 5; bounce++) {
     let best = null, bd = R;
-    for (const e of G.enemies) { if (!e.alive || !e.obj.visible || hit.has(e)) continue; const d = cur.distanceTo(e.pos); if (d < bd) { bd = d; best = e; } }
+    for (const e of targets()) { if (!e.alive || !e.obj.visible || hit.has(e)) continue; const d = cur.distanceTo(e.pos); if (d < bd) { bd = d; best = e; } }
     if (!best) break; hit.add(best);
     const dmg = st.sling * 1.3 * (1 - bounce * 0.1);
     const dir = new THREE.Vector3(best.pos.x - cur.x, 0, best.pos.z - cur.z).normalize();
     hurtEnemy(best, dmg, dir, 'spirit', true);
     flashAt(best.pos.clone().setY(best.pos.y + 1.0), 2.5, 0.25, 0xffd700);
-    if (best.alive) { best.state = 'hit'; best.st = 0; best.stun = 1.2; best.play('Hit_Chest', { loop: false, restart: true, ts: 0.9 }); }
+    if (best.alive && !best.isBoss) { best.state = 'hit'; best.st = 0; best.stun = 1.2; best.play('Hit_Chest', { loop: false, restart: true, ts: 0.9 }); }
     cur = best.pos.clone();
   }
 }
@@ -4086,21 +4086,21 @@ function spiritAbramRally() {
   FX.sring.visible = true; FX.sringT = 0; FX.sring.position.set(P.pos.x, P.pos.y + 0.08, P.pos.z);
   for (const a of ALLIES) { if (a.down) continue; a.hp = Math.min(a.maxHp, a.hp + a.maxHp * 0.4); flashAt(a.pos.clone().setY(a.pos.y + 1.0), 2, 0.3, 0xffd36a); a.rallyBuff = 8.0; }
   const st = STATS(); P.hp = Math.min(st.maxHp, P.hp + st.maxHp * 0.2); dmgText(P.pos.clone().setY(P.pos.y + 0.5), '+HEAL', 'heal');
-  const R = 6; for (const e of G.enemies) { if (!e.alive || !e.obj.visible) continue; const d = Math.hypot(e.pos.x - P.pos.x, e.pos.z - P.pos.z); if (d > R) continue; e.stun = Math.max(e.stun || 0, 1.0); releaseAttackToken(e); e.state = 'hit'; e.st = 0; if (e.play) e.play('Hit_Chest', { loop: false, restart: true, ts: 0.9 }); }
+  const R = 6; for (const e of targets()) { if (!e.alive || !e.obj.visible) continue; const d = Math.hypot(e.pos.x - P.pos.x, e.pos.z - P.pos.z); if (d > R) continue; if(e.isBoss){hurtEnemy(e,STATS().staff*0.6,new THREE.Vector3(e.pos.x-P.pos.x,0,e.pos.z-P.pos.z).normalize(),'spirit',true);continue;} e.stun = Math.max(e.stun || 0, 1.0); releaseAttackToken(e); e.state = 'hit'; e.st = 0; if (e.play) e.play('Hit_Chest', { loop: false, restart: true, ts: 0.9 }); }
 }
 function spiritBenaiahSeize() {
   const st = STATS(); LOG('spirit', { hero: 'benaiah' });
   shake(0.7); hitstop(0.08); G.slow = 0.35; G.slowT = 0.4;
   flashAt(P.pos.clone().setY(P.pos.y + 1.2), 6, 0.4, 0xff9a40);
   dmgText(P.headPos(new THREE.Vector3()), 'SPEAR SEIZE', 'crit'); SFX.spirit(); SFX.clang();
-  let best = null, bd = 10; const all = [...G.enemies]; if (G.boss && G.boss.alive) all.push(G.boss);
+  let best = null, bd = 10; const all = targets();
   for (const e of all) { if (!e.alive || !e.obj.visible) continue; const d = Math.hypot(e.pos.x - P.pos.x, e.pos.z - P.pos.z); if (d < bd) { bd = d; best = e; } }
   if (best) {
     const dmg = st.staff * 3.0; const dir = new THREE.Vector3(best.pos.x - P.pos.x, 0, best.pos.z - P.pos.z).normalize();
     P.pos.x = best.pos.x - dir.x * 1.5; P.pos.z = best.pos.z - dir.z * 1.5; P.yaw = Math.atan2(dir.x, dir.z);
     hurtEnemy(best, dmg, dir, 'spirit', true); flashAt(best.pos.clone().setY(best.pos.y + 1.0), 4, 0.3, 0xff9a40);
     if (best.shieldHp > 0) breakShield(best);
-    if (best.alive) { best.state = 'hit'; best.st = 0; best.stun = 2.0; best.play('Hit_Chest', { loop: false, restart: true, ts: 0.7 }); }
+    if (best.alive && !best.isBoss) { best.state = 'hit'; best.st = 0; best.stun = 2.0; best.play('Hit_Chest', { loop: false, restart: true, ts: 0.7 }); }
   }
 }
 function spiritBarakStorm() {
@@ -4108,15 +4108,15 @@ function spiritBarakStorm() {
   shake(1.0); hitstop(0.06); G.slow = 0.3; G.slowT = 0.5; SFX.spirit();
   dmgText(P.headPos(new THREE.Vector3()), 'STORM OF KISHON', 'crit');
   let cx = 0, cz = 0, count = 0;
-  for (const e of G.enemies) { if (!e.alive || !e.obj.visible) continue; cx += e.pos.x; cz += e.pos.z; count++; }
+  for (const e of targets()) { if (!e.alive || !e.obj.visible) continue; cx += e.pos.x; cz += e.pos.z; count++; }
   if (count > 0) { cx /= count; cz /= count; } else { cx = P.pos.x; cz = P.pos.z - 5; }
   flashAt(new THREE.Vector3(cx, 6, cz), 12, 0.6, 0xeeeeff); flashAt(new THREE.Vector3(cx, 1, cz), 8, 0.4, 0xaaccff); hurtFlash();
   const R = 9;
-  for (const e of G.enemies) {
+  for (const e of targets()) {
     if (!e.alive || !e.obj.visible) continue; const dx = e.pos.x - cx, dz = e.pos.z - cz, d = Math.hypot(dx, dz); if (d > R) continue;
     const dmg = st.wave * 1.2 * (1 - d / R * 0.3); const dir = new THREE.Vector3(dx, 0, dz).normalize();
-    hurtEnemy(e, dmg, dir, 'spirit', true); e.vel.addScaledVector(dir, 10 * (1 - d / R * 0.5));
-    if (e.alive) { e.state = 'hit'; e.st = 0; e.stun = 2.5; e.play('Hit_Chest', { loop: false, restart: true, ts: 0.7 }); }
+    hurtEnemy(e, dmg, dir, 'spirit', true); if(!e.isBoss)e.vel.addScaledVector(dir, 10 * (1 - d / R * 0.5));
+    if (e.alive && !e.isBoss) { e.state = 'hit'; e.st = 0; e.stun = 2.5; e.play('Hit_Chest', { loop: false, restart: true, ts: 0.7 }); }
   }
   for (const a of arrows) if (a.life > 0 && a.m.position.distanceTo(new THREE.Vector3(cx, 0, cz)) < R) { a.life = 0; a.m.visible = false; }
 }
@@ -4127,10 +4127,10 @@ function spiritMightyCharge() {
   dmgText(P.headPos(new THREE.Vector3()), 'MIGHTY CHARGE', 'crit'); SFX.spirit(); SFX.shout();
   for (const a of ALLIES) { if (a.down) continue; flashAt(a.pos.clone().setY(a.pos.y + 1.0), 3, 0.4, 0xffd700); a.rallyBuff = 6.0; a.hp = Math.min(a.maxHp, a.hp + a.maxHp * 0.3); }
   const st = STATS(); const R = 7;
-  for (const e of G.enemies) {
+  for (const e of targets()) {
     if (!e.alive || !e.obj.visible) continue; const dx = e.pos.x - P.pos.x, dz = e.pos.z - P.pos.z, d = Math.hypot(dx, dz); if (d > R) continue;
-    const dir = new THREE.Vector3(dx, 0, dz).normalize(); hurtEnemy(e, st.staff * 1.5, dir, 'spirit', true); e.vel.addScaledVector(dir, 8);
-    if (e.alive) { e.state = 'hit'; e.st = 0; e.stun = 1.5; }
+    const dir = new THREE.Vector3(dx, 0, dz).normalize(); hurtEnemy(e, st.staff * 1.5, dir, 'spirit', true); if(!e.isBoss)e.vel.addScaledVector(dir, 8);
+    if (e.alive && !e.isBoss) { e.state = 'hit'; e.st = 0; e.stun = 1.5; }
   }
 }
 function spiritJoshuaShofar() {
@@ -4140,10 +4140,9 @@ function spiritJoshuaShofar() {
   FX.sring.visible = true; FX.sringT = 0; FX.sring.position.set(P.pos.x, P.pos.y + 0.08, P.pos.z);
   flashAt(P.pos.clone().setY(P.pos.y + 1.0), 10, 0.5, 0xffd36a);
   const R = 12;
-  for (const e of G.enemies) {
+  for (const e of targets()) {
     if (!e.alive || !e.obj.visible) continue; const dx = e.pos.x - P.pos.x, dz = e.pos.z - P.pos.z, d = Math.hypot(dx, dz); if (d > R) continue;
-    e.poise = 0; e.stagger = 3.0; e.stun = 3.0;
-    const dir = new THREE.Vector3(dx, 0, dz).normalize(); e.vel.addScaledVector(dir, 6 * (1 - d / R * 0.5));
+    const dir = new THREE.Vector3(dx, 0, dz).normalize(); if(e.isBoss){hurtEnemy(e,STATS().staff*0.8,dir,'spirit',true);continue;} e.poise = 0; e.stagger = 3.0; e.stun = 3.0; e.vel.addScaledVector(dir, 6 * (1 - d / R * 0.5));
     if (e.alive) { e.state = 'hit'; e.st = 0; e.play('Hit_Chest', { loop: false, restart: true, ts: 0.6 }); }
   }
   for (const a of arrows) if (a.life > 0 && a.m.position.distanceTo(P.pos) < R) { a.life = 0; a.m.visible = false; }
@@ -4154,10 +4153,9 @@ function spiritGideonBlaze() {
   dmgText(P.headPos(new THREE.Vector3()), 'TORCH BLAZE', 'crit');
   flashAt(P.pos.clone().setY(P.pos.y + 1.5), 12, 0.6, 0xff6a00); hurtFlash();
   const R = 10; const st = STATS();
-  for (const e of G.enemies) {
+  for (const e of targets()) {
     if (!e.alive || !e.obj.visible) continue; const dx = e.pos.x - P.pos.x, dz = e.pos.z - P.pos.z, d = Math.hypot(dx, dz); if (d > R) continue;
-    e.stun = 4.0; const dir = new THREE.Vector3(dx, 0, dz).normalize(); e.vel.addScaledVector(dir, 12 * (1 - d / R * 0.4));
-    if (e.alive) { releaseAttackToken(e); e.state = 'hit'; e.st = 0; e.play('Hit_Chest', { loop: false, restart: true, ts: 0.5 }); }
+    const dir = new THREE.Vector3(dx, 0, dz).normalize(); if(!e.isBoss){e.stun = 4.0; e.vel.addScaledVector(dir, 12 * (1 - d / R * 0.4)); if (e.alive) { releaseAttackToken(e); e.state = 'hit'; e.st = 0; e.play('Hit_Chest', { loop: false, restart: true, ts: 0.5 }); }}
     hurtEnemy(e, st.staff * 0.8, dir, 'spirit', false);
   }
 }
@@ -4168,9 +4166,9 @@ function spiritDanielPrayer() {
   flashAt(P.pos.clone().setY(P.pos.y + 2.0), 10, 0.8, 0xffffff);
   FX.sring.visible = true; FX.sringT = 0; FX.sring.position.set(P.pos.x, P.pos.y + 0.08, P.pos.z);
   const R = 10;
-  for (const e of G.enemies) {
+  for (const e of targets()) {
     if (!e.alive || !e.obj.visible) continue; const dx = e.pos.x - P.pos.x, dz = e.pos.z - P.pos.z, d = Math.hypot(dx, dz); if (d > R) continue;
-    e.stun = 4.5; const dir = new THREE.Vector3(dx, 0, dz).normalize(); e.vel.addScaledVector(dir, 14 * (1 - d / R * 0.3));
+    if(e.isBoss){hurtEnemy(e,STATS().staff*0.6,new THREE.Vector3(dx,0,dz).normalize(),'spirit',true);continue;} e.stun = 4.5; const dir = new THREE.Vector3(dx, 0, dz).normalize(); e.vel.addScaledVector(dir, 14 * (1 - d / R * 0.3));
     if (e.alive) { releaseAttackToken(e); e.state = 'hit'; e.st = 0; }
   }
   const st = STATS(); P.hp = Math.min(st.maxHp, P.hp + st.maxHp * 0.3); dmgText(P.pos.clone().setY(P.pos.y + 0.5), '+HEAL', 'heal');
@@ -4416,8 +4414,8 @@ function updateAlly(a, dt) {
     case 'hit': if (a.st > 0.4) a.state = 'follow'; break;
     case 'attack': {
       if (a.tg && a.tg.alive && a.st < a.hitT) a.yaw = turnTo(a.yaw, Math.atan2(a.tg.pos.x - a.pos.x, a.tg.pos.z - a.pos.z), dt * 6);
-      if (!a.hitDone && a.st >= a.hitT) { a.hitDone = true; SFX.swing(); const e = a.tg; if (e && e.alive && e.pos.distanceTo(a.pos) < 2.4 && !meleeBlocked(a,e)) hurtEnemy(e, (STATS().ally||14) * (a.mult || 1) * (0.85 + Math.random() * 0.3), e.pos.clone().sub(a.pos).setY(0).normalize(), 'ally', false, a); }
-      if (a.st >= a.atkDur) { a.state = 'follow'; a.atkCd = 0.6 + Math.random() * 0.7; }
+      if (!a.hitDone && a.st >= a.hitT) { a.hitDone = true; SFX.swing(); const e = a.tg; if (e && e.alive && e.pos.distanceTo(a.pos) < 2.4 && !meleeBlocked(a,e)) hurtEnemy(e, (STATS().ally||14) * (a.mult || 1) * ((a.rallyBuff||0)>0?1.35:1) * (0.85 + Math.random() * 0.3), e.pos.clone().sub(a.pos).setY(0).normalize(), 'ally', false, a); }
+      if (a.st >= a.atkDur) { a.state = 'follow'; a.atkCd = (0.6 + Math.random() * 0.7) * ((a.rallyBuff||0)>0?0.65:1); }
       break;
     }
     default: {
@@ -7508,7 +7506,7 @@ async function runEndlessLoop(){
     toast(`<b>${plan.name}</b><br>${plan.modifier} · Rank: <i>${rank.title}</i>`,2800);SFX.horn();
     G.waveSpawned=plan.list.length;
     plan.list.forEach(([k0,x,z],j)=>{const k=variant.bias&&j%3===1&&!plan.boss?variant.bias:k0;const e=spawnEnemy(k,x,z,j*.45);if(e){let scale=1+(G.hordeWave-1)*.08;if(plan.modifier==='Armoured host')scale*=1.25;e.hp=e.maxHp=Math.round(e.maxHp*scale);e.dmg=Math.round((e.dmg||14)*(1+(G.hordeWave-1)*.04)*(plan.modifier==='Champion’s pride'?((plan.boss&&j===0)||(plan.elite&&j===0)?1.35:1.1):1));if(plan.modifier==='Swift host')e.speed*=1.18;if(plan.modifier==='Dust storm')e.speed*=.9;if(plan.boss&&j===0){const profile=BOSS_PROFILES[k]||BOSS_PROFILES.captain;e.growthBoss=profile;e.bossPattern=bossPatternFor({run:13+G.hordeWave,objectiveType:'assault'});e.bossName=G.endlessMode==='weekly'&&G.weeklyBossName?G.weeklyBossName:tx('endless.championOfWave','Champion of Wave '+G.hordeWave,{wave:G.hordeWave});G.growthBossRef=e;e.hp=e.maxHp=Math.round(Math.max(e.maxHp,420)*profile.hp/3.2);e.dmg*=profile.dmg;e.speed*=profile.speed;e.obj.scale.multiplyScalar(profile.scale);bossIntro(e,e.bossName);}}});
-    if(variant.timedWave){let waited=0;while(waited<variant.timedWave&&G.phase!=='lost'&&G.isEndless){prompt(tx('prompt.lionsEndure',`Lions’ Den: endure ${Math.ceil(variant.timedWave-waited)}s · no weapons`,{seconds:Math.ceil(variant.timedWave-waited)}));await sleep(500);waited+=.5;}G.enemies.forEach(e=>{e.alive=false;e.state='dead';e.st=0;releaseAttackToken(e);});prompt('');}else await until(()=>waveCleared()||G.phase==='lost');if(G.phase==='lost'||!G.isEndless)break; if(P.hp>STATS().maxHp*.5)G.variantBonus=(G.variantBonus||0)+250;
+    if(variant.timedWave){let waited=0;while(waited<variant.timedWave&&G.phase!=='lost'&&G.isEndless){prompt(tx('prompt.lionsEndure',`Lions’ Den: endure ${Math.ceil(variant.timedWave-waited)}s · no weapons`,{seconds:Math.ceil(variant.timedWave-waited)}));await sleep(500);waited+=.5;}G.enemies.forEach(e=>{e.alive=false;e.state='dead';e.st=0;e.dropped=true;releaseAttackToken(e);});G.growthBossRef=null;$('boss-wrap').classList.add('hidden');prompt('');}else await until(()=>waveCleared()||G.phase==='lost');if(G.phase==='lost'||!G.isEndless)break; if(P.hp>STATS().maxHp*.5)G.variantBonus=(G.variantBonus||0)+250;
     await sleep(650);if(P.state==='dead'||G.phase==='lost')break;clearDead();recordEndlessBest(false);
     if(G.kills>=100)unlockFeat('horde_100');
     G.coins+=10+G.hordeWave*2;G.armour+=2;
@@ -7633,7 +7631,7 @@ function betaDiagnostics(){
     `cpu update/render ms: ${(G.cpuU || 0).toFixed(1)}/${(G.cpuR || 0).toFixed(1)} · frame median/p95/long/worst: ${perfSummary(G.frameMs||[]).medianMs}/${perfSummary(G.frameMs||[]).p95Ms}/${perfSummary(G.frameMs||[]).longFrames}/${perfSummary(G.frameMs||[]).worstMs}ms · load ms: ${nav ? Math.round(nav.duration) : 'n/a'}`,
     `preserved saves: readOnly=${SAVE_READ_ONLY} copies=${preservedCopies().map(e=>e.slot+':'+e.summary.kind).join(',')||'none'}`,
     `storage: persisted=${_persistState} (denied/unsupported = browser may evict; Export save in Settings) · device: touch=${isTouch} cores=${navigator.hardwareConcurrency || '?'} memoryGB=${navigator.deviceMemory || '?'} screen=${innerWidth}x${innerHeight} orientation=${innerWidth>=innerHeight?'landscape':'portrait'} standalone=${!!(window.matchMedia && matchMedia('(display-mode: standalone)').matches)} capacitor=${!!window.Capacitor} online=${navigator.onLine} connection=${navigator.connection?.effectiveType||'?'} input=${_lastInputKind||(isTouch?'touch':'keyboard/mouse')} ua=${navigator.userAgent}`,
-    `settings: q=${SETTINGS.q} music=${SETTINGS.music} sfx=${SETTINGS.sfx} vib=${!!SETTINGS.vib} narr=${!!SETTINGS.narr} gyro=${!!SETTINGS.gyro} subs=${!!SETTINGS.subs} difficulty=${SETTINGS.difficulty} cameraSens=${SETTINGS.cameraSens} subtitleSize=${SETTINGS.subtitleSize} hudScale=${SETTINGS.hudScale} highContrast=${!!SETTINGS.highContrast} flashReduction=${!!SETTINGS.flashReduction} soundCaptions=${!!SETTINGS.soundCaptions} lang=${SETTINGS.lang || 'en'} reducedMotion=${!!SETTINGS.reducedMotion} shake=${!!SETTINGS.shake} touch=${SETTINGS.touchLayout || 'standard'} touchOpacity=${SETTINGS.touchOpacity} pushMode=${SETTINGS.pushMode} sprintMode=${SETTINGS.sprintMode} textScale=${SETTINGS.textScale} holdAttack=${!!SETTINGS.holdAttack} autoLock=${!!SETTINGS.autoLock} setupDone=${!!SETTINGS.setupDone} gyroSens=${SETTINGS.gyroSens} gyroState=${typeof GYRO!=='undefined'?`${GYRO.permission}/${GYRO.listening?'listening':'idle'}`:'n/a'} invertY=${!!SETTINGS.invertY} leftStickCamera=${!!SETTINGS.leftStickCamera} remap=${JSON.stringify(SETTINGS.remap)} padRemap=${JSON.stringify(SETTINGS.padRemap)}`,
+    `settings: q=${SETTINGS.q} music=${SETTINGS.music} sfx=${SETTINGS.sfx} vib=${!!SETTINGS.vib} narr=${!!SETTINGS.narr} gyro=${!!SETTINGS.gyro} subs=${!!SETTINGS.subs} difficulty=${SETTINGS.difficulty} cameraSens=${SETTINGS.cameraSens} subtitleSize=${SETTINGS.subtitleSize} hudScale=${SETTINGS.hudScale} highContrast=${!!SETTINGS.highContrast} flashReduction=${!!SETTINGS.flashReduction} soundCaptions=${!!SETTINGS.soundCaptions} lang=${SETTINGS.lang || 'en'} reducedMotion=${!!SETTINGS.reducedMotion} shake=${!!SETTINGS.shake} touch=${SETTINGS.touchLayout || 'standard'} touchOpacity=${SETTINGS.touchOpacity} pushMode=${SETTINGS.pushMode} sprintMode=${SETTINGS.sprintMode} textScale=${SETTINGS.textScale} holdAttack=${!!SETTINGS.holdAttack} autoLock=${!!SETTINGS.autoLock} setupDone=${!!SETTINGS.setupDone} settingsFuture=${!!SETTINGS_FUTURE} gyroSens=${SETTINGS.gyroSens} gyroState=${typeof GYRO!=='undefined'?`${GYRO.permission}/${GYRO.listening?'listening':'idle'}`:'n/a'} invertY=${!!SETTINGS.invertY} leftStickCamera=${!!SETTINGS.leftStickCamera} remap=${JSON.stringify(SETTINGS.remap)} padRemap=${JSON.stringify(SETTINGS.padRemap)}`,
     `errors: ${ERROR_RING.length?ERROR_RING.slice(-20).map(e=>`${e.at} ${e.kind} L${e.level??'-'}/${e.phase||'-'}: ${e.msg}${e.stack?' | '+e.stack:''}`).join(' || '):'none captured'}`,
     `recent log: ${(G.log || []).slice(-30).map(x => `${x.t}:${x.type}`).join(', ') || '-'}`,
     'feedback: ' + (($('beta-feedback') && $('beta-feedback').value.trim()) || '(none written)'),
@@ -8197,7 +8195,7 @@ async function flowGrowthChapter(retry=false){
       await sleep(500);elapsed+=.5*(G.objective.timerRate||1);
     }
     clearObjectiveRing();
-    if(G.phase==='lost'||(G.flowId||0)!==flow)return;G.enemies.forEach(e=>{e.alive=false;e.state='dead';e.st=0;releaseAttackToken(e);});prompt('');
+    if(G.phase==='lost'||(G.flowId||0)!==flow)return;G.enemies.forEach(e=>{e.alive=false;e.state='dead';e.st=0;e.dropped=true;releaseAttackToken(e);});prompt('');
   }else{
     const stages=ch.stages||chapterStages(ch); const profile=BOSS_PROFILES[ch.boss]||BOSS_PROFILES.captain;
     for(let si=0;si<stages.length;si++){
@@ -8207,7 +8205,7 @@ async function flowGrowthChapter(retry=false){
       if(!zone)clearObjectiveRing();
       const objectiveKey={protect:'objective.protect',hold:'objective.hold',ambush:'objective.ambush',assault:'objective.assault',endurance:'objective.endurance'}[ch.objectiveType];
       const objectiveLabel=si===2?tx('objective.faceBoss','Face '+ch.bossName+' · '+pattern.name,{name:ch.bossName,pattern:patternName(pattern)}):tx(objectiveKey,spec.label);
-      prompt(`${ch.name}: ${objectiveLabel} · ${tx('objective.stage','Stage '+(si+1)+'/3',{stage:(si+1)+'/3'})}`);toast(`<b>${ch.name.toUpperCase()} · ${tx('objective.stage','Stage '+(si+1),{stage:si+1}).toUpperCase()}</b><br>${si===2?ch.bossName+' — '+patternTell(pattern):(ch.hazard?growthHazard(ch):growthObjective(ch))}`,2600);
+      cvOnWaveStart(); prompt(`${ch.name}: ${objectiveLabel} · ${tx('objective.stage','Stage '+(si+1)+'/3',{stage:(si+1)+'/3'})}`);toast(`<b>${ch.name.toUpperCase()} · ${tx('objective.stage','Stage '+(si+1),{stage:si+1}).toUpperCase()}</b><br>${si===2?ch.bossName+' — '+patternTell(pattern):(ch.hazard?growthHazard(ch):growthObjective(ch))}`,2600);
       stages[si].forEach((kind,i)=>{
         const ambush=ch.objectiveType==='ambush'&&si<2;
         const x=ambush?(i%2?11:-11):((i%4)-1.5)*6;
@@ -8257,6 +8255,7 @@ async function flowGrowthChapter(retry=false){
     }
   }
   G.objective=null;clearObjectiveRing();
+  if(!ch.nonCombat){let spoilWait=0;while((G.flowId||0)===flow&&G.phase==='play'&&spoilWait<9&&(G.enemies.some(e=>!e.alive&&e.state==='dead'&&!e.dropped&&!e.escaped)||spoils.some(s=>s.live))){await sleep(250);spoilWait+=.25;}if((G.flowId||0)!==flow||G.phase==='lost')return;}
   await card({who:ch.name.toUpperCase()+' · '+tx('win.title','VICTORY'),text:growthObjective(ch),verse:ch.verse,ref:ch.ref,btn:tx('menu.continue','CONTINUE')});if((G.flowId||0)===flow)winGame();
 }
 const flowBook2=flowGrowthChapter;const book2Overlay=growthOverlay;
@@ -8340,13 +8339,14 @@ addEventListener('pageshow', lifecycleShow); // bfcache restore resumes audio cl
 // keep a history sentinel so Back pauses/closes instead of exiting the
 // app mid-battle. At the title screen Back is left to exit normally.
 let _backSentinelArmed = false;
+function backSentinelEnabled(){return !!((window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()) || (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone===true);}
 function armBackSentinel() {
-  if (!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform())) return;
+  if (!backSentinelEnabled()) return;
   if (_backSentinelArmed) return;
   history.pushState({ elah: 'back-sentinel' }, '');
   _backSentinelArmed = true;
 }
-if (window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()) {
+if (backSentinelEnabled()) {
   armBackSentinel();
   addEventListener('popstate', () => {
     _backSentinelArmed = false; // this Back consumed the sentinel
@@ -8420,8 +8420,8 @@ function syncCombatLabels() {
     ariaTx('b-sling', actionLabelKey('sling'), ACTION_LABEL_EN[actionLabelKey('sling')]);
     ariaTx('b-dodge', 'action.dodge', 'Dodge');
   }
-  set('b-parry', 'hud.btnParry', 'PARRY');
-  set('b-exec', nonCombat ? 'objective.endurance' : 'hud.btnExecute', nonCombat ? 'WITNESS' : 'EXECUTE'); if (nonCombat) ariaTx('b-exec', 'objective.endurance', 'Stand and witness');
+  set('b-parry', 'hud.btnParry', 'PARRY'); ariaTx('b-parry', 'action.parry', 'Parry strike');
+  set('b-exec', nonCombat ? 'objective.endurance' : 'hud.btnExecute', nonCombat ? 'WITNESS' : 'EXECUTE'); ariaTx('b-exec', nonCombat ? 'objective.endurance' : 'action.execute', nonCombat ? 'Stand and witness' : 'Execute');
   set('b-lock', 'hud.btnLock', 'LOCK');
   if (SETTINGS.pushMode === 'toggle') set('b-push', 'hud.push', 'PUSH');
   else set('b-push', 'hud.btnPush', 'HOLD · PUSH');
@@ -8607,7 +8607,7 @@ function renderSettings() {
   const expBtn = $('set-export-save'); if (expBtn) expBtn.style.display = '';
   const impBtn = $('set-import-save'); if (impBtn) impBtn.style.display = '';
 }
-function openSettings(from, setup = false) { setFrom = from; settingsSetup = !!setup; const banner = $('setup-banner'); if (banner) banner.hidden = !setup; const opener = document.activeElement && document.activeElement !== document.body && $(from) && $(from).contains(document.activeElement) ? document.activeElement : null; show(from, false); renderSettings(); renderDiagnostics(); show('settings'); _focusReturn.settings = opener || $('btn-settings'); const box = document.querySelector('#settings .setbox'); if (box) box.scrollTop = 0; if (setup) { const lang = document.querySelector('#set-lang button.on') || document.querySelector('#set-lang button'); if (lang) { lang.focus({ preventScroll: true }); lang.scrollIntoView({ block: 'center' }); } } }
+function openSettings(from, setup = false) { setFrom = from; settingsSetup = !!setup; const banner = $('setup-banner'); if (banner) { banner.hidden = !setup && !SETTINGS_FUTURE; if(!setup&&SETTINGS_FUTURE)banner.textContent=tx('settings.settingsFutureNotice','These settings came from a newer version of ELAH. Changes here apply only until you close the game and will not be saved.'); } const opener = document.activeElement && document.activeElement !== document.body && $(from) && $(from).contains(document.activeElement) ? document.activeElement : null; show(from, false); renderSettings(); renderDiagnostics(); show('settings'); _focusReturn.settings = opener || $('btn-settings'); const box = document.querySelector('#settings .setbox'); if (box) box.scrollTop = 0; if (setup) { const lang = document.querySelector('#set-lang button.on') || document.querySelector('#set-lang button'); if (lang) { lang.focus({ preventScroll: true }); lang.scrollIntoView({ block: 'center' }); } } }
 $('btn-settings').onclick = () => { audioInit(); openSettings('menu'); };
 $('btn-psettings').onclick = () => openSettings('paused');
 if($('btn-pause-report'))$('btn-pause-report').onclick=()=>{openSettings('paused');const bb=$('beta-box');if(bb){bb.open=true;renderDiagnostics();const fb=$('beta-feedback');if(fb)fb.focus();}};
@@ -8642,7 +8642,8 @@ if($('set-flash'))$('set-flash').onclick=()=>{SETTINGS.flashReduction=!SETTINGS.
 if($('set-captions'))$('set-captions').onclick=()=>{SETTINGS.soundCaptions=!SETTINGS.soundCaptions;saveSettings();renderSettings();if(SETTINGS.soundCaptions)soundCaption('caption.incomingAttack',{},1800);};
 let remapListening=null;
 const keyCodeLabel=c=>({Semicolon:';',Comma:',',Period:'.',Slash:'/',BracketLeft:'[',BracketRight:']',Quote:"'",Backquote:'`',Minus:'-',Equal:'=',Backslash:'\\'}[c]||String(c||'').replace('Key','').replace('Digit','').replace('Numpad','Num').replace('Space','SPACE').replace('Arrow',''));
-function renderRemap(focusAction){const grid=$('remap-grid');if(!grid)return;grid.innerHTML='';for(const action of Object.keys(DEFAULT_REMAP)){const b=document.createElement('button');b.type='button';b.dataset.remap=action;b.className=remapListening===action?'listening':'';const labelKey=actionLabelKey(action);const label=I18N?i18n(SETTINGS.lang||'en',labelKey):action.toUpperCase();b.textContent=remapListening===action?tx('settings.remapPressKey','PRESS KEY · '+label,{action:label}):label+' · '+keyCodeLabel(SETTINGS.remap[action]);b.onclick=()=>{remapListening=action;renderRemap(action);};grid.appendChild(b);}if(focusAction){const f=grid.querySelector(`[data-remap="${focusAction}"]`);if(f)f.focus({preventScroll:true});}}
+function renderRemap(focusAction){const grid=$('remap-grid');if(!grid)return;grid.innerHTML='';for(const action of Object.keys(DEFAULT_REMAP)){const b=document.createElement('button');b.type='button';b.dataset.remap=action;b.className=remapListening===action?'listening':'';const labelKey=actionLabelKey(action);const label=I18N?i18n(SETTINGS.lang||'en',labelKey):action.toUpperCase();b.textContent=remapListening===action?tx('settings.remapPressKey','PRESS KEY · '+label,{action:label}):label+' · '+keyCodeLabel(SETTINGS.remap[action]);b.onclick=()=>{remapListening=remapListening===action?null:action;renderRemap(action);};grid.appendChild(b);}if(focusAction){const f=grid.querySelector(`[data-remap="${focusAction}"]`);if(f)f.focus({preventScroll:true});}}
+addEventListener('pointerdown',e=>{if((remapListening||padRemapListening)&&!(e.target&&e.target.closest&&e.target.closest('#remap-grid,#pad-remap-grid'))){remapListening=null;padRemapListening=null;try{renderRemap();renderPadRemap();}catch(_){}}},true);
 addEventListener('keydown',e=>{const _t=e.target,_editable=_t&&(_t.isContentEditable||/^(INPUT|TEXTAREA|SELECT)$/.test(_t.tagName||''));if(_editable&&(remapListening||padRemapListening)){ /* confirmDialog cancels capture when it opens */remapListening=null;padRemapListening=null;try{renderRemap();renderPadRemap();}catch(_){}return;}if(padRemapListening&&e.code==='Escape'){const a=padRemapListening;padRemapListening=null;renderPadRemap(a);e.preventDefault();e.stopImmediatePropagation();return;}if(!remapListening)return;e.preventDefault();e.stopImmediatePropagation();if(e.code==='Escape'){const a=remapListening;remapListening=null;renderRemap(a);return;}if(!/^(Key[A-Z]|Digit[0-9]|Space|ArrowUp|ArrowDown|ArrowLeft|ArrowRight|Semicolon|Comma|Period|Slash|BracketLeft|BracketRight|Quote|Backquote|Minus|Equal|Backslash|Numpad[0-9])$/.test(e.code)){toastText(tx('settings.remapInvalid','That key cannot be used for remapping.'),2200);return;}if(RESERVED_KEYS.has(e.code)){toastText(I18N?i18n(SETTINGS.lang||'en','remap.reserved'):'That key is reserved for a fixed control. Choose another key.',2600);return;}const action=remapListening;SETTINGS.remap=swapRemap(SETTINGS.remap,action,e.code);remapListening=null;saveSettings();renderRemap(action);toastText(tx('settings.remapDone',action.toUpperCase()+' is now '+keyCodeLabel(e.code),{action:curLang()==='yo'&&I18N?i18n('yo',actionLabelKey(action)):action.toUpperCase(),key:keyCodeLabel(e.code)}),1800);},true);
 if($('remap-reset'))$('remap-reset').onclick=()=>{SETTINGS.remap={...DEFAULT_REMAP};remapListening=null;saveSettings();renderRemap();};
 function renderPadRemap(focusAction){const grid=$('pad-remap-grid');if(!grid)return;grid.innerHTML='';for(const action of Object.keys(DEFAULT_PAD_REMAP)){const b=document.createElement('button');b.type='button';b.dataset.padRemap=action;b.className=padRemapListening===action?'listening':'';const labelKey=actionLabelKey(action);const label=I18N?i18n(SETTINGS.lang||'en',labelKey):action.toUpperCase();b.textContent=padRemapListening===action?(I18N?i18n(SETTINGS.lang||'en','settings.padRemapPress',{action:label}):'PRESS BUTTON · '+label):label+' · '+PAD_BUTTON_LABELS[SETTINGS.padRemap[action]];b.onclick=()=>{padRemapListening=padRemapListening===action?null:action;renderPadRemap(action);};grid.appendChild(b);}if(focusAction){const f=grid.querySelector(`[data-pad-remap="${focusAction}"]`);if(f)f.focus({preventScroll:true});}}

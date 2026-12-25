@@ -503,3 +503,10 @@ test('§62 triage CLI runs from a path with spaces; bundle cap is total', t => {
   assert.equal(big.status, 2);
   assert.match(big.stderr, /Report input too large/);
 });
+
+test('§64 triage Markdown cannot inject images or links from feedback', () => {
+  const md = formatRows([{ summary: '![x](https://tracker.example/pixel.png) [click](https://evil.example)' }], 'md');
+  assert.doesNotMatch(md, /(?<!\\)!\[x\]\(/);
+  assert.doesNotMatch(md, /(?<!\\)\]\(https:/);
+  assert.match(md, /tracker\.example/);
+});

@@ -425,3 +425,19 @@ test('§63 trailing dot/space bundle paths refused; woff2 allowed; caps shared',
     } finally { cleanup(fx); }
   }
 });
+
+test('§64 bundle path length cap matches server; manifest size asserted at build', () => {
+  for (const script of ['build_web.js','build_mobile.js']) {
+    const fx = makeFixture();
+    try {
+      fs.writeFileSync(path.join(fx.root,'assets','a'.repeat(210)+'.png'), 'x');
+      const r = runBuilder(script, fx);
+      assert.notEqual(r.status, 0, script);
+      assert.match(r.stderr + r.stdout, /200-char server cap/, script);
+    } finally { cleanup(fx); }
+  }
+  for (const script of ['build_web.js','build_mobile.js']) {
+    const src = fs.readFileSync(new URL('../scripts/'+script, import.meta.url), 'utf8');
+    assert.match(src, /manifestText[\s\S]*1024 \* 1024/, script);
+  }
+});

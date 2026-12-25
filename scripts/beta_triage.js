@@ -418,7 +418,7 @@ export function formatRows(rows, format = 'md') {
   }
   const head = `| ${cols.join(' | ')} |`;
   const sep = `|${cols.map(() => '---').join('|')}|`;
-  const mdEsc = (v) => String(v ?? '').replace(/\s*\n\s*/g, ' ').replace(/\|/g, '\\|').replace(/`/g, '\\`').replace(/</g, '&lt;');
+  const mdEsc = (v) => String(v ?? '').replace(/\s*\n\s*/g, ' ').replace(/([\\|`!\[\]()])/g, '\\$1').replace(/</g, '&lt;').replace(/:\/\//g, ':\\/\\/'); // feedback cannot inject Markdown images/links (§64)
   const body = rows.map((r) => `| ${cols.map((c) => mdEsc(r[c])).join(' | ')} |`);
   return [head, sep, ...body].join('\n');
 }

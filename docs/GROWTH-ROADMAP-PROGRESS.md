@@ -1808,3 +1808,31 @@ code, not a public-online launch.
   refs, P0-6, Android/signing/store, Yorùbá native review, human/
   device/SR/balance, history, online launch. Online hidden/disabled;
   nothing merged, deployed, signed, submitted, spent or contacted.
+
+### §64 — audit batch: Spirit/boss/rally/growth, future settings/PWA/a11y, moderation/cover/builders (2026-12-25)
+- Gameplay: cvOnWaveStart at every growth stage (Brook stone arms);
+  bounded spoil wait before growth victory card; rallyBuff = +35% ally
+  damage and 0.65x attack cooldown while active; Spirit abilities use
+  targets() so Book I bosses/extra bosses are included boss-safely;
+  bossPhase(3) first fires phase 2; dodge-recovery sling routes through
+  non-combat/Spirit/Samson-push mapping; Lions' Den timed clear hides
+  boss HUD and manual clears drop no spoils.
+- Client/accessibility/i18n/beta: future settings session-only notice
+  at boot/cross-tab/in Settings, diagnostics settingsFuture flag, setup
+  skipped when completion cannot persist; standalone PWA Back sentinel;
+  Execute/Parry aria reset; remap toggle + outside-pointer cancel;
+  beta triage Markdown image/link escaping. 756 i18n keys, Yorùbá DRAFT.
+- Hidden-online server/moderation/builders: small-caps and Latin
+  lookalikes fold in filter/identity keys, invisible format/tag spoof
+  chars strip; audit note field incl. hide/restore intent reconcile;
+  orphan unflag allowed; duplicate report/intent IDs dedupe first-wins;
+  boulder cover blocks validateMove, player melee and enemy attacks;
+  200-char bundle path cap in plan and 1 MiB manifest asserted at build.
+- Deferred (named): subpath API/WS/cookie deployment model (hosting
+  decision), Adullam Defence arena override (design/balance), static
+  compression precompute (measured not worthwhile), death-retry economy
+  checkpoint snapshot (larger design-sensitive change, not rushed).
+- Still delight/human: hosting/multi-instance, character commission/
+  refs, P0-6, Android/signing/store, Yorùbá native review, human/
+  device/SR/balance, history, online launch. Online hidden/disabled;
+  nothing merged, deployed, signed, submitted, spent or contacted.

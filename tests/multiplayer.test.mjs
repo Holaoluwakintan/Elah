@@ -894,3 +894,19 @@ test('§61 strike window decays; lobby visibility restorable, endless stays priv
   const err = await a.waitFor(m => m.type === 'error');
   assert.match(err.message, /visibility/i);
 });
+
+test('§64 authoritative boulders block movement, melee and enemy attacks', () => {
+  const ground = (x, z) => MP.elahTerrainHeight(x, z);
+  const move = MP.validateMove({ pos:[-24, ground(-24,9), 9], posAt:0, moveBudget:10 }, [-22, ground(-22,9), 9], 1000);
+  assert.equal(move.ok, false); assert.equal(move.reason, 'cover');
+  const beside = MP.validateMove({ pos:[-24, ground(-24,9), 9], posAt:0, moveBudget:10 }, [-20.4, ground(-20.4,9), 9], 1000);
+  assert.equal(beside.ok, true, 'standing beside the boulder still moves');
+  const melee = MP.resolveAttack({ alive:true, pos:[-23.4, ground(-23.4,9), 9], yaw:Math.PI/2, cooldowns:{} }, 'melee', [-20.6, ground(-20.6,9), 9], 1000);
+  assert.equal(melee.ok, false); assert.equal(melee.reason, 'cover');
+  const around = MP.resolveAttack({ alive:true, pos:[-20.4, ground(-20.4,9), 9], yaw:Math.PI/2, cooldowns:{} }, 'melee', [-18.5, ground(-18.5,9), 9], 1000);
+  assert.equal(around.ok, true, 'melee clear of the boulder still lands');
+  const room = { players:new Map([['p1',{id:'p1',alive:true,pos:[-20.6,ground(-20.6,9),9]}]]),
+    enemies:[{id:'e1',kind:'archer',x:-26,z:9,alive:true,atkReadyAt:0}], boss:null };
+  assert.deepEqual(MP.tickEnemies(room, 1000, 100), []);
+  assert.equal(room.enemies[0].atkReadyAt, 0, 'blocked archer cooldown stays unstamped');
+});

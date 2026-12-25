@@ -30,6 +30,12 @@ const RESERVED_COMPACT = new Set([
 ]);
 
 const CONFUSABLES = {
+  // Small caps + Latin lookalikes (§64): NFKD does not fold these, and the
+  // [^a-z0-9] filter step dropped them, so ᴍᴏᴅ/admın/fᴜck passed reserved
+  // and profanity checks. Folding affects filter/identity keys only;
+  // display names are preserved (Łukasz/Æthel stay themselves).
+  '\u1d00':'a','\u0299':'b','\u1d04':'c','\u1d05':'d','\u1d07':'e','\ua730':'f','\u0262':'g','\u029c':'h','\u026a':'i','\u1d0a':'j','\u1d0b':'k','\u029f':'l','\u1d0d':'m','\u0274':'n','\u1d0f':'o','\u1d18':'p','\ua7af':'q','\u0280':'r','\ua731':'s','\u1d1b':'t','\u1d1c':'u','\u1d20':'v','\u1d21':'w','\u02e3':'x','\u028f':'y','\u1d22':'z',
+  '\u0131':'i','\u0251':'a','\u0192':'f','\u00f8':'o','\u0142':'l','\u00e6':'ae','\u0153':'oe','\u00df':'ss','\u00fe':'th','\u0283':'sh','\u00f0':'d','\u0111':'d','\u0127':'h','\u014b':'n','\u0167':'t',
   '\u0430':'a','\u0435':'e','\u043e':'o','\u0440':'p','\u0441':'c','\u0445':'x','\u0443':'y','\u0456':'i','\u0458':'j','\u0455':'s','\u04bb':'h','\u043a':'k','\u043c':'m','\u043d':'h','\u0442':'t','\u0432':'b',
   '\u03b1':'a','\u03b5':'e','\u03bf':'o','\u03c1':'p','\u03c4':'t','\u03c7':'x','\u03ba':'k','\u03bd':'v','\u03bc':'u','\u03b9':'i',
   '\u0561':'a','\u0565':'e','\u0585':'o','\u0578':'n','\u057d':'s','\u057f':'t','\u0570':'h','\u0571':'j',
@@ -124,7 +130,7 @@ function sessionHash(sessionId) {
 // Zero-width / bidi-control characters: display-spoofing vectors in chat,
 // notes and report fields. Stripped (not rejected) so legitimate text and
 // emoji survive; they can never reorder or hide what a moderator reads.
-const SPOOF_RE = /[\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g;
+const SPOOF_RE = /[\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb\u{e0001}\u{e0020}-\u{e007f}]/gu; // §64 Arabic mark/Mongolian vowel sep/deprecated formats/interlinear annotation/tag chars
 function stripSpoof(value) { return String(value || '').replace(SPOOF_RE, ''); }
 function cleanNote(value) {
   if (value === undefined || value === null) return '';
@@ -278,6 +284,7 @@ function _validIntent(a) {
 function _normalizeIntent(a) {
   return { id: a.id, action: a.action, scoreId: a.scoreId, hidden: a.hidden,
     actor: stripSpoof(a.actor).slice(0, 40) || 'local-admin', at: a.at,
+    note: stripSpoof(a.note).replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, 240),
     fingerprint: a.fingerprint || '', idempotencyKeyHash: a.idempotencyKeyHash || '' };
 }
 // Restored-store normalization (§62): a tampered/backup record must not
@@ -316,7 +323,8 @@ function _normalizeAudit(a) {
   if (!a || typeof a.action !== 'string' || !Number.isFinite(a.at)) return null;
   return { id: typeof a.id === 'string' ? a.id.slice(0, 64) : '',
     action: a.action.slice(0, 40), actor: stripSpoof(a.actor).slice(0, 40) || 'local-admin',
-    detail: String(a.detail || '').replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, 160), at: a.at };
+    detail: String(a.detail || '').replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, 160),
+    note: stripSpoof(a.note).replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, 240), at: a.at };
 }
 function _activeSanctionState(actions, at) {
   const state = new Map();
@@ -351,7 +359,7 @@ class ModerationStore {
         !data.scoreFlags || typeof data.scoreFlags !== 'object' || Array.isArray(data.scoreFlags)) {
       throw new Error('moderation store has unexpected shape');
     }
-    data.reports = trimReports(data.reports.map(_normalizeReport).filter(Boolean));
+    data.reports = trimReports([...new Map(data.reports.map(_normalizeReport).filter(Boolean).map(r=>[r.id,r])).values()]); // duplicate IDs: first wins, second was unresolvable (§64)
     data.actions = trimActions(data.actions.map(_normalizeAction).filter(Boolean));
     data.scoreFlags = trimScoreFlags(data.scoreFlags);
     // Audit trail added after v1 shipped: older stores have no audit key.
@@ -362,7 +370,7 @@ class ModerationStore {
     // evicted by the cap on load: a store with more than the cap is
     // corrupt/hostile and must fail closed rather than silently drop an
     // unreconciled hide/restore decision.
-    data.adminIntents = Array.isArray(data.adminIntents) ? data.adminIntents.filter(_validIntent).map(_normalizeIntent) : [];
+    data.adminIntents = Array.isArray(data.adminIntents) ? [...new Map(data.adminIntents.filter(_validIntent).map(_normalizeIntent).map(i=>[i.id,i])).values()] : [];
     if (data.adminIntents.length > MAX_ADMIN_INTENTS) throw new Error('moderation store has too many pending admin intents');
     data.idempotency = _pruneIdempotency(
       data.idempotency && typeof data.idempotency === 'object' && !Array.isArray(data.idempotency)
@@ -434,12 +442,13 @@ class ModerationStore {
   // an audit entry for an action that did not apply. Hide/restore also
   // touch the leaderboard file, so they use a durable pending intent in
   // this store (below) reconciled against the leaderboard on startup.
-  _auditEntry({ action, actor = 'local-admin', at = Date.now(), detail = '' }) {
+  _auditEntry({ action, actor = 'local-admin', at = Date.now(), detail = '', note = '' }) {
     return {
       id: crypto.randomBytes(12).toString('base64url'),
       action: String(action || '').slice(0, 40),
       actor: stripSpoof(actor).slice(0, 40) || 'local-admin',
       detail: String(detail || '').replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, 160),
+      note: stripSpoof(note).replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, 240),
       at: Number.isFinite(at) ? at : Date.now(),
     };
   }
@@ -483,7 +492,7 @@ class ModerationStore {
     return this._mutate(() => {
       const applied = apply();
       if (!applied) return null;
-      const audit = this._auditEntry({ action, actor, at, detail: applied.detail || '' });
+      const audit = this._auditEntry({ action, actor, at, detail: applied.detail || '', note: applied.note || '' });
       this._appendAudit(audit);
       this._idemStore(idempotencyKey, fingerprint, status, applied.result, at);
       return { result: applied.result, status, replayed: false, audit };
@@ -495,7 +504,7 @@ class ModerationStore {
   // audit + idempotency in one persist) so a crash in either window —
   // before the leaderboard write or before the audit write — converges
   // to exactly one applied, audited mutation.
-  beginScoreVisibilityIntent({ action, scoreId, hidden, actor = 'local-admin', at = Date.now(), idempotencyKey = '', fingerprint = '' }) {
+  beginScoreVisibilityIntent({ action, scoreId, hidden, actor = 'local-admin', at = Date.now(), idempotencyKey = '', fingerprint = '', note = '' }) {
     if (!_validIdempotencyKey(idempotencyKey)) throw Object.assign(new Error('invalid idempotency key'), { code: 'BAD_IDEMPOTENCY_KEY' });
     const replay = this._idemLookup(idempotencyKey, fingerprint, at);
     if (replay) return { replayed: true, result: replay.result, status: replay.status };
@@ -516,7 +525,7 @@ class ModerationStore {
         id: crypto.randomBytes(12).toString('base64url'),
         action, scoreId: String(scoreId).slice(0, 64), hidden: !!hidden,
         actor: stripSpoof(actor).slice(0, 40) || 'local-admin',
-        at, fingerprint,
+        at, fingerprint, note: stripSpoof(note).replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, 240),
         idempotencyKeyHash: idempotencyKey ? _hashKey(idempotencyKey) : '',
       };
       this.data.adminIntents.push(intent);
@@ -528,7 +537,7 @@ class ModerationStore {
       const i = this.data.adminIntents.findIndex(x => x.id === intentId);
       if (i === -1) return null;
       const [intent] = this.data.adminIntents.splice(i, 1);
-      const audit = this._auditEntry({ action: intent.action, actor: intent.actor, at: intent.at, detail: `score ${intent.scoreId}` });
+      const audit = this._auditEntry({ action: intent.action, actor: intent.actor, at: intent.at, detail: `score ${intent.scoreId}`, note: intent.note || '' });
       this._appendAudit(audit);
       if (intent.idempotencyKeyHash) {
         this.data.idempotency[intent.idempotencyKeyHash] = {

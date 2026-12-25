@@ -140,7 +140,7 @@ try {
     name: pkg.name, version: pkg.version, totalBytes: bytes, realismIncluded: INCLUDE_REALISM_DEV, qaStripped: !DEV_QA,
     files: listFiles(TMP).map(rel => ({ path: rel, bytes: fs.statSync(path.join(TMP, rel)).size, sha256: sha256(path.join(TMP, rel)) })),
   };
-  fs.writeFileSync(path.join(TMP, 'build-manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
+  { const manifestText = JSON.stringify(manifest, null, 2) + '\n'; if (Buffer.byteLength(manifestText) > 1024 * 1024) throw new Error('build manifest exceeds the 1 MiB server cap'); fs.writeFileSync(path.join(TMP, 'build-manifest.json'), manifestText); }
   bundleExclusions.commitTmpOut(TMP, OUT); // previous bundle survives any failure above
   var builtFiles = files, builtBytes = bytes;
 } catch (e) {

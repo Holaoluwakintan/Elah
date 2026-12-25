@@ -151,6 +151,7 @@ function planBundleSource({ root, rootFiles, dirs, isExcluded }) {
   }
   const seen = new Map();
   for (const rel of files) {
+    if (rel.length > 200) throw new Error(`bundle path exceeds 200-char server cap: ${rel}`); // §64 builder/server parity
     const key = norm(rel.normalize('NFC'));
     if (seen.has(key)) throw new Error(`case/unicode-colliding bundle paths: ${seen.get(key)} and ${rel}`);
     seen.set(key, rel);

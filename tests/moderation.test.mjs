@@ -718,3 +718,32 @@ test('§63 expired sanction does not wedge capacity; derivatives blocked', t => 
   for (const w of ['fucking','fucker','fuckyou','shitty','bitchy']) assert.equal(containsBlockedTerm(w), true, w);
   for (const w of ['Dickens','Modupe','Model','Supporter']) assert.equal(containsBlockedTerm(w), false, w);
 });
+
+test('§64 small-caps/lookalike evasion, spoof chars, audit notes, orphan unflag, duplicate IDs', t => {
+  for (const n of ['ᴍᴏᴅ', 'admın', 'ɑdmin', 'ᴏfficial']) {
+    assert.equal(isReservedName(n), true, n);
+    assert.equal(cleanDisplayName(n), null, n);
+  }
+  for (const n of ['fᴜck', 'ƒuck', 'shıt', 'bıtch', 'kıll yourself']) assert.equal(containsBlockedTerm(n), true, n);
+  assert.equal(cleanChatText('fᴜck you'), null);
+  for (const ok of ['Modupe', 'Łukasz', 'Æthel', '李雷']) assert.notEqual(cleanDisplayName(ok), null, ok);
+  assert.equal(cleanNote('a\u061c\u180e\u206a\ufff9\u{e0001}b'), 'ab');
+
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'elah-mod64-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const report = { id:'dup', status:'open', roomCode:'', reporterId:'', reporterName:'A', reporterSessionHash:'', targetId:'', targetName:'B', targetSessionHash:'', reason:'chat', at:1, resolvedAt:null, resolution:'' };
+  const intent = { id:'intent-dup', action:'hide_score', scoreId:'s1', hidden:true, actor:'x', at:1, fingerprint:'', idempotencyKeyHash:'', note:'evidence note' };
+  fs.writeFileSync(path.join(dir,'moderation.json'), JSON.stringify({version:1,reports:[report,{...report}],actions:[],scoreFlags:{gone:{flaggedAt:1,note:'old'}},audit:[],adminIntents:[intent,{...intent}],idempotency:{}}));
+  fs.writeFileSync(path.join(dir,'leaderboard.json'), JSON.stringify({version:1,scores:[{id:'s1',name:'A',hero:'david',level:1,kills:1,time:1,date:'2026-12-25'}],usedNonces:{}}));
+  const moderation = new ModerationStore(dir);
+  const store = new LeaderboardStore(dir);
+  assert.equal(moderation.data.reports.length, 1);
+  assert.equal(moderation.data.adminIntents.length, 1);
+  moderation.reconcileScoreVisibilityIntents(store, 2000);
+  assert.equal(moderation.data.audit.at(-1).note, 'evidence note');
+  const unflag = executeAdminAction({ moderation, store, action:'unflag_score', scoreId:'gone', note:'score evicted', at:3000 });
+  assert.equal(unflag.status, 200);
+  assert.equal(Object.hasOwn(moderation.data.scoreFlags, 'gone'), false);
+  assert.equal(moderation.data.audit.at(-1).note, 'score evicted');
+  assert.throws(() => executeAdminAction({ moderation, store, action:'flag_score', scoreId:'missing', at:4000 }), e => e.status === 404);
+});

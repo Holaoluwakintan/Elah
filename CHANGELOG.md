@@ -6,6 +6,24 @@ every store upload and never decreases. The service-worker cache name
 embeds the version so PWA updates cannot be trapped on a stale build.
 
 ## 2.0.0 — unreleased (roadmap Phases 0–10 + growth build, 2026-12-23)
+- Audit batch §64 (2026-12-25): Stone from the Brook now arms at every
+  growth stage, growth victory waits bounded for final spoils, ally
+  rally buffs increase damage and shorten cooldown, Spirit abilities
+  include Book I bosses boss-safely, burst damage cannot skip boss
+  phase 2, dodge-cancel sling follows the normal Spirit/Samson mapping,
+  and Lions' Den timed waves clear stale boss HUD. Future settings now
+  warn that changes are session-only (boot, cross-tab, Settings note,
+  diagnostics flag; first-run setup skipped), installed standalone PWA
+  Back pauses/closes like Capacitor, Execute/Parry aria labels reset
+  after non-combat, and remap capture toggles/cancels on outside pointer.
+  Beta triage Markdown escapes image/link injection. Hidden-online:
+  small-caps/Latin-lookalike reserved/profanity evasion and invisible
+  format/tag spoof chars are folded/stripped, audit records keep
+  moderator notes (including hide/restore intent reconcile), orphaned
+  score flags stay unflaggable, duplicate report/intent IDs dedupe on
+  restore, authoritative boulders block movement/melee/enemy attacks,
+  and builder path/manifest caps match the server. One i18n key added
+  (756 total, Yorùbá still DRAFT). Online remains hidden/disabled.
 - Audit batch §63 (2026-12-25): barley hold spawner only runs inside
   the ring and Samson finale guards have a total pulse budget, so
   neither objective farms forever; perfect parry punishes only the

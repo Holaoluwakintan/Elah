@@ -40,7 +40,7 @@ function executeAdminAction({ moderation, store, action, reportId, scoreId, targ
         action, actor, at, idempotencyKey, fingerprint, status: 200,
         apply: () => {
           const report = moderation._applyReportStatus(reportId, action === 'resolve_report' ? 'resolved' : 'dismissed', note, at);
-          return report ? { result: { report: { ...report } }, detail: `report ${report.id}` } : null;
+          return report ? { result: { report: { ...report } }, detail: `report ${report.id}`, note } : null;
         },
       });
       if (!out) throw adminError(404, 'Report not found');
@@ -61,7 +61,7 @@ function executeAdminAction({ moderation, store, action, reportId, scoreId, targ
           const entry = moderation._applyAction({ action, targetName: name || '', targetSessionHash: hash || '', minutes: effectiveMinutes, note, at, actor });
           return {
             result: { action: { ...entry } },
-            detail: name ? `name ${name}` : `session ${hash.slice(0, 12)}…`,
+            detail: name ? `name ${name}` : `session ${hash.slice(0, 12)}…`, note,
           };
         },
       });
@@ -77,7 +77,7 @@ function executeAdminAction({ moderation, store, action, reportId, scoreId, targ
       if (replay) return { status: replay.status, body: replay.result, replayed: true };
       if (!store.getScore(scoreId)) throw adminError(404, 'Score not found');
       const begun = moderation.beginScoreVisibilityIntent({
-        action, scoreId, hidden, actor, at, idempotencyKey, fingerprint,
+        action, scoreId, hidden, actor, at, idempotencyKey, fingerprint, note,
       });
       if (begun.replayed) return { status: begun.status, body: begun.result, replayed: true };
       let score;
@@ -105,12 +105,13 @@ function executeAdminAction({ moderation, store, action, reportId, scoreId, targ
       const fingerprint = fingerprintOf([action, scoreId, note]);
       const replay = moderation.peekIdempotency(idempotencyKey, fingerprint, at);
       if (replay) return { status: replay.status, body: replay.result, replayed: true };
-      if (!store.getScore(scoreId)) throw adminError(404, 'Score not found');
+      const orphanFlag = action === 'unflag_score' && moderation.data && Object.hasOwn(moderation.data.scoreFlags, scoreId);
+      if (!store.getScore(scoreId) && !orphanFlag) throw adminError(404, 'Score not found'); // orphan flag must stay removable (§64)
       const out = moderation.adminMutate({
         action, actor, at, idempotencyKey, fingerprint, status: 200,
         apply: () => ({
           result: moderation._applyScoreFlag(scoreId, action === 'flag_score', note, at),
-          detail: `score ${scoreId}`,
+          detail: `score ${scoreId}`, note,
         }),
       });
       return { status: out.status, body: out.result, replayed: !!out.replayed };

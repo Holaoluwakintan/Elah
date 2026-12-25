@@ -84,6 +84,7 @@ function validateMove(player, pos, nowMs) {
   // Client position is grounded on Elah terrain (small tolerance for
   // dodge/knockback arcs); sustained floating/underground claims fail.
   if (Math.abs(pos[1] - elahTerrainHeight(pos[0], pos[2])) > 1.25) return { ok: false, reason: 'height', pos: player.pos };
+  if (ELAH_COVER.some(c => Math.hypot(pos[0]-c.x, pos[2]-c.z) < c.r + 0.2)) return { ok: false, reason: 'cover', pos: player.pos }; // authoritative boulders block bodies too (§64)
   if (!player.pos || !player.posAt) return { ok: true, pos };
   const dt = Math.min(2, Math.max(0, (nowMs - player.posAt) / 1000));
   const dx = pos[0] - player.pos[0];
@@ -142,6 +143,12 @@ function resolveAttack(player, kind, targetPos, nowMs) {
   if (d > atk.range) return { ok: false, reason: 'range', dist: d };
   if ((kind === 'melee' || kind === 'melee_strong') && !facingOk(player, targetPos)) {
     return { ok: false, reason: 'facing' };
+  }
+  if (kind === 'melee' || kind === 'melee_strong') {
+    const tx = Array.isArray(targetPos) ? targetPos[0] : targetPos.x;
+    const tz = Array.isArray(targetPos) ? targetPos[2] : targetPos.z;
+    const ty = Array.isArray(targetPos) && Number.isFinite(targetPos[1]) ? targetPos[1] : elahTerrainHeight(tx, tz);
+    if (segmentCoverT([player.pos[0], player.pos[1] + 1.25, player.pos[2]], [tx, ty + 1.25, tz]) !== null) return { ok: false, reason: 'cover' };
   }
   return { ok: true, dmg: atk.dmg, dist: d };
 }
@@ -453,6 +460,7 @@ function tickEnemies(room, nowMs, dtMs) {
       e.x = Math.max(SIM_BOUNDS.x0, Math.min(SIM_BOUNDS.x1, e.x));
       e.z = Math.max(SIM_BOUNDS.z0, Math.min(SIM_BOUNDS.z1, e.z));
     } else if (nowMs >= (e.atkReadyAt || 0)) {
+      if (segmentCoverT([e.x, elahTerrainHeight(e.x, e.z) + 1.25, e.z], [best.pos[0], best.pos[1] + 1.25, best.pos[2]]) !== null) continue; // boulder cover blocks enemy hitscan/melee; cooldown unstamped (§64)
       e.atkReadyAt = nowMs + t.attackCdMs;
       events.push({ type: 'enemy_attack', enemyId: e.id || 'boss', targetId: best.id, dmg: t.dmg });
     }
