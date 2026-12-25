@@ -4354,7 +4354,7 @@ function spiritDanielPrayer() {
   const R = 10;
   for (const e of targets()) {
     if (!e.alive || !e.obj.visible) continue; const dx = e.pos.x - P.pos.x, dz = e.pos.z - P.pos.z, d = Math.hypot(dx, dz); if (d > R) continue;
-    if((e.isBoss||e.growthBoss)&&!G.nonCombat){hurtEnemy(e,STATS().staff*0.6,new THREE.Vector3(dx,0,dz).normalize(),'spirit',true);continue;} e.stun = 4.5; // §91 non-combat prayer stuns, never damages const dir = new THREE.Vector3(dx, 0, dz).normalize(); e.vel.addScaledVector(dir, 14 * (1 - d / R * 0.3));
+    if((e.isBoss||e.growthBoss)&&!G.nonCombat){hurtEnemy(e,STATS().staff*0.6,new THREE.Vector3(dx,0,dz).normalize(),'spirit',true);continue;} e.stun = 4.5; /* §91 non-combat prayer stuns, never damages; §92 knockback was inside that comment */ const dir = new THREE.Vector3(dx, 0, dz).normalize(); e.vel.addScaledVector(dir, 14 * (1 - d / R * 0.3));
     if (e.alive) { releaseAttackToken(e); e.state = 'hit'; e.st = 0; }
   }
   const st = STATS(); P.hp = Math.min(st.maxHp, P.hp + st.maxHp * 0.3); dmgText(P.pos.clone().setY(P.pos.y + 0.5), '+HEAL', 'heal');
@@ -4841,7 +4841,7 @@ function cinematicGoliathDefeat(b) {
 
 function killBoss(b) {
   if (b.serverBoss) { killServerBoss(); return; }
-  b.alive = false; b.state = 'dead'; b.st = 0; FX.hideSlamRing(b); LOG('boss_dead'); // §89 death mid-windup hides telegraph prompt(''); if (b.marker) b.marker.visible = false; finisher(b, true);
+  b.alive = false; b.state = 'dead'; b.st = 0; FX.hideSlamRing(b); LOG('boss_dead'); /* §89 death mid-windup hides telegraph; §92 prompt/marker/finisher were inside that comment */ prompt(''); if (b.marker) b.marker.visible = false; finisher(b, true);
   if (LEVEL === 4) {
     b.play('Death01', { loop: false, ts: 0.8, fade: 0.1, restart: true }); G.slow = 0.3; G.slowT = 1.6; shake(0.8);
     blood(b.headPos(new THREE.Vector3()), new THREE.Vector3(0, 0, -1), 26, 1.4); flashAt(b.headPos(new THREE.Vector3()), 3, 0.3, 0xffe0b0);
@@ -7727,7 +7727,7 @@ function getHordeRank(kills) {
   return rank;
 }
 
-function trackGrowth(type,data={}){if(!SAVE.growth)SAVE=normalizeSave(SAVE);SAVE.growth.analytics=[...(SAVE.growth.analytics||[]),analyticsEvent(type,data)].slice(-100);writeSave();}
+function trackGrowth(type,data={}){if(!SAVE.growth)SAVE=normalizeSave(SAVE);if(type==='share_record'||type==='copy_challenge')SAVE.growth.shares=(SAVE.growth.shares||0)+1; /* §92 durable: the capped analytics ring evicted shares and un-completed the season objective */ SAVE.growth.analytics=[...(SAVE.growth.analytics||[]),analyticsEvent(type,data)].slice(-100);writeSave();}
 // Score time is active play only: pause/panels/hidden tab must not
 // inflate endless/daily/group scores (wall-clock paid idle time).
 function endlessSeconds(){return Math.max(0,Math.round(G.endlessActive||0))}
@@ -7799,7 +7799,7 @@ async function runEndlessLoop(){
     G.coins+=10+G.hordeWave*2;G.armour+=2;
     await blessingPanel();if(P.state==='dead'||G.phase==='lost')break;
     if(G.hordeWave%5===0){const extract=await extractionPanel();if(extract){G.extracted=true;break;}}
-    if(G.hordeWave%3===0){if(G.relics.length<RELIC_DEFS.length){await relicPanel();unlockFeat('relic_keeper');}await upgradePanel({key:'upgrade.enterWave',fallback:`ENTER WAVE ${G.hordeWave+1}`,params:{wave:G.hordeWave+1}});} // §72 upgrade stays after every relic is owned
+    if(G.hordeWave%3===0){if(G.relics.length<RELIC_DEFS.length){await relicPanel();/* §92 Skip must not unlock relic_keeper; claiming already unlocks in the panel */}await upgradePanel({key:'upgrade.enterWave',fallback:`ENTER WAVE ${G.hordeWave+1}`,params:{wave:G.hordeWave+1}});} // §72 upgrade stays after every relic is owned
     G.hordeWave++;
   }
   finishEndless(!!G.extracted);
@@ -7884,6 +7884,7 @@ async function copyChallenge(){if(_challengeCopying||_recordCardSharing||_clipRe
 let _betaReportId=null;
 let _betaExportedHash=null; // hash of the draft fields last exported under _betaReportId
 let _betaClearedWhileEditing=false; // §79 tombstone arrived while focused: export must not republish cleared fields
+let _betaPendingFocused={}; // §92 stored value for a focused field adoption left stale; saving another field must not overwrite it
 const BETA_DRAFT_IDS=['beta-category','beta-severity','beta-frequency','beta-feedback'];
 const BETA_REPORT_ID_RE=/^\d{8}-\d{4}-[A-Z0-9]{4}$/;
 function betaDraftStored(){try{const d=JSON.parse(localStorage.getItem('elah-beta-draft')||'null');return d&&typeof d==='object'&&!Array.isArray(d)?d:null;}catch(e){return null;}}
@@ -7953,7 +7954,7 @@ function guardBetaDraftCurrent(){
   _betaReportId=typeof stored.reportId==='string'&&BETA_REPORT_ID_RE.test(stored.reportId)?stored.reportId:null;
   _betaExportedHash=typeof stored.exportedHash==='string'?stored.exportedHash:null;
   if(typeof stored.clearedAt==='number')_betaClearedAt=Math.max(_betaClearedAt,stored.clearedAt);
-  _betaClearedWhileEditing=false;
+  _betaClearedWhileEditing=false;_betaPendingFocused={};
   renderDiagnostics();
   toastText(tx('settings.draftChangedElsewhere','This draft changed in another tab — the newer draft is now shown and kept.'),5000);
   return false;
@@ -8081,10 +8082,10 @@ function initBetaDraft(){
       if(rotate)_betaExportedHash=null;
       const out={reportId:betaReportId(rotate)}; if(_betaClearedAt)out.clearedAt=_betaClearedAt;
       if(_betaExportedHash)out.exportedHash=_betaExportedHash;
-      for(const i of BETA_DRAFT_IDS)out[i]=$(i)?$(i).value:'';
+      for(const i of BETA_DRAFT_IDS){const pend=_betaPendingFocused[i];if(i!==id&&pend){out[i]=pend.value;const pel=$(i);if(pel&&document.activeElement!==pel){pel.value=pend.value;delete _betaPendingFocused[i];}}else{out[i]=$(i)?$(i).value:'';if(i===id)delete _betaPendingFocused[i];}} /* §92 stale focused field never overwrites the newer stored draft */
       persistBetaDraft(out); // §77 warn once if the typed words cannot be kept
     };
-    const refresh=()=>{save();renderDiagnostics();}; el.addEventListener('input',refresh);el.addEventListener('change',refresh);}
+    const refresh=()=>{save();renderDiagnostics();}; el.addEventListener('input',refresh);el.addEventListener('change',refresh);el.addEventListener('blur',()=>{const pend=_betaPendingFocused[id];if(pend&&el.value===pend.stale){el.value=pend.value;delete _betaPendingFocused[id];renderDiagnostics();}});}
 }
 // Cross-tab draft adoption: another tab's typing/clear/export lands here
 // live. A field being edited in this tab is never clobbered (its next
@@ -8105,8 +8106,11 @@ function adoptBetaDraft(newValue){
   }
   if(editing&&d&&d.reportId&&d.reportId===_betaReportId&&typeof d.exportedHash==='string'&&!_betaExportedHash)_betaExportedHash=d.exportedHash; // §72 export in another tab: next edit here must rotate the ID, not reuse an exported one
   for(const id of BETA_DRAFT_IDS){
-    const el=$(id);if(!el||document.activeElement===el)continue;
-    el.value=d&&typeof d[id]==='string'?d[id]:'';
+    const el=$(id);if(!el)continue;
+    const storedVal=d&&typeof d[id]==='string'?d[id]:'';
+    if(document.activeElement===el){if(el.value!==storedVal)_betaPendingFocused[id]={value:storedVal,stale:el.value};else delete _betaPendingFocused[id];continue;} /* §92 remember the newer value adoption could not show */
+    delete _betaPendingFocused[id];
+    el.value=storedVal;
   }
   if(!editing){
     if(d&&typeof d.clearedAt==='number')_betaClearedAt=Math.max(_betaClearedAt,d.clearedAt);
@@ -8345,7 +8349,7 @@ function renderSocialPanel(){
   const weekly=document.createElement('button');weekly.id='lo-weekly';weekly.textContent=tx('liveops.fightWeekly',`FIGHT WEEKLY BOSS · ${wb.name.toUpperCase()} · ${endlessVariant(wb.variant).short}`,{name:wb.name.toUpperCase(),variant:curLang()==='yo'&&I18N?i18n('yo','endless.variant.'+wb.variant+'.name'):endlessVariant(wb.variant).short})+' · '+wb.modifier+' · WAVE 5';weekly.onclick=()=>{requestPlayDisplay();show('liveops-modal',false);const fresh=weeklyBoss();startEndlessHorde('weekly',fresh.seed,null,fresh.variant)};row.appendChild(weekly); /* §86 render-captured weekly boss must not go stale across rollover */
   const board=document.createElement('div');board.id='lo-board';const rows=sortGroupScores(g.groupScores||[]);board.textContent=rows.length?tx('liveops.boardTitle','Local leaderboard: '+rows.slice(0,10).map((r,i)=>`${i+1}. ${r.name} — ${r.score.toLocaleString()} (wave ${r.wave})`).join(' · '),{rows:rows.slice(0,10).map((r,i)=>tx('liveops.boardRow',`${i+1}. ${r.name} — ${r.score.toLocaleString()} (wave ${r.wave})`,{rank:i+1,name:r.name,score:r.score.toLocaleString(),wave:r.wave})).join(' · ')}):tx('liveops.boardEmpty','Local leaderboard: finish a Last Stand run to place your first record.');box.appendChild(board);
   const best=document.createElement('div');{const time=`${Math.floor(g.bestSeconds/60)}:${String(g.bestSeconds%60).padStart(2,'0')}`;best.textContent=tx('liveops.personalBestLine',`Personal best ${g.bestScore.toLocaleString()} · longest ${time} · perfect parries ${g.bestParries} · runs ${g.runs} · extractions ${g.extractions} · local analytics events ${g.analytics.length} (never sent automatically).`,{score:g.bestScore.toLocaleString(),time,parries:g.bestParries,runs:g.runs,extractions:g.extractions,events:g.analytics.length});}box.appendChild(best);
-  const funnel=analyticsFunnel(g.analytics||[]);const stats={chapters:finishedChapterCount(SAVE.done||{}),runs:g.completedRuns||0,bestScore:g.bestScore,bestParries:g.bestParries,extractions:g.extractions,shares:funnel.shares};
+  const funnel=analyticsFunnel(g.analytics||[]);const stats={chapters:finishedChapterCount(SAVE.done||{}),runs:g.completedRuns||0,bestScore:g.bestScore,bestParries:g.bestParries,extractions:g.extractions,shares:Math.max(g.shares||0,funnel.shares)};
   const seasonBox=document.createElement('div');seasonBox.id='lo-season-objectives';{const objectives=seasonObjectives(stats).map(o=>`${o.done?'✓':'○'} ${o.name} (${o.progress.toLocaleString()}/${o.target.toLocaleString()}) → ${o.title}`).join(' · ');seasonBox.textContent=tx('liveops.cosmeticObjectives',`Cosmetic title: ${cosmeticTitle(stats)} · Season objectives: ${objectives}`,{title:cosmeticTitle(stats),objectives});}box.appendChild(seasonBox);
   const funnelBox=document.createElement('div');funnelBox.id='lo-funnel';funnelBox.textContent=tx('liveops.funnelLine',`Local funnel (this device only): chapter clears ${funnel.chapterClears} · endless starts ${funnel.endlessStarts} · finishes ${funnel.endlessFinishes} (${funnel.finishRate}%) · extractions ${funnel.extractions} · shares/challenges ${funnel.shares} (${funnel.shareRate}% of finishes) · challenge imports ${funnel.challengeImports} · group saves ${funnel.groupSaves}.`,{clears:funnel.chapterClears,starts:funnel.endlessStarts,finishes:funnel.endlessFinishes,finishRate:funnel.finishRate,extractions:funnel.extractions,shares:funnel.shares,shareRate:funnel.shareRate,imports:funnel.challengeImports,groupSaves:funnel.groupSaves});box.appendChild(funnelBox);
   const groupData=mk(tx('liveops.groupDataLabel','Group export / import code'),encodeGroup(g),'ELAHG1.…','lo-group-data');groupData.id='lo-group-data';groupData.maxLength=16384;
@@ -9114,7 +9118,8 @@ const bImport = $('set-import-save'); if (bImport) bImport.onclick = importSave;
 const bImportPaste = $('set-import-paste'); if (bImportPaste) bImportPaste.onclick = () => importSaveText(($('save-paste') && $('save-paste').value) || '');
 $('set-narr').onclick = () => { if (!NARRATOR_RECORDINGS_AVAILABLE) return; SETTINGS.narr = !SETTINGS.narr; saveSettings(); if (!SETTINGS.narr) narrStop(); renderSettings(); };
 const eraseAllElahData=()=>{for(const store of [localStorage,sessionStorage]){try{for(let i=store.length-1;i>=0;i--){const k=store.key(i);if(k&&/^elah(?:[-_]|$)/.test(k))store.removeItem(k);}}catch(e){}}};
-let _erasing=false;if($('set-erase-all'))$('set-erase-all').onclick=async()=>{if(_erasing)return;if(!(await confirmDialog({titleKey:'settings.eraseAll',titleFallback:'ERASE ALL DATA ON THIS DEVICE',textKey:'settings.eraseConfirm',textFallback:'Erase ALL ELAH data on this device, including progress, settings, names and block/mute lists? Export a save first if needed. This cannot be undone.',okKey:'settings.eraseAll',okFallback:'ERASE ALL DATA ON THIS DEVICE'})))return;_erasing=true;document.body.inert=true;document.body.setAttribute('aria-busy','true');/* §76 whole UI inert during async erase: mid-erase imports/settings must not appear to succeed then vanish on reload */{const b=$('set-erase-all');if(b){b.disabled=true;b.setAttribute('aria-busy','true');}}const epoch=()=>{try{localStorage.setItem('elah-erase-epoch',String(Date.now())+'-'+Math.random());}catch(e){}};epoch();eraseAllElahData();epoch();const bounded=p=>Promise.race([Promise.resolve(p).catch(()=>{}),new Promise(r=>setTimeout(r,2500))]);try{const ac=new AbortController();const timer=setTimeout(()=>ac.abort(),2500);await bounded(fetch('/api/session',{method:'DELETE',headers:{'x-elah-client':'1'},signal:ac.signal}));clearTimeout(timer);}catch(e){}try{const workers=new Set();if(navigator.serviceWorker){if(navigator.serviceWorker.controller)workers.add(navigator.serviceWorker.controller);const reg=await bounded(navigator.serviceWorker.getRegistration());if(reg)for(const w of [reg.active,reg.waiting,reg.installing])if(w)workers.add(w);}if(workers.size){await bounded(Promise.all([...workers].map(worker=>new Promise(resolve=>{const ch=new MessageChannel();ch.port1.onmessage=()=>resolve();try{worker.postMessage({type:'ELAH_REPRECACHE'},[ch.port2]);}catch(e){resolve();}}))));}else if(window.caches)await bounded((async()=>{const scope='s'+[...location.pathname.replace(/[^/]*$/,'')].map(ch=>ch.codePointAt(0).toString(16).padStart(6,'0')).join('');const re=new RegExp('^elah-.+-'+scope+'$');for(const k of await caches.keys())if(re.test(k))await caches.delete(k);})());}catch(e){}eraseAllElahData();epoch();location.href=location.pathname;};
+const elahDataRemains=()=>{try{for(const store of [localStorage,sessionStorage])for(let i=0;i<store.length;i++){const k=store.key(i);if(k&&k!=='elah-erase-epoch'&&/^elah(?:[-_]|$)/.test(k))return true;}return false;}catch(e){return true;}}; /* §92 erase must verify, like reset: a throwing removeItem left data behind a false success reload */
+let _erasing=false;if($('set-erase-all'))$('set-erase-all').onclick=async()=>{if(_erasing)return;if(!(await confirmDialog({titleKey:'settings.eraseAll',titleFallback:'ERASE ALL DATA ON THIS DEVICE',textKey:'settings.eraseConfirm',textFallback:'Erase ALL ELAH data on this device, including progress, settings, names and block/mute lists? Export a save first if needed. This cannot be undone.',okKey:'settings.eraseAll',okFallback:'ERASE ALL DATA ON THIS DEVICE'})))return;_erasing=true;document.body.inert=true;document.body.setAttribute('aria-busy','true');/* §76 whole UI inert during async erase: mid-erase imports/settings must not appear to succeed then vanish on reload */{const b=$('set-erase-all');if(b){b.disabled=true;b.setAttribute('aria-busy','true');}}const epoch=()=>{try{localStorage.setItem('elah-erase-epoch',String(Date.now())+'-'+Math.random());}catch(e){}};epoch();eraseAllElahData();epoch();const bounded=p=>Promise.race([Promise.resolve(p).catch(()=>{}),new Promise(r=>setTimeout(r,2500))]);try{const ac=new AbortController();const timer=setTimeout(()=>ac.abort(),2500);await bounded(fetch('/api/session',{method:'DELETE',headers:{'x-elah-client':'1'},signal:ac.signal}));clearTimeout(timer);}catch(e){}try{const workers=new Set();if(navigator.serviceWorker){if(navigator.serviceWorker.controller)workers.add(navigator.serviceWorker.controller);const reg=await bounded(navigator.serviceWorker.getRegistration());if(reg)for(const w of [reg.active,reg.waiting,reg.installing])if(w)workers.add(w);}if(workers.size){await bounded(Promise.all([...workers].map(worker=>new Promise(resolve=>{const ch=new MessageChannel();ch.port1.onmessage=()=>resolve();try{worker.postMessage({type:'ELAH_REPRECACHE'},[ch.port2]);}catch(e){resolve();}}))));}else if(window.caches)await bounded((async()=>{const scope='s'+[...location.pathname.replace(/[^/]*$/,'')].map(ch=>ch.codePointAt(0).toString(16).padStart(6,'0')).join('');const re=new RegExp('^elah-.+-'+scope+'$');for(const k of await caches.keys())if(re.test(k))await caches.delete(k);})());}catch(e){}eraseAllElahData();if(elahDataRemains()){_erasing=false;document.body.inert=false;document.body.removeAttribute('aria-busy');const b=$('set-erase-all');if(b){b.disabled=false;b.removeAttribute('aria-busy');}const msg=tx('settings.eraseFailed','Erase could not finish — some ELAH data may still be on this device. Check browser storage, then try again.');toastText(msg,6000);announceSrText(msg,true);return;}epoch();location.href=location.pathname;};
 $('btn-reset').onclick = async e => { e.preventDefault(); if (!(await confirmDialog({titleKey:'menu.resetProgress',titleFallback:'Reset progress',textKey:'menu.resetConfirm',textFallback:'Reset all saved progress? Export a backup first if you may want it back. Choose Cancel to open Save Backup. This cannot be undone.',okKey:'menu.resetProgress',okFallback:'Reset progress'}))) { openSettings('menu'); const ex=$('set-export-save'); if(ex){ex.scrollIntoView({block:'center'});ex.focus();} return; } try { localStorage.setItem('elah-erase-epoch',String(Date.now())+'-'+Math.random()); for (const k of [SAVE_KEY, SAVE_KEY_V1, SAVE_BACKUP_KEY, SAVE_PRESERVED_META_KEY]) localStorage.removeItem(k); for (let i=localStorage.length-1;i>=0;i--){const k=localStorage.key(i);if(k&&k.startsWith(SAVE_KEY+'-quarantine'))localStorage.removeItem(k);} for (const k of [SAVE_KEY, SAVE_KEY_V1, SAVE_BACKUP_KEY, SAVE_PRESERVED_META_KEY]) if (localStorage.getItem(k) != null) throw new Error('reset verify'); for (let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k&&k.startsWith(SAVE_KEY+'-quarantine'))throw new Error('reset verify');} localStorage.setItem('elah-erase-epoch',String(Date.now())+'-'+Math.random()); } catch (err) { const msg=tx('menu.resetFailed','Reset could not finish — check Save Backup before closing.'); toastText(msg,5000); announceSrText(msg,true); return; } location.href = location.pathname; };
 
 // QA hook
@@ -12160,6 +12165,7 @@ function tryExecute() {
 
 async function triggerExecution(e) { bloomPulse(1.6, 1.2); godRayPulse(0.22);
   if (!e || !e.alive || P.state === 'execute') return;
+  const flow = G.flowId || 0; /* §92 a win/lose/restart during the cinematic owns phase and player state */
   P.state = 'execute';
   P.st = 0;
   G.phase = 'cine';
@@ -12188,7 +12194,7 @@ async function triggerExecution(e) { bloomPulse(1.6, 1.2); godRayPulse(0.22);
   SFX.swing();
 
   await sleep(360);
-  if(!e.alive){G.cine=null;G.slow=1;document.body.classList.remove('cine');if(G.phase==='cine')G.phase='play';P.state='idle';return;}
+  if(!e.alive){if((G.flowId||0)===flow){G.cine=null;G.slow=1;document.body.classList.remove('cine');if(G.phase==='cine')G.phase='play';if(P.state==='execute')P.state='idle';}return;}
 
   // Lethal impact
   shake(0.95);
@@ -12236,12 +12242,15 @@ async function triggerExecution(e) { bloomPulse(1.6, 1.2); godRayPulse(0.22);
 
   await sleep(700);
 
-  // Restore camera & gameplay
-  G.cine = null;
-  G.slow = 1;
-  document.body.classList.remove('cine');
-  G.phase = 'play';
-  P.state = 'idle';
+  // Restore camera & gameplay (§92 never overwrite won/lost: the end
+  // card can open and winGame can land during the 700ms sleep)
+  if ((G.flowId || 0) === flow) {
+    G.cine = null;
+    G.slow = 1;
+    document.body.classList.remove('cine');
+    if (G.phase === 'cine') G.phase = 'play';
+    if (P.state === 'execute') P.state = 'idle';
+  }
 }
 
 function updateCombatOverhaul(dt) {

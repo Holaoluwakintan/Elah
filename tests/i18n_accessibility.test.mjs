@@ -860,7 +860,7 @@ test('§41 instruction i18n + hold/auto-lock + setup + text scale + one-hand+lar
   const css = fs.readFileSync(new URL('../style.css', import.meta.url), 'utf8');
   const groups = ['prompt.', 'toast.', 'liveops.', 'feats.', 'feat.', 'upgrade.'];
   for (const g of groups) assert.ok(Object.keys(STRINGS.en).some(k => k.startsWith(g)), g);
-  assert.equal(Object.keys(STRINGS.en).length, 796); // §89 +native future/raw preserved-copy honesty
+  assert.equal(Object.keys(STRINGS.en).length, 797); // §92 +settings.eraseFailed honesty
   assert.deepEqual(Object.keys(STRINGS.yo).sort(), Object.keys(STRINGS.en).sort());
   for (const k of ['settings.play','settings.controls','settings.graphicsSound','settings.setupBanner','settings.textScale','settings.holdAttack','settings.autoLock','settings.touchOneRightLarge','settings.touchOneLeftLarge','liveops.title','feats.title','upgrade.title','toast.lockOff','prompt.slingForeheadNow']) {
     assert.ok(STRINGS.en[k] && STRINGS.yo[k] && STRINGS.yo[k] !== STRINGS.en[k], k);
@@ -1119,7 +1119,7 @@ test('§55 audit: language/save/settings/liveops/HUD/pad/beta client guards', as
   // Beta draft cross-tab adoption + persisted report ID + export rotation.
   assert.match(game, /e\.key==='elah-beta-draft'[\s\S]*?adoptBetaDraft\(e\.newValue\)/);
   assert.match(game, /function adoptBetaDraft\(newValue\)/);
-  assert.match(game, /document\.activeElement===el\)continue;/);
+  assert.match(game, /document\.activeElement===el\)\{if\(el\.value!==storedVal\)_betaPendingFocused\[id\]=\{value:storedVal,stale:el\.value\};else delete _betaPendingFocused\[id\];continue;\}/); /* §92 pending focused value */
   assert.match(game, /reportId:betaReportId\(rotate\)/);
   assert.match(game, /function markBetaExported\(snapshot\)/); // §77 export identity snapshot
   assert.match(game, /markBetaExported\(snap\); toastText\(tx\('toast\.betaCopied'/);

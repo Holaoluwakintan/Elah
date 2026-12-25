@@ -866,7 +866,7 @@ test('§50 audit: erase/WebGL/pause/resize/Joshua/non-combat', () => {
   // Erase epoch precedes deletion and repeats after bounded waits.
   assert.match(game, /epoch\(\);eraseAllElahData\(\);epoch\(\);/, 'erase epoch first');
   assert.match(game, /AbortController/, 'session delete bounded');
-  assert.match(game, /eraseAllElahData\(\);epoch\(\);location\.href/, 'final re-erase + epoch');
+  assert.match(game, /eraseAllElahData\(\);if\(elahDataRemains\(\)\)\{[\s\S]{0,600}?return;\}epoch\(\);location\.href/, 'final re-erase + verify + epoch'); /* §92 */
   // Early error capture is TDZ-safe and boot report needs no G.
   assert.match(game, /try\{phase=G\.phase\}catch/, 'phase read guarded');
   assert.match(game, /function earlyBootReport/, 'early boot report exists');
@@ -919,7 +919,7 @@ test('§51 audit: flash, boss HUD, non-combat pools, execution, env, focus', () 
   assert.ok(!game.includes("['goliath_helm','armor_light','samuels_oil','ten_strings','elijah_chariot']"));
   // Execution/kill idempotence and environment restore.
   assert.match(game, /if\(!e\|\|!e\.alive\)return;/);
-  assert.match(game, /if\(!e\.alive\)\{G\.cine=null/);
+  assert.match(game, /if\(!e\.alive\)\{if\(\(G\.flowId\|\|0\)===flow\)\{G\.cine=null/); /* §92 flow-guarded */
   assert.match(game, /kit\.userData\.envChanged=true/);
   assert.match(game, /if\(u\.envChanged&&typeof WORLD!=='undefined'&&ENV\[WORLD\]\)setEnv\(WORLD\)/);
   // Pointer mute/pause blur, focused HUD button keeps native Enter/Space,
@@ -1949,4 +1949,37 @@ test('§91 completed runs, non-combat prayer, horde feat, muted track, SW/Androi
   assert.equal(checks['install-test-bundle'], 'pass');
   assert.equal(checks['workflow-permissions'], 'pass');
   assert.equal(checks['android-hardening'], 'pass');
+});
+
+test('§92 execution win guard, comment-swallowed code, durable shares, relic skip, beta pending, erase verify', () => {
+  const fs = require('node:fs');
+  const game = fs.readFileSync(new URL('../js/game.js', import.meta.url), 'utf8');
+  // Execution cinematic must not overwrite won/lost after its sleep.
+  const execFn = game.slice(game.indexOf('async function triggerExecution'), game.indexOf('async function triggerExecution') + 4000);
+  assert.match(execFn, /const flow = G\.flowId/);
+  assert.match(execFn, /if \(G\.phase === 'cine'\) G\.phase = 'play'/);
+  assert.doesNotMatch(execFn, /^\s*G\.phase = 'play';/m);
+  // Comment-swallowed statements are executable again.
+  assert.match(game, /prompt\(''\); if \(b\.marker\) b\.marker\.visible = false; finisher\(b, true\);/);
+  const prayer = game.slice(game.indexOf('function spiritDanielPrayer'), game.indexOf('function breakBonds'));
+  assert.match(prayer, /e\.vel\.addScaledVector\(dir, 14/);
+  assert.doesNotMatch(game, /\/\/[^\n]*finisher\(b, true\)/);
+  assert.doesNotMatch(game, /\/\/[^\n]*addScaledVector\(dir, 14/);
+  // Durable share counter survives analytics eviction and migrates.
+  assert.equal(normalizeSave({ growth: { shares: 3, analytics: [] } }).growth.shares, 3);
+  assert.equal(normalizeSave({ growth: { analytics: [{ type: 'share_record' }, { type: 'copy_challenge' }, { type: 'x' }] } }).growth.shares, 2, 'migration from retained analytics');
+  assert.match(game, /SAVE\.growth\.shares=\(SAVE\.growth\.shares\|\|0\)\+1/);
+  assert.match(game, /shares:Math\.max\(g\.shares\|\|0,funnel\.shares\)/);
+  assert.equal(seasonObjectives({ shares: 3 }).find(o => o.id === 'share').done, true);
+  // Skipping a relic must not unlock relic_keeper; claiming still does.
+  assert.doesNotMatch(game, /await relicPanel\(\);unlockFeat\('relic_keeper'\)/);
+  assert.match(game, /unlockFeat\('relic_keeper'\)/);
+  // Beta draft pending focused-field guard.
+  assert.match(game, /_betaPendingFocused\[id\]=\{value:storedVal,stale:el\.value\}/);
+  assert.match(game, /if\(i!==id&&pend\)\{out\[i\]=pend\.value/);
+  assert.match(game, /pend&&el\.value===pend\.stale/);
+  // Erase-all verifies before reloading.
+  assert.match(game, /const elahDataRemains=/);
+  assert.match(game, /if\(elahDataRemains\(\)\)\{_erasing=false/);
+  assert.match(game, /settings\.eraseFailed/);
 });

@@ -16,8 +16,13 @@ function precacheLists(swSource) {
     throw new Error('sw.js: PRECACHE lists must not be mutated after their literal definitions');
   const lists = { PRECACHE: [], PRECACHE_OPTIONAL: [] };
   for (const name of ['PRECACHE', 'PRECACHE_OPTIONAL']) {
-    const m = swSource.match(new RegExp(`const ${name} = \\[([\\s\\S]*?)\\];`));
-    if (!m) throw new Error(`sw.js: ${name} list not found`);
+    /* §92 linear marker scan: the lazy regex rescanned from every
+       repeated 'const PRECACHE = [' in a crafted file (quadratic) */
+    const marker = `const ${name} = [`;
+    const start = swSource.indexOf(marker);
+    const end = start < 0 ? -1 : swSource.indexOf('];', start + marker.length);
+    if (start < 0 || end < 0) throw new Error(`sw.js: ${name} list not found`);
+    const m = [null, swSource.slice(start + marker.length, end)];
     // §76 accept any quote style and refuse anything unparseable: a
     // double-quoted entry used to be silently skipped, so a missing/
     // excluded precache file built clean and broke SW install at runtime.

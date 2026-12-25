@@ -80,6 +80,11 @@ const EXTRA_FORBIDDEN = [
   /getEntries(?:ByType)?\s*\([^)]{0,128}\)\s*(?:\[[^\]]{0,32}\]\s*)?\.\s*name\b/,
   /\blocation\s*\.\s*href\b/, // §91 bare href read outside exact shipped constructions
   /\blocation\s*\[\s*`[^`]*\$\{/, // §91 template member on location that did not fold
+  /(?:^|[=(:,;]|\breturn\s+|\bcase\s+)\s*(?:window\s*\.\s*|document\s*\.\s*|self\s*\.\s*|top\s*\.\s*|parent\s*\.\s*|globalThis\s*\.\s*)?location\s*(?=[;,)\]}])/, // §92 const L=location two-step alias (property names/cp.location stay allowed)
+  /(?:^|[=(:,;]|\breturn\s+|\bcase\s+)\s*document\s*(?=[;,)\]}])/, // §92 const d=document; d.URL alias
+  /\bimport\s*\.\s*meta\b/, // §92 import.meta.url carries the query
+  /\.(?:includes|indexOf|match|search)\s*\(\s*['"`]#?(?:bot|online|realism|dev|qaSpeed|qaRender|botMenu)\b/, // §92 gate-name probe on any alias (hash/nav/href); #coop= stays allowed
+  /\.hash\s*===?\s*['"`]#(?:bot|online|realism|dev|qaSpeed|qaRender|botMenu)\b/, // §92 location.hash==='#bot'
 ];
 // §87 destructured-location gate as a linear brace-segment scan: the
 // regex backtracked quadratically on '{search search search…' with no
@@ -219,7 +224,7 @@ function assertNoQa(label, src) {
     return;
   }
   if (/\.css$/i.test(label)) { // §81 @import/external url() load off-origin
-    const css = stripCssComments(src);
+    const css = stripCssComments(src).replace(/\s+/g, ' '); /* §92 crafted whitespace runs made url( scan quadratic */
     if (/@import\b/i.test(css) || /url\(\s*['\"]?\s*(?:[a-z][a-z0-9+.-]*:)?\/\//i.test(css) || /url\(\s*['\"]?\s*(?!data:)[a-z][a-z0-9+.-]*:/i.test(css)) throw new Error(`strip_qa: external CSS reference in ${label}`);
     return;
   }
@@ -286,20 +291,21 @@ function assertNoQa(label, src) {
       throw new Error(`strip_qa: CSP meta missing/weakened in ${label}`);
     return;
   }
+  const flat = String(src).replace(/\s+/g, ' '); /* §92 .get<16k spaces>( was quadratic; exact gate checks below keep raw src */
   for (const re of FORBIDDEN) {
-    if (re.test(src)) throw new Error(`strip_qa: forbidden QA pattern ${re} still present in ${label}`);
+    if (re.test(flat)) throw new Error(`strip_qa: forbidden QA pattern ${re} still present in ${label}`);
   }
   { // §90 normalised scan; the one exact stripped live construction in
     // game.js is removed first (count asserted below), everything else
     // touching location.search in any spelling refuses.
-    let norm = normalizeGateScan(src);
+    let norm = normalizeGateScan(flat);
     if (String(label).replace(/\\/g, '/') === 'js/game.js') norm = norm.replace('new URLSearchParams(location.search)', 'new URLSearchParams()').split('location.pathname + location.search').join('location.pathname'); // §90 exact history-preserve reads
     for (const re of [...FORBIDDEN, ...EXTRA_FORBIDDEN]) {
       if (re.test(norm)) throw new Error(`strip_qa: forbidden QA pattern ${re} still present in ${label}`);
     }
     if (hasDestructuredLocation(norm)) throw new Error(`strip_qa: forbidden QA pattern destructured location still present in ${label}`);
   }
-  if (hasDestructuredLocation(src)) throw new Error(`strip_qa: forbidden QA pattern destructured location still present in ${label}`);
+  if (hasDestructuredLocation(flat)) throw new Error(`strip_qa: forbidden QA pattern destructured location still present in ${label}`);
   const rel = String(label).replace(/\\/g, '/');
   if (!QUERY_ALLOWLIST.has(rel) && /URLSearchParams|\bsearchParams\b/.test(src)) {
     throw new Error(`strip_qa: URLSearchParams query access outside gate files in ${label}`); /* §78 new URL(location.href).searchParams spelling too */

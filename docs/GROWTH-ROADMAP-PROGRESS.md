@@ -2830,3 +2830,33 @@ code, not a public-online launch.
   signed, submitted, spent on, contacted about or enabled
   publicly. Evidence bot/headless/synthetic only; not premium,
   10/10 or launch-ready.
+
+- §92 audit (2026-12-25, delight chose to keep audits going):
+  execution cinematic flow-guarded so it cannot overwrite won/lost
+  back to play; boss-death finisher and Daniel prayer knockback
+  restored from comment-swallowed code; durable season shares
+  counter migrated from retained analytics so ring eviction cannot
+  un-complete the objective; relic Skip no longer unlocks
+  relic_keeper; beta draft pending focused-field value cannot be
+  overwritten by saving another field; erase-all verifies removal
+  before reload and reports failure honestly. Gate scan refuses
+  two-step location/document aliasing, import.meta, hash and
+  navigation-entry gate probes (builder/server parity, shipped
+  #coop= allowed); whitespace-collapsed gate/CSS scans and linear
+  precache parsing close crafted quadratic inputs. Dictionary
+  797 keys (Yorùbá draft, native review pending). Ceilings
+  measured +100 bytes, code only.
+- Deferred (named): previous deferred list unchanged, plus native
+  save-export manual-copy fallback, remaining Android audit false
+  passes outside stripped checks, level-select entry/Back focus,
+  focused-control occlusion under PWA banner/sticky Settings bar,
+  Android/PWA Back dead ends, boot save-read-failure notice,
+  preserved-save deletion focus, import transaction cross-tab
+  overwrite, Android keep-screen-on scope, moderation sanction
+  trim capacity refusal, server precache parity remainder,
+  restored sanction normalisation, and whether every endless
+  variant should credit mastery.laststand. Still delight/human
+  gates unchanged. Online hidden/disabled; nothing merged,
+  deployed, signed, submitted, spent on, contacted about or
+  enabled publicly. Evidence bot/headless/synthetic only; not
+  premium, 10/10 or launch-ready.

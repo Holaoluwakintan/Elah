@@ -5,6 +5,7 @@ import { execFileSync } from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
 import stripQa from '../scripts/strip_qa.js';
+import swCache from '../scripts/sw_cache.js';
 
 const game = readFileSync(new URL('../js/game.js', import.meta.url), 'utf8');
 const features = readFileSync(new URL('../js/features.js', import.meta.url), 'utf8');
@@ -308,4 +309,28 @@ test('§91 optional-chaining/parenthesised/template/href-alias gate spellings re
   // Exact shipped href constructions stay allowed.
   stripQa.assertNoQa('js/other.js',
     "const u = new URL(location.href); const v = new URL('.', location.href); location.href = location.pathname; const ok = a?.b;");
+});
+
+test('§92 two-step alias, import.meta, hash/nav gate probes refused; whitespace cannot hang scan', () => {
+  for (const src of [
+    'const L = location; const s = L.search;',
+    'const L = location; const h = L.href;',
+    'const d = document; if (d.URL.includes(1)) enable();',
+    "if (import.meta.url.includes('online')) enable();",
+    "if (location.hash.includes('online')) enable();",
+    "if (location.hash === '#bot') enable();",
+    "const e = performance.getEntriesByType('navigation')[0]; if (e.name.includes('online')) enable();",
+    "x.get" + ' '.repeat(200) + "('online')",
+  ]) assert.throws(() => stripQa.assertNoQa('js/other.js', src), /forbidden/, src);
+  // Shipped constructions stay allowed.
+  stripQa.assertNoQa('js/other.js',
+    "const cp = { location: 'THE VALLEY' }; announce(cp.location); if (location.hash.startsWith('#coop=')) join(); const nav = performance.getEntriesByType('navigation')[0]; const d = nav && nav.duration;");
+  const t0 = Date.now();
+  stripQa.assertNoQa('js/other.js', 'x.get' + ' '.repeat(32000) + '!');
+  stripQa.assertNoQa('style.css', 'a{background:url(' + ' '.repeat(32000) + '!)}');
+  assert.ok(Date.now() - t0 < 2000, 'crafted whitespace scan stays fast');
+  const { precacheLists } = swCache;
+  const t1 = Date.now();
+  assert.throws(() => precacheLists('const PRECACHE = ['.repeat(8000)), /not found/);
+  assert.ok(Date.now() - t1 < 2000, 'crafted precache scan stays fast');
 });

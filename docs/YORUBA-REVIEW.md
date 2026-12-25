@@ -24,7 +24,7 @@ speaker / pastor / hymn-Bible wording check. Watch diacritics (tone
 marks and underdots ẹ ọ ṣ change meaning), loanwords, and Bible/hymn
 phrasing delight wants echoed.
 
-## All 796 keys
+## All 797 keys
 
 | Key | English | Yorùbá (draft) | Delight decision |
 |---|---|---|---|
@@ -593,6 +593,7 @@ phrasing delight wants echoed.
 | `settings.draftNotSaved` | ⚠ This beta draft could not be saved on this device — copy, download or share the report before closing. | ⚠ A kò lè fi àkọsílẹ̀ beta yìí pamọ́ sórí ẹ̀rọ yìí — daakọ, gbà á sílẹ̀ tàbí pín ìròyìn náà kí o tó ti í. |  |
 | `settings.eraseAll` | ERASE ALL DATA ON THIS DEVICE | PA GBOGBO DÁTÀ LÓRÍ Ẹ̀RỌ YÌÍ RẸ́ |  |
 | `settings.eraseConfirm` | Erase ALL ELAH data on this device, including progress, settings, names and block/mute lists? Export a save first if needed. This cannot be undone. | Ṣé kí a pa GBOGBO dátà ELAH lórí ẹ̀rọ yìí rẹ́, pẹ̀lú ìtẹ̀síwájú, ètò, orúkọ àti àtòjọ ìdènà/ìdákẹ́jẹ́ẹ́? Kọ́kọ́ kó ìfipamọ́ jáde bí ó bá yẹ. A kò lè dá a padà. |  |
+| `settings.eraseFailed` | Erase could not finish — some ELAH data may still be on this device. Check browser storage, then try again. | Pípa rẹ́ kò lè parí — díẹ̀ nínú dátà ELAH lè ṣì wà lórí ẹ̀rọ yìí. Ṣàyẹ̀wò ìpamọ́ browser, kí o sì tún gbìyànjú. |  |
 | `settings.exportCopy` | EXPORT COPY | KÓ Ẹ̀DÀ JÁDE |  |
 | `settings.exportSave` | EXPORT | KÓ JÁDE |  |
 | `settings.feedback` | Feedback | Èsì |  |
@@ -829,7 +830,7 @@ phrasing delight wants echoed.
 
 - **Status: DRAFT — shipped as labelled draft, pending delight /
   native-speaker review. Not approved, not final.**
-- Coverage: all 796 dictionary keys listed above.
+- Coverage: all 797 dictionary keys listed above.
 - Next step: delight corrects/approves each row (or marks rows for a
   second native reviewer); approved wording lands in `js/core/i18n.js`
   in a separate reviewed change, then this sheet is regenerated.
