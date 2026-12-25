@@ -87,20 +87,30 @@
   var waitingWorker = null;
   var dismissedWorker = null;
   var reloading = false;
+  var hadController = !!navigator.serviceWorker.controller;
+  var updateInitiated = false;
   function offerUpdate(worker) {
     if (worker === dismissedWorker) return;
     if (worker === waitingWorker && updateBanner && !updateBanner.classList.contains('hidden')) return;
     waitingWorker = worker;
     showWhenSafe(updateBanner);
   }
+  // One global controllerchange handler: if another tab accepts the
+  // update, this tab's controller and cache swap underneath it. The
+  // accepting tab reloads once; every other tab is offered a reload
+  // banner when safe instead of silently mixing old JS with new assets.
+  // First-install claim (no prior controller) is not an update.
+  navigator.serviceWorker.addEventListener('controllerchange', function () {
+    if (reloading) return;
+    if (updateInitiated) { reloading = true; location.reload(); return; }
+    if (!hadController) { hadController = true; return; }
+    waitingWorker = null;
+    dismissedWorker = null;
+    showWhenSafe(updateBanner);
+  });
   if (updateBtn) updateBtn.addEventListener('click', function () {
     if (!waitingWorker) { location.reload(); return; }
-    // Reload only after the new worker takes control, and only once.
-    navigator.serviceWorker.addEventListener('controllerchange', function () {
-      if (reloading) return;
-      reloading = true;
-      location.reload();
-    });
+    updateInitiated = true;
     waitingWorker.postMessage({ type: 'SKIP_WAITING' });
   });
   if (updateDismiss) updateDismiss.addEventListener('click', function () {

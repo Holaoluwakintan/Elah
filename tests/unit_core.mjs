@@ -1080,3 +1080,45 @@ test('§57 death/panel, boss adds, momentum, gyro, biome, back/PWA guards', () =
   disposeBiomeKit(churches);
   assert.ok(instancedDisposed > 0);
 });
+
+test('§58 dense biome rows block midpoints; Jericho/Carmel/remap/reduced-motion guards', () => {
+  const THREE = fakeTHREE();
+  const collide = (p, cols) => {
+    for (const c of cols) {
+      const dx = p.x - c.x, dz = p.z - c.z, rr = c.r + 0.35, d2 = dx * dx + dz * dz;
+      if (d2 < rr * rr && d2 > 1e-9) { const d = Math.sqrt(d2); p.x = c.x + dx / d * rr; p.z = c.z + dz / d * rr; }
+    }
+    return p;
+  };
+  const runPath = (cols, start, vx, vz, speed) => {
+    const p = { ...start };
+    for (let i = 0; i < 60 * 6; i++) { p.x += vx * speed / 60; p.z += vz * speed / 60; collide(p, cols); }
+    return p;
+  };
+  const cases = [
+    [27, { x: -17.4, z: -18 }, 0, -1, p => p.z > -24.5, 'wall terrain'],
+    [31, { x: -11.2, z: -18 }, 0, -1, p => p.z > -24, 'prison bars'],
+    [32, { x: 5, z: 9.75 }, 1, 0, p => p.x < 10.4, 'ship rail'],
+  ];
+  for (const [run, start, vx, vz, ok, label] of cases) {
+    const cols = [];
+    buildBiomeKit(THREE, { run }, { colliders: cols });
+    for (const speed of [2.4, 6, 9.5]) assert.ok(ok(runPath(cols, start, vx, vz, speed)), `${label} at ${speed}`);
+  }
+  const game = fs.readFileSync(new URL('../js/game.js', import.meta.url), 'utf8');
+  const css = fs.readFileSync(new URL('../style.css', import.meta.url), 'utf8');
+  const index = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  assert.match(game, /g\.traverse\(o=>\{if\(o\.isInstancedMesh\)o\.dispose\?\.\(\)/);
+  assert.match(game, /for \(const sx of \[-32\.2, -29\.4, -26\.6, -23\.8, 23\.8, 26\.6, 29\.4, 32\.2\]\) COL\.push\(\{ x: sx, z: -28, r: 1\.4, isWall: true \}\)/);
+  assert.match(game, /furthestZ = Math\.min\(furthestZ, P\.pos\.z\)/);
+  assert.doesNotMatch(game, /distRun \+= 7/);
+  assert.match(game, /orientationchange/);
+  assert.match(css, /body\.reduced-motion #seq\.on\{animation:none!important;opacity:1\}/);
+  assert.match(game, /\$\('seq'\)\?\.classList\.remove\('on'\)/);
+  assert.match(index, /id="btn-realism" class="ghost hidden"/);
+  const remapped = normalizeSettings({ remap: { attack: 'Semicolon', dodge: 'Numpad1' } }, {}).remap;
+  assert.equal(remapped.attack, 'Semicolon');
+  assert.equal(remapped.dodge, 'Numpad1');
+  assert.deepEqual(normalizeSettings({ remap: remapped }, {}).remap, remapped);
+  assert.match(game, /Semicolon\|Comma\|Period\|Slash\|BracketLeft\|BracketRight\|Quote\|Backquote\|Minus\|Equal\|Backslash\|Numpad\[0-9\]/);
+});

@@ -46,12 +46,13 @@ if (process.argv.includes('--check')) {
   const expected = (manifest.files || []).map(f => f.path);
   // Manifest paths are untrusted input to --check: reject escapes/dupes
   // before any of them is read or hashed.
-  const seenPaths = new Set();
+  const seenPaths = new Set(), seenNormPaths = new Set();
   for (const rel of expected) {
-    if (typeof rel !== 'string' || !rel || rel.startsWith('/') || rel.includes('\\') || rel.split('/').includes('..') || seenPaths.has(rel)) {
+    const normKey = typeof rel === 'string' ? rel.normalize('NFC').toLowerCase() : '';
+    if (typeof rel !== 'string' || !rel || rel.startsWith('/') || rel.includes('\\') || rel.split('/').includes('..') || seenPaths.has(rel) || seenNormPaths.has(normKey)) {
       console.error(`✗ unsafe/duplicate manifest path: ${rel}`); process.exit(1);
     }
-    seenPaths.add(rel);
+    seenPaths.add(rel); seenNormPaths.add(normKey);
   }
   // Exact tree: an extra empty directory is drift too.
   const listDirs = (dir, base = dir) => fs.readdirSync(dir, { withFileTypes: true })
@@ -88,7 +89,7 @@ if (process.argv.includes('--check')) {
   if (manifest.totalBytes !== total) { console.error('✗ manifest totalBytes mismatch'); bad++; }
   try { const sw = fs.readFileSync(path.join(OUT, 'sw.js'), 'utf8'); if (sw.includes('__ELAH_CACHE_HASH__')) { console.error('✗ sw.js cache hash was not stamped'); bad++; } } catch { bad++; }
   if (manifest.qaStripped) {
-    for (const rel of expected.filter(f => f.endsWith('.js'))) {
+    for (const rel of expected.filter(f => f.toLowerCase().endsWith('.js'))) {
       try { assertNoQa(rel, fs.readFileSync(path.join(OUT, rel), 'utf8')); }
       catch (e) { console.error(`✗ ${e.message}`); bad++; }
     }
@@ -127,7 +128,7 @@ try {
   { const before = fs.statSync(path.join(TMP, 'sw.js')).size; stampSwCache(TMP); bytes += fs.statSync(path.join(TMP, 'sw.js')).size - before; }
   // Defence in depth: nothing server-side may ever enter the web bundle.
   for (const rel of listFiles(TMP)) {
-    if (!DEV_QA && rel.endsWith('.js')) assertNoQa(rel, fs.readFileSync(path.join(TMP, rel), 'utf8'));
+    if (!DEV_QA && rel.toLowerCase().endsWith('.js')) assertNoQa(rel, fs.readFileSync(path.join(TMP, rel), 'utf8'));
     if (bundleExclusions.forbiddenInBundle(rel, { includeRealismDev: INCLUDE_REALISM_DEV })) {
       throw new Error(`forbidden file in web bundle: ${rel}`);
     }

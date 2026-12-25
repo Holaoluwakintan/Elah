@@ -41,7 +41,21 @@ export function redact(text) {
         return /\d/.test(v) && !secretish.test(v) && /^[A-Za-z0-9 ,.:/+\-()]+$/.test(v)
           ? label + hold(v) : m;
       });
+  const proseCommon = /^(?:wrong|broken|missing|invalid|needed|required|screen|field|prompt|reset|expired|empty|blank|hidden|visible|shared|leaked|exposed)$/i;
+  const proseSecret = (label, value) => {
+    if (!value || proseCommon.test(value)) return false;
+    if (/code$/i.test(label)) return value.length >= 4;
+    return /\d/.test(value) || (/[a-z]/.test(value) && /[A-Z]/.test(value)) || value.length >= 8;
+  };
   out = out
+    // Prose secrets ("my password is hunter2", "room code ABCD1234") are
+    // just as sensitive in a shared log as labelled ones. Common UI words
+    // survive so "password is wrong" / "invite code screen is broken"
+    // stay readable triage text.
+    .replace(/\b(password|passwd|pwd|token|api[-_ ]?key|secret|invite code|room code)\s+(?:is|was)\s+([A-Za-z0-9][A-Za-z0-9._~+\/-]{2,199})/gi,
+      (m, label, value) => proseSecret(label, value) ? `${label} [redacted]` : m)
+    .replace(/\b(invite code|room code)\s+([A-Za-z0-9][A-Za-z0-9._~+\/-]{3,199})/gi,
+      (m, label, value) => proseSecret(label, value) ? `${label} [redacted]` : m)
     // Labelled secrets first: passwords, tokens, API keys, room/invite codes
     // (a room code is an invite credential — handbook §1: never collect codes).
     .replace(/\b(password|passwd|pwd|token|api[-_ ]?key|secret|invite code|room code|code)\s*[:=]\s*\S{1,200}/gi, '$1: [redacted]')
@@ -173,6 +187,8 @@ const NEGATED = [
   /\bno (?:data|email|password|token|save|personal) (?:leak|leaked|exposure)\b/gi,
   /\bno (?:problems?|issues?|bugs?|complaints?) with\b[^,]{0,40}/gi,
   /\b(?:save|progress|password|token|data|email)\s+(?:was |is )?(?:wasn'?t|isn'?t|not|never)\s+(?:lost|wiped|gone|reset|deleted|leaked|exposed|visible|shared)\b/gi,
+  /\b(?:save|progress)(?: file)?\s+(?:did not|didn'?t|does not|doesn'?t|has not|hasn'?t|have not|haven'?t|was not|wasn'?t|is not|isn'?t|not|never)\s+(?:disappear|vanish|get (?:deleted|wiped|reset|corrupted))\b/gi,
+  /\b(?:multiplayer|leaderboard|online(?: mode)?|locked chapter)\s+(?:is |was )?(?:not|isn'?t|wasn'?t|never)\s+(?:showing|visible|unlocked|available|accessible|playable|started|open)\b/gi,
   // Fixed/resolved: "lag is gone", "crashes stopped", "stopped lagging".
   new RegExp(String.raw`\b${DEFECT}\s+(?:is|was|has been|have been)?\s*(?:gone|fixed|resolved|stopped)\b`, 'gi'),
   /\bstopped\s+(?:crashing|lagging|freezing|stuttering)\b/gi,
@@ -187,8 +203,8 @@ const PRAISE = /\b(?:love|loved|loving|great|amazing|awesome|beautiful|excellent
 // order within a clause; across clauses the worst severity wins.
 const RULES = [
   ['accessibility', 'S0', /\b(?:had|got|suffered|gave me|triggered|caused|started|brought on)\b[^,]{0,30}\b(?:seizures?|convulsions?|migraines?)\b|\b(?:seizures?|migraines?)\b[^,]{0,30}\b(?:triggered|caused|started|brought on|during|after|from|worsen(?:ed|s)?)\b|\bflashes\b[^,]{0,30}\b(?:gave|triggered|caused|worsen(?:ed|s)?)\b[^,]{0,20}\b(?:migraines?|seizures?)\b|\b(?:made|makes|making) me (?:sick|dizzy|vomit|nauseous|ill)\b|\bfelt (?:sick|dizzy|nauseous)\b|\bvomited\b|\bthrowing up\b/i],
-  ['crash/softlock', 'S0', /\bcrash(?:es|ed|ing)?\b|\bsoftlocks?\b|\bstuck forever\b|\bstuck in (?:the )?(?:wall|floor|ground|door)\b|\bhad to kill (?:the )?(?:app|game|it|tab|browser|phone)\b|\bforce[- ]clos(?:e|ed)\b|\b(?:black|white) screen\b|\b(?:won'?t|will not|doesn'?t|fails? to|failed to) load\b|\bstuck on (?:the )?loading\b|\bloading forever\b|\b(?:game|screen|app|it|level|phone|tab) (?:froze|freezes|freezing|is frozen)\b|\bfroze\b|\bfreezes\b|\bfreez(?:e|es|ing) up\b|\bfrozen (?:screen|game)\b|\bprogress (?:gone|lost|reset|wiped|deleted)\b|\bsave (?:gone|lost|wiped|deleted|corrupted)\b|\blost (?:my )?(?:save|progress)\b|\bsave file (?:corrupted|deleted|gone)\b/i],
-  ['security/privacy', 'S0', /\bsomeone else'?s (?:save|account|data|profile)\b|\b(?:multiplayer|leaderboard|online(?: mode)?) (?:is )?(?:visible|unlocked|available|accessible)\b|\b(?:password|token|api[-_ ]?key|secret|room code|invite code)\b[^,]{0,30}\b(?:leaked|exposed|visible|shared|shown|stolen|in plain ?text)\b|\b(?:leaked|exposed|visible|shared|shown)\b[^,]{0,30}\b(?:password|token|api[-_ ]?key|secret|room code|invite code)\b|\basked (?:me )?for (?:my )?(?:password|token|code|payment)\b|\b(?:data|email|phone|address|save|personal (?:data|details|info)) (?:was |is |got )?(?:leak|leaked|exposed)\b|\bleak(?:ed|s)? (?:my |the )?(?:data|email|phone|address|save|personal)\b|\bmy (?:email|phone|address|data) (?:is )?visible to\b/i],
+  ['crash/softlock', 'S0', /\bcrash(?:es|ed|ing)?\b|\bsoftlocks?\b|\bstuck forever\b|\bstuck in (?:the )?(?:wall|floor|ground|door)\b|\bhad to kill (?:the )?(?:app|game|it|tab|browser|phone)\b|\bforce[- ]clos(?:e|ed)\b|\b(?:black|white) screen\b|\b(?:won'?t|will not|doesn'?t|fails? to|failed to) load\b|\bstuck on (?:the )?loading\b|\bloading forever\b|\b(?:game|screen|app|it|level|phone|tab) (?:froze|freezes|freezing|is frozen)\b|\bfroze\b|\bfreezes\b|\bfreez(?:e|es|ing) up\b|\bfrozen (?:screen|game)\b|\b(?:save|progress)(?: file)? (?:is |was |has |have )?(?:gone|lost|reset|wiped|deleted|corrupted|disappeared|vanished)\b|\b(?:deleted|erased|wiped|reset) (?:my |the )?(?:save|progress)(?: file)?\b|\blost (?:my )?(?:save|progress)\b/i],
+  ['security/privacy', 'S0', /\bsomeone else'?s (?:save|account|data|profile)\b|\b(?:multiplayer|leaderboard|online(?: mode)?)(?: button| mode)? (?:is |was )?(?:visible|unlocked|available|accessible|showing|appeared|playable|started|open)\b|\blocked chapter (?:is |was )?(?:playable|startable|unlocked|available|accessible|open|started)\b|\b(?:password|token|api[-_ ]?key|secret|room code|invite code)\b[^,]{0,30}\b(?:leaked|exposed|visible|shared|shown|stolen|in plain ?text)\b|\b(?:leaked|exposed|visible|shared|shown)\b[^,]{0,30}\b(?:password|token|api[-_ ]?key|secret|room code|invite code)\b|\basked (?:me )?for (?:my )?(?:password|token|code|payment)\b|\b(?:data|email|phone|address|save|personal (?:data|details|info)) (?:was |is |got )?(?:leak|leaked|exposed)\b|\bleak(?:ed|s)? (?:my |the )?(?:data|email|phone|address|save|personal)\b|\bmy (?:email|phone|address|data) (?:is )?visible to\b/i],
   ['performance', 'S1', /\blag(?:s|ged|ging|gy)?\b|\bstutter(?:s|ed|ing|y)?\b|\bslideshow\b|\bframe (?:drops?|rate (?:drops|is low|low))\b|\b(?:low|dropping) fps\b|\bfps (?:drops?|is low|only|at \d|is \d)\b|\bchoppy\b|\bjudder(?:s|ing)?\b|\bmemory leak\b|\bbattery (?:drain|drains|draining)\b|\b(?:phone|device|game) (?:gets?|getting|is|feels) (?:very |too |so )?hot\b|\boverheat(?:s|ing|ed)?\b|\bslow (?:loading|load times?)\b|\bloading (?:is )?(?:very |too |so )?slow\b|\b(?:game|it|gameplay) (?:is |feels )?(?:very |too |so )?slow\b|\btoo slow\b|\bslows down\b|\bperformance (?:is )?(?:bad|poor|terrible|drops?|issues?|problems?)\b/i],
   ['controls', 'S1', /\bcan'?t (?:move|attack|dodge|parry|jump|block)\b|\bcannot (?:move|attack|dodge|parry|jump|block)\b|\bunable to (?:move|attack|dodge|parry|jump|block)\b|\b(?:controls?|buttons?|touch(?: controls?)?|joystick|stick|controller|gamepad|keyboard)\b[^,]{0,25}\b(?:unresponsive|broken|missing|stuck|ignored|delayed|drift(?:s|ing)?|doesn'?t work|not working|doesn'?t respond|not responding|not detected|disconnects?|too small|tiny|overlaps?)\b|\bunresponsive (?:controls?|buttons?|touch|joystick)\b|\binput (?:delay|lag|dropped)\b|\bdead ?zone\b/i],
   ['balance/difficulty', 'S1', /\btoo hard\b|\bimpossible\b|\b(?:boss|enemy|fight|level|chapter)\b[^,]{0,25}\b(?:unfair|too hard|hard|one[- ]shots?)\b|\bunfair (?:boss|fight|damage)\b|\bone[- ]shot(?:s|ted)? (?:me|us|the player)\b|\bdamage (?:is )?(?:too high|too low|unfair|not registering)\b|\bno damage\b|\bcan'?t damage\b/i],
@@ -310,6 +326,10 @@ export function classify(report) {
   if (structured && ['blocks me','annoying','minor','suggestion'].includes(playerSeverity)) {
     const rank = RANK;
     let floor = structured[1];
+    // "Blocks me" is the tester's own severity: even a Visual/Audio/Other
+    // report they say blocks them is at least S1 until scoped, never
+    // backlog-polish S2. Crash/save/softlock categories stay S0.
+    if (playerSeverity === 'blocks me' && rank[floor] > 1) floor = 'S1';
     if (playerSeverity === 'annoying' && rank[floor] < 2) floor = 'S2';
     if (playerSeverity === 'minor' || playerSeverity === 'suggestion') floor = 'S3';
     if (playerSeverity === 'blocks me' || rank[floor] < rank[result.severity] ||

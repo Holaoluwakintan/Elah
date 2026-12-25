@@ -291,7 +291,7 @@ function createElahServer(options = {}) {
         if (data.length !== entry.bytes) return null;
         if (crypto.createHash('sha256').update(data).digest('hex') !== entry.sha256) return null;
         if (rel === 'sw.js' && data.toString('utf8').includes('__ELAH_CACHE_HASH__')) return null;
-        if (rel.endsWith('.js') &&
+        if (rel.toLowerCase().endsWith('.js') &&
             /window\.__elah|Q\.has\('bot'\)|'qaSpeed'|'qaRender'|'botMenu'|params\.get\('online'\)|params\.get\('realism'\)|params\.get\('dev'\)|Q\.get\('l'\)|Q\.get\('hd'\)|Q\.get\('shotx'\)/.test(data.toString('utf8'))) return null;
         snapshot.set(rel, { data, sha256: entry.sha256 });
       }
@@ -625,7 +625,7 @@ function createElahServer(options = {}) {
 
     try {
       if (route === 'POST /api/session') {
-        if (rateLimited(req, res, `session:${ip}`, config.sessionRateLimit ?? 30, 60_000)) return;
+        if (rateLimited(req, res, `session:${abuseIpKey(ip)}`, config.sessionRateLimit ?? 30, 60_000)) return;
         await readJsonBody(req).catch(e => { if (e.status !== 415) throw e; });
         const existing = sessionFromRequest(req);
         const session = existing || issueSessionCookie(req, res);
@@ -636,7 +636,7 @@ function createElahServer(options = {}) {
         return sendJson(req, res, 200, { ok: true });
       }
       if (route === 'GET /api/leaderboard') {
-        if (rateLimited(req, res, `board:${ip}`, 90, 60_000)) return;
+        if (rateLimited(req, res, `board:${abuseIpKey(ip)}`, 90, 60_000)) return;
         const limitRaw = url.searchParams.get('limit');
         const levelRaw = url.searchParams.get('level');
         const limit = limitRaw === null ? 50 : intIn(Number(limitRaw), 1, 100);
@@ -646,7 +646,7 @@ function createElahServer(options = {}) {
         return sendJson(req, res, 200, { scores: store.listScores({ limit, level, sort }) });
       }
       if (route === 'POST /api/runs') {
-        if (rateLimited(req, res, `runs:${ip}`, 30, 60_000)) return;
+        if (rateLimited(req, res, `runs:${abuseIpKey(ip)}`, 30, 60_000)) return;
         const session = sessionFromRequest(req);
         if (!session) return sendError(req, res, 401, 'Guest session required');
         const body = await readJsonBody(req);
@@ -662,7 +662,7 @@ function createElahServer(options = {}) {
         return sendJson(req, res, 201, { token, level, expiresAt: new Date(t + RUN_TTL_MS).toISOString() });
       }
       if (route === 'POST /api/score') {
-        if (rateLimited(req, res, `score:${ip}`, 15, 60_000)) return;
+        if (rateLimited(req, res, `score:${abuseIpKey(ip)}`, 15, 60_000)) return;
         const session = sessionFromRequest(req);
         if (!session) return sendError(req, res, 401, 'Guest session required');
         const body = await readJsonBody(req);
@@ -685,6 +685,7 @@ function createElahServer(options = {}) {
         };
         const rank = store.submitScore(entry, nonceHash, run.exp, now());
         if (rank === false) return sendError(req, res, 409, 'Run token already used');
+        if (rank === 'capacity') return sendError(req, res, 503, 'Score service at capacity, try again later');
         return sendJson(req, res, 201, { rank });
       }
       if (url.pathname.startsWith('/api/')) {
@@ -1901,7 +1902,7 @@ function createElahServer(options = {}) {
     socket.setNoDelay(true);
 
     const client = {
-      socket, ip, sessionId: session.sid,
+      socket, ip, sessionId: session.sid, sessionExp: session.exp,
       playerId: `p${nextPlayerSeq++}_${crypto.randomBytes(6).toString('base64url')}`,
       roomCode: null, strikes: 0, closed: false, cleaned: false,
       lastSeen: now(), awaitingPongSince: 0, heartbeat: null,
@@ -1910,6 +1911,9 @@ function createElahServer(options = {}) {
     client.heartbeat = setInterval(() => {
       if (!onlineReady()) return closeWS(client, 1013);
       const t = now();
+      // Guest-session expiry applies to open sockets too: holding a
+      // socket open must not retain the identity past its 30-day TTL.
+      if (t >= client.sessionExp) return closeWS(client, 1008);
       if (t - client.lastSeen > 90_000) return closeWS(client, 1001);
       if (client.awaitingPongSince && t - client.awaitingPongSince > 45_000) return closeWS(client, 1001);
       if (!client.awaitingPongSince) {

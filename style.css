@@ -947,6 +947,11 @@ body.subs-off #s-text,body.subs-off #s-ref,body.subs-off .cinema-verse,body.subs
   *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}
 }
 body.reduced-motion *,body.reduced-motion *::before,body.reduced-motion *::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
+/* The sequence title's animation ends at opacity 0; under reduced motion
+   it would jump straight there and never be seen. Hold it visible and
+   let seqBanner's timed clear remove it. */
+@media (prefers-reduced-motion: reduce){#seq.on{animation:none!important;opacity:1}}
+body.reduced-motion #seq.on{animation:none!important;opacity:1}
 
 .growth-summary{background:rgba(15,8,2,.78);border:1px solid rgba(232,194,122,.4);border-radius:12px;padding:4px 10px;font:700 11px/1.45 system-ui,sans-serif;letter-spacing:.08em;color:#ffe2a0;text-shadow:0 1px 4px #000;max-width:92vw;margin:2px auto}
 #blessing-screen{background:radial-gradient(ellipse at center,rgba(26,16,6,.95),rgba(6,3,1,.98));padding:20px;z-index:16;overflow-y:auto}

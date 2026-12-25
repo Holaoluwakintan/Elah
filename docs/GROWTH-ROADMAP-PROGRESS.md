@@ -1606,3 +1606,37 @@ code, not a public-online launch.
   refs, P0-6, Android/signing/store, Yorùbá native review, human/
   device/SR/balance, history, online launch. Online hidden/disabled;
   nothing merged, deployed, signed, submitted, spent or contacted.
+
+
+### §58 — audit batch: colliders/Carmel, triage/PWA, nonce/bundle guards (2026-12-25)
+- Gameplay/environment: wall terrain, prison bars, ship rails and wall
+  props use dense collider rows, so the single-pass collide() can no
+  longer push bodies through row midpoints at walk/run/dash speeds.
+  Production clearBiomeOverlay now disposes InstancedMesh buffers (the
+  §57 helper had no production caller). Temporary isWall blockers close
+  Jericho's flanks until collapse. Carmel's sprint tracks furthest
+  northward ground; Ahab's chariot catching a stationary/slow Elijah
+  resets the run instead of elapsed time winning it.
+- Beta/accessibility/input/PWA: triage classifies save disappeared/gone/
+  deleted/corrupted, locked-chapter-playable and multiplayer-showing as
+  S0 (negations stay S3), redacts prose secrets from summary/Markdown/
+  CSV while keeping "password is wrong" readable, and floors structured
+  Blocks-me at S1 for every category. A controllerchange accepted in
+  another tab offers this tab a safe reload banner; SW scope suffixes
+  are injective code-point encodings with exact-scope activation
+  cleanup (legacy caches orphaned, never sibling-deleted). Reduced-
+  motion sequence titles hold visible until the timed clear, gyro
+  recalibrates on orientation change, punctuation/numpad keys remap and
+  persist, and the realism link starts hidden in public HTML.
+- Security/builders (online hidden/disabled): unexpired leaderboard
+  nonces are never evicted; at the 10,000 cap submissions refuse with
+  503 and over-cap stores fail closed. Session/board/runs/score limits
+  aggregate IPv6 /64s like the other abuse buckets. QA scans are
+  case-insensitive in both builders and server verification, web
+  --check rejects normalized path collisions, and guest-session expiry
+  closes already-open WebSockets. Deferred: moderation action indexing
+  and linear trimActions (hidden-online scale only).
+- Still delight/human: hosting/multi-instance, character commission/
+  refs, P0-6, Android/signing/store, Yorùbá native review, human/
+  device/SR/balance, history, online launch. Online hidden/disabled;
+  nothing merged, deployed, signed, submitted, spent or contacted.

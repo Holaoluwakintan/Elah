@@ -343,3 +343,27 @@ test('§57 case-colliding bundle paths refused; mobile --check is read-only', ()
     assert.match(unknown.stderr + unknown.stdout, /unknown argument/);
   } finally { cleanup(fx); }
 });
+
+test('§58 web --check normalized collisions; uppercase .JS QA scan in both builders', () => {
+  const crypto = createRequire(import.meta.url)('node:crypto');
+  for (const script of ['build_web.js', 'build_mobile.js']) {
+    const fx = makeFixture();
+    try {
+      assert.equal(runBuilder(script, fx).status, 0, script);
+      // Add a case-colliding twin plus an uppercase QA file, with a
+      // self-consistent manifest: --check must still refuse.
+      const manifestPath = path.join(fx.out, 'build-manifest.json');
+      const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+      for (const [rel, body] of [['JS/GAME.JS', 'window.__elah = {};'], ['js/extra.JS', 'window.__elah = {};']]) {
+        const abs = path.join(fx.out, rel);
+        fs.mkdirSync(path.dirname(abs), { recursive: true });
+        fs.writeFileSync(abs, body);
+        manifest.files.push({ path: rel, bytes: Buffer.byteLength(body), sha256: crypto.createHash('sha256').update(body).digest('hex') });
+        manifest.totalBytes += Buffer.byteLength(body);
+      }
+      fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + '\n');
+      const check = runBuilder(script, fx, ['--check']);
+      assert.notEqual(check.status, 0, `${script} --check must refuse case-colliding/QA bundle`);
+    } finally { cleanup(fx); }
+  }
+});

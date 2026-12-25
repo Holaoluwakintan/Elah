@@ -6,6 +6,22 @@ every store upload and never decreases. The service-worker cache name
 embeds the version so PWA updates cannot be trapped on a stale build.
 
 ## 2.0.0 — unreleased (roadmap Phases 0–10 + growth build, 2026-12-23)
+- Audit batch §58 (2026-12-25): biome wall/prison-bar/ship-rail collider
+  rows are dense enough that bodies can no longer slip through their
+  midpoints, production overlay teardown frees instanced buffers, the
+  intact Jericho wall cannot be walked around, and Carmel's chariot
+  sprint measures Elijah's actual northward ground (standing still is
+  caught and reset). Beta triage pages handbook S0 save-loss/guardrail
+  phrasing, redacts prose-stated secrets, and floors structured
+  "Blocks me" at S1. PWA cross-tab updates offer a reload banner instead
+  of silently mixing builds, and SW cache scope encoding is injective
+  with exact-scope cleanup. Reduced-motion sequence titles stay visible,
+  gyro recalibrates on rotation, punctuation/numpad remaps work, and the
+  realism link starts hidden. Dev-online server: leaderboard nonces are
+  never evicted unexpired (capacity refuses with 503), IPv6 /64 limits
+  cover session/board/runs/score, uppercase .JS QA files fail bundle
+  gates, web --check rejects normalized path collisions, and guest
+  session expiry closes open sockets. Online remains hidden/disabled.
 - Audit batch §57 (2026-12-25): death after a clear can no longer be
   held by blessing/upgrade/victory panels, healed while still dead, or
   overwrite a finished win with defeat. Boss phase adds spawn inside

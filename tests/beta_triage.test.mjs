@@ -427,3 +427,29 @@ test('§56 blank structured choices parse empty and never create a false floor',
   assert.equal(crashNoSeverity.playerSeverity, '');
   assert.notEqual(classify(crashNoSeverity).severity, 'S0');
 });
+
+test('§58 handbook S0 phrasing, prose-secret redaction, Blocks-me floor', () => {
+  for (const feedback of [
+    'great game but my save disappeared',
+    'No crash but the save is gone',
+    'it deleted my save',
+    'my save file is corrupted',
+    'progress disappeared after update',
+    'locked chapter is playable',
+    'multiplayer button is showing',
+  ]) assert.equal(classify({ feedback, errors: '' }).severity, 'S0', feedback);
+  for (const feedback of ['save did not disappear', 'multiplayer is not showing', 'my save was not wiped']) {
+    assert.equal(classify({ feedback, errors: '' }).severity, 'S3', feedback);
+  }
+  const secret = 'my password is hunter2 and the invite code is ABCD1234, room code ZX99Q, my token is abc123secret';
+  const rows = triage([secret], {});
+  for (const out of [redact(secret), rows[0].summary, formatRows(rows, 'md'), formatRows(rows, 'csv')]) {
+    for (const value of ['hunter2', 'ABCD1234', 'ZX99Q', 'abc123secret']) assert.ok(!out.includes(value), value);
+  }
+  assert.match(redact('password is wrong'), /password is wrong/);
+  assert.match(redact('invite code screen is broken'), /invite code screen is broken/);
+  for (const category of ['Visual', 'Audio', 'Story/text', 'Difficulty/balance', 'Other']) {
+    const r = classify(parseReport(`ELAH WARRIOR beta report\ncategory: ${category} · severity: Blocks me · frequency: Once\nerrors: none captured\nfeedback: (none written)`));
+    assert.ok(['S0', 'S1'].includes(r.severity), `${category} Blocks me -> ${r.severity}`);
+  }
+});

@@ -11,8 +11,8 @@ function loadSw(){
   const handlers={};let skipped=false,claimed=false;const deleted=[];
   const cache={addAll:async()=>{},add:async()=>{},keys:async()=>[],put:async()=>{throw new Error('nav must not write versioned cache')},match:async req=>String(req&&req.url||req).includes('index.html')?{status:200,body:'cached-shell'}:null};
   const self={addEventListener:(n,f)=>handlers[n]=f,skipWaiting:async()=>{skipped=true},clients:{claim:async()=>{claimed=true}},location:{origin:'https://elah.test'}};
-  const currentCache=fs.readFileSync(new URL('../sw.js',import.meta.url),'utf8').match(/const CACHE_BASE = '([^']+)'/)[1]+'-root';
-  const caches={open:async()=>cache,keys:async()=>[currentCache,'elah-old-root','elah-old-other','other-app-cache'],delete:async k=>{deleted.push(k);return true},match:async()=>null};
+  const currentCache=fs.readFileSync(new URL('../sw.js',import.meta.url),'utf8').match(/const CACHE_BASE = '([^']+)'/)[1]+'-s00002f';
+  const caches={open:async()=>cache,keys:async()=>[currentCache,'elah-oldhash-2.0.0-s00002f','elah-old-root','elah-old-other','other-app-cache'],delete:async k=>{deleted.push(k);return true},match:async()=>null};
   vm.runInNewContext(fs.readFileSync(new URL('../sw.js',import.meta.url),'utf8'),{self,caches,URL,Request:class{constructor(url,opts){this.url=url;this.cache=opts&&opts.cache}},fetch:async()=>({status:200,body:'network'}),Response:{error:()=>({status:0})}});
   return {handlers,state:()=>({skipped,claimed,deleted})};
 }
@@ -25,7 +25,7 @@ test('PWA update: install waits, SKIP_WAITING activates, old caches cleared',asy
   handlers.message({data:{type:'SKIP_WAITING'}});
   assert.equal(state().skipped,true);
   e=event();handlers.activate(e);await e.done();
-  assert.deepEqual(state().deleted,['elah-old-root'],'only own scope elah-* caches are deleted; sibling deployments survive');
+  assert.deepEqual(state().deleted,['elah-oldhash-2.0.0-s00002f'],'only exact own-scope caches are deleted; legacy/sibling caches survive');
   assert.equal(state().claimed,true);
 });
 
@@ -247,4 +247,33 @@ test('§51 erase reprecache purges runtime entries but keeps pinned shell', asyn
   assert.equal(entries.has('https://elah.test/audio/runtime.ogg'),false,'runtime entry purged');
   assert.ok(entries.has('https://elah.test/index.html'),'pinned shell retained/refreshed');
   assert.ok(added.includes('./index.html'),'critical precache re-added');
+});
+
+test('§58 SW scope encoding is injective and activation is exact-scope', async () => {
+  const scopeOf = async scope => {
+    const handlers = {}; const deleted = []; const opened = [];
+    const cache = { addAll: async () => {}, add: async () => {}, keys: async () => [], match: async () => null, put: async () => {} };
+    const self = { addEventListener: (n, f) => handlers[n] = f, skipWaiting: async () => {}, clients: { claim: async () => {} }, location: { origin: 'https://elah.test' }, registration: { scope } };
+    const caches = { open: async name => { opened.push(name); return cache; }, keys: async () => [], delete: async k => { deleted.push(k); return true; }, match: async () => null };
+    vm.runInNewContext(fs.readFileSync(new URL('../sw.js', import.meta.url), 'utf8'),
+      { self, caches, URL, Response, Headers, Request: class { constructor(url, opts) { this.url = url; this.cache = opts && opts.cache; } }, fetch: async () => new Response('net') });
+    let p; handlers.install({ waitUntil: x => p = x }); await p;
+    return { name: opened[0], handlers, deleted, caches };
+  };
+  const scopes = ['https://elah.test/elah/', 'https://elah.test/foo/elah/', 'https://elah.test/a-b/', 'https://elah.test/a/b/', 'https://elah.test/', 'https://elah.test/root/'];
+  const names = [];
+  for (const scope of scopes) names.push((await scopeOf(scope)).name);
+  assert.equal(new Set(names).size, scopes.length, names.join(','));
+  // Activating /elah/ must not delete /foo/elah/ (suffix trap), while an
+  // older cache from the exact same scope is still cleaned up.
+  const elah = await scopeOf('https://elah.test/elah/');
+  const foo = await scopeOf('https://elah.test/foo/elah/');
+  const oldOwn = elah.name.replace(/elah-[^-]+-/, 'elah-oldhash-');
+  elah.caches.keys = async () => [elah.name, oldOwn, foo.name, 'elah-old-root', 'other-app-cache'];
+  let p; elah.handlers.activate({ waitUntil: x => p = x }); await p;
+  assert.deepEqual(elah.deleted, [oldOwn]);
+  const pwa = fs.readFileSync(new URL('../js/pwa.js', import.meta.url), 'utf8');
+  assert.match(pwa, /hadController/);
+  assert.match(pwa, /updateInitiated/);
+  assert.equal((pwa.match(/addEventListener\('controllerchange'/g) || []).length, 1, 'one global controllerchange handler');
 });

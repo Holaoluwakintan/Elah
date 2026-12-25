@@ -3504,7 +3504,7 @@ function soundCaption(key,params={},ms=2200){if(!SETTINGS.soundCaptions)return;i
 let promptWant = '', promptHeld = false;
 let _lastAnnouncedPrompt='',_lastPromptAnnounceAt=0;function prompt(text,urgent=false) { promptWant = text || ''; const norm=text?text.replace(/[0-9]+(?:\.[0-9]+)?%?/g,'#'):''; if(text&&urgent){_lastAnnouncedPrompt=norm;_lastPromptAnnounceAt=Date.now();announceSrText(text,true);}else if(text&&norm!==_lastAnnouncedPrompt&&Date.now()-_lastPromptAnnounceAt>4000){_lastAnnouncedPrompt=norm;_lastPromptAnnounceAt=Date.now();announceSr('announce.objective',{objective:text});} if(!text)_lastAnnouncedPrompt=''; const p = $('prompt'); if (text && G.seqOn) { promptHeld = true; p.classList.remove('on'); return; } promptHeld = false; if (text) { p.textContent = text; p.classList.add('on'); } else p.classList.remove('on'); }
 function promptKey(key,params={},fallback='',urgent=false){const text=tx(key,fallback,params);prompt(text,urgent);if(!I18N)ensureI18n().then(()=>{if(I18N&&promptWant===text)prompt(tx(key,fallback,params),urgent);});}
-function seqBannerDone() { if (!G.seqOn) return; G.seqOn = false; clearTimeout(G.seqT); if (promptHeld && promptWant) prompt(promptWant); promptHeld = false; }
+function seqBannerDone() { if (!G.seqOn) return; G.seqOn = false; $('seq')?.classList.remove('on'); clearTimeout(G.seqT); if (promptHeld && promptWant) prompt(promptWant); promptHeld = false; }
 // Dialog semantics + focus management: modal screens trap Tab, take
 // focus on open and restore it on close. Menu/title are navigation
 // surfaces for gamepad/keyboard focus but are not aria-modal dialogs.
@@ -8072,7 +8072,7 @@ async function cinemaIntro() {
 
 let BOOK2_OVERLAY=null;
 // Overlay teardown: hazards/colliders/visuals never leak across switches.
-function clearBiomeOverlay(){const g=typeof BOOK2_OVERLAY!=='undefined'?BOOK2_OVERLAY:null;if(!g)return;BOOK2_OVERLAY=null;if(g.parent)g.parent.remove(g);const u=g.userData||{};u.hazardZones=[];u.update=null;const host=u.colliderHost,own=u.ownColliders;if(Array.isArray(host)&&Array.isArray(own)&&own.length){const drop=new Set(own);for(let i=host.length-1;i>=0;i--)if(drop.has(host[i]))host.splice(i,1);own.length=0;}const seen=new Set();if(u.envChanged&&typeof WORLD!=='undefined'&&ENV[WORLD])setEnv(WORLD);g.traverse(o=>{if(o.geometry&&!seen.has(o.geometry)){seen.add(o.geometry);o.geometry.dispose?.();}for(const m of(Array.isArray(o.material)?o.material:o.material?[o.material]:[]))if(!seen.has(m)){seen.add(m);m.dispose?.();}});}
+function clearBiomeOverlay(){const g=typeof BOOK2_OVERLAY!=='undefined'?BOOK2_OVERLAY:null;if(!g)return;BOOK2_OVERLAY=null;if(g.parent)g.parent.remove(g);const u=g.userData||{};u.hazardZones=[];u.update=null;const host=u.colliderHost,own=u.ownColliders;if(Array.isArray(host)&&Array.isArray(own)&&own.length){const drop=new Set(own);for(let i=host.length-1;i>=0;i--)if(drop.has(host[i]))host.splice(i,1);own.length=0;}const seen=new Set();if(u.envChanged&&typeof WORLD!=='undefined'&&ENV[WORLD])setEnv(WORLD);g.traverse(o=>{if(o.isInstancedMesh)o.dispose?.();if(o.geometry&&!seen.has(o.geometry)){seen.add(o.geometry);o.geometry.dispose?.();}for(const m of(Array.isArray(o.material)?o.material:o.material?[o.material]:[]))if(!seen.has(m)){seen.add(m);m.dispose?.();}});}
 async function loadBiomeKit(){
   // One immediate retry for a transient fetch/SW-swap failure; the
   // caller degrades to the base world if both attempts fail, and the
@@ -8575,8 +8575,9 @@ if($('set-contrast'))$('set-contrast').onclick=()=>{SETTINGS.highContrast=!SETTI
 if($('set-flash'))$('set-flash').onclick=()=>{SETTINGS.flashReduction=!SETTINGS.flashReduction;saveSettings();applyAccessibilitySettings();renderSettings();};
 if($('set-captions'))$('set-captions').onclick=()=>{SETTINGS.soundCaptions=!SETTINGS.soundCaptions;saveSettings();renderSettings();if(SETTINGS.soundCaptions)soundCaption('caption.incomingAttack',{},1800);};
 let remapListening=null;
-function renderRemap(focusAction){const grid=$('remap-grid');if(!grid)return;grid.innerHTML='';for(const action of Object.keys(DEFAULT_REMAP)){const b=document.createElement('button');b.type='button';b.dataset.remap=action;b.className=remapListening===action?'listening':'';const labelKey=actionLabelKey(action);const label=I18N?i18n(SETTINGS.lang||'en',labelKey):action.toUpperCase();b.textContent=remapListening===action?tx('settings.remapPressKey','PRESS KEY · '+label,{action:label}):label+' · '+SETTINGS.remap[action].replace('Key','').replace('Space','SPACE').replace('Arrow','');b.onclick=()=>{remapListening=action;renderRemap(action);};grid.appendChild(b);}if(focusAction){const f=grid.querySelector(`[data-remap="${focusAction}"]`);if(f)f.focus({preventScroll:true});}}
-addEventListener('keydown',e=>{const _t=e.target,_editable=_t&&(_t.isContentEditable||/^(INPUT|TEXTAREA|SELECT)$/.test(_t.tagName||''));if(_editable&&(remapListening||padRemapListening)){ /* confirmDialog cancels capture when it opens */remapListening=null;padRemapListening=null;try{renderRemap();renderPadRemap();}catch(_){}return;}if(padRemapListening&&e.code==='Escape'){const a=padRemapListening;padRemapListening=null;renderPadRemap(a);e.preventDefault();e.stopImmediatePropagation();return;}if(!remapListening)return;e.preventDefault();e.stopImmediatePropagation();if(e.code==='Escape'){const a=remapListening;remapListening=null;renderRemap(a);return;}if(!/^(Key[A-Z]|Digit[0-9]|Space|ArrowUp|ArrowDown|ArrowLeft|ArrowRight)$/.test(e.code)){toastText(tx('settings.remapInvalid','That key cannot be used for remapping.'),2200);return;}if(RESERVED_KEYS.has(e.code)){toastText(I18N?i18n(SETTINGS.lang||'en','remap.reserved'):'That key is reserved for a fixed control. Choose another key.',2600);return;}const action=remapListening;SETTINGS.remap=swapRemap(SETTINGS.remap,action,e.code);remapListening=null;saveSettings();renderRemap(action);toastText(tx('settings.remapDone',action.toUpperCase()+' is now '+e.code.replace('Key',''),{action:curLang()==='yo'&&I18N?i18n('yo',actionLabelKey(action)):action.toUpperCase(),key:e.code.replace('Key','')}),1800);},true);
+const keyCodeLabel=c=>({Semicolon:';',Comma:',',Period:'.',Slash:'/',BracketLeft:'[',BracketRight:']',Quote:"'",Backquote:'`',Minus:'-',Equal:'=',Backslash:'\\'}[c]||String(c||'').replace('Key','').replace('Digit','').replace('Numpad','Num').replace('Space','SPACE').replace('Arrow',''));
+function renderRemap(focusAction){const grid=$('remap-grid');if(!grid)return;grid.innerHTML='';for(const action of Object.keys(DEFAULT_REMAP)){const b=document.createElement('button');b.type='button';b.dataset.remap=action;b.className=remapListening===action?'listening':'';const labelKey=actionLabelKey(action);const label=I18N?i18n(SETTINGS.lang||'en',labelKey):action.toUpperCase();b.textContent=remapListening===action?tx('settings.remapPressKey','PRESS KEY · '+label,{action:label}):label+' · '+keyCodeLabel(SETTINGS.remap[action]);b.onclick=()=>{remapListening=action;renderRemap(action);};grid.appendChild(b);}if(focusAction){const f=grid.querySelector(`[data-remap="${focusAction}"]`);if(f)f.focus({preventScroll:true});}}
+addEventListener('keydown',e=>{const _t=e.target,_editable=_t&&(_t.isContentEditable||/^(INPUT|TEXTAREA|SELECT)$/.test(_t.tagName||''));if(_editable&&(remapListening||padRemapListening)){ /* confirmDialog cancels capture when it opens */remapListening=null;padRemapListening=null;try{renderRemap();renderPadRemap();}catch(_){}return;}if(padRemapListening&&e.code==='Escape'){const a=padRemapListening;padRemapListening=null;renderPadRemap(a);e.preventDefault();e.stopImmediatePropagation();return;}if(!remapListening)return;e.preventDefault();e.stopImmediatePropagation();if(e.code==='Escape'){const a=remapListening;remapListening=null;renderRemap(a);return;}if(!/^(Key[A-Z]|Digit[0-9]|Space|ArrowUp|ArrowDown|ArrowLeft|ArrowRight|Semicolon|Comma|Period|Slash|BracketLeft|BracketRight|Quote|Backquote|Minus|Equal|Backslash|Numpad[0-9])$/.test(e.code)){toastText(tx('settings.remapInvalid','That key cannot be used for remapping.'),2200);return;}if(RESERVED_KEYS.has(e.code)){toastText(I18N?i18n(SETTINGS.lang||'en','remap.reserved'):'That key is reserved for a fixed control. Choose another key.',2600);return;}const action=remapListening;SETTINGS.remap=swapRemap(SETTINGS.remap,action,e.code);remapListening=null;saveSettings();renderRemap(action);toastText(tx('settings.remapDone',action.toUpperCase()+' is now '+keyCodeLabel(e.code),{action:curLang()==='yo'&&I18N?i18n('yo',actionLabelKey(action)):action.toUpperCase(),key:keyCodeLabel(e.code)}),1800);},true);
 if($('remap-reset'))$('remap-reset').onclick=()=>{SETTINGS.remap={...DEFAULT_REMAP};remapListening=null;saveSettings();renderRemap();};
 function renderPadRemap(focusAction){const grid=$('pad-remap-grid');if(!grid)return;grid.innerHTML='';for(const action of Object.keys(DEFAULT_PAD_REMAP)){const b=document.createElement('button');b.type='button';b.dataset.padRemap=action;b.className=padRemapListening===action?'listening':'';const labelKey=actionLabelKey(action);const label=I18N?i18n(SETTINGS.lang||'en',labelKey):action.toUpperCase();b.textContent=padRemapListening===action?(I18N?i18n(SETTINGS.lang||'en','settings.padRemapPress',{action:label}):'PRESS BUTTON · '+label):label+' · '+PAD_BUTTON_LABELS[SETTINGS.padRemap[action]];b.onclick=()=>{padRemapListening=padRemapListening===action?null:action;renderPadRemap(action);};grid.appendChild(b);}if(focusAction){const f=grid.querySelector(`[data-pad-remap="${focusAction}"]`);if(f)f.focus({preventScroll:true});}}
 if($('pad-remap-reset'))$('pad-remap-reset').onclick=()=>{SETTINGS.padRemap={...DEFAULT_PAD_REMAP};padRemapListening=null;saveSettings();renderPadRemap();};
@@ -8708,6 +8709,10 @@ function buildJericho() {
     });
     COL.push({ x: cx, z: cz, r: chunkW / 2, isWall: true, idx: i });
   }
+  // The visible wall spans x -22..22 inside a wider arena; temporary
+  // blockers close the flanks until collapse so the city side cannot be
+  // entered early by walking around the intact wall.
+  for (const sx of [-32.2, -29.4, -26.6, -23.8, 23.8, 26.6, 29.4, 32.2]) COL.push({ x: sx, z: -28, r: 1.4, isWall: true });
 
   addBoulders([[-18, 12, 1.4], [18, 14, 1.5], [-22, -4, 1.6], [22, -6, 1.5], [-12, -20, 1.2], [14, -18, 1.3]], 0x9a8462);
   buildArk(0, hgt(0, 12), 12);
@@ -9549,14 +9554,21 @@ async function carmelChariotSprintSeq() {
   chariot.obj.rotation.y = Math.PI;
   CARMEL.ahabChariot = chariot;
 
-  // Sprint forward sprint objective
-  let distRun = 0; const TARGET_DIST = 140;
-  while (distRun < TARGET_DIST && G.phase !== 'lost') {
+  // Sprint objective: progress is Elijah's furthest northward ground,
+  // not elapsed time. Standing still lets Ahab's chariot catch up and
+  // resets the run; only actually outrunning it to the far ground wins.
+  const startZ = P.pos.z, TARGET_Z = Math.max(ARENA.z0 + 4, startZ - 34);
+  let furthestZ = startZ;
+  while (furthestZ > TARGET_Z && G.phase !== 'lost') {
     await sleep(350);
-    distRun += 7;
-    // Chariot follows along
+    furthestZ = Math.min(furthestZ, P.pos.z);
     if (CARMEL.ahabChariot) {
       CARMEL.ahabChariot.obj.position.z -= 2.2;
+      if (furthestZ > TARGET_Z && CARMEL.ahabChariot.obj.position.z <= P.pos.z + 0.5) {
+        furthestZ = startZ;
+        CARMEL.ahabChariot.obj.position.z = P.pos.z + 10;
+        toast('Ahab’s chariot catches you! Gird up your loins and run north before it!', 3600);
+      }
     }
   }
   if (G.phase === 'lost') return;
@@ -11285,6 +11297,11 @@ function applyGyroAim(dt) {
 }
 
 initGyro();
+// Rotating the device changes which sensor axis means yaw; a baseline
+// captured in the other orientation would apply a large false rate.
+const gyroRecalibrateOnRotate = () => { GYRO.baseGamma = null; GYRO.baseBeta = null; GYRO.smoothRate = 0; };
+window.addEventListener('orientationchange', gyroRecalibrateOnRotate);
+if (window.screen && screen.orientation && screen.orientation.addEventListener) screen.orientation.addEventListener('change', gyroRecalibrateOnRotate);
 
 // ── PWA install/update: owned by js/pwa.js (Phase 9) ─────────
 document.addEventListener('elah:installed', () => toastText(tx('toast.installed','\u2694\uFE0F ELAH WARRIOR installed! Find it on your home screen.'), 4000));
@@ -11402,7 +11419,7 @@ setTimeout(() => {
   const btnLb = $('btn-leaderboard');
   if (btnLb) btnLb.classList.toggle('hidden', !FEATURES.leaderboard); // hidden in HTML until the gate opens
   const btnRealism = $('btn-realism');
-  if (!FEATURES.realismPreview && btnRealism) btnRealism.classList.add('hidden');
+  if (btnRealism) btnRealism.classList.toggle('hidden', !FEATURES.realismPreview);
   const lbClose = $('lb-close');
   const lbTabs = document.querySelectorAll('.lb-tab');
 

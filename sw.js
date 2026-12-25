@@ -12,8 +12,12 @@
 // vN bump can be forgotten. The unstamped token only appears in dev source.
 const CACHE_BASE = 'elah-__ELAH_CACHE_HASH__-2.0.0';
 // Scope suffix: sibling ELAH deployments under different paths on one
-// origin must not delete each other's offline cache on activate.
-const CACHE_SCOPE = (() => { try { return new URL(self.registration.scope).pathname.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '') || 'root'; } catch (e) { return 'root'; } })();
+// origin must not share or delete each other's offline cache. The old
+// lossy sanitisation collided (/a-b/ vs /a/b/, / vs /root/) and its
+// suffix match let /elah/ delete /foo/elah/. Encode every code point
+// fixed-width (injective) and match the whole scope segment exactly.
+const CACHE_SCOPE = (() => { try { const p = new URL(self.registration.scope).pathname; return 's' + [...p].map(ch => ch.codePointAt(0).toString(16).padStart(6, '0')).join(''); } catch (e) { return 's00002f'; } })();
+const ownScopeCache = k => { const m = /^elah-[^-]+-2\.0\.0-(s[0-9a-f]+)$/.exec(k); return !!m && m[1] === CACHE_SCOPE; };
 const CACHE = CACHE_BASE + '-' + CACHE_SCOPE;
 const MAX_RUNTIME_ENTRIES = 140;
 // Critical shell: install fails (and the old worker keeps serving) if any
@@ -104,7 +108,7 @@ self.addEventListener('activate', e => {
     const keys = await caches.keys();
     // Only our own caches: on a shared origin (project pages, a path on
     // someone else's domain) other apps' caches are not ours to delete.
-    await Promise.all(keys.filter(k => k !== CACHE && k.startsWith('elah-') && k.endsWith('-' + CACHE_SCOPE)).map(k => caches.delete(k)));
+    await Promise.all(keys.filter(k => k !== CACHE && ownScopeCache(k)).map(k => caches.delete(k)));
     await self.clients.claim();
   })());
 });

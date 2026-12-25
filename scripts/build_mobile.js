@@ -78,7 +78,7 @@ if (process.argv.includes('--check')) {
     if (bundleExclusions.forbiddenInBundle(f.path)) { console.error(`✗ forbidden file: ${f.path}`); bad++; }
     if (st.size !== f.bytes) { console.error(`✗ size mismatch: ${f.path}`); bad++; continue; }
     if (crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex') !== f.sha256) { console.error(`✗ hash mismatch: ${f.path}`); bad++; }
-    if (f.path.endsWith('.js')) { try { assertNoQa(f.path, fs.readFileSync(p, 'utf8')); } catch (e) { console.error(`✗ ${e.message}`); bad++; } }
+    if (f.path.toLowerCase().endsWith('.js')) { try { assertNoQa(f.path, fs.readFileSync(p, 'utf8')); } catch (e) { console.error(`✗ ${e.message}`); bad++; } }
   }
   try { if (fs.readFileSync(path.join(WWW, 'sw.js'), 'utf8').includes('__ELAH_CACHE_HASH__')) { console.error('✗ sw.js cache hash was not stamped'); bad++; } } catch { bad++; }
   if (manifest.totalBytes !== total) { console.error('✗ manifest totalBytes mismatch'); bad++; }
@@ -137,7 +137,7 @@ try {
   // not a named few — nothing server-side, secret-shaped, hidden, realism/
   // dev, or internal may ship however it got into www/.
   for (const { path: rel } of manifestFiles) {
-    if (!DEV_QA && rel.endsWith('.js')) assertNoQa(rel, fs.readFileSync(path.join(TMP, rel), 'utf8'));
+    if (!DEV_QA && rel.toLowerCase().endsWith('.js')) assertNoQa(rel, fs.readFileSync(path.join(TMP, rel), 'utf8'));
     if (bundleExclusions.forbiddenInBundle(rel)) throw new Error(`forbidden file in mobile bundle: ${rel}`);
   }
   if (fs.readFileSync(path.join(TMP, 'sw.js'), 'utf8').includes('__ELAH_CACHE_HASH__')) throw new Error('sw.js cache hash was not stamped');

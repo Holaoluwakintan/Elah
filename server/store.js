@@ -78,11 +78,15 @@ class LeaderboardStore {
       seenIds.add(s.id);
       return true;
     }));
-    // Nonces: only unexpired, bounded keys survive a reload.
+    // Nonces: only unexpired keys survive a reload. More unexpired
+    // nonces than the cap means a legacy/tampered store: fail closed
+    // (backup fallback) instead of slicing some away and making their
+    // run tokens replayable before expiry.
     const nowMs = Date.now();
-    data.usedNonces = Object.fromEntries(Object.entries(data.usedNonces)
-      .filter(([k, exp]) => k.length <= 128 && Number.isFinite(exp) && exp > nowMs)
-      .sort((a, b) => b[1] - a[1]).slice(0, MAX_NONCES));
+    const liveNonces = Object.entries(data.usedNonces)
+      .filter(([k, exp]) => k.length <= 128 && Number.isFinite(exp) && exp > nowMs);
+    if (liveNonces.length > MAX_NONCES) throw new Error('leaderboard store has too many unexpired nonces');
+    data.usedNonces = Object.fromEntries(liveNonces);
     return data;
   }
 
@@ -147,21 +151,24 @@ class LeaderboardStore {
   }
 
   _pruneNonces(nowMs) {
+    // Expired only. Evicting an unexpired nonce to make room would make
+    // its consumed run token replayable; at capacity new submissions
+    // are refused instead (see consumeNonce/submitScore).
     const nonces = this.data.usedNonces;
     for (const k of Object.keys(nonces)) if (!(nonces[k] > nowMs)) delete nonces[k];
-    const keys = Object.keys(nonces);
-    if (keys.length > MAX_NONCES) {
-      keys.sort((a, b) => nonces[a] - nonces[b]);
-      for (const k of keys.slice(0, keys.length - MAX_NONCES)) delete nonces[k];
-    }
+  }
+  _nonceCapacityFull(nowMs) {
+    this._pruneNonces(nowMs);
+    return Object.keys(this.data.usedNonces).length >= MAX_NONCES;
   }
 
-  // Returns false if the nonce was already consumed (replay).
+  // Returns false if the nonce was already consumed (replay), or
+  // 'capacity' when the unexpired-nonce cap is full (nothing evicted).
   consumeNonce(nonceHash, expiresAtMs, nowMs) {
     if (this.loadError) throw this.loadError;
     if (this.data.usedNonces[nonceHash]) return false;
     return this._mutate(() => {
-      this._pruneNonces(nowMs);
+      if (this._nonceCapacityFull(nowMs)) return 'capacity';
       this.data.usedNonces[nonceHash] = expiresAtMs;
       return true;
     });
@@ -169,12 +176,13 @@ class LeaderboardStore {
 
   // Atomic score submission: nonce consumption + score row in ONE
   // persist, so a failure/crash between them cannot burn the run token
-  // with no score recorded. Returns false on replay, else the rank.
+  // with no score recorded. Returns false on replay, 'capacity' when
+  // the unexpired-nonce cap is full, else the rank.
   submitScore(entry, nonceHash, expiresAtMs, nowMs) {
     if (this.loadError) throw this.loadError;
     if (this.data.usedNonces[nonceHash]) return false;
     return this._mutate(() => {
-      this._pruneNonces(nowMs);
+      if (this._nonceCapacityFull(nowMs)) return 'capacity';
       this.data.usedNonces[nonceHash] = expiresAtMs;
       if (!this.data.scores.some(s => s.id === entry.id)) {
         this.data.scores = retainScores([...this.data.scores, entry]);

@@ -824,3 +824,50 @@ test('cc0 prototypes are dev-source + dev-arena gated like other dev surfaces', 
   const pub = await startApp(t, { devArena: true, realismDev: true });
   assert.equal((await rawGet(pub, '/assets/cc0-prototypes/manifest.json')).status, 404);
 });
+
+test('§58 nonce cap refuses instead of evicting; IPv6 /64 sub-limits; uppercase QA bundle refused', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'elah-nonce-cap-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const nowMs = Date.now();
+  const usedNonces = {};
+  for (let i = 0; i < 9999; i++) usedNonces['filler-' + i] = nowMs + 3600000;
+  fs.writeFileSync(path.join(dir, 'leaderboard.json'), JSON.stringify({ version: 1, scores: [], usedNonces }));
+  const store = new LeaderboardStore(dir);
+  const entry = { id: 'cap-1', name: 'A', hero: 'david', level: 1, kills: 5, time: 60, verified: true, date: '2026-12-25' };
+  assert.equal(store.submitScore(entry, 'nonce-a', nowMs + 3600000, nowMs), 1);
+  assert.equal(store.submitScore({ ...entry, id: 'cap-2' }, 'nonce-a', nowMs + 3600000, nowMs), false, 'replay still refused at cap');
+  assert.equal(store.submitScore({ ...entry, id: 'cap-3' }, 'nonce-b', nowMs + 3600000, nowMs), 'capacity');
+  assert.equal(store.consumeNonce('nonce-c', nowMs + 3600000, nowMs), 'capacity');
+  assert.ok(store.data.usedNonces['nonce-a'], 'unexpired nonce never evicted');
+  assert.equal(store.listScores({}).length, 1, 'capacity refusal records no row');
+  // After expiry the same submission succeeds.
+  assert.equal(store.submitScore({ ...entry, id: 'cap-3' }, 'nonce-b', nowMs + 7200000, nowMs + 3600001), 2);
+  // A store already over the unexpired cap fails closed, never slices.
+  const overDir = fs.mkdtempSync(path.join(os.tmpdir(), 'elah-nonce-over-'));
+  t.after(() => fs.rmSync(overDir, { recursive: true, force: true }));
+  const over = {};
+  for (let i = 0; i < 10001; i++) over['n-' + i] = nowMs + 3600000;
+  fs.writeFileSync(path.join(overDir, 'leaderboard.json'), JSON.stringify({ version: 1, scores: [], usedNonces: over }));
+  assert.equal(new LeaderboardStore(overDir).healthy, false);
+
+  // Rotating addresses inside one IPv6 /64 share the session sub-limit.
+  const ctx = await startApp(t, { trustProxy: true, sessionRateLimit: 2, apiRateLimit: 1000, publicOrigin: 'https://play.example' });
+  const statuses = [];
+  for (let i = 1; i <= 4; i++) {
+    const r = await api(ctx, 'POST', '/api/session', { body: {}, origin: 'https://play.example', headers: { 'X-Forwarded-For': `2001:db8:1:2::${i}` } });
+    statuses.push(r.res.status);
+  }
+  assert.deepEqual(statuses, [200, 200, 429, 429]);
+  const other64 = await api(ctx, 'POST', '/api/session', { body: {}, origin: 'https://play.example', headers: { 'X-Forwarded-For': '2001:db8:1:3::1' } });
+  assert.equal(other64.res.status, 200, 'different /64 is a different bucket');
+
+  // Uppercase .JS carrying QA markers fails server bundle verification.
+  const bad = await startApp(t, { staticDir: makeBundle(t, { extraFiles: { 'js/extra.JS': 'window.__elah = {}; params.get("online")' } }) });
+  assert.equal(bad.app.staticReady, false);
+  const server = fs.readFileSync(new URL('../server.js', import.meta.url), 'utf8');
+  assert.match(server, /sessionExp: session\.exp/);
+  assert.match(server, /t >= client\.sessionExp/);
+  for (const route of ['session', 'board', 'runs', 'score']) {
+    assert.ok(server.includes('`' + route + ':${abuseIpKey(ip)}`'), route);
+  }
+});
