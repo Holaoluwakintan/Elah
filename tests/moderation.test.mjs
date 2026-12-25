@@ -999,3 +999,11 @@ test('§73 report triage: open/repeat-target first, closed cannot bury open', t 
   const page2 = moderation.snapshot(50, 50);
   assert.ok(page2.reports.every(r => r.status !== 'open'), 'closed history follows open queue');
 });
+
+test('§77 post-NFKD confusable fold: micro-sign and Cherokee evasions blocked', () => {
+  assert.equal(containsBlockedTerm('f\u00b5ck'), true);
+  assert.equal(isReservedName('\u13aa' + 'dmin'), true);
+  assert.equal(identityNameKey('f\u00b5ck'), identityNameKey('fuck'));
+  assert.equal(isReservedName('Modupe'), false);
+  assert.equal(containsBlockedTerm('stand firm, brother'), false);
+});

@@ -32,7 +32,7 @@ const {
   parseCookies, validateScoreInput, scorePlausibility,
 } = require('./server/security');
 const { LeaderboardStore } = require('./server/store');
-const { ModerationStore, cleanNote, sessionHash } = require('./server/moderation');
+const { ModerationStore, cleanNote, sessionHash, identityNameKey } = require('./server/moderation');
 const { InstanceLock } = require('./server/instance_lock');
 const { executeAdminAction } = require('./server/admin_actions');
 
@@ -309,15 +309,16 @@ function createElahServer(options = {}) {
         if (rel === 'sw.js' && data.toString('utf8').includes('__ELAH_CACHE_HASH__')) return null;
         if (/\.(?:js|html?)$/i.test(rel)) { // §71 HTML scanned too
           const js = data.toString('utf8');
-          if (/window(?:\.__elah|\[['"]__elah['"]\])|\.(?:get|has)\s*(?:\?\.)?\s*\(\s*['"`](?:bot|online|realism|dev|l|hd|shotx|qaSpeed|qaRender|botMenu)['"`]\s*\)|['"](?:qaSpeed|qaRender|botMenu)['"]|(?:location|document\.location|window\.location)\.search\s*(?:\.|\[)|\blocation\s*(?:\.href\s*\.\s*(?:includes|indexOf|match|search)|\[\s*['"](?:search|href)['"]\s*\])|\bdocument\.URL\b|\.(?:get|has)\s*\[|\[\s*['"](?:get|has)['"]\s*\]\s*\(|['"](?:bo|onli|real|de|qaSpe|qaRen|botMe)['"]\s*\+|(?:globalThis|self|window)\s*(?:\.__elah|\[\s*['"]__elah['"]\s*\])|\.search\s*(?:\.|\[|\?\.)|\{\s*[^}]*\b(?:search|searchParams|href)\b[^}]*\}\s*=\s*(?:window\.|document\.)?location\b|\b(?:params|Q)\s*\.\s*toString\s*\(\s*\)|['"`](?:bot|online|realism|dev|qaSpeed|qaRender|botMenu)=|\\u00(?:62|6c|6f|72|64)|\[\s*['"`](?:__el|__ela)['"`]\s*\+|=\s*(?:window\.|document\.)?location\.search\b|\.(?:get|has)\s*\.\s*bind\s*\(|\b(?:window|document|globalThis|self)\s*\[\s*['\x60][^'\x60]*['\x60]\s*\+|\[\s*['\x60](?:loc|loca|locat|sear|searc|href)['\x60]\s*\+|['\x60](?:onl|rea|qaS|qaR|botM)['\x60]\s*\+|\[\s*`(?:get|has|__elah)`\s*\]|\.(?:get|has)\s*(?:\?\.)?\s*\(\s*`[^`]*\$\{|['"`](?:b|o|on|onlin|r|re|reali|realis|d|q|qa|qaSp|qaSpe|qaSpee|qaRe|qaRen|qaRend|qaRende|botMe|botMen)['"`]\s*\+/.test(js)) return null; // §73 parity with strip_qa FORBIDDEN
+          if (/window(?:\.__elah|\[['"]__elah['"]\])|\.(?:get|has)\s*(?:\?\.)?\s*\(\s*['"`](?:bot|online|realism|dev|l|hd|shotx|qaSpeed|qaRender|botMenu)['"`]\s*\)|['"](?:qaSpeed|qaRender|botMenu)['"]|(?:location|document\.location|window\.location)\.search\s*(?:\.|\[)|\blocation\s*(?:\.href\s*\.\s*(?:includes|indexOf|match|search)|\[\s*['"](?:search|href)['"]\s*\])|\bdocument\.URL\b|\.(?:get|has)\s*\[|\[\s*['"](?:get|has)['"]\s*\]\s*\(|['"](?:bo|onli|real|de|qaSpe|qaRen|botMe)['"]\s*\+|(?:globalThis|self|window)\s*(?:\.__elah|\[\s*['"]__elah['"]\s*\])|\.search\s*(?:\.|\[|\?\.)|\{\s*[^{}]*\b(?:search|searchParams|href)\b[^{}]*\}\s*=\s*(?:window\.|document\.)?location\b|\b(?:params|Q)\s*\.\s*toString\s*\(\s*\)|['"`](?:bot|online|realism|dev|qaSpeed|qaRender|botMenu)=|\\u00(?:62|6c|6f|72|64)|\[\s*['"`](?:__el|__ela)['"`]\s*\+|=\s*(?:window\.|document\.)?location\.search\b|\.(?:get|has)\s*\.\s*bind\s*\(|\b(?:window|document|globalThis|self)\s*\[\s*['\x60][^'\x60]*['\x60]\s*\+|\[\s*['\x60](?:loc|loca|locat|sear|searc|href)['\x60]\s*\+|['\x60](?:onl|rea|qaS|qaR|botM)['\x60]\s*\+|\[\s*`(?:get|has|__elah)`\s*\]|\.(?:get|has)\s*(?:\?\.)?\s*\(\s*`[^`]*\$\{|['"`](?:b|o|on|onlin|r|re|reali|realis|d|q|qa|qaSp|qaSpe|qaSpee|qaRe|qaRen|qaRend|qaRende|botMe|botMen)['"`]\s*\+/.test(js)) return null; // §73 parity with strip_qa FORBIDDEN
           const htmlNorm = js.replace(/&#x([0-9a-f]+);?/gi, (_, h) => String.fromCodePoint(parseInt(h, 16))).replace(/&#(\d+);?/g, (_, d) => String.fromCodePoint(Number(d))).replace(/&(colon|sol|Tab|NewLine);/gi, (_, n) => ({ colon: ':', sol: '/', tab: '\t', newline: '\n' })[n.toLowerCase()]).replace(/[\t\r\n]/g, '');
           if (/<script\b(?:[^>"']|"[^"]*"|'[^']*')*?\bsrc\s*=\s*['"]?\s*(?:[a-z][a-z0-9+.-]*:)?\/\//i.test(htmlNorm)) return null; // §73 external script, entity/space/tab-normalised
           if (/<script\b(?:[^>"']|"[^"]*"|'[^']*')*?\bsrc\s*=\s*['"]?\s*[a-z][a-z0-9+.-]*:/i.test(htmlNorm)) return null;
           if (/<base\b(?:[^>"']|"[^"]*"|'[^']*')*?\bhref\s*=\s*['"]?\s*(?:[a-z][a-z0-9+.-]*:)?\/\//i.test(htmlNorm)) return null; // §73 external base
           if (/<base\b(?:[^>"']|"[^"]*"|'[^']*')*?\bhref\s*=\s*['"]?\s*[a-z][a-z0-9+.-]*:/i.test(htmlNorm)) return null;
           if (rel !== 'js/game.js' && rel !== 'js/features.js' && js.includes('URLSearchParams')) return null; // §66
-          if (rel === 'js/game.js' && !["for (const k of ['q','challenge','nomusic','intro'])", 'const BOT = false;', 'const QA_SPEED = 1;', 'const BOT_MENU = false;', 'const QA_RENDER = 1;', 'const HD = 0;', 'const LQ = null,', 'const SHOT_X = 1;'].every(x => js.includes(x))) return null;
-          if (rel === 'js/features.js' && !['const params = new URLSearchParams();', 'const devOnline = false;', 'online: devOnline,', 'multiplayer: devOnline,', 'leaderboard: devOnline,', 'proceduralArena: false,', 'realismPreview: false,'].every(x => js.includes(x))) return null; // §75 field wiring parity
+          const codeHas = (exact) => { let at = js.indexOf(exact); while (at >= 0) { const ls = js.lastIndexOf('\n', at) + 1; if (!js.slice(ls, at).includes('//')) return true; at = js.indexOf(exact, at + 1); } return false; }; // §77 comment text must not satisfy gate checks
+          if (rel === 'js/game.js' && (!["for (const k of ['q','challenge','nomusic','intro'])", 'const BOT = false;', 'const QA_SPEED = 1;', 'const BOT_MENU = false;', 'const QA_RENDER = 1;', 'const HD = 0;', 'const LQ = null,', 'const SHOT_X = 1;'].every(codeHas) || ['const BOT = true', 'const BOT_MENU = true'].some(codeHas))) return null;
+          if (rel === 'js/features.js' && (!['const params = new URLSearchParams();', 'const devOnline = false;', 'online: devOnline,', 'multiplayer: devOnline,', 'leaderboard: devOnline,', 'proceduralArena: false,', 'realismPreview: false,'].every(codeHas) || ['online: true', 'multiplayer: true', 'leaderboard: true', 'const devOnline = true', 'proceduralArena: true', 'realismPreview: true'].some(codeHas))) return null; // §75 field wiring parity
         }
         snapshot.set(rel, { data, sha256: entry.sha256 });
       }
@@ -1626,9 +1627,19 @@ function createElahServer(options = {}) {
 
     if (msg.type === 'list_rooms') {
       if (!hasOnlyKeys(msg, ['type']) || limited('list', 30, 60_000)) return wsError(client, 'Invalid message');
-      const list = [...rooms.values()]
-        .filter(r => r.visibility === 'public' && r.state === 'lobby' && r.players.size < (r.mode === 'pvp' ? 2 : 4) && r.players.get(r.hostId)?.connected)
-        .slice(0, 50)
+      const eligible = [...rooms.values()]
+        .filter(r => r.visibility === 'public' && r.state === 'lobby' && r.players.size < (r.mode === 'pvp' ? 2 : 4) && r.players.get(r.hostId)?.connected);
+      // §77 round-robin by host source: first-50 insertion order let a small
+      // flood of junk lobbies hide every later legitimate room.
+      const byHost = new Map();
+      for (const r of eligible) { const k = abuseIpKey(r.players.get(r.hostId)?.ip || ''); if (!byHost.has(k)) byHost.set(k, []); byHost.get(k).push(r); }
+      const fair = [];
+      for (let round = 0; fair.length < 50; round++) {
+        let added = false;
+        for (const group of byHost.values()) if (group[round]) { fair.push(group[round]); added = true; if (fair.length >= 50) break; }
+        if (!added) break;
+      }
+      const list = fair
         .map(r => ({ code: r.code, mode: r.mode, level: r.level, playersCount: r.players.size, maxPlayers: r.mode === 'pvp' ? 2 : 4 }));
       return sendWS(client, { type: 'room_list', rooms: list });
     }
@@ -1654,8 +1665,11 @@ function createElahServer(options = {}) {
       if (mode === 'coop-endless' && level !== 1) return wsError(client, 'Co-op Last Stand runs in the Valley of Elah (Level 1)');
       const existing = findSessionPlayer(client.sessionId);
       if (existing && existing.player.connected) return wsError(client, 'Already in a room');
-      if (rooms.size >= (config.maxRooms ?? MAX_ROOMS)) return wsRefuse(client, 'Room capacity reached');
-      if ([...rooms.values()].filter(r => [...r.players.values()].some(pl => pl.ip && abuseIpKey(pl.ip) === abuseIpKey(ip))).length >= (config.maxRoomsPerIp ?? 10)) return wsRefuse(client, 'Room capacity reached');
+      // §77 the caller's own disconnected sole-player room is removed by
+      // creation, so it must not count against either capacity cap.
+      const ownGhost = existing && existing.room.players.size === 1 ? existing.room : null;
+      if (rooms.size - (ownGhost ? 1 : 0) >= (config.maxRooms ?? MAX_ROOMS)) return wsRefuse(client, 'Room capacity reached');
+      if ([...rooms.values()].filter(r => r !== ownGhost && [...r.players.values()].some(pl => pl.ip && abuseIpKey(pl.ip) === abuseIpKey(ip))).length >= (config.maxRoomsPerIp ?? 10)) return wsRefuse(client, 'Room capacity reached');
       const code = makeRoomCode();
       if (!code) return wsError(client, 'Could not create room');
       if (existing) removePlayer(existing.room, existing.player, 'left');
@@ -1713,6 +1727,9 @@ function createElahServer(options = {}) {
       if (elsewhere && elsewhere.player.connected) return wsError(client, 'Already in a room');
       if (room.state !== 'lobby') return wsRefuse(client, 'Match already started');
       if (room.players.size >= (room.mode === 'pvp' ? 2 : 4)) return wsRefuse(client, 'Room is full');
+      // §77 duplicate display names make chat impersonation indistinguishable
+      // (identity key also catches confusable spellings). Resume exempt above.
+      if ([...room.players.values()].some(p => identityNameKey(p.name) === identityNameKey(name))) return wsError(client, 'That name is already in this room — choose another');
       if (elsewhere) removePlayer(elsewhere.room, elsewhere.player, 'left');
       leaveRoom(client);
       const player = newPlayer(client, name, hero, false, seqBaseline);

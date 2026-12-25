@@ -195,7 +195,7 @@ function planBundleSource({ root, rootFiles, dirs, isExcluded }) {
 function copyPlannedFile(src, dest, expectedSize, rel) {
   const nofollow = fs.constants.O_NOFOLLOW || 0;
   let fd;
-  try { fd = fs.openSync(src, fs.constants.O_RDONLY | nofollow); }
+  try { fd = fs.openSync(src, fs.constants.O_RDONLY | nofollow | (fs.constants.O_NONBLOCK || 0)); } // §77 FIFO swap must refuse, not hang the builder
   catch (e) { throw new Error(`bundle source changed since planning (refusing): ${rel}`); }
   try {
     const st = fs.fstatSync(fd);

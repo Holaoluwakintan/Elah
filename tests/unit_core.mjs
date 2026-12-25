@@ -828,7 +828,7 @@ test('client batch: modal/input/endless/MP/leaderboard/clip invariants', () => {
   const inviteWire = game.indexOf("const inviteLinkEl = $('mp-invite-link')");
   assert.ok(inviteSection > 0 && inviteWire > inviteSection, 'invite section exists before wiring');
   // Preserved exact-copy race
-  assert.match(game, /if \(raw !== confirmedRaw\)/, 'restore verifies exact confirmed copy');
+  assert.match(game, /if \(raw !== confirmedRaw \|\| currentAfter !== currentBefore\)/, 'restore verifies exact confirmed copy and current save (§77)');
   assert.match(game, /if \(nowRaw !== raw\)/, 'delete verifies exact confirmed copy');
   // Dynamic import retry
   assert.match(game, /netLoadPromise=null;throw e/, 'net import failure clears cached rejection');

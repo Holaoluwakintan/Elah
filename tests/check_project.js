@@ -334,7 +334,7 @@ check('covenant/relic dead effects are wired (flee, ephod, harp, oil, shield blo
 check('accessibility basics: zoom allowed, canvas labelled, live regions, focus, reduced motion, subtitles toggle works',
   !/user-scalable=no/.test(indexHtml)
   && /<canvas id="c" tabindex="-1" role="img" aria-label=/.test(indexHtml)
-  && /id="toast" aria-live="polite"/.test(indexHtml)
+  && /id="toast" aria-hidden="true"/.test(indexHtml) && /id="sr-announce"[^>]*aria-live="polite"/.test(indexHtml) // §77 SR queue single channel, toast visual-only
   && /button:focus-visible/.test(read('style.css'))
   && /prefers-reduced-motion: reduce/.test(read('style.css'))
   && !/body\.subs-off #toast/.test(read('style.css')) && /body\.subs-off #s-text/.test(read('style.css'))

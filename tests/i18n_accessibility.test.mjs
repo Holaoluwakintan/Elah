@@ -544,7 +544,12 @@ test('settings/angel/group aria-labels localized; live regions atomic; credits p
   assert.match(html, /id="endless-variants" role="group" aria-label="Endless variants"/);
   // Prompt/toast are read whole, not as garbled fragments (audit §2.4).
   assert.ok(!/id="prompt" aria-live/.test(html), "prompt not a live region: SR queue is the single channel");
-  assert.match(html, /id="toast" aria-live="polite" aria-atomic="true"/);
+  // §77 toast/caption visual-only; SR queues single channel, toast routes there once
+  assert.match(html, /id="toast" aria-hidden="true"/);
+  assert.match(html, /id="sound-caption" aria-hidden="true"/);
+  assert.ok(!/id="(?:toast|sound-caption)" aria-live/.test(html), 'toast/caption not live regions');
+  assert.match(game, /function routeToastToSr/);
+  assert.match(game, /_srRecent/, 'cross-queue SR dedupe');
   // Credits page: same static-host security parity as index.html + focus.
   assert.match(credits, /<meta name="referrer" content="no-referrer">/);
   assert.match(credits, /frame-src 'none'/);
@@ -854,7 +859,7 @@ test('§41 instruction i18n + hold/auto-lock + setup + text scale + one-hand+lar
   const css = fs.readFileSync(new URL('../style.css', import.meta.url), 'utf8');
   const groups = ['prompt.', 'toast.', 'liveops.', 'feats.', 'feat.', 'upgrade.'];
   for (const g of groups) assert.ok(Object.keys(STRINGS.en).some(k => k.startsWith(g)), g);
-  assert.equal(Object.keys(STRINGS.en).length, 784); // §76 +cinema skip/execute prompt
+  assert.equal(Object.keys(STRINGS.en).length, 786); // §77 +draft changed/not-saved
   assert.deepEqual(Object.keys(STRINGS.yo).sort(), Object.keys(STRINGS.en).sort());
   for (const k of ['settings.play','settings.controls','settings.graphicsSound','settings.setupBanner','settings.textScale','settings.holdAttack','settings.autoLock','settings.touchOneRightLarge','settings.touchOneLeftLarge','liveops.title','feats.title','upgrade.title','toast.lockOff','prompt.slingForeheadNow']) {
     assert.ok(STRINGS.en[k] && STRINGS.yo[k] && STRINGS.yo[k] !== STRINGS.en[k], k);
@@ -1115,7 +1120,7 @@ test('§55 audit: language/save/settings/liveops/HUD/pad/beta client guards', as
   assert.match(game, /function adoptBetaDraft\(newValue\)/);
   assert.match(game, /document\.activeElement===el\)continue;/);
   assert.match(game, /reportId:betaReportId\(rotate\)/);
-  assert.match(game, /function markBetaExported\(\)/);
-  assert.match(game, /markBetaExported\(\); toastText\(tx\('toast\.betaCopied'/);
+  assert.match(game, /function markBetaExported\(snapshot\)/); // §77 export identity snapshot
+  assert.match(game, /markBetaExported\(snap\); toastText\(tx\('toast\.betaCopied'/);
   assert.match(game, /betaReportId\(true\)/);
 });

@@ -39,7 +39,7 @@ const CONFUSABLES = {
   '\u1d00':'a','\u0299':'b','\u1d04':'c','\u1d05':'d','\u1d07':'e','\ua730':'f','\u0262':'g','\u029c':'h','\u026a':'i','\u1d0a':'j','\u1d0b':'k','\u029f':'l','\u1d0d':'m','\u0274':'n','\u1d0f':'o','\u1d18':'p','\ua7af':'q','\u0280':'r','\ua731':'s','\u1d1b':'t','\u1d1c':'u','\u1d20':'v','\u1d21':'w','\u02e3':'x','\u028f':'y','\u1d22':'z',
   '\u0131':'i','\u0251':'a','\u0192':'f','\u00f8':'o','\u0142':'l','\u00e6':'ae','\u0153':'oe','\u00df':'ss','\u00fe':'th','\u0283':'sh','\u00f0':'d','\u0111':'d','\u0127':'h','\u014b':'n','\u0167':'t',
   '\u0430':'a','\u0435':'e','\u043e':'o','\u0440':'p','\u0441':'c','\u0445':'x','\u0443':'y','\u0456':'i','\u0458':'j','\u0455':'s','\u04bb':'h','\u043a':'k','\u043c':'m','\u043d':'h','\u0442':'t','\u0432':'b',
-  '\u03b1':'a','\u03b5':'e','\u03bf':'o','\u03c1':'p','\u03c4':'t','\u03c7':'x','\u03ba':'k','\u03bd':'v','\u03bc':'u','\u03b9':'i','\u03c5':'u', // §76 upsilon was the one Greek lookalike missing (fυck passed)
+  '\u03b1':'a','\u03b5':'e','\u03bf':'o','\u03c1':'p','\u03c4':'t','\u03c7':'x','\u03ba':'k','\u03bd':'v','\u03bc':'u','\u03b9':'i','\u03c5':'u','\u13aa':'a','\uab7a':'a', // §76 upsilon; §77 Cherokee Ꭺ (Ꭺdmin passed as reserved-name evasion)
   '\u0561':'a','\u0565':'e','\u0585':'o','\u0578':'n','\u057d':'s','\u057f':'t','\u0570':'h','\u0571':'j',
 };
 function _splitCamel(value) {
@@ -49,6 +49,7 @@ function normalizeForFilter(value) {
   return _splitCamel(value)
     .split('').map(ch => CONFUSABLES[ch.toLowerCase()] || ch).join('')
     .normalize('NFKD')
+    .split('').map(ch => CONFUSABLES[ch.toLowerCase()] || ch).join('') // §77 µ only becomes μ during NFKD: fold again after
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
     .split('')
@@ -68,7 +69,8 @@ function compactForFilter(value) {
 function identityNameKey(value) {
   return String(value || '')
     .split('').map(ch => CONFUSABLES[ch.toLowerCase()] || ch).join('')
-    .normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+    .normalize('NFKD').split('').map(ch => CONFUSABLES[ch.toLowerCase()] || ch).join('') // §77 post-NFKD fold parity
+    .replace(/[\u0300-\u036f]/g, '').toLowerCase()
     .replace(/[^\p{L}\p{N}]+/gu, ''); // §67 identity: no leet/repeat folding (Ade1 != Adei, Bolaaa != Bolaa)
 }
 function containsBlockedTerm(value) {

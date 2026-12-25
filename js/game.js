@@ -54,9 +54,13 @@ let toastT=0;
 const toastQueue=createSerialQueue({max:4,
   onShow:item=>{const t=document.getElementById('toast');if(!t)return;if(item.html!=null)t.innerHTML=item.html;else t.textContent=item.text;t.classList.add('on');toastT=item.ms/1000;},
   onHide:()=>{const t=document.getElementById('toast');if(t)t.classList.remove('on');toastT=0;}});
-function toast(html,ms=2600){toastQueue.push({key:'h:'+html,html:String(html),ms:Math.max(1200,Math.min(8000,ms||2600))});}
+function toast(html,ms=2600){toastQueue.push({key:'h:'+html,html:String(html),ms:Math.max(1200,Math.min(8000,ms||2600))});routeToastToSr(stripTags(String(html)));}
 // User-supplied strings (names, chat) must never reach innerHTML (Phase 7).
-function toastText(text,ms=2600){toastQueue.push({key:'t:'+text,text:String(text),ms:Math.max(1200,Math.min(8000,ms||2600))});}
+function toastText(text,ms=2600){toastQueue.push({key:'t:'+text,text:String(text),ms:Math.max(1200,Math.min(8000,ms||2600))});routeToastToSr(String(text));}
+// §77 #toast/#sound-caption are visual-only; the SR queues are the single
+// announcement channel. Toast text routes there once, deferred a tick so an
+// explicit assertive announce at the same site registers first and dedupes.
+function routeToastToSr(text){const t=String(text||'').trim();if(!t)return;setTimeout(()=>{try{announceSrText(t);}catch(e){}},60);}
 function clearToasts(){toastQueue.clear();}
 import { blessingChoices, dailySeed, dateKey, endlessWavePlan, runScore, masteryStars, encodeChallenge, decodeChallenge, weeklyBoss, weeklyBossForWeek, seasonFor, sortGroupScores, analyticsEvent, BOOK2_CHAPTERS, BOOK3_CHAPTERS, GROWTH_CHAPTERS, growthChapter, ENDLESS_VARIANTS, endlessVariant, dailyVariant, seasonObjectives, cosmeticTitle, canonicalChallengeVariant, finishedChapterCount, chapterStages, BOSS_PROFILES, encodeGroup, decodeGroup, mergeGroupScores, analyticsFunnel, objectiveSpec, objectiveTick, bossPatternFor, effortProfile, perfSummary } from './core/growth.js';
 
@@ -518,6 +522,7 @@ async function restorePreserved(entry) {
   const plan = planRestore(raw, LEVEL_ORDER.map(l => l.run));
   if (!plan.ok) { renderRecovery(); toastText(tx('settings.restoreFailed', 'Restore failed — your current progress was kept unchanged.'), 5000); return; }
   const summary = recoverySummaryText({ ...entry, raw, summary: plan.summary });
+  const currentBefore = (() => { try { return localStorage.getItem(SAVE_KEY); } catch (e) { return null; } })(); // §77 confirm must cover the save it overwrites too
   if (!(await confirmDialog({ titleKey: 'settings.recoveryTitle', titleFallback: 'RECOVER PRESERVED SAVES',
     textKey: 'settings.restoreConfirm', textFallback: `Restore this copy (${summary})? Your current progress becomes the backup copy, so you can undo by restoring that. The preserved copy itself is kept.`,
     textParams: { summary }, okKey: 'settings.restoreCopy', okFallback: 'RESTORE' }))) return;
@@ -525,9 +530,10 @@ async function restorePreserved(entry) {
   // Identity must match the confirmed copy byte for byte.
   const confirmedRaw = raw;
   try { raw = localStorage.getItem(entry.key); } catch (e) { raw = null; }
-  if (raw !== confirmedRaw) {
+  const currentAfter = (() => { try { return localStorage.getItem(SAVE_KEY); } catch (e) { return null; } })();
+  if (raw !== confirmedRaw || currentAfter !== currentBefore) { // §77 another tab banked progress (or changed the copy) during the confirm: abort, keep both saves and the old undo copy
     toastText(tx('settings.restoreFailed', 'Restore failed — your current progress was kept unchanged.'), 5000);
-    renderRecovery(); return;
+    _recoverySig = ''; renderRecovery(); return;
   }
   const fresh = planRestore(raw, LEVEL_ORDER.map(l => l.run));
   if (!fresh.ok || !replaceSaveTransaction(fresh.save)) {
@@ -539,7 +545,7 @@ async function restorePreserved(entry) {
   setTimeout(() => location.reload(), 900);
 }
 function exportPreserved(entry) {
-  let raw = entry.raw; try { raw = localStorage.getItem(entry.key) ?? raw; } catch (e) {}
+  const raw = entry.raw; // §77 export the exact copy shown/clicked, not whatever the slot holds now
   const cls = classifySaveRaw(raw);
   const plan = cls.data ? planImport(cls.data, SAVE, LEVEL_ORDER.map(l => l.run)) : { ok: false };
   let body, filename, message;
@@ -571,8 +577,9 @@ async function deletePreserved(entry) {
     textParams: { summary }, okKey: 'settings.deleteCopy', okFallback: 'DELETE' }))) return;
   let nowRaw = null; try { nowRaw = localStorage.getItem(entry.key); } catch (e) {}
   if (nowRaw !== raw) { _recoverySig = ''; renderRecovery(); toastText(tx('settings.restoreFailed', 'Restore failed — your current progress was kept unchanged.'), 5000); return; }
-  try { localStorage.removeItem(entry.key);
+  try { // §77 meta first: a quota failure aborts with copy+date intact instead of leaving a stale date for a future copy in this slot
     const m = preservedMeta(); delete m[entry.key]; localStorage.setItem(SAVE_PRESERVED_META_KEY, JSON.stringify(m));
+    localStorage.removeItem(entry.key);
   } catch (e) {}
   let gone = false; try { gone = localStorage.getItem(entry.key) == null; } catch (e) {} // §75 verify before claiming success
   _recoverySig = ''; renderRecovery();
@@ -3635,7 +3642,8 @@ const srQueues={
   polite:createSerialQueue({max:4,onShow:item=>{const el=$('sr-announce');if(!el)return;el.textContent='';requestAnimationFrame(()=>{el.textContent=item.text;});}}),
   assertive:createSerialQueue({max:4,onShow:item=>{const el=$('sr-alert');if(!el)return;el.textContent='';requestAnimationFrame(()=>{el.textContent=item.text;});}}),
 };
-function announceSrText(text,assertive=false){if(!text)return;const t=String(text);srQueues[assertive?'assertive':'polite'].push({key:'t:'+t,text:t,ms:Math.min(6000,Math.max(1400,t.length*55))});}
+const _srRecent=new Map(); // §77 cross-queue dedupe: same text via toast+announce/caption speaks once
+function announceSrText(text,assertive=false){if(!text)return;const t=String(text).trim();if(!t)return;const nowMs=Date.now();for(const [k,at] of _srRecent)if(nowMs-at>4000)_srRecent.delete(k);if(_srRecent.has(t))return;_srRecent.set(t,nowMs);srQueues[assertive?'assertive':'polite'].push({key:'t:'+t,text:t,ms:Math.min(6000,Math.max(1400,t.length*55))});}
 function announceSr(key,params={},assertive=false,fallback){if(!I18N){ensureI18n().then(m=>{if(m)announceSr(key,params,assertive,fallback);else announceSrText(fallback||key,assertive);});return;}announceSrText(tx(key,fallback||key,params),assertive);}
 // Sound captions, likewise queued: a boss tell followed by an incoming
 // attack shows both, in order, instead of the second erasing the first.
@@ -3823,7 +3831,7 @@ async function maybeFlashWarning(){
   // First-run setup reuses Settings (language/difficulty/text/controls);
   // DONE marks it complete. Existing users default setupDone=true.
   if(!SETTINGS.setupDone && !SETTINGS_FUTURE && typeof openSettings==='function') openSettings('menu',true); // future setup completion cannot persist (§64)
-  if(SETTINGS_FUTURE_NOTICE){SETTINGS_FUTURE_NOTICE=false;const msg=tx('settings.settingsFutureNotice','These settings came from a newer version of ELAH. Changes here apply only until you close the game and will not be saved.');toastText(msg,7000);announceSrText(msg,true);} if(SETTINGS_BOOT_NOTICE){SETTINGS_BOOT_NOTICE=false;const msg=SETTINGS_BOOT_UNPRESERVED?tx('settings.settingsUnpreservedNotice','Your saved settings could not be read and a copy could not be preserved, so safe defaults are in use. The unreadable copy remains until you change Settings.'):tx('settings.settingsPreservedNotice','Your saved settings could not be read, so a copy was preserved and safe defaults are in use. Check Settings before playing.');toastText(msg,7000);announceSrText(msg,true);} if(SAVE_BOOT_NOTICE){SAVE_BOOT_NOTICE=false;const msg=tx('settings.recoveryNotice','A preserved save copy needs attention — open Settings, then Recover Preserved Saves.');toastText(msg,7000);announceSrText(msg,true);if(!I18N)ensureI18n().then(()=>announceSr('settings.recoveryNotice',{},true));}
+  if(SETTINGS_FUTURE_NOTICE){SETTINGS_FUTURE_NOTICE=false;const msg=tx('settings.settingsFutureNotice','These settings came from a newer version of ELAH. Changes here apply only until you close the game and will not be saved.');toastText(msg,7000);announceSrText(msg,true);} if(SETTINGS_BOOT_NOTICE){SETTINGS_BOOT_NOTICE=false;const msg=SETTINGS_BOOT_UNPRESERVED?tx('settings.settingsUnpreservedNotice','Your saved settings could not be read and a copy could not be preserved, so safe defaults are in use. The unreadable copy remains until you change Settings.'):tx('settings.settingsPreservedNotice','Your saved settings could not be read, so a copy was preserved and safe defaults are in use. Check Settings before playing.');toastText(msg,7000);announceSrText(msg,true);} if(SAVE_BOOT_NOTICE){SAVE_BOOT_NOTICE=false;const msg=tx('settings.recoveryNotice','A preserved save copy needs attention — open Settings, then Recover Preserved Saves.');toastText(msg,7000);announceSrText(msg,true);}
 }
 document.addEventListener('keydown', (e) => {
   const top = topDialogEl();
@@ -6886,6 +6894,7 @@ async function chariotSeq() { snapshotEconomy(`L${LEVEL}:chariots`);
   await riverSeq();
 }
 function setStorm(on) {
+  G.storm = !!on; // §77 grade-flash lightning read a flag nothing ever set (dead system)
   if (!KISHON) return; setEnv(on ? 'storm' : 'kishon');
   if (on && !KISHON.rain) { KISHON.rain = buildPrecip('rain'); W.add(KISHON.rain); } if (KISHON.rain) KISHON.rain.visible = on;
 }
@@ -7534,7 +7543,7 @@ function frame() {
   // under the overlay; gamepad/keyboard still reach the panel.
   const modalHold = typeof modalHoldOpen === 'function' && modalHoldOpen();
   if (modalHold) { clearGameplayInput(); pollGamepad(rdt); }
-  if (!modalHold && G.phase === 'play') { if (G.isEndless) G.endlessActive = (G.endlessActive || 0) + rdt; else G.activeSeconds = (G.activeSeconds || 0) + rdt; } // pause/hidden/panels never inflate score or mastery time
+  if (!modalHold && G.phase === 'play') { if (G.isEndless) { G.endlessActive = (G.endlessActive || 0) + rdt; const capLeft = Math.max(0, 180 - (G._waveScoreT || 0)); const scored = Math.min(rdt, capLeft); G._waveScoreT = (G._waveScoreT || 0) + scored; G.scoreSeconds = (G.scoreSeconds || 0) + scored; } /* §77 time score capped per wave: kiting one enemy cannot farm the record */ else G.activeSeconds = (G.activeSeconds || 0) + rdt; } // pause/hidden/panels never inflate score or mastery time
   if (G.hitstop > 0) { G.hitstop -= rdt; rdt *= reducedMotion() ? 0.55 : 0.05; }
   if (G.slowT > 0) { G.slowT -= rdt; if (G.slowT <= 0) G.slow = 1; }
   const dt = rdt * QA_SPEED * (reducedMotion() ? Math.max(G.slow, 0.78) : G.slow);
@@ -7673,7 +7682,7 @@ function trackGrowth(type,data={}){if(!SAVE.growth)SAVE=normalizeSave(SAVE);SAVE
 // Score time is active play only: pause/panels/hidden tab must not
 // inflate endless/daily/group scores (wall-clock paid idle time).
 function endlessSeconds(){return Math.max(0,Math.round(G.endlessActive||0))}
-function endlessScore(extracted=false){const v=endlessVariant(G.endlessVariant||'laststand');return Math.round(runScore({kills:G.kills,wave:G.hordeWave||1,seconds:endlessSeconds(),parries:G.parries||0,extracted})*v.scoreMult+(G.variantBonus||0))}
+function endlessScore(extracted=false){const v=endlessVariant(G.endlessVariant||'laststand');return Math.round(runScore({kills:G.kills,wave:G.hordeWave||1,seconds:Math.round(G.scoreSeconds||0),parries:G.scoreParries||0,extracted})*v.scoreMult+(G.variantBonus||0))} // §77 score-bearing time/parries are per-wave capped; survival time and total parries stay uncapped stats
 function applyBlessing(b){
   G.blessings=[...(G.blessings||[]),b.id]; const bm=G.blessingMods||(G.blessingMods={dmg:1,spirit:1,cd:1,parry:0,maxHp:0});
   if(b.id==='heal')P.hp=Math.min(STATS().maxHp,P.hp+STATS().maxHp*.35);
@@ -7720,7 +7729,7 @@ async function startEndlessHorde(mode='laststand',seed=null,challenge=null,varia
   G.isEndless=true;G.endlessMode=mode;G.endlessSeed=seed||(mode==='daily'?dailySeed():mode==='weekly'?weeklyBoss().seed:`laststand-${Date.now()}`);
   { const wk=mode==='weekly'?weeklyBossForWeek(Number((String(G.endlessSeed).match(/elah-week-(-?\d+)/)||[])[1]??weeklyBoss().week)):null;
     G.weeklyBossKind=wk?wk.kind:null;G.weeklyModifier=wk?wk.modifier:null;G.weeklyBossName=wk?wk.name:null; }
-  G.hordeWave=1;G._skirmishCount=0;window._skirmishT=0;$('boss-wrap').classList.add('hidden');G.kills=0;G.parries=0;G.deaths=0;G.relics=[];G.covenant=G.shrineCovenant||null;G.shrineCovenant=null;G.blessings=[];G.blessingMods={dmg:1,spirit:1,cd:1,parry:0,maxHp:0};G.extracted=false;G.endlessT0=now();G.endlessActive=0;G.t0=now();G.phase='cine';G.spirit=0;G.angelUsed=false;syncAngelIcon();G.angel=null;if(typeof ANGEL!=='undefined'&&ANGEL)ANGEL.obj.visible=false;if(typeof FX!=='undefined'&&FX.pillar){FX.pillar.visible=false;if(FX.pillar.material)FX.pillar.material.opacity=0;}G.slow=1;G.slowT=0;G.hitstop=0;G.boss=null;G.growthBossRef=null;clearDead();clearCaptives();for(const b of (G.extraBosses||[])){b.remove();if(b.marker)scene.remove(b.marker);}G.extraBosses=[];for(const x of spoils){x.live=false;x.count=0;x.m.visible=false;}for(const x of arrows){x.life=0;x.m.visible=false;}for(const x of stones){x.life=0;x.m.visible=false;}prompt('');
+  G.hordeWave=1;G.scoreSeconds=0;G.scoreParries=0;G._waveScoreT=0;G._waveScoreParries=0;G._skirmishCount=0;window._skirmishT=0;$('boss-wrap').classList.add('hidden');G.kills=0;G.parries=0;G.deaths=0;G.relics=[];G.covenant=G.shrineCovenant||null;G.shrineCovenant=null;G.blessings=[];G.blessingMods={dmg:1,spirit:1,cd:1,parry:0,maxHp:0};G.extracted=false;G.endlessT0=now();G.endlessActive=0;G.t0=now();G.phase='cine';G.spirit=0;G.angelUsed=false;syncAngelIcon();G.angel=null;if(typeof ANGEL!=='undefined'&&ANGEL)ANGEL.obj.visible=false;if(typeof FX!=='undefined'&&FX.pillar){FX.pillar.visible=false;if(FX.pillar.material)FX.pillar.material.opacity=0;}G.slow=1;G.slowT=0;G.hitstop=0;G.boss=null;G.growthBossRef=null;clearDead();clearCaptives();for(const b of (G.extraBosses||[])){b.remove();if(b.marker)scene.remove(b.marker);}G.extraBosses=[];for(const x of spoils){x.live=false;x.count=0;x.m.visible=false;}for(const x of arrows){x.life=0;x.m.visible=false;}for(const x of stones){x.life=0;x.m.visible=false;}prompt('');
   if(!SAVE.growth)SAVE=normalizeSave(SAVE);SAVE.growth.runs++;SESSION.endless++;trackGrowth('endless_start',{mode,seed:G.endlessSeed});
   G.dailyKey=mode==='daily'?((String(G.endlessSeed).match(/\d{4}-\d{2}-\d{2}/)||[])[0]||dateKey()):null;clearBiomeOverlay();buildWorld(variant.world,true);makeHero();if(P.look!==variant.hero){P.remove();P=new Actor(variant.hero,1.02,variant.hero);P.pos.set(0,0,10);ground(P);P.yaw=Math.PI;P.play('Idle_Loop');}setLevelUI();$('who-name').textContent=mode==='daily'?`DAILY · ${variant.short}`:mode==='weekly'?'WEEKLY BOSS':variant.short;updateHeroArmorVisuals();P.hp=STATS().maxHp;P.state='idle';P.bound=false;P._rage=false;P._rageFx=false;P.parryWindow=0.24;P.counterCrit=null;/* §76 dummy parry must not farm endless (block comment: a // here swallowed spawnAllies/toast/announceSr in §75) */spawnAllies(variant.allies);toast(`<b>${variantName(variant).toUpperCase()}</b><br>${tx('endless.variant.'+variant.id+'.objective',variant.objective)}<br><i>${tx('endless.variant.'+variant.id+'.hazard',variant.hazard)}</i>`,4200);announceSr('announce.objective',{objective:tx('endless.variant.'+variant.id+'.objective',variant.objective)});
   $('hud').classList.remove('hidden');if(isTouch||BOT)$('touch').classList.remove('hidden');
@@ -7729,7 +7738,7 @@ async function startEndlessHorde(mode='laststand',seed=null,challenge=null,varia
 }
 async function runEndlessLoop(){
   while(G.isEndless&&G.phase!=='lost'){
-    const plan=endlessWavePlan(G.endlessSeed,G.hordeWave,G.weeklyBossKind,G.endlessMode==='weekly'?G.weeklyModifier:null,G.endlessVariant);G.waveModifier=plan.modifier;G.wave=G.hordeWave;G.phase='play';cvOnWaveStart();
+    const plan=endlessWavePlan(G.endlessSeed,G.hordeWave,G.weeklyBossKind,G.endlessMode==='weekly'?G.weeklyModifier:null,G.endlessVariant);G._waveScoreT=0;G._waveScoreParries=0;G.waveModifier=plan.modifier;G.wave=G.hordeWave;G.phase='play';cvOnWaveStart();
     const rank=getHordeRank(G.kills);
     const variant=endlessVariant(G.endlessVariant);$('wave').textContent=`${G.endlessMode==='daily'?tx('endless.dailyTag','DAILY')+' · '+variant.short:G.endlessMode==='weekly'?tx('endless.weeklyBossTag','WEEKLY BOSS'):variant.short} · ${tx('endless.wave','Wave '+G.hordeWave,{wave:G.hordeWave}).toUpperCase()}${plan.boss?' · '+tx('endless.championTag','CHAMPION'):plan.elite?' · '+tx('endless.eliteTag','ELITE'):''} · ${plan.modifier.toUpperCase()} · ${tx('endless.score','Score').toUpperCase()} ${endlessScore().toLocaleString()}`;announceSr('announce.wave',{wave:G.hordeWave});soundCaption('caption.horn');if(plan.boss)announceSrText(tx('endless.championWave','A champion comes — hold your ground!'),true); if(variant.id==='dagon'){shake(.35);toastText(tx('toast.pillarsTremble','The pillars tremble — keep moving!'),1800);} if(variant.id==='jericho')toastText(tx('toast.dustFalls','Dust falls from the broken wall.'),1600);
     toast(`<b>${plan.name}</b><br>${plan.modifier} · Rank: <i>${rank.title}</i>`,2800);SFX.horn();
@@ -7806,6 +7815,14 @@ const BETA_DRAFT_IDS=['beta-category','beta-severity','beta-frequency','beta-fee
 const BETA_REPORT_ID_RE=/^\d{8}-\d{4}-[A-Z0-9]{4}$/;
 function betaDraftStored(){try{const d=JSON.parse(localStorage.getItem('elah-beta-draft')||'null');return d&&typeof d==='object'&&!Array.isArray(d)?d:null;}catch(e){return null;}}
 function betaDraftHash(){const text=BETA_DRAFT_IDS.map(id=>{const el=$(id);return el?el.value:'';}).join('\u0000');let h=5381;for(let i=0;i<text.length;i++)h=((h<<5)+h+text.charCodeAt(i))>>>0;return text.length+':'+h.toString(36);}
+// §77 draft writes were silently swallowed: in private mode / full quota the
+// typed report vanished on reload with no warning. One helper, one warning
+// per failure episode, re-armed by the next successful write.
+let _betaPersistWarned=false;
+function persistBetaDraft(obj){
+  try{localStorage.setItem('elah-beta-draft',JSON.stringify(obj));_betaPersistWarned=false;return true;}
+  catch(e){if(!_betaPersistWarned){_betaPersistWarned=true;toastText(tx('settings.draftNotSaved','⚠ This beta draft could not be saved on this device — copy, download or share the report before closing.'),6000);}return false;}
+}
 // The report ID is persisted inside the draft so the same typed report
 // keeps one ID across reload, preview, copy, download and share. It
 // rotates when the draft is cleared, and after an export the next edit
@@ -7821,19 +7838,24 @@ function betaReportId(forceNew=false){
       _betaReportId=`${n.getFullYear()}${String(n.getMonth()+1).padStart(2,'0')}${String(n.getDate()).padStart(2,'0')}-${String(n.getHours()).padStart(2,'0')}${String(n.getMinutes()).padStart(2,'0')}-${Math.random().toString(36).slice(2,6).toUpperCase()}`;
       // Persist into an existing draft only: merely previewing diagnostics
       // must not resurrect a draft another tab just cleared.
-      if(stored){try{localStorage.setItem('elah-beta-draft',JSON.stringify({...stored,reportId:_betaReportId}));}catch(e){}}
+      if(stored)persistBetaDraft({...stored,reportId:_betaReportId});
     }
   }
   return _betaReportId;
 }
-function markBetaExported(){
-  _betaExportedHash=betaDraftHash();
-  try{
-    const stored=betaDraftStored()||{};
-    for(const id of BETA_DRAFT_IDS){const el=$(id);if(el)stored[id]=el.value;}
-    localStorage.setItem('elah-beta-draft',JSON.stringify({...stored,reportId:betaReportId(),exportedHash:_betaExportedHash}));
-  }catch(e){}
+function markBetaExported(snapshot){
+  // §77 copy/share await: only the exact text that left the device counts as
+  // exported. An edit in another tab during the share sheet must not be
+  // marked exported (CLEAR would skip its confirm) or overwritten here.
+  const hash=snapshot?snapshot.hash:betaDraftHash(), reportId=snapshot?snapshot.reportId:betaReportId();
+  if(betaDraftHash()!==hash||betaReportId()!==reportId)return false;
+  _betaExportedHash=hash;
+  const stored=betaDraftStored()||{};
+  for(const id of BETA_DRAFT_IDS){const el=$(id);if(el)stored[id]=el.value;}
+  persistBetaDraft({...stored,reportId,exportedHash:_betaExportedHash});
+  return true;
 }
+function betaExportSnapshot(){return {hash:betaDraftHash(),reportId:betaReportId()};}
 function betaDiagnostics(){
   const nav = performance.getEntriesByType ? performance.getEntriesByType('navigation')[0] : null;
   const doneList = Object.keys(SAVE.done || {}).filter(k => SAVE.done[k] && /^(?:[1-9]|[12]\d|3[0-6])$/.test(k)).map(Number).sort((a,b)=>a-b);
@@ -7888,8 +7910,10 @@ let _betaClearedAt=0;
 async function clearBetaDraft(){
   // §68 confirm before wiping an unexported draft (mis-tap beside SHARE).
   const hasDraft=BETA_DRAFT_IDS.some(id=>{const el=$(id);return el&&el.value&&el.selectedIndex!==0||(el&&el.id==='beta-feedback'&&el.value.trim());});
+  const clearSnap=betaExportSnapshot(); // §77 confirm covers this exact draft only
   if(hasDraft&&betaDraftHash()!==_betaExportedHash){
     if(!(await confirmDialog({titleKey:'settings.clearDraft',titleFallback:'CLEAR DRAFT',textKey:'settings.clearDraftConfirm',textFallback:'Clear this beta draft? It has not been copied, downloaded or shared yet, and clearing cannot be undone.',okKey:'settings.clearDraft',okFallback:'CLEAR DRAFT'})))return;
+    if(betaDraftHash()!==clearSnap.hash||betaReportId()!==clearSnap.reportId){toastText(tx('settings.draftChangedElsewhere','This draft changed in another tab — clear cancelled so the newer draft is kept.'),5000);renderDiagnostics();return;}
   }
   _betaReportId=null; _betaExportedHash=null;
   for(const id of ['beta-category','beta-severity','beta-frequency']){const el=$(id);if(el)el.selectedIndex=0;}
@@ -7898,12 +7922,16 @@ async function clearBetaDraft(){
   // tabs adopt the clear instead of resurrecting the old report.
   const reportId=betaReportId(true);
   _betaClearedAt=Date.now();
-  try{const d={reportId,clearedAt:_betaClearedAt};for(const id of BETA_DRAFT_IDS){const el=$(id);d[id]=el?el.value:'';}localStorage.setItem('elah-beta-draft',JSON.stringify(d));}catch(e){} // §68 tombstone: editing tabs must not resurrect
+  const d={reportId,clearedAt:_betaClearedAt};for(const id of BETA_DRAFT_IDS){const el=$(id);d[id]=el?el.value:'';}
+  if(!persistBetaDraft(d)){ // §77 failed tombstone would resurrect the cleared draft: fall back to removal, else say so
+    try{localStorage.removeItem('elah-beta-draft');}catch(e){}
+    if(betaDraftStored())toastText(tx('settings.draftNotSaved','⚠ This beta draft could not be saved on this device — copy, download or share the report before closing.'),6000);
+  } // §68 tombstone: editing tabs must not resurrect
   renderDiagnostics();
 }
 async function copyBetaReport(){
-  const text = betaDiagnostics();
-  try { await navigator.clipboard.writeText(text); markBetaExported(); toastText(tx('toast.betaCopied','✅ Beta report copied — paste it to the Blossom team.'), 3200); }
+  const text = betaDiagnostics(); const snap = betaExportSnapshot();
+  try { await navigator.clipboard.writeText(text); markBetaExported(snap); toastText(tx('toast.betaCopied','✅ Beta report copied — paste it to the Blossom team.'), 3200); }
   catch (e) { renderDiagnostics(); const el=$('beta-diagnostics'); if(el){const r=document.createRange();r.selectNodeContents(el);const sel=getSelection();sel.removeAllRanges();sel.addRange(r);el.focus&&el.focus();toastText(tx('toast.betaCopyBlocked','Copy blocked — diagnostics selected; copy manually or download.'),3500);}else downloadBetaReport(); }
 }
 function downloadBetaReport(){
@@ -7918,8 +7946,8 @@ function downloadBetaReport(){
   }
 }
 async function shareBetaReport(){
-  const text = betaDiagnostics();
-  if (navigator.share) { try { await navigator.share({ title: 'ELAH beta report', text }); markBetaExported(); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
+  const text = betaDiagnostics(); const snap = betaExportSnapshot();
+  if (navigator.share) { try { await navigator.share({ title: 'ELAH beta report', text }); markBetaExported(snap); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
   copyBetaReport();
 }
 // Beta draft survives reload/rotation: typed words are the valuable part.
@@ -7931,15 +7959,15 @@ function initBetaDraft(){
     if(typeof d.exportedHash==='string')_betaExportedHash=d.exportedHash;
   }
   for(const id of BETA_DRAFT_IDS){const el=$(id);if(!el)continue;
-    const save=()=>{try{
+    const save=()=>{
       // First edit after an export is a new report: rotate the ID.
       const rotate=!!(_betaExportedHash&&betaDraftHash()!==_betaExportedHash);
       if(rotate)_betaExportedHash=null;
       const out={reportId:betaReportId(rotate)}; if(_betaClearedAt)out.clearedAt=_betaClearedAt;
       if(_betaExportedHash)out.exportedHash=_betaExportedHash;
       for(const i of BETA_DRAFT_IDS)out[i]=$(i)?$(i).value:'';
-      localStorage.setItem('elah-beta-draft',JSON.stringify(out));
-    }catch(e){}};
+      persistBetaDraft(out); // §77 warn once if the typed words cannot be kept
+    };
     const refresh=()=>{save();renderDiagnostics();}; el.addEventListener('input',refresh);el.addEventListener('change',refresh);}
 }
 // Cross-tab draft adoption: another tab's typing/clear/export lands here
@@ -7956,7 +7984,7 @@ function adoptBetaDraft(newValue){
   if(d&&typeof d.clearedAt==='number'&&d.clearedAt>_betaClearedAt){
     _betaClearedAt=d.clearedAt; _betaExportedHash=null;
     _betaReportId=typeof d.reportId==='string'&&BETA_REPORT_ID_RE.test(d.reportId)?d.reportId:null;
-    if(editing){const msg=tx('settings.draftClearedElsewhere','This draft was cleared in another tab. New typing starts a fresh report.');toastText(msg,4200);announceSrText(msg,true);}
+    if(editing){const msg=tx('settings.draftClearedElsewhere','This draft was cleared in another tab. New typing starts a fresh report.');toastText(msg,4200);}
   }
   if(editing&&d&&d.reportId&&d.reportId===_betaReportId&&typeof d.exportedHash==='string'&&!_betaExportedHash)_betaExportedHash=d.exportedHash; // §72 export in another tab: next edit here must rotate the ID, not reuse an exported one
   for(const id of BETA_DRAFT_IDS){
@@ -8861,7 +8889,7 @@ $('btn-play').onclick = () => { audioInit(); show('menu', false); $('btn-start')
 $('btn-levels').onclick = () => { audioInit(); show('menu', false); show('title'); renderTitle(); };
 $('btn-back').onclick = () => { show('title', false); renderMenu(); show('menu'); };
 let setFrom = 'menu'; let settingsSetup = false;
-function syncSettingsBanner(){const banner=$('setup-banner');if(!banner)return;if(SETTINGS_FUTURE){banner.hidden=false;banner.textContent=tx('settings.settingsFutureNotice','These settings came from a newer version of ELAH. Changes here apply only until you close the game and will not be saved.');}else if(settingsSetup){banner.hidden=false;banner.textContent=tx('settings.setupBanner','Welcome — choose language, difficulty, text size and controls. You can change everything later in Settings.');}else banner.hidden=true;} // §65 one banner truth across language/cross-tab/open
+function syncSettingsBanner(){const banner=$('setup-banner');if(!banner)return;const setBanner=t=>{banner.hidden=false;if(banner.textContent!==t)banner.textContent=t;};if(SETTINGS_FUTURE){setBanner(tx('settings.settingsFutureNotice','These settings came from a newer version of ELAH. Changes here apply only until you close the game and will not be saved.'));}else if(settingsSetup){setBanner(tx('settings.setupBanner','Welcome — choose language, difficulty, text size and controls. You can change everything later in Settings.'));}else banner.hidden=true;} // §65 one banner truth across language/cross-tab/open
 const Q_NAME = { low: 'Low', med: 'Medium', high: 'High' };
 function renderSettings() {
   syncSettingsBanner();
@@ -11919,7 +11947,7 @@ function startParry() {
   flashAt(P.pos.clone().setY(P.pos.y + 1.2), 0.9, 0.14, 0xffd700);
 }
 
-function handlePerfectParry(from) { G.parries=(G.parries||0)+1; cvOnParry();
+function handlePerfectParry(from) { G.parries=(G.parries||0)+1; if(G.isEndless&&(G._waveScoreParries||0)<12){G._waveScoreParries=(G._waveScoreParries||0)+1;G.scoreParries=(G.scoreParries||0)+1;} cvOnParry(); // §77 parry score capped per wave (one-enemy loop)
   SFX.parry();
   SFX.heavyDeflect && SFX.heavyDeflect();
   shake(0.55);

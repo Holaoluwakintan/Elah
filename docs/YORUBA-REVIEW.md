@@ -24,7 +24,7 @@ speaker / pastor / hymn-Bible wording check. Watch diacritics (tone
 marks and underdots ẹ ọ ṣ change meaning), loanwords, and Bible/hymn
 phrasing delight wants echoed.
 
-## All 784 keys
+## All 786 keys
 
 | Key | English | Yorùbá (draft) | Delight decision |
 |---|---|---|---|
@@ -585,7 +585,9 @@ phrasing delight wants echoed.
 | `settings.difficultyStory` | STORY | ÌTÀN |  |
 | `settings.difficultyWarrior` | WARRIOR | AKÍKANJÚ |  |
 | `settings.downloadReport` | DOWNLOAD REPORT | GBÀ ÌRÒYÌN SÍLẸ̀ |  |
+| `settings.draftChangedElsewhere` | This draft changed in another tab — clear cancelled so the newer draft is kept. | Àkọsílẹ̀ yìí yí padà ní tab mìíràn — a fagilé pípa rẹ́ kí àkọsílẹ̀ tuntun lè wà. |  |
 | `settings.draftClearedElsewhere` | This draft was cleared in another tab. New typing starts a fresh report. | A ti pa àkọsílẹ̀ yìí rẹ́ ní tab mìíràn. Ìkọ̀wé tuntun bẹ̀rẹ̀ ìròyìn tuntun. |  |
+| `settings.draftNotSaved` | ⚠ This beta draft could not be saved on this device — copy, download or share the report before closing. | ⚠ A kò lè fi àkọsílẹ̀ beta yìí pamọ́ sórí ẹ̀rọ yìí — daakọ, gbà á sílẹ̀ tàbí pín ìròyìn náà kí o tó ti í. |  |
 | `settings.eraseAll` | ERASE ALL DATA ON THIS DEVICE | PA GBOGBO DÁTÀ LÓRÍ Ẹ̀RỌ YÌÍ RẸ́ |  |
 | `settings.eraseConfirm` | Erase ALL ELAH data on this device, including progress, settings, names and block/mute lists? Export a save first if needed. This cannot be undone. | Ṣé kí a pa GBOGBO dátà ELAH lórí ẹ̀rọ yìí rẹ́, pẹ̀lú ìtẹ̀síwájú, ètò, orúkọ àti àtòjọ ìdènà/ìdákẹ́jẹ́ẹ́? Kọ́kọ́ kó ìfipamọ́ jáde bí ó bá yẹ. A kò lè dá a padà. |  |
 | `settings.exportCopy` | EXPORT COPY | KÓ Ẹ̀DÀ JÁDE |  |
@@ -817,7 +819,7 @@ phrasing delight wants echoed.
 
 - **Status: DRAFT — shipped as labelled draft, pending delight /
   native-speaker review. Not approved, not final.**
-- Coverage: all 784 dictionary keys listed above.
+- Coverage: all 786 dictionary keys listed above.
 - Next step: delight corrects/approves each row (or marks rows for a
   second native reviewer); approved wording lands in `js/core/i18n.js`
   in a separate reviewed change, then this sheet is regenerated.

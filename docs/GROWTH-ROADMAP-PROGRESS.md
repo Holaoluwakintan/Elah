@@ -2319,3 +2319,35 @@ code, not a public-online launch.
   merged, deployed, signed, submitted, spent on, contacted about or
   enabled publicly. Evidence bot/headless/synthetic only; not
   premium, 10/10 or launch-ready.
+
+## §77 audit (2026-12-25)
+- Cross-tab confirm identity: restore aborts when another tab banks
+  progress during the confirm (old undo copy preserved), clear-draft
+  aborts when the draft changed, export-preserved exports the exact
+  displayed copy, delete-preserved writes meta first. Beta draft
+  storage failures warn once per episode (typed report no longer
+  silently lost); copy/share mark only the exact exported text.
+- Duplicate live regions: toast/sound-caption visual-only, toast text
+  routes to the SR queues once with cross-queue dedupe (dictionary
+  786 keys, Yorùbá DRAFT).
+- Endless score-bearing time (180s) and parries (12) capped per wave;
+  survival time/total parries stay uncapped stats. Kishon setStorm
+  sets G.storm so grade-flash lightning is no longer dead code. No
+  fourth mid-expression // swallow found in gameplay/core.
+- Hidden-online/builders: comment text cannot satisfy bundle gate
+  checks (code-position exacts + enabled-form rejection, server
+  parity); QA scan quadratic regex/HTML paths bounded; public room
+  list round-robins by host source; duplicate room display names
+  refused via identity key; own disconnected sole-player room
+  excluded from create capacity; builder FIFO swap refuses via
+  O_NONBLOCK; moderation folds confusables after NFKD (micro-sign
+  and Cherokee evasions blocked, ordinary names still pass).
+- Deferred (named): per-chapter leaderboard UI, remaining English
+  toasts/damage text/settings summaries in Yorùbá mode as a
+  native-reviewed draft batch, subpath/hosting model, static
+  compression precompute, Adullam Defence arena override and
+  Goliath periodic throws. Still delight/human gates unchanged.
+  Online hidden/disabled; nothing merged, deployed, signed,
+  submitted, spent on, contacted about or enabled publicly.
+  Evidence bot/headless/synthetic only; not premium, 10/10 or
+  launch-ready.

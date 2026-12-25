@@ -122,3 +122,17 @@ test('§75 strip rejects rewired FEATURES fields (Object.fromEntries query)', ()
   const good = stripQa.stripBundleFile('js/features.js', features);
   assert.match(good, /online: devOnline,/);
 });
+
+test('§77 comment cannot satisfy gate checks; QA scan is not quadratic', () => {
+  const evil = "const params = new URLSearchParams(); const devOnline = false;\n" +
+    "export const FEATURES = Object.freeze({ online: true, // online: devOnline,\n" +
+    "multiplayer: true, // multiplayer: devOnline,\nleaderboard: true, // leaderboard: devOnline,\n" +
+    "proceduralArena: false, realismPreview: false, });";
+  assert.throws(() => stripQa.assertNoQa('js/features.js', evil), /expected stripped assignment|forbidden enabled gate/);
+  const t0 = Date.now();
+  stripQa.assertNoQa('js/extra.js', '{ search '.repeat(1000));
+  stripQa.assertNoQa('index.html', '<script>'.repeat(20000));
+  assert.ok(Date.now() - t0 < 2000, 'crafted inputs scan in bounded time');
+  assert.throws(() => stripQa.assertNoQa('js/extra.js', 'const {search} = location;'), /forbidden/);
+  assert.throws(() => stripQa.assertNoQa('js/extra.js', 'const {href, search} = window.location;'), /forbidden/);
+});

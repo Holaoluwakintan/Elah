@@ -22,7 +22,7 @@ const FORBIDDEN = [
   /['"](?:bo|onli|real|de|qaSpe|qaRen|botMe)['"]\s*\+/,
   /(?:globalThis|self|window)\s*(?:\.__elah|\[\s*['"]__elah['"]\s*\])/,
   /\.search\s*(?:\.|\[|\?\.)/, // §70 u.search.includes('online=1') (uri.search(regex) stays allowed)
-  /\{\s*[^}]*\b(?:search|searchParams|href)\b[^}]*\}\s*=\s*(?:window\.|document\.)?location\b/, // §70 const {search}=location
+  /\{\s*[^{}]*\b(?:search|searchParams|href)\b[^{}]*\}\s*=\s*(?:window\.|document\.)?location\b/, // §70 const {search}=location (§77 bounded: [^}] backtracked quadratically)
   /\b(?:params|Q)\s*\.\s*toString\s*\(\s*\)\s*\.\s*(?:includes|indexOf|match|search)\b/, // §71 alias query probe
   /['"`](?:bot|online|realism|dev|qaSpeed|qaRender|botMenu)=/, // §71 includes('online=1') any receiver
   /\\u00(?:62|6c|6f|72|64)/i, // §71 unicode-escaped gate letters in shipped JS
@@ -112,15 +112,18 @@ function assertNoQa(label, src) {
     // Quote-aware tag scan: src may be unquoted, and a quoted attribute
     // may contain '>' before src (both bypassed the old [^>]* regex).
     const html = String(src);
+    const htmlLower = html.toLowerCase(); let nextClose = -2; // §77 single-pass close-tag scan (was quadratic on many <script>)
     for (const m of html.matchAll(/<script\b/gi)) {
       let i = m.index + m[0].length, quote = null;
-      while (i < html.length) {
+      const tagEnd = Math.min(html.length, i + 8192); // §77 unclosed-tag scan bounded (was quadratic)
+      while (i < tagEnd) {
         const c = html[i];
         if (quote) { if (c === quote) quote = null; }
         else if (c === '"' || c === "'") quote = c;
         else if (c === '>') break;
         i++;
       }
+      if (i >= tagEnd && html[i] !== '>') throw new Error(`strip_qa: unclosed script tag in ${label}`);
       const attrs = html.slice(m.index + m[0].length, i);
       const decoded = attrs.replace(/&#x([0-9a-f]+);?/gi, (_, h) => String.fromCodePoint(parseInt(h, 16)))
         .replace(/&#(\d+);?/g, (_, d) => String.fromCodePoint(Number(d)))
@@ -128,7 +131,8 @@ function assertNoQa(label, src) {
       const srcMatch = decoded.match(/\bsrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i);
       const scriptSrc = srcMatch ? (srcMatch[1] ?? srcMatch[2] ?? srcMatch[3] ?? '').replace(/[\t\r\n]/g, '').trim() : '';
       if (/^(?:[a-z][a-z0-9+.-]*:)?\/\//i.test(scriptSrc) || /^[a-z][a-z0-9+.-]*:/i.test(scriptSrc)) throw new Error(`strip_qa: external script in ${label}`); // §73 entity/space/tab-normalised
-      const close = html.toLowerCase().indexOf('</script>', i);
+      if (nextClose !== -1 && nextClose < i) nextClose = htmlLower.indexOf('</script>', i); // -1 cached: no close tag anywhere
+      const close = nextClose;
       const body = close < 0 ? '' : html.slice(i + 1, close);
       if (body.trim()) assertNoQa(label + '.js', body);
     }
@@ -151,10 +155,26 @@ function assertNoQa(label, src) {
     throw new Error(`strip_qa: URLSearchParams query access outside gate files in ${label}`);
   }
   // Exact stripped gate values, not just absence of known spellings.
+  // §77 a comment must not satisfy the check while real code enables the
+  // gate (online: true, // online: devOnline,): the exact text must appear
+  // in code position (no // before it on its line) and the enabled form
+  // must not appear in code position either.
+  const codeHas = (exact) => {
+    let at = src.indexOf(exact);
+    while (at >= 0) {
+      const lineStart = src.lastIndexOf('\n', at) + 1;
+      if (!src.slice(lineStart, at).includes('//')) return true;
+      at = src.indexOf(exact, at + 1);
+    }
+    return false;
+  };
   if (rel === 'js/game.js') {
     for (const exact of ["for (const k of ['q','challenge','nomusic','intro'])", 'const BOT = false;', 'const QA_SPEED = 1;', 'const BOT_MENU = false;',
       'const QA_RENDER = 1;', 'const HD = 0;', 'const LQ = null,', 'const SHOT_X = 1;']) {
-      if (!src.includes(exact)) throw new Error(`strip_qa: expected stripped assignment ${exact} in ${label}`);
+      if (!codeHas(exact)) throw new Error(`strip_qa: expected stripped assignment ${exact} in ${label}`);
+    }
+    for (const bad of ['const BOT = true', 'const BOT_MENU = true']) {
+      if (codeHas(bad)) throw new Error(`strip_qa: forbidden enabled gate ${bad} in ${label}`);
     }
   }
   if (rel === 'js/features.js') {
@@ -162,7 +182,10 @@ function assertNoQa(label, src) {
     // Object.fromEntries(new URLSearchParams(location.search))) must not
     // rewire online/multiplayer/leaderboard past the stripped devOnline.
     for (const exact of ['const params = new URLSearchParams();', 'const devOnline = false;', 'online: devOnline,', 'multiplayer: devOnline,', 'leaderboard: devOnline,', 'proceduralArena: false,', 'realismPreview: false,']) {
-      if (!src.includes(exact)) throw new Error(`strip_qa: expected stripped assignment ${exact} in ${label}`);
+      if (!codeHas(exact)) throw new Error(`strip_qa: expected stripped assignment ${exact} in ${label}`);
+    }
+    for (const bad of ['online: true', 'multiplayer: true', 'leaderboard: true', 'const devOnline = true', 'proceduralArena: true', 'realismPreview: true']) {
+      if (codeHas(bad)) throw new Error(`strip_qa: forbidden enabled gate ${bad} in ${label}`);
     }
   }
 }
