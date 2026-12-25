@@ -1799,3 +1799,24 @@ test('§86 rollover AGAIN, confirm tap-through, escape stamina, precache contrac
   assert.equal(checks['launcher-splash-branding'], 'pass');
   assert.equal(checks['instrumented-test-package'], 'pass');
 });
+
+test('§87 counter-crit, card guard, left touch mirror, native honesty, Android resources', () => {
+  const fs = require('node:fs');
+  const game = fs.readFileSync(new URL('../js/game.js', import.meta.url), 'utf8');
+  const css = fs.readFileSync(new URL('../style.css', import.meta.url), 'utf8');
+  assert.match(game, /hurtEnemy\(e, dmg, new THREE\.Vector3\(dx, 0, dz\)\.normalize\(\), 'staff', isCrit\)/);
+  assert.match(game, /const openedAt=performance\.now\(\); const tapThrough=e=>/);
+  assert.match(css, /touch-one\.touch-left #b-lock\{left:calc\(max\(14px,env\(safe-area-inset-left\)\) \+ 190px\)/);
+  assert.match(css, /touch-one-large\.touch-left #b-push\{left:calc\(max\(14px,env\(safe-area-inset-left\)\) \+ 167px\)/);
+  assert.match(game, /function isNativeShell\(\)/);
+  assert.match(game, /Challenge code: '\+code/);
+  assert.match(game, /Sharing is not available in this app build yet\. Nothing was downloaded\./);
+  assert.match(game, /if\(isNativeShell\(\)\)\{copyBetaReport\(\);return;\}/);
+  assert.match(game, /await navigator\.clipboard\.writeText\(body\)/);
+  const { audit } = require('../scripts/audit_android_ci.js');
+  const checks = Object.fromEntries(audit().checks.map(c => [c.id, c.status]));
+  assert.equal(checks['resource-references'], 'pass');
+  assert.equal(checks['splash-api31'], 'pass');
+  const main = fs.readFileSync(new URL('../android/app/src/main/java/com/blossom/elahwarrior/MainActivity.java', import.meta.url), 'utf8');
+  assert.match(main, /FLAG_KEEP_SCREEN_ON/);
+});

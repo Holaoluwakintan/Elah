@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- §87 AppTheme referenced these colours but no colors.xml shipped:
+         first Gradle resource link would fail. Dark brand palette. -->
+    <color name="colorPrimary">#120A04</color>
+    <color name="colorPrimaryDark">#0C0602</color>
+    <color name="colorAccent">#E8C47A</color>
+</resources>

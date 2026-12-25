@@ -24,7 +24,7 @@ speaker / pastor / hymn-Bible wording check. Watch diacritics (tone
 marks and underdots ẹ ọ ṣ change meaning), loanwords, and Bible/hymn
 phrasing delight wants echoed.
 
-## All 786 keys
+## All 789 keys
 
 | Key | English | Yorùbá (draft) | Delight decision |
 |---|---|---|---|
@@ -671,6 +671,8 @@ phrasing delight wants echoed.
 | `settings.restoreDone` | Save restored! Reloading… | A ti gba ìfipamọ́ padà! À ń tún gbé e wọlé… |  |
 | `settings.restoreFailed` | Restore failed — your current progress was kept unchanged. | Gbígbà padà kùnà — a pa ìtẹ̀síwájú rẹ lọ́wọ́lọ́wọ́ mọ́ láìyí padà. |  |
 | `settings.saveBackup` | Save Backup | Àfipamọ́ ìtẹ̀síwájú |  |
+| `settings.saveCopiedNative` | Save copied. Paste it somewhere safe; use Import and paste it back to restore. | A ti da ìfipamọ́ náà kọ. Lẹ̀ ẹ́ sí ibi ààbò; lo Kó Wọlé kí o sì lẹ̀ ẹ́ padà láti dá a padà. |  |
+| `settings.saveCopyNativeFailed` | Save could not be copied in the app. Try Export again, or export from the web version. | A kò lè da ìfipamọ́ náà kọ nínú app náà. Gbìyànjú Kó Jáde lẹ́ẹ̀kan sí i, tàbí kó o jáde láti ẹ̀yà web. |  |
 | `settings.saveExportFuture` | Future-version save exported for safekeeping. This version cannot restore it. | A ti kó ìfipamọ́ ìtẹ̀jáde ọjọ́ iwájú jáde fún ìtọ́jú. Ìtẹ̀jáde yìí kò lè dá a padà. |  |
 | `settings.saveExportRaw` | Unreadable save exported as raw quarantine text. This version cannot restore it. | A ti kó ìfipamọ́ tí a kò lè kà jáde gẹ́gẹ́ bí ọ̀rọ̀ ìyàsọ́tọ̀. Ìtẹ̀jáde yìí kò lè dá a padà. |  |
 | `settings.saveExportUnavailable` | Save export failed: the stored save could not be read. | Kíkó ìfipamọ́ jáde kùnà: a kò lè ka ìfipamọ́ tí a pa mọ́. |  |
@@ -772,6 +774,7 @@ phrasing delight wants echoed.
 | `toast.recordCardDownloaded` | Record card downloaded — share it on WhatsApp Status. | Káàdì ìkọsílẹ̀ ti gbà — pín in lórí WhatsApp Status. |  |
 | `toast.recordingClip` | 🎬 Recording 6 seconds of the Last Stand scene… | 🎬 Ń gba ìṣẹ́jú mẹ́fà ti ojú Last Stand sílẹ̀… |  |
 | `toast.samsonRage` | SAMSON RAGE — NEAR DEATH FURY! | ÌBÍNÚ SAMSON — ÌBÍNÚ NÍGBÀ TÍ IKÚ SÚNMỌ́! |  |
+| `toast.shareUnavailableNative` | Sharing is not available in this app build yet. Nothing was downloaded. | Pínpín kò tíì sí nínú app yìí. Kò sí ohun tí a gbà sílẹ̀. |  |
 | `toast.shieldBearersBlock` | Shield bearers block from the front. <b>Strike their side</b> while your servants hold their eyes. | Àwọn oní-asà ń dènà láti iwájú. <b>Lu ẹ̀gbẹ́ wọn</b> nígbà tí àwọn ìránṣẹ́ rẹ ń fa ojú wọn. |  |
 | `toast.shieldCaptainsBlock` | Shield captains block from the front. <b>Strike their side</b>, or loose the <b>SPIRIT</b> to shatter shields. | Àwọn olórí oní-asà ń dènà láti iwájú. <b>Lu ẹ̀gbẹ́ wọn</b>, tàbí tú <b>Ẹ̀MÍ</b> sílẹ̀ láti fọ́ àwọn asà. |  |
 | `toast.targetLocked` | TARGET LOCKED: {kind} | ÌFOJÚSÙN TI DÌMỌ́: {kind} |  |
@@ -819,7 +822,7 @@ phrasing delight wants echoed.
 
 - **Status: DRAFT — shipped as labelled draft, pending delight /
   native-speaker review. Not approved, not final.**
-- Coverage: all 786 dictionary keys listed above.
+- Coverage: all 789 dictionary keys listed above.
 - Next step: delight corrects/approves each row (or marks rows for a
   second native reviewer); approved wording lands in `js/core/i18n.js`
   in a separate reviewed change, then this sheet is regenerated.

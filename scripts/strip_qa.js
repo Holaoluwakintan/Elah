@@ -22,7 +22,6 @@ const FORBIDDEN = [
   /['"](?:bo|onli|real|de|qaSpe|qaRen|botMe)['"]\s*\+/,
   /(?:globalThis|self|window)\s*(?:\.__elah|\[\s*['"]__elah['"]\s*\])/,
   /\.search\s*(?:\.|\[|\?\.)/, // §70 u.search.includes('online=1') (uri.search(regex) stays allowed)
-  /\{\s*[^{}]*\b(?:search|searchParams|href)\b[^{}]*\}\s*=\s*(?:window\.|document\.)?location\b/, // §70 const {search}=location (§77 bounded: [^}] backtracked quadratically)
   /\b(?:params|Q)\s*\.\s*toString\s*\(\s*\)\s*\.\s*(?:includes|indexOf|match|search)\b/, // §71 alias query probe
   /['"`](?:bot|online|realism|dev|qaSpeed|qaRender|botMenu)=/, // §71 includes('online=1') any receiver
   /\\u00(?:62|6c|6f|72|64)/i, // §71 unicode-escaped gate letters in shipped JS
@@ -45,6 +44,23 @@ const FORBIDDEN = [
   /\[\s*['"`](?:baseURI|documentURI)['"`]\s*\]/,
 ];
 const QUERY_ALLOWLIST = new Set(['js/game.js', 'js/features.js']);
+// §87 destructured-location gate as a linear brace-segment scan: the
+// regex backtracked quadratically on '{search search search…' with no
+// closing brace (2.3s at 112KB), hanging builder/server verification.
+function hasDestructuredLocation(src) {
+  const text = String(src); let segStart = -1;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (c === '{') segStart = i + 1;
+    else if (c === '}' && segStart >= 0) {
+      const seg = text.slice(segStart, i); segStart = -1;
+      if (/\b(?:search|searchParams|href)\b/.test(seg) &&
+          /^\s*=\s*(?:window\.|document\.)?location\b/.test(text.slice(i + 1, i + 65))) return true;
+    }
+  }
+  return false;
+}
+
 
 // §84 quote-aware bounded tag scan (meta/base): the old [^>]* regexes
 // were quadratic on crafted repeated '<meta '/'<base ' input, hanging
@@ -236,6 +252,7 @@ function assertNoQa(label, src) {
   for (const re of FORBIDDEN) {
     if (re.test(src)) throw new Error(`strip_qa: forbidden QA pattern ${re} still present in ${label}`);
   }
+  if (hasDestructuredLocation(src)) throw new Error(`strip_qa: forbidden QA pattern destructured location still present in ${label}`);
   const rel = String(label).replace(/\\/g, '/');
   if (!QUERY_ALLOWLIST.has(rel) && /URLSearchParams|\bsearchParams\b/.test(src)) {
     throw new Error(`strip_qa: URLSearchParams query access outside gate files in ${label}`); /* §78 new URL(location.href).searchParams spelling too */
@@ -323,4 +340,4 @@ function assertFileParses(file, source) {
   require('child_process').execFileSync(process.execPath, ['--check', file], { stdio: 'pipe' });
 }
 
-module.exports = { stripGameJs, stripFeaturesJs, stripBundleFile, assertNoQa, assertFileParses, FORBIDDEN };
+module.exports = { stripGameJs, stripFeaturesJs, stripBundleFile, assertNoQa, assertFileParses, FORBIDDEN, hasDestructuredLocation };

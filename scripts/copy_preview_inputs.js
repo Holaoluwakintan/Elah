@@ -3,6 +3,7 @@
 // ship outside content to preview recipients or hang on a FIFO.
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 const bx = require('./bundle_exclusions.js');
 const { assertNoQa } = require('./strip_qa.js');
 const { verifySwCache } = require('./sw_cache.js');
@@ -24,7 +25,14 @@ try {
   const manifest = JSON.parse(bx.readRegularFileSync(path.join(root, 'dist-web', 'build-manifest.json'), 'dist-web/build-manifest.json', 1024 * 1024).toString('utf8'));
   bx.verifyBundleTree(path.join(root, 'dist-web'), manifest, { label: 'dist-web', assertNoQa, verifySwCache });
   for (const f of manifest.files) {
-    copyIn(path.join(root, 'dist-web', ...f.path.split('/')), path.join(destRoot, 'elah-web', ...f.path.split('/')), f.path, 64 * 1024 * 1024);
+    // §87 bind copied bytes to the verified manifest: a file swapped
+    // between verify and copy must not ship unverified in the preview.
+    const data = bx.readRegularFileSync(path.join(root, 'dist-web', ...f.path.split('/')), f.path, f.bytes);
+    if (data.length !== f.bytes || crypto.createHash('sha256').update(data).digest('hex') !== f.sha256)
+      throw new Error(`preview copy does not match verified manifest: ${f.path}`);
+    const dest = path.join(destRoot, 'elah-web', ...f.path.split('/'));
+    fs.mkdirSync(path.dirname(dest), { recursive: true });
+    bx.writeRegularFileSync(dest, data, f.path, { create: true });
   }
   copyIn(path.join(root, 'dist-web', 'build-manifest.json'), path.join(destRoot, 'elah-web', 'build-manifest.json'), 'build-manifest.json', 1024 * 1024);
   const docs = [

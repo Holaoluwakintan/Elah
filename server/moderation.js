@@ -452,14 +452,52 @@ function _activeSanctionState(actions, at) {
 }
 
 // §85 trim must preserve sanction state now and after every future
-// expiry, not only at the trim instant.
+// expiry, not only at the trim instant. §87 channels are independent:
+// sweep each channel's times descending, adding sanctions as they become
+// effective, instead of rebuilding full state per expiry (quadratic:
+// ~1s at capacity, tens of seconds on a restored store).
+function _channelStates(actions, timesDesc) {
+  const timed = [];
+  let maxIdx = -1, maxActive = false;
+  actions.forEach((a, i) => {
+    const active = a.action === 'mute' || a.action === 'block';
+    if (active && a.expiresAt) timed.push({ i, expiresAt: a.expiresAt });
+    else if (i > maxIdx) { maxIdx = i; maxActive = active; }
+  });
+  timed.sort((x, y) => y.expiresAt - x.expiresAt);
+  const out = new Map(); let ptr = 0;
+  for (const t of timesDesc) {
+    while (ptr < timed.length && timed[ptr].expiresAt > t) {
+      if (timed[ptr].i > maxIdx) { maxIdx = timed[ptr].i; maxActive = true; }
+      ptr++;
+    }
+    out.set(t, maxIdx >= 0 ? maxActive : false);
+  }
+  return out;
+}
 function _trimPreservesState(before, after, now) {
-  const times = new Set([now]);
-  for (const a of before) if (a.expiresAt && a.expiresAt > now) times.add(a.expiresAt);
-  for (const t of times) {
-    const want = _activeSanctionState(before, t), got = _activeSanctionState(after, t);
-    for (const [k, v] of want) if ((got.get(k) || false) !== v) return false;
-    for (const [k, v] of got) if ((want.get(k) || false) !== v) return false;
+  const channels = new Map();
+  const collect = (actions, slot) => {
+    for (const a of actions) {
+      const kind = a.action === 'unmute' || a.action === 'mute' ? 'mute'
+        : a.action === 'unblock' || a.action === 'block' ? 'block' : null;
+      if (!kind) continue;
+      for (const key of [a.targetNameKey && kind + '|n:' + a.targetNameKey,
+                         a.targetSessionHash && kind + '|h:' + a.targetSessionHash]) {
+        if (!key) continue;
+        if (!channels.has(key)) channels.set(key, { before: [], after: [], times: new Set([now]) });
+        const ch = channels.get(key);
+        ch[slot].push(a);
+        if (a.expiresAt && a.expiresAt > now) ch.times.add(a.expiresAt);
+      }
+    }
+  };
+  collect(before, 'before'); collect(after, 'after');
+  for (const ch of channels.values()) {
+    const timesDesc = [...ch.times].sort((x, y) => y - x);
+    const want = _channelStates(ch.before, timesDesc);
+    const got = _channelStates(ch.after, timesDesc);
+    for (const t of timesDesc) if (want.get(t) !== got.get(t)) return false;
   }
   return true;
 }

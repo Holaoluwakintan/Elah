@@ -3,7 +3,7 @@
   "generatedBy": "scripts/audit_android_ci.js",
   "dispatchAttempted": false,
   "summary": {
-    "pass": 15,
+    "pass": 17,
     "warning": 4,
     "blocker": 1
   },
@@ -97,6 +97,16 @@
       "id": "instrumented-test-package",
       "status": "pass",
       "detail": "Instrumented test package and assertion match the Android applicationId."
+    },
+    {
+      "id": "resource-references",
+      "status": "pass",
+      "detail": "Every @color/@drawable/@mipmap/@string/@style/@layout reference in res/ and the manifest resolves to a defined resource."
+    },
+    {
+      "id": "splash-api31",
+      "status": "pass",
+      "detail": "Android 12+ splash background, animated icon and post-splash theme are pinned to the dark ELAH theme."
     },
     {
       "id": "dispatch-permission",

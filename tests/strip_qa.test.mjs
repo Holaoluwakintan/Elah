@@ -246,3 +246,12 @@ test('§86 gate spellings and nested script scan', () => {
     () => stripQa.assertNoQa('page.html', '<script><script>const s = String(location);</script>'),
     /forbidden/, 'probe inside the outermost script body is still refused');
 });
+
+test('§87 destructured-location scan is linear and still refuses', () => {
+  const t0 = Date.now();
+  stripQa.assertNoQa('js/extra.js', '{' + 'search '.repeat(16000));
+  assert.ok(Date.now() - t0 < 2000, 'crafted brace input must not hang the builder');
+  assert.throws(() => stripQa.assertNoQa('js/extra.js', 'const {search} = location;'), /forbidden/);
+  assert.throws(() => stripQa.assertNoQa('js/extra.js', 'const {href: h, x} = document.location;'), /forbidden/);
+  stripQa.assertNoQa('js/extra.js', 'const {search} = params; const o = {href: 1};');
+});

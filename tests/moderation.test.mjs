@@ -1109,3 +1109,18 @@ test('§86 trim cancelled-pair phase is indexed at capacity', () => {
   assert.ok(kept.includes('unique'));
   assert.ok(!kept.includes('pair-mute') && !kept.includes('pair-unmute'), 'cancelled pair leaves before unique sanction');
 });
+
+test('§87 trim-preservation check is not quadratic at capacity', () => {
+  const now = Date.now();
+  const acts = [];
+  for (let i = 0; i < 1000; i++) {
+    acts.push({ id: 'm' + i, action: 'mute', targetName: 'u' + i, targetNameKey: 'u' + i, targetSessionHash: '', minutes: 60 + i, at: now - 1000, expiresAt: now + (60 + i) * 60000 });
+    acts.push({ id: 'u' + i, action: 'unmute', targetName: 'u' + i, targetNameKey: 'u' + i, targetSessionHash: '', minutes: 0, at: now - 500, expiresAt: null });
+  }
+  const store = new ModerationStore(fs.mkdtempSync(path.join(os.tmpdir(), 'elah-mod87-')));
+  store.data.actions = acts;
+  const t0 = Date.now();
+  store._applyAction({ action: 'mute', targetName: 'newcomer', minutes: 60, at: now });
+  assert.ok(Date.now() - t0 < 2000, 'at-capacity sanction must not stall the event loop');
+  assert.ok(store.data.actions.some(a => a.targetNameKey === 'newcomer'));
+});

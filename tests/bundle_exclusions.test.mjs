@@ -143,3 +143,20 @@ test('§70 builder refuses backslash/control/reserved paths and deep trees clean
   fs.writeFileSync(path.join(dir2, 'js', 'CON.js'), 'x');
   assert.throws(() => planBundleSource({ root: dir2, rootFiles: ['index.html'], dirs: ['js'], isExcluded: () => false }), /unsafe bundle source path/);
 });
+
+test('§87 excluded-tree counting shares one enumeration budget', t => {
+  const os = require('node:os'), path = require('node:path');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'elah-excl87-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(dir, 'index.html'), 'x');
+  fs.mkdirSync(path.join(dir, 'js'));
+  for (let d = 0; d < 30; d++) {
+    const sub = path.join(dir, 'js', 'moderation-dev.js' + d);
+    fs.mkdirSync(sub);
+    for (let i = 0; i < 100; i++) fs.writeFileSync(path.join(sub, 'f' + i + '.js'), 'x');
+  }
+  const plan = planBundleSource({ root: dir, rootFiles: ['index.html'], dirs: ['js'],
+    isExcluded: rel => rel.startsWith('js/moderation-dev') });
+  assert.deepEqual(plan.files, ['index.html']);
+  assert.ok(plan.excludedFiles <= 20000, 'excluded count bounded by shared budget, got ' + plan.excludedFiles);
+});

@@ -343,7 +343,7 @@ addEventListener('storage',e=>{try{
 }catch(_){}});
 
 // ── Save export/import utilities ──────────────────────────────
-function exportSave() {
+async function exportSave() {
   try {
     // §65 classify before downloading: a future/unreadable blob must not
     // wear a normal restorable-save filename or success toast, and an
@@ -375,6 +375,7 @@ function exportSave() {
       filename = `elah-save-${localDate}-L${(typeof NUM==='function'&&NUM(exportData.level||1))||exportData.level||1}-${done}of36.txt`;
       message = '✅ '+tx('settings.saveExported','Save exported! Keep elah-warrior-save.txt safe.').replace('elah-warrior-save.txt',filename);
     }
+    if(isNativeShell()){try{await navigator.clipboard.writeText(body);toastText(tx('settings.saveCopiedNative','Save copied. Paste it somewhere safe; use Import and paste it back to restore.'),6000);}catch(e){toastText(tx('settings.saveCopyNativeFailed','Save could not be copied in the app. Try Export again, or export from the web version.'),6000);}return;}
     const blob = new Blob([body], { type: 'text/plain' });
     const url  = URL.createObjectURL(blob);
     const a    = Object.assign(document.createElement('a'), { href: url, download: filename });
@@ -3951,7 +3952,7 @@ function staffHit() {
     const isCrit = strong || critMult > 1.0;
     const ephod = st._ephod && (e.isBoss || e.growthBoss || e.kind === 'captain' || e.kind === 'shield' || e.lionman) ? 1.3 : 1; // §72 champions count, as the relic promises
     const dmg = st.staff * (strong ? 1.5 : 1) * (0.9 + Math.random() * 0.2) * critMult * ephod;
-    hurtEnemy(e, dmg, new THREE.Vector3(dx, 0, dz).normalize(), 'staff', strong);
+    hurtEnemy(e, dmg, new THREE.Vector3(dx, 0, dz).normalize(), 'staff', isCrit); // §87 counter-crit keeps crit poise/feedback/flinch, not only doubled damage
   }
   if (hits) { hitstop(strong ? 0.09 : 0.055); shake(strong ? 0.25 : 0.14); if (G.phase === 'play') gainSpirit(6 * hits); } // §74 dummy hits train combo/poise, not Spirit farming
 }
@@ -5061,7 +5062,8 @@ function card({ who, text = '', verse = '', ref = '', tips = '', btn = 'CONTINUE
     const render=()=>{$('card-ref').textContent = ref ? tx('story.verseRef',ref,{ref}) : ''; $('card-btn').textContent = btn==='CONTINUE' ? tx('menu.continue','CONTINUE') : btn==='BACK' ? tx('level.back','BACK') : btn; const b2=$('card-btn2'); if(b2&&btn2)b2.textContent = btn2==='SKIP' ? tx('menu.skip','SKIP') : btn2;}; _cardRender=render; render(); show('card'); const b2 = $('card-btn2'); b2.style.display = btn2 ? '' : 'none'; if(!btn2)b2.textContent='';
     const story = !/^(COMING SOON|LEVEL |ÌPELE )/.test(who); if (story) narrPlay(who, text, verse);
     const done = (v = true) => { if ((G.flowId || 0) !== flow) return; _cardRender=null; show('card', false); $('card-btn').onclick = null; b2.onclick = null; try { if (story) narrStop(); } finally { res(v); } };
-    $('card-btn').onclick = () => { audioInit(); done(true); }; b2.onclick = () => done(false);
+    const openedAt=performance.now(); const tapThrough=e=>!!(e&&e.detail>0&&performance.now()-openedAt<300); /* §87 story cards share panel tap-through guard */
+    $('card-btn').onclick = e => { if(tapThrough(e))return; audioInit(); done(true); }; b2.onclick = e => { if(!tapThrough(e))done(false); };
     if (BOT) after(900, done);
   });
 }
@@ -7798,7 +7800,8 @@ function recordEndlessBest(extracted){
 }
 function playerDisplayName(fallback='A Mighty Man'){try{return String((SAVE.growth&&SAVE.growth.playerName)||localStorage.getItem('elah_mp_name')||localStorage.getItem('elah-player-name')||fallback).trim().slice(0,24)||fallback;}catch(e){return fallback;}}
 function currentChallenge(){return encodeChallenge({mode:G.endlessMode,variant:G.endlessVariant,seed:G.endlessSeed,score:endlessScore(!!G.extracted),wave:G.hordeWave,kills:G.kills,seconds:endlessSeconds(),name:playerDisplayName()})}
-function challengeLink(){const u=new URL(location.href);u.search='';u.searchParams.set('challenge',currentChallenge());return u.toString()}
+function isNativeShell(){try{return !!(window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform());}catch(e){return false;}} /* §87 native WebView: blob downloads/localhost links are false successes */
+function challengeLink(){const code=currentChallenge(); if(isNativeShell()||/^(localhost|127\.0\.0\.1|\[::1\])$/i.test(location.hostname))return 'Challenge code: '+code+' (paste it in ELAH Live-Ops)'; const u=new URL(location.href);u.search='';u.searchParams.set('challenge',code);return u.toString()}
 function exitEndless(){
   // Leaving endless (campaign start, Adullam, title) must not leak
   // run-scoped power into the next mode: blessings/mods, parry count,
@@ -7843,6 +7846,7 @@ async function shareFileOrDownload(file,shareData,blob,downloadedToast,revokeMs)
     try{await navigator.share(shareData);return 'shared';}
     catch(e){if(e&&e.name==='AbortError')return 'aborted';}
   }
+  if(isNativeShell()){toastText(tx('toast.shareUnavailableNative','Sharing is not available in this app build yet. Nothing was downloaded.'),4500);return 'unavailable';}
   downloadBlob(blob,file.name,revokeMs);toastText(downloadedToast,3500);return 'downloaded';
 }
 let _recordCardSharing=false,_challengeCopying=false;
@@ -8024,6 +8028,7 @@ async function copyBetaReport(){
 }
 function downloadBetaReport(){
   if(!guardBetaDraftCurrent())return;
+  if(isNativeShell()){copyBetaReport();return;} /* §87 blob download silently does nothing in native WebView; copy is real and only marks exported on success */
   try {
     downloadBlob(new Blob([betaDiagnostics()], { type: 'text/plain' }), 'elah-beta-report.txt');
     markBetaExported(); // §73 only after the download dispatch succeeds

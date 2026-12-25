@@ -138,22 +138,21 @@ function readDirBounded(dir, cap, label) {
 function planBundleSource({ root, rootFiles, dirs, isExcluded }) {
   const files = [];
   const fileSizes = new Map();
-  let excludedFiles = 0, excludedBytes = 0;
+  let excludedFiles = 0, excludedBytes = 0, excludedSeen = 0; // §87 one shared enumeration budget: per-tree reset let excluded forests bypass the cap
   const countExcluded = (p) => {
     // §70 iterative + bounded: deep/unreadable excluded trees cannot
     // stack-overflow or crash the builder; counting is best-effort.
     const stack = [{ p, depth: 0 }];
-    let seen = 0;
     while (stack.length) {
       const { p: cur, depth } = stack.pop();
-      if (++seen > 20000 || depth > 64) continue;
+      if (++excludedSeen > 20000 || depth > 64) continue;
       let st; try { st = fs.lstatSync(cur); } catch { continue; }
       if (st.isDirectory()) {
         let handle; try { handle = fs.opendirSync(cur); } catch { continue; }
         try {
           let e;
           while ((e = handle.readSync()) !== null) {
-            if (seen + stack.length > 20000) break; // §79 cap during enumeration
+            if (excludedSeen + stack.length > 20000) break; // §79 cap during enumeration
             stack.push({ p: path.join(cur, e.name), depth: depth + 1 });
           }
         } catch { /* best-effort counting */ } finally { try { handle.closeSync(); } catch {} }

@@ -833,7 +833,7 @@ body.post:not(.vision):not(.dark) #vignette{background:none}
 #touch.touch-one.touch-left #b-sling{left:calc(max(14px,env(safe-area-inset-left)) + 74px);right:auto}
 #touch.touch-one.touch-left #b-dodge{left:calc(max(14px,env(safe-area-inset-left)) + 132px);right:auto}
 #touch.touch-one.touch-left #b-parry{left:calc(max(14px,env(safe-area-inset-left)) + 138px);right:auto}
-#touch.touch-one.touch-left #b-lock{left:calc(max(14px,env(safe-area-inset-left)) + 167px);right:auto}
+#touch.touch-one.touch-left #b-lock{left:calc(max(14px,env(safe-area-inset-left)) + 190px);right:auto} /* §87 mirror right-hand offset: 167px overlapped parry */
 #touch.touch-one.touch-left #b-push{left:calc(max(14px,env(safe-area-inset-left)) + 116px);right:auto}
 }
 
@@ -1230,7 +1230,7 @@ body.subs-large #prompt{font-size:calc(clamp(16px,3.2vw,26px)*var(--text-scale)*
 #touch.touch-one.touch-one-large.touch-left #b-dodge{left:calc(max(14px,env(safe-area-inset-left)) + 184px);right:auto}
 #touch.touch-one.touch-one-large.touch-left #b-parry{left:calc(max(14px,env(safe-area-inset-left)) + 204px);right:auto}
 #touch.touch-one.touch-one-large.touch-left #b-lock{left:calc(max(14px,env(safe-area-inset-left)) + 257px);right:auto}
-#touch.touch-one.touch-one-large.touch-left #b-push{left:calc(max(14px,env(safe-area-inset-left)) + 190px);right:auto}
+#touch.touch-one.touch-one-large.touch-left #b-push{left:calc(max(14px,env(safe-area-inset-left)) + 167px);right:auto} /* §87 mirror right-hand push offset */
 @media (max-height:430px){
 #touch.touch-one.touch-one-large #b-attack{width:84px;height:84px;bottom:132px}
 #touch.touch-one.touch-one-large #b-sling{width:64px;height:64px;right:calc(max(14px,env(safe-area-inset-right)) + 88px);bottom:142px}

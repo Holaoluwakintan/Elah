@@ -2648,3 +2648,40 @@ code, not a public-online launch.
   signed, submitted, spent on, contacted about or enabled publicly.
   Evidence bot/headless/synthetic only; not premium, 10/10 or
   launch-ready.
+
+## §87 audit (2026-12-25)
+- Gameplay/client: perfect-parry counter-crit passes crit to
+  hurtEnemy (poise/feedback/flinch, not only doubled damage);
+  story cards share the 300ms tap-through guard; left one-hand
+  short-height lock (190px) and one-hand-large push (167px)
+  mirror the right hand, ending parry overlap. Native shell
+  honesty: save export copies text, beta download copies the
+  report (exported marking only on success), record card/clip
+  share reports unavailable instead of a false download, and
+  challenge sharing emits a pasteable code, never localhost.
+- Builders/server/moderation: destructured-location gate is a
+  linear brace-segment scan in builder and server (regex was
+  quadratic, 2.3s at 112KB crafted input); excluded-tree
+  counting shares one 20,000 enumeration budget; preview copy
+  verifies bytes against the manifest hash; server parity for
+  inline URLSearchParams, mandatory totalBytes, backslash and
+  reserved path segments. Moderation trim-preservation sweeps
+  per identity channel (was ~1s at capacity, tens of seconds
+  on restored stores).
+- Android: colors.xml restored (AppTheme colours were undefined;
+  first Gradle resource link would fail), Android 12+ splash
+  background/icon/post-splash theme pinned dark, keep-screen-on
+  in MainActivity, audit resolves @resource references and
+  computes version/signing warnings (17 pass, 4 warnings,
+  1 dispatch blocker). Native share/filesystem plugin route
+  remains a device-verified follow-up; no false success meanwhile.
+- Deferred (named): per-chapter leaderboard UI, remaining English
+  toasts/damage text/settings summaries in Yorùbá mode as a
+  native-reviewed draft batch, subpath/hosting model, static
+  compression precompute/first-hit cost, builder/server bundle
+  parity remainder, Adullam Defence arena override, Goliath
+  periodic throws and growth-chapter Spirit redesign. Still
+  delight/human gates unchanged. Online hidden/disabled; nothing
+  merged, deployed, signed, submitted, spent on, contacted about
+  or enabled publicly. Evidence bot/headless/synthetic only; not
+  premium, 10/10 or launch-ready.

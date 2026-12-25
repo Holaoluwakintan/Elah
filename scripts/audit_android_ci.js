@@ -85,12 +85,14 @@ function audit() {
   add('sdk-levels', /minSdkVersion = 24/.test(variables) && /compileSdkVersion = 36/.test(variables) && /targetSdkVersion = 36/.test(variables),
     'minSdk 24, compile/target SDK 36.');
   add('version-sync', gradle.includes(`versionName "${pkg.version}"`), `Android versionName matches package.json ${pkg.version}.`);
-  add('version-code', false && /versionCode 1\b/.test(gradle),
-    'versionCode is still 1; bump before every Play upload. This is expected before first submission, not a CI blocker.', 'warning');
+  { const vc = Number((gradle.match(/versionCode\s+(\d+)/) || [])[1] || 0);
+    add('version-code', vc > 1,
+      vc > 1 ? `versionCode is ${vc}; bump before every Play upload.` : 'versionCode is still 1; bump before every Play upload. This is expected before first submission, not a CI blocker.', 'warning'); } /* §87 computed, not hardcoded */
   add('package-id', false && cap.appId === 'com.blossom.elahwarrior' && /applicationId "com\.blossom\.elahwarrior"/.test(gradle),
     'Package id is consistent, but delight must confirm it before first Play publication because it becomes permanent.', 'warning');
-  add('signing-absent', false && !/signingConfig|storeFile|keyAlias/.test(gradle),
-    'No signing config/keystore in repo. CI can only produce debug APK + unsigned AAB until delight provides signing through a secure route.', 'warning');
+  { const hasSigning = /signingConfig|storeFile|keyAlias/.test(gradle);
+    add('signing-absent', hasSigning,
+      hasSigning ? 'Signing config present in gradle (keystore itself must stay out of repo).' : 'No signing config/keystore in repo. CI can only produce debug APK + unsigned AAB until delight provides signing through a secure route.', 'warning'); } /* §87 computed */
   add('android-hardening', /allowBackup="false"/.test(manifest) && /usesCleartextTraffic="false"/.test(manifest) &&
     cap.server.cleartext === false && cap.android.allowMixedContent === false && cap.android.webContentsDebuggingEnabled === false,
     'Backup/cleartext/mixed-content/WebView debugging are off.');
@@ -120,6 +122,27 @@ function audit() {
     /package com\.blossom\.elahwarrior;/.test(read(instrumented)) &&
     /assertEquals\("com\.blossom\.elahwarrior", appContext\.getPackageName\(\)\)/.test(read(instrumented)),
     'Instrumented test package and assertion match the Android applicationId.');
+  { /* §87 resolve @type/name references: regex-only audit missed missing colors.xml (first-build AAPT failure) and unconfigured API31+ splash */
+    const resRoot = path.join(ROOT, 'android/app/src/main/res');
+    const defined = new Set(); const refs = [];
+    const walkRes = (dir) => { for (const e of fs.readdirSync(dir, { withFileTypes: true })) { const full = path.join(dir, e.name);
+      if (e.isDirectory()) { walkRes(full); continue; }
+      const rel = path.relative(resRoot, full); const type = rel.split(path.sep)[0].replace(/-.*$/, '');
+      if (type !== 'values') defined.add(type + '/' + e.name.replace(/\.[^.]+$/, ''));
+      if (/\.xml$/.test(e.name)) { const text = fs.readFileSync(full, 'utf8');
+        if (type === 'values') for (const m of text.matchAll(/<(?:color|string|dimen|style|bool|integer|array)\s+name="([^"]+)"/g)) defined.add((text.slice(Math.max(0,m.index-0),m.index+20).match(/<(color|string|dimen|style|bool|integer|array)/)||[])[1] + '/' + m[1]);
+        for (const m of text.matchAll(/@(color|drawable|mipmap|string|style|layout)\/([A-Za-z0-9_.]+)/g)) refs.push(m[1] + '/' + m[2]); } } };
+    let resOk = false, splashOk = false;
+    try { walkRes(resRoot);
+      const manifestRefs = [...manifest.matchAll(/@(color|drawable|mipmap|string|style|layout)\/([A-Za-z0-9_.]+)/g)].map(m => m[1] + '/' + m[2]);
+      const missing = [...new Set([...refs, ...manifestRefs])].filter(r => !defined.has(r));
+      resOk = missing.length === 0;
+      const styles = read('android/app/src/main/res/values/styles.xml');
+      splashOk = /windowSplashScreenBackground/.test(styles) && /windowSplashScreenAnimatedIcon/.test(styles) && /postSplashScreenTheme/.test(styles);
+    } catch { resOk = false; }
+    add('resource-references', resOk, 'Every @color/@drawable/@mipmap/@string/@style/@layout reference in res/ and the manifest resolves to a defined resource.');
+    add('splash-api31', splashOk, 'Android 12+ splash background, animated icon and post-splash theme are pinned to the dark ELAH theme.');
+  }
   add('dispatch-permission', false,
     'Stored GitHub token lacks Actions: Read and write, so Kit must not dispatch this workflow. Delight can add that permission or dispatch manually.', 'blocker');
   add('device-evidence', false,

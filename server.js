@@ -199,6 +199,23 @@ function stripCssCommentsBounded(src) {
   return out;
 }
 
+
+// §87 linear destructured-location scan (regex was quadratic on
+// crafted '{search search…' bundle JS at startup verification).
+function hasDestructuredLocation(src) {
+  const text = String(src); let segStart = -1;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (c === '{') segStart = i + 1;
+    else if (c === '}' && segStart >= 0) {
+      const seg = text.slice(segStart, i); segStart = -1;
+      if (/\b(?:search|searchParams|href)\b/.test(seg) &&
+          /^\s*=\s*(?:window\.|document\.)?location\b/.test(text.slice(i + 1, i + 65))) return true;
+    }
+  }
+  return false;
+}
+
 function envConfig(env = process.env) {
   const secret = env.ELAH_HMAC_SECRET || '';
   return {
@@ -303,7 +320,7 @@ function createElahServer(options = {}) {
         if (!entry || typeof entry.path !== 'string' || entry.path.length > 200 || expected.has(entry.path)) return null;
         if (/^(realism|dev-arena|character-compare|moderation-dev)|^js\/(realism|dev-arena|character-compare|moderation-dev|procedural-preview)|^js\/core\/procedural-actor|^assets\/(real|tex|mh|models|procedural|cc0-prototypes|realism-low|realism-med)\//i.test(entry.path)) return null; // dev/realism never in a public bundle, any flags
         const parts = entry.path.split('/');
-        if (!parts.length || parts.some(part => !part || part === '.' || part === '..' || part.startsWith('.') || /[. ]$/.test(part))) return null;
+        if (entry.path.includes('\\') || !parts.length || parts.some(part => !part || part === '.' || part === '..' || part.startsWith('.') || /[. ]$/.test(part) || /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(part))) return null; // §87 backslash/reserved parity
         if (!(parts.length === 1 ? STATIC_ROOT_FILES.has(parts[0]) : STATIC_DIRS.has(parts[0]))) return null;
         // Directory+extension allowlist parity with the builder (§49/§56):
         // a stray same-origin HTML/JS/JSON in the wrong tree must fail
@@ -324,7 +341,7 @@ function createElahServer(options = {}) {
         const normKey = entry.path.normalize('NFC').toLowerCase(); if (seenNorm.has(normKey)) return null; seenNorm.add(normKey);
         expected.set(entry.path, entry); total += entry.bytes;
       }
-      if (manifest.totalBytes !== undefined && manifest.totalBytes !== total) return null;
+      if (manifest.totalBytes !== total) return null; // §87 totalBytes mandatory, builder parity
       if (total > MAX_SNAPSHOT_BYTES) return null;
       for (const rel of REQUIRED_SHELL_FILES) if (!expected.has(rel) || !(expected.get(rel).bytes > 0)) return null; // shell parity + non-empty (§62)
       const actual = []; let walkedEntries = 0;
@@ -364,7 +381,7 @@ function createElahServer(options = {}) {
         if (/\.(?:js|html?|svg|css|webmanifest)$/i.test(rel)) { /* §81 CSS/manifest parity */
           const js = data.toString('utf8');
           const isJs = /\.js$/i.test(rel), isHtml = /\.html?$/i.test(rel);
-          const forbiddenJs = (src) => /\\u00(?:62|6c|6f|72|64)/i.test(src) || /window(?:\.__elah|\[['"]__elah['"]\])|\.(?:get|has)\s*(?:\?\.)?\s*\(\s*['"`](?:bot|online|realism|dev|l|hd|shotx|qaSpeed|qaRender|botMenu)['"`]\s*\)|['"](?:qaSpeed|qaRender|botMenu)['"]|(?:location|document\.location|window\.location)\.search\s*(?:\.|\[)|\blocation\s*(?:\.href\s*\.\s*(?:includes|indexOf|match|search)|\[\s*['"](?:search|href)['"]\s*\])|\bdocument\.URL\b|\.(?:get|has)\s*\[|\[\s*['"](?:get|has)['"]\s*\]\s*\(|['"](?:bo|onli|real|de|qaSpe|qaRen|botMe)['"]\s*\+|(?:globalThis|self|window)\s*(?:\.__elah|\[\s*['"]__elah['"]\s*\])|\.search\s*(?:\.|\[|\?\.)|\{\s*[^{}]*\b(?:search|searchParams|href)\b[^{}]*\}\s*=\s*(?:window\.|document\.)?location\b|\b(?:params|Q)\s*\.\s*toString\s*\(\s*\)\s*\.\s*(?:includes|indexOf|match|search)\b|['"`](?:bot|online|realism|dev|qaSpeed|qaRender|botMenu)=|\[\s*['"`](?:__el|__ela)['"`]\s*\+|=\s*(?:window\.|document\.)?location\.search\b|\.(?:get|has)\s*\.\s*bind\s*\(|\b(?:window|document|globalThis|self)\s*\[\s*['"\x60][^'"\x60]*['"\x60]\s*\+|\[\s*['"\x60](?:loc|loca|locat|sea|sear|searc|href)['"\x60]\s*\+|['"\x60](?:onl|rea|qaS|qaR|botM)['"\x60]\s*\+|\[\s*`(?:get|has|__elah)`\s*\]|\.(?:get|has)\s*(?:\?\.)?\s*\(\s*`[^`]*\$\{|['"`](?:b|o|on|onlin|r|re|reali|realis|d|q|qa|qaSp|qaSpe|qaSpee|qaRe|qaRen|qaRend|qaRende|botMe|botMen)['"`]\s*\+|\blocation\.search\s*=(?!=)|\b(?:baseURI|documentURI)\b|getEntriesByType\s*\(\s*['\x60]navigation['\x60]\s*\)[^\n;]{0,256}\.\s*name\b|getEntriesByType\s*\(\s*['\x60]navigation['\x60]\s*\)\s*\[\s*\d+\s*\]\s*\.\s*name\b|\bString\s*\(\s*(?:window\.|document\.)?location\s*\)|\blocation\s*\.\s*toString\s*\(|\$\{\s*(?:window\.|document\.)?location\s*\}|['"\x60]\s*\+\s*(?:window\.|document\.)?location(?![\w$.])|\b(?:window\.|document\.)?location\s*\+\s*['"\x60]|Reflect\s*\.\s*get\s*\([^)]{0,256}\blocation\b|getOwnPropertyDescriptor\s*\([^)]{0,256}\blocation\b/.test(src); /* §73/§78/§84 parity with strip_qa FORBIDDEN, type-scoped like the builder: CSS .search selectors / comment URLs and bare params.toString() are not JS gate probes */
+          const forbiddenJs = (src) => hasDestructuredLocation(src) || /\\u00(?:62|6c|6f|72|64)/i.test(src) || /window(?:\.__elah|\[['"]__elah['"]\])|\.(?:get|has)\s*(?:\?\.)?\s*\(\s*['"`](?:bot|online|realism|dev|l|hd|shotx|qaSpeed|qaRender|botMenu)['"`]\s*\)|['"](?:qaSpeed|qaRender|botMenu)['"]|(?:location|document\.location|window\.location)\.search\s*(?:\.|\[)|\blocation\s*(?:\.href\s*\.\s*(?:includes|indexOf|match|search)|\[\s*['"](?:search|href)['"]\s*\])|\bdocument\.URL\b|\.(?:get|has)\s*\[|\[\s*['"](?:get|has)['"]\s*\]\s*\(|['"](?:bo|onli|real|de|qaSpe|qaRen|botMe)['"]\s*\+|(?:globalThis|self|window)\s*(?:\.__elah|\[\s*['"]__elah['"]\s*\])|\.search\s*(?:\.|\[|\?\.)|\b(?:params|Q)\s*\.\s*toString\s*\(\s*\)\s*\.\s*(?:includes|indexOf|match|search)\b|['"`](?:bot|online|realism|dev|qaSpeed|qaRender|botMenu)=|\[\s*['"`](?:__el|__ela)['"`]\s*\+|=\s*(?:window\.|document\.)?location\.search\b|\.(?:get|has)\s*\.\s*bind\s*\(|\b(?:window|document|globalThis|self)\s*\[\s*['"\x60][^'"\x60]*['"\x60]\s*\+|\[\s*['"\x60](?:loc|loca|locat|sea|sear|searc|href)['"\x60]\s*\+|['"\x60](?:onl|rea|qaS|qaR|botM)['"\x60]\s*\+|\[\s*`(?:get|has|__elah)`\s*\]|\.(?:get|has)\s*(?:\?\.)?\s*\(\s*`[^`]*\$\{|['"`](?:b|o|on|onlin|r|re|reali|realis|d|q|qa|qaSp|qaSpe|qaSpee|qaRe|qaRen|qaRend|qaRende|botMe|botMen)['"`]\s*\+|\blocation\.search\s*=(?!=)|\b(?:baseURI|documentURI)\b|getEntriesByType\s*\(\s*['\x60]navigation['\x60]\s*\)[^\n;]{0,256}\.\s*name\b|getEntriesByType\s*\(\s*['\x60]navigation['\x60]\s*\)\s*\[\s*\d+\s*\]\s*\.\s*name\b|\bString\s*\(\s*(?:window\.|document\.)?location\s*\)|\blocation\s*\.\s*toString\s*\(|\$\{\s*(?:window\.|document\.)?location\s*\}|['"\x60]\s*\+\s*(?:window\.|document\.)?location(?![\w$.])|\b(?:window\.|document\.)?location\s*\+\s*['"\x60]|Reflect\s*\.\s*get\s*\([^)]{0,256}\blocation\b|getOwnPropertyDescriptor\s*\([^)]{0,256}\blocation\b/.test(src); /* §73/§78/§84 parity with strip_qa FORBIDDEN, type-scoped like the builder: CSS .search selectors / comment URLs and bare params.toString() are not JS gate probes */
           if (isJs && forbiddenJs(js)) return null;
           if ((isHtml || /\.svg$/i.test(rel) || /\.webmanifest$/i.test(rel)) && /online=1|__elah|qaSpeed|botMenu/.test(js)) return null;
           const htmlDecoded = js.replace(/&#x([0-9a-f]+);?/gi, (_, h) => String.fromCodePoint(Math.min(0x10FFFF, parseInt(h, 16)))).replace(/&#(\d+);?/g, (_, d) => String.fromCodePoint(Math.min(0x10FFFF, Number(d)))).replace(/&(colon|sol|Tab|NewLine);/gi, (_, n) => ({ colon: ':', sol: '/', tab: '\t', newline: '\n' })[n.toLowerCase()]).replace(/[\t\r\n]/g, ' '); const htmlNorm = htmlDecoded.replace(/ /g,'') + '\n' + htmlDecoded; /* §81 dual norm: deleted-ws joins <svg onload>, spaced keeps handler boundary */
@@ -384,7 +401,7 @@ function createElahServer(options = {}) {
               coveredUntil = nextClose < 0 ? htmlDecoded.length : nextClose + 9;
             }
             if (outerScripts.some(t => external(attrUrl(t.attrs, 'src')))) return null; // §73 external script
-            for (const t of outerScripts) if (t.body.trim() && forbiddenJs(t.body)) return null;
+            for (const t of outerScripts) if (t.body.trim() && (forbiddenJs(t.body) || /URLSearchParams|\bsearchParams\b/.test(t.body))) return null; // §87 inline-body parity with builder
           }
           if (/\.(?:html?|svg)$/i.test(rel) && ((/\.svg$/i.test(rel) && /<script\b/i.test(htmlNorm)) || /[\s/]on[a-z]+\s*=/i.test(htmlNorm) || /(?:href|src|action)\s*=\s*['"]?\s*javascript:/i.test(htmlNorm) || (() => { const metas = scanTagAttrsBounded(htmlDecoded, 'meta'); return !metas || metas.some(t => /http-equiv\s*=\s*['\"]?refresh/i.test(t.attrs.replace(/ /g, ''))); })() || /<(?:iframe|form|object|embed)\b/i.test(htmlNorm) || (/\.svg$/i.test(rel) && /(?:href|xlink:href)\s*=\s*['"]?\s*(?:[a-z][a-z0-9+.-]*:)?\/\//i.test(htmlNorm)))) return null; // §80 inline handlers/javascript:/refresh/frame/form + scripted SVG refused (CSP meta is not the only gate)
           if ((rel === 'index.html' || rel === 'credits.html') && !js.includes("http-equiv=\"Content-Security-Policy\" content=\"default-src 'self'; script-src 'self' 'sha256-ysRZfogXlxawiIWfKBuUvk70uo71lbSjpW3k4AQhWl8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self' data:; connect-src 'self' blob:; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-src 'none'\"")) return null; // §80 CSP meta pinned (preview/Capacitor have no header CSP)
