@@ -361,21 +361,24 @@ async function exportSave() {
     const cls = raw ? classifySaveRaw(raw) : null;
     const exportData = cls && cls.data ? cls.data : SAVE;
     const plan = cls && cls.data ? planImport(cls.data, SAVE, LEVEL_ORDER.map(l => l.run)) : { ok: true };
-    let body, filename, message;
+    const restorePlan = raw ? planRestore(raw, LEVEL_ORDER.map(l => l.run)) : { ok: false }; // §89 sparse restorable copy exports normalized, round-trips Import
+    let body, filename, message, nativeMessage;
     const done = Object.keys(exportData.done || {}).filter(k => exportData.done[k] && /^(?:[1-9]|[12]\d|3[0-6])$/.test(k)).length;
     const d=new Date(),localDate=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
     if (cls && cls.kind === 'future') {
       body = encodeSaveText(cls.data); filename = 'elah-save-future-version-export-only.txt';
       message = tx('settings.saveExportFuture','Future-version save exported for safekeeping. This version cannot restore it.');
-    } else if (cls && !plan.ok) {
+      nativeMessage = tx('settings.saveCopiedFutureNative','Future-version save copied for safekeeping. This version cannot restore it.');
+    } else if (cls && !plan.ok && !restorePlan.ok) {
       body = raw; filename = 'elah-save-quarantine-raw.txt';
       message = tx('settings.saveExportRaw','Unreadable save exported as raw quarantine text. This version cannot restore it.');
+      nativeMessage = tx('settings.saveCopiedRawNative','Unreadable save copied as raw quarantine text. This version cannot restore it.');
     } else {
-      body = cls && cls.data ? encodeSaveText(cls.data) : encodeSaveText(SAVE);
+      body = restorePlan.ok ? encodeSaveText(restorePlan.save) : cls && cls.data ? encodeSaveText(cls.data) : encodeSaveText(SAVE);
       filename = `elah-save-${localDate}-L${(typeof NUM==='function'&&NUM(exportData.level||1))||exportData.level||1}-${done}of36.txt`;
       message = '✅ '+tx('settings.saveExported','Save exported! Keep elah-warrior-save.txt safe.').replace('elah-warrior-save.txt',filename);
     }
-    if(isNativeShell()){try{await navigator.clipboard.writeText(body);toastText(tx('settings.saveCopiedNative','Save copied. Paste it somewhere safe; use Import and paste it back to restore.'),6000);}catch(e){toastText(tx('settings.saveCopyNativeFailed','Save could not be copied in the app. Try Export again, or export from the web version.'),6000);}return;}
+    if(isNativeShell()){try{await navigator.clipboard.writeText(body);toastText(nativeMessage||tx('settings.saveCopiedNative','Save copied. Paste it somewhere safe; use Import and paste it back to restore.'),6000);}catch(e){toastText(tx('settings.saveCopyNativeFailed','Save could not be copied in the app. Try Export again, or export from the web version.'),6000);}return;}
     const blob = new Blob([body], { type: 'text/plain' });
     const url  = URL.createObjectURL(blob);
     const a    = Object.assign(document.createElement('a'), { href: url, download: filename });
@@ -550,19 +553,22 @@ async function exportPreserved(entry) {
   const raw = entry.raw; // §77 export the exact copy shown/clicked, not whatever the slot holds now
   const cls = classifySaveRaw(raw);
   const plan = cls.data ? planImport(cls.data, SAVE, LEVEL_ORDER.map(l => l.run)) : { ok: false };
-  let body, filename, message;
+  const restorePlan = planRestore(raw, LEVEL_ORDER.map(l => l.run)); // §89 sparse restorable copy exports normalized
+  let body, filename, message, nativeMessage;
   if (cls.kind === 'future') {
     body = encodeSaveText(cls.data); filename = 'elah-preserved-save-future-version-export-only.txt';
     message = tx('settings.saveExportFuture','Future-version save exported for safekeeping. This version cannot restore it.');
-  } else if (!plan.ok) {
+    nativeMessage = tx('settings.saveCopiedFutureNative','Future-version save copied for safekeeping. This version cannot restore it.');
+  } else if (!plan.ok && !restorePlan.ok) {
     body = raw; filename = 'elah-preserved-save-quarantine-raw.txt';
     message = tx('settings.saveExportRaw','Unreadable save exported as raw quarantine text. This version cannot restore it.');
+    nativeMessage = tx('settings.saveCopiedRawNative','Unreadable save copied as raw quarantine text. This version cannot restore it.');
   } else {
-    body = encodeSaveText(cls.data); filename = 'elah-preserved-save.txt';
+    body = encodeSaveText(restorePlan.ok ? restorePlan.save : cls.data); filename = 'elah-preserved-save.txt';
     message = '✅ ' + tx('settings.copyExported', 'Preserved copy exported — keep the file safe.');
   }
   if (isNativeShell()) { /* §88 preserved copy may be the only safekeeping route: copy for real, toast only on success */
-    try { await navigator.clipboard.writeText(body); toastText(tx('settings.saveCopiedNative','Save copied. Paste it somewhere safe; use Import and paste it back to restore.'), 6000); }
+    try { await navigator.clipboard.writeText(body); toastText(nativeMessage || tx('settings.saveCopiedNative','Save copied. Paste it somewhere safe; use Import and paste it back to restore.'), 6000); }
     catch (e) { toastText(tx('settings.saveCopyNativeFailed','Save could not be copied in the app. Try Export again, or export from the web version.'), 6000); }
     return;
   }
@@ -3845,7 +3851,7 @@ async function maybeFlashWarning(){
     const reduce=await confirmDialog({titleKey:'a11y.flashWarningTitle',titleFallback:'Flashing lights warning',textKey:'a11y.flashWarning',textFallback:'ELAH contains bright flashes and fast-moving light that may affect people who are sensitive to flashing light. You can turn on Reduce Flashes now, or change it later in Settings.',okKey:'a11y.flashReduction',okFallback:'Reduce Flashes',cancelKey:'menu.continue',cancelFallback:'CONTINUE',initialFocus:'ok'});
     SETTINGS.flashWarningSeen=true;
     if(reduce){SETTINGS.flashReduction=true;applyAccessibilitySettings();}
-    saveSettings();
+    if(!SETTINGS_BOOT_UNPRESERVED)saveSettings(); // §89 warning must not destroy the only unreadable settings copy before its notice
   }
   // First-run setup reuses Settings (language/difficulty/text/controls);
   // DONE marks it complete. Existing users default setupDone=true.
@@ -4059,10 +4065,10 @@ function updatePlayer(dt) {
       if (p.st < p.hitT) { p.pos.x += Math.sin(p.yaw) * 2.0 * dt; p.pos.z += Math.cos(p.yaw) * 2.0 * dt; }
       if (!p.hitDone && p.st >= p.hitT) { p.hitDone = true; staffHit(); }
       // Action cancellation / buffering during attack recovery
-      if (p.st > p.atkDur * 0.52) {
-        if (take('parry', 0.35)) { startParry(); break; }
+      if (p.st > p.atkDur * 0.52) { const esc = G.stage === 'escape' && ESC; // §89 escape never fights back, buffered inputs included
+        if (!esc && take('parry', 0.35)) { startParry(); break; }
         if (take('dodge', 0.35)) { startDodge(iv); break; }
-        if (takeAttack(0.45)) { startAttack(); break; }
+        if (!esc && takeAttack(0.45)) { startAttack(); break; }
       }
       if (p.st >= p.atkDur) { p.state = 'idle'; p.combo = 0; }
       break;
@@ -4077,17 +4083,17 @@ function updatePlayer(dt) {
       const k = p.st < 0.55 ? 1 : Math.max(0, 1 - (p.st - 0.55) * 4);
       p.pos.x += p.dodgeDir.x * 9.5 * k * dt; p.pos.z += p.dodgeDir.z * 9.5 * k * dt;
       // Buffer attack or parry directly out of dodge recovery
-      if (p.st >= p.atkDur * 0.7) {
-        if (take('parry', 0.35)) { startParry(); break; }
-        if (takeAttack(0.35)) { startAttack(); break; }
-        if (canCombat && take('sling', 0.35)) { if (G.nonCombat) { trySpirit(); break; } if (G.spirit >= spiritCost() && trySpirit()) break; if (LEVEL === 2 && G.fin && !G.fin.collapsing && pushHeld() && nearSpot()) { startPush(); break; } if (LEVEL !== 2 && p.slingCd <= 0) { startSling(); break; } } // §74 no Spirit leak from dodge buffer in the hub
+      if (p.st >= p.atkDur * 0.7) { const esc = G.stage === 'escape' && ESC;
+        if (!esc && take('parry', 0.35)) { startParry(); break; }
+        if (!esc && takeAttack(0.35)) { startAttack(); break; }
+        if (!esc && canCombat && take('sling', 0.35)) { if (G.nonCombat) { trySpirit(); break; } if (G.spirit >= spiritCost() && trySpirit()) break; if (LEVEL === 2 && G.fin && !G.fin.collapsing && pushHeld() && nearSpot()) { startPush(); break; } if (LEVEL !== 2 && p.slingCd <= 0) { startSling(); break; } } // §74 no Spirit leak from dodge buffer in the hub
       }
       if (p.st >= p.atkDur) p.state = 'idle';
       break;
     }
     case 'parry': {
       if (p.st >= p.atkDur * 0.6) {
-        if (takeAttack(0.35)) { startAttack(); break; }
+        if (!(G.stage === 'escape' && ESC) && takeAttack(0.35)) { startAttack(); break; }
         if (take('dodge', 0.35)) { startDodge(iv); break; }
       }
       if (p.st >= p.atkDur) p.state = 'idle';
@@ -4767,7 +4773,7 @@ function bossHeadHit(b, s) {
     shake(0.5); hitstop(0.1);
     bloomPulse(1.2, 0.5);
     dmgText(p.clone().setY(p.y + 0.8), 'CAUGHT!', 'crit');
-    b.state = 'stalk'; b.st = 0;
+    b.state = 'stalk'; b.st = 0; FX.hideSlamRing(b); // §89 catch interrupts slam windup: no stranded telegraph
     after(400, () => {
       toast('"Is thy God a God of hills only? I shall return thy stone!"<i>Goliath — Phase 2</i>', 4000);
       promptKey('prompt.holdsStone',{},'HE HOLDS THE STONE — DODGE OR STRIKE WITH YOUR STAFF!');
@@ -4833,7 +4839,7 @@ function cinematicGoliathDefeat(b) {
 
 function killBoss(b) {
   if (b.serverBoss) { killServerBoss(); return; }
-  b.alive = false; b.state = 'dead'; b.st = 0; LOG('boss_dead'); prompt(''); if (b.marker) b.marker.visible = false; finisher(b, true);
+  b.alive = false; b.state = 'dead'; b.st = 0; FX.hideSlamRing(b); LOG('boss_dead'); // §89 death mid-windup hides telegraph prompt(''); if (b.marker) b.marker.visible = false; finisher(b, true);
   if (LEVEL === 4) {
     b.play('Death01', { loop: false, ts: 0.8, fade: 0.1, restart: true }); G.slow = 0.3; G.slowT = 1.6; shake(0.8);
     blood(b.headPos(new THREE.Vector3()), new THREE.Vector3(0, 0, -1), 26, 1.4); flashAt(b.headPos(new THREE.Vector3()), 3, 0.3, 0xffe0b0);
@@ -4988,7 +4994,7 @@ function updateAngel(dt) {
   if (!A.healed && A.t > 1.1) {
     A.healed = true; const st = STATS(); const gain = st.maxHp - P.hp; P.hp = st.maxHp; dmgText(P.pos.clone().setY(P.pos.y + 2.3), '+' + Math.round(gain), 'heal'); flashAt(P.pos.clone().setY(P.pos.y + 1.2), 6, 0.6, 0xfff0c0); SFX.win();
     for (const e of G.enemies) if (e.alive && !e.growthBoss) { const dir = e.pos.clone().sub(P.pos).setY(0).normalize(); e.vel.addScaledVector(dir, 12); e.state = 'hit'; e.st = 0; e.stun = 2.2; e.play('Hit_Chest', { loop: false, restart: true }); releaseAttackToken(e); }
-    { let dazed=false; for (const b of [G.boss, ...(G.extraBosses || [])]) if (b && b.alive && b.state !== 'intro') { b.vel.addScaledVector(b.pos.clone().sub(P.pos).setY(0).normalize(), 6); b.state = 'dazed'; b.st = 0; b.play('Hit_Head', { loop: false, ts: 0.5, restart: true }); dazed=true; } if(dazed){ if(LEVEL===3)promptKey('prompt.stumblesStrikeHim',{},'HE STUMBLES — STRIKE HIM!',true);else promptKey('prompt.slingForehead',{},'HE STUMBLES — SLING HIS FOREHEAD!',true); } } /* §78 Zalmunna (extra boss) dazes too, not only Zebah */
+    { let dazed=false; for (const b of [G.boss, ...(G.extraBosses || [])]) if (b && b.alive && b.state !== 'intro') { b.vel.addScaledVector(b.pos.clone().sub(P.pos).setY(0).normalize(), 6); b.state = 'dazed'; b.st = 0; FX.hideSlamRing(b); b.play('Hit_Head', { loop: false, ts: 0.5, restart: true }); dazed=true; } if(dazed){ if(LEVEL===3)promptKey('prompt.stumblesStrikeHim',{},'HE STUMBLES — STRIKE HIM!',true);else promptKey('prompt.slingForehead',{},'HE STUMBLES — SLING HIS FOREHEAD!',true); } } /* §78 Zalmunna (extra boss) dazes too, not only Zebah */
     if (P.state === 'hit' || P.state === 'dead') P.state = 'idle';
     for (const a of ALLIES) if (a.down) a.st = 99;
     if (ESC && G.stage === 'escape') for (const h of ESC.hunters) if (h.pos.distanceTo(P.pos) < 16) { h.state = 'stun'; h.st = 0; h.stun = 3.2; h.vel.addScaledVector(h.pos.clone().sub(P.pos).setY(0).normalize(), 9); h.play('Hit_Head', { loop: false, restart: true }); }
@@ -5596,7 +5602,7 @@ function winGame() {
   if (FEAT_BY_RUN[LEVEL]) unlockFeat(FEAT_BY_RUN[LEVEL]);
   if (LEVEL === 2 && G.kills >= 30) unlockFeat('lehi_heaps');
   SAVE.done[LEVEL] = true; const NX = NEXT_RUN(LEVEL); if (NX) SAVE.open[ORD(NX).key] = true; SAVE.unlocked = Math.max(SAVE.unlocked, Math.min(37, NUM(LEVEL) + 1)); saveProgress(); clearEconomyCheckpoint(); // §67 display count
-  const t = Math.round(G.activeSeconds > 0 ? G.activeSeconds : now() - G.t0), ups = UPG.reduce((s, u) => s + G.up[u.k], 0);
+  const t = Math.round(G.activeSeconds > 0 ? G.activeSeconds : now() - G.t0), ups = Object.values(G.up || {}).reduce((s, v) => s + (v || 0), 0); // §89 count tracks omitted from this chapter table too
   if(!SAVE.growth) SAVE=normalizeSave(SAVE); const stars=masteryStars({done:true,seconds:t,kills:G.kills,deaths:G.deaths||0}); SAVE.growth.mastery[LEVEL]=Math.max(SAVE.growth.mastery[LEVEL]||0,stars); trackGrowth('chapter_clear',{level:LEVEL,seconds:t,kills:G.kills,stars}); writeSave();
   _winSummary={level:LEVEL,t,kills:G.kills,ups,stars,captives:LEVEL===3?(G.captives||[]).filter(c=>c.freed).length:null,caught:LEVEL===1&&ESC?ESC.caught:null,nx:NX,adullamCave:LEVEL===1&&!!WILD};
   renderWinSummary();
@@ -5671,7 +5677,7 @@ async function submitScore() {
 }
 function resetRun(full, consumeShrine=false) {
   if(full)clearEconomyCheckpoint();else restoreEconomy(); // §65 death-retry respawns segment, not its spoils
-  clearDead(); if (G.boss) { G.boss.remove(); if (G.boss.marker) scene.remove(G.boss.marker); G.boss = null; } for (const b of (G.extraBosses || [])) { b.remove(); if (b.marker) scene.remove(b.marker); } G.extraBosses = []; $('boss-wrap').classList.add('hidden'); FX.ring.visible = FX.ringFill.visible = false;
+  clearDead(); if (G.boss) { G.boss.remove(); if (G.boss.marker) scene.remove(G.boss.marker); G.boss = null; } for (const b of (G.extraBosses || [])) { b.remove(); if (b.marker) scene.remove(b.marker); } G.extraBosses = []; $('boss-wrap').classList.add('hidden'); FX.ring.visible = FX.ringFill.visible = false; for (const r of FX.slamRings || []) { r.ring.visible = r.fill.visible = false; r.owner = null; } // §89 restart mid-windup
   for (const s of spoils) { s.live = false; s.count = 0; s.m.visible = false; } for (const a of arrows) { a.life = 0; a.m.visible = false; a.netSeq = a.netProjectileId = a.netOwnerId = null; }
   for (const s of stones) { s.life = 0; s.hostile = false; s.m.visible = false; s.netSeq = s.netProjectileId = s.netOwnerId = null; }
   if (P) { P._rage = false; P._rageFx = false; P.parryWindow = 0.24; P.counterCrit = null; }
@@ -5870,7 +5876,7 @@ function escapeControl(p, iv, dt, canAct) {
   const C = STORY_L1.escape, E = ESC;
   if (canAct && take('dodge')) { E.hiding = false; startDodge(iv); return; }
   if (canAct && take('sling')) { E.hiding = !E.hiding; LOG(E.hiding ? 'hide' : 'unhide'); }
-  take('attack');
+  take('attack'); take('parry'); take('execute'); // §89 discard combat presses so they cannot buffer into a roll
   if (iv.m > 0.2 && E.hiding) E.hiding = false;
   // Toggle sprint ends on stop/hide/tire; roll (above) keeps it.
   if (IN.sprintLatch && !sprintLatchAfterTick(true, { moving: iv.m > 0, hiding: E.hiding, tired: E.tired })) clearSprintLatch();
@@ -7094,6 +7100,7 @@ function syncPortraitCover(){
   const dialogOpen=!!top;
   const coveredTop=covered&&top&&!['paused','settings','confirm-dialog','loading'].includes(top.id)?top:null;
   if(_portraitInertEl&&_portraitInertEl!==coveredTop){_portraitInertEl.inert=false;_portraitInertEl=null;}
+  if(covered&&!_portraitFocusEl){const ae=document.activeElement;const host=ae&&['menu','title','hud','touch'].map(id=>$(id)).find(el=>el&&el.contains(ae));if(host){_portraitFocusEl=ae;const r=$('rotate');if(r&&r.focus)r.focus({preventScroll:true});}} // §89 menu/title focus survives rotation
   for(const id of ['menu','title','hud','touch']){const el=$(id);if(el&&'inert' in el)el.inert=covered||dialogOpen;} // §69 dialog inert survives rotation
   if(coveredTop&&'inert' in coveredTop){
     coveredTop.inert=true;_portraitInertEl=coveredTop;
@@ -7390,7 +7397,7 @@ function updateHud() {
   const _hb=G.boss||((G.growthBossRef&&G.growthBossRef.alive)?G.growthBossRef:null); const bp = G.fin ? (G.fin.prog * 100).toFixed(1) : _hb ? Math.max(0,_hb.hp / _hb.maxHp * 100).toFixed(1) : 0;
   const cd = LEVEL === 2 ? (100 - G.spirit).toFixed(0) : (P.slingCd / st.slingCd * 100 || 0).toFixed(0);
   const pushOn = !!(G.fin && !G.fin.collapsing && TEMPLE && Math.hypot(P.pos.x - TEMPLE.spot.x, P.pos.z - TEMPLE.spot.z) < 3.2);
-  const badgeState = _hb ? (_hb.stumbleT > 0 || _hb.state === 'stumble' ? 'vuln' : (_hb.phase2 || _hb.hp / _hb.maxHp <= 0.35 ? 'enraged' : 'armoured')) : ''; const escStamina = G.stage==='escape'&&ESC ? Math.max(0,Math.min(100,ESC.stamina/STORY_L1.escape.stamina*100)) : null; const key = hpP + '|' + G.coins + '|' + G.armour + '|' + bp + '|' + cd + '|' + pushOn + '|' + Math.round(G.spirit) + '|' + (escStamina===null?'':Math.round(escStamina)) + '|' + badgeState + '|' + (SETTINGS.lang || 'en'); if (key === lastHud) return; lastHud = key;
+  const badgeState = _hb ? ((bossWindow(_hb) || _hb.state === 'reel') ? 'vuln' : (_hb.phase2 || _hb.hp / _hb.maxHp <= 0.35 ? 'enraged' : 'armoured')) : ''; const escStamina = G.stage==='escape'&&ESC ? Math.max(0,Math.min(100,ESC.stamina/STORY_L1.escape.stamina*100)) : null; const key = hpP + '|' + G.coins + '|' + G.armour + '|' + bp + '|' + cd + '|' + pushOn + '|' + Math.round(G.spirit) + '|' + (escStamina===null?'':Math.round(escStamina)) + '|' + badgeState + '|' + (SETTINGS.lang || 'en'); if (key === lastHud) return; lastHud = key;
   hud.hp.style.width = hpP + '%'; hud.ghost.style.width = hpP + '%'; hud.coins.textContent = G.coins; hud.armour.textContent = G.armour; hud.boss.style.width = bp + '%'; hud.cd.style.height = cd + '%';
   const _pb=(id,v,label)=>{const e=$(id);if(e){e.setAttribute('aria-valuenow',String(Math.round(+v)));e.setAttribute('aria-label',label);}};
   _pb('hp-bar',hpP,I18N?i18n(SETTINGS.lang||'en','hud.health',{current:Math.max(0,Math.round(P.hp)),max:st.maxHp}):'Health');
@@ -7418,7 +7425,7 @@ function updateHud() {
   else if (bossBadge && _hb) {
     const b = _hb;
     const bHp = Math.round(b.hp);
-    if (b.stumbleT > 0 || b.state === 'stumble') {
+    if (bossWindow(b) || b.state === 'reel') { // §89 real vulnerable window, not a dead stumble state
       bossBadge.textContent = LEVEL === 1 ? tx('boss.vulnerableSling','✨ VULNERABLE · SLING TO FOREHEAD!') : tx('boss.vulnerable','✨ VULNERABLE · STRIKE NOW!');
       bossBadge.className = 'boss-badge vuln';
     } else if (b.phase2 || (b.hp / b.maxHp) <= 0.35) {
@@ -8676,6 +8683,7 @@ async function flowGrowthChapter(retry=false){
 const flowBook2=flowGrowthChapter;const book2Overlay=growthOverlay;
 
 function startLevel() {
+  _pendingAdoptedLevel = null; // §89 explicit local start supersedes stale cross-tab adoption
   bumpFlow(); armBackSentinel(); hideRunDialogs(); startEndlessHorde._urlChallengeUsed=true; try{const u=new URL(location.href);if(u.searchParams.has('challenge')){u.searchParams.delete('challenge');history.replaceState(null,'',u);}}catch(e){} // friend link expires once campaign starts
   requestRunToken();
   show('title', false); show('win', false); $('hud').classList.remove('hidden'); if (isTouch || BOT) $('touch').classList.remove('hidden');
@@ -8925,6 +8933,7 @@ function makeHero() {
 function switchLevel(l) {
   if (!BOT && !isOpen(l)) return;   // strict locking; ?bot is QA-only (refused switch must not cancel story timers)
   if (l === LEVEL && WORLD === WORLD_OF(l)) return;
+  _pendingAdoptedLevel = null; // §89 explicit local switch supersedes stale cross-tab adoption
   bumpFlow();
   if ($('title') && $('title').classList.contains('show')) { clearGameplayInput(); G.phase = 'title'; } // §83 defensive: selecting a chapter never resumes hidden Adullam input
   LEVEL = l; SAVE.level = l; writeSave(); clearLatches(); clearBiomeOverlay(); buildWorld(WORLD_OF(l)); makeHero(); setLevelUI(); renderTitle(); LOG('switch_level', { l });

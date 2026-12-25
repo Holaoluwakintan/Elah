@@ -42,6 +42,9 @@ const FORBIDDEN = [
   /Reflect\s*\.\s*get\s*\([^)]{0,256}\blocation\b/, // §81 Reflect.get(location,'search'); §84 bounded (was quadratic on repeated Reflect.get(x,)
   /getOwnPropertyDescriptor\s*\([^)]{0,256}\blocation\b/, // §81 descriptor getter spelling; §84 bounded
   /\[\s*['"`](?:baseURI|documentURI)['"`]\s*\]/,
+  /(?<!URLSearchParams\s*)\(\s*(?:window\.|document\.)?location\.search\s*\)/, // §89 parenthesised raw query alias
+  /\.searchParams\s*\.\s*(?:toString|entries|keys|values|forEach)\b/, // §89 raw query enumeration in gate files
+  /\b\w+\s*\.\s*toString\s*\(\s*\)\s*\.\s*(?:includes|indexOf|match|search)\s*\(\s*['"`](?:bot|online|realism|dev|qaSpeed|qaRender|botMenu)\b/,
 ];
 const QUERY_ALLOWLIST = new Set(['js/game.js', 'js/features.js']);
 // §87 destructured-location gate as a linear brace-segment scan: the
@@ -285,6 +288,11 @@ function assertNoQa(label, src) {
   })();
   const codeHas = (exact) => code.includes(exact);
   const count = (re) => (code.match(re) || []).length;
+  if (QUERY_ALLOWLIST.has(rel)) { /* §89 only exact stripped constructions may touch the live query */
+    if (/\.searchParams(?![\s]*\.\s*(?:delete|set|has)\s*\()/.test(code)) throw new Error(`strip_qa: raw searchParams access in ${label}`);
+    const liveParams = count(/new\s+URLSearchParams\s*\(\s*(?:window\.|document\.)?location\.search\s*\)/g);
+    if (liveParams !== (rel === 'js/game.js' ? 1 : 0)) throw new Error(`strip_qa: extra live URLSearchParams(location.search) in ${label}`);
+  }
   if (rel === 'js/game.js') {
     for (const exact of ["for (const k of ['q','challenge','nomusic','intro'])", 'const BOT = false;', 'const QA_SPEED = 1;', 'const BOT_MENU = false;',
       'const QA_RENDER = 1;', 'const HD = 0;', 'const LQ = null,', 'const SHOT_X = 1;']) {

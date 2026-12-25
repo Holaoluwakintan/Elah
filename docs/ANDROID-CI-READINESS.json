@@ -16,12 +16,12 @@
     {
       "id": "workflow-trigger",
       "status": "pass",
-      "detail": "Manual dispatch + push to main only; roadmap-branch pushes do not trigger APK builds."
+      "detail": "Manual dispatch + push to main only; no pull_request_target or other triggers."
     },
     {
       "id": "workflow-permissions",
       "status": "pass",
-      "detail": "Least-privilege contents: read; no write permission in workflow."
+      "detail": "Least-privilege contents: read; no write permission or persisted checkout credentials."
     },
     {
       "id": "java-node-android",
@@ -76,7 +76,7 @@
     {
       "id": "android-hardening",
       "status": "pass",
-      "detail": "Backup/cleartext/mixed-content/WebView debugging are off."
+      "detail": "Backup/cleartext/mixed-content/WebView debugging are off; network config forbids cleartext/user trust; no remote Capacitor server."
     },
     {
       "id": "permissions-minimal",

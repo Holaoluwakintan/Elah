@@ -1146,7 +1146,7 @@ test('§59 panel teardown, dummy, ship adds, heat, diagnostics, back, export, re
   assert.match(game, /const uiScreens=\[\.\.\.new Set/); assert.match(game, /_dialogStack\.filter\(_dialogVisible\)/);
   assert.match(game, /`ui: \$\{uiScreens\.join\('>'\) \|\| '-'\}`/);
   assert.match(game, /function armBackSentinel\(\)/);
-  assert.match(game, /function startLevel\(\) \{\s*bumpFlow\(\); armBackSentinel\(\); hideRunDialogs\(\);/);
+  assert.match(game, /function startLevel\(\) \{\s*_pendingAdoptedLevel = null;.*\n\s*bumpFlow\(\); armBackSentinel\(\); hideRunDialogs\(\);/);
   assert.match(game, /_backSentinelArmed = false; \/\/ this Back consumed the sentinel/);
   assert.match(game, /const exportData = cls && cls\.data \? cls\.data : SAVE;/);
   assert.match(game, /elah-preserved-save-future-version-export-only/); assert.match(game, /elah-preserved-save-quarantine-raw/);
@@ -1833,7 +1833,7 @@ test('§88 native preserved/boot honesty, exact extraction gain, Android audit t
   assert.match(game, /const bonus=endlessScore\(true\)-endlessScore\(false\)/);
   assert.doesNotMatch(game, /1500\+G\.hordeWave\*250/);
   const auditSrc = fs.readFileSync(new URL('../scripts/audit_android_ci.js', import.meta.url), 'utf8');
-  assert.match(auditSrc, /@\(color\|drawable\|mipmap\|string\|style\|layout\|xml\)/);
+  assert.match(auditSrc, /@\(color\|drawable\|mipmap\|string\|style\|layout\|xml\|dimen/);
   assert.doesNotMatch(auditSrc, /false && cap\.appId/);
   const { audit } = require('../scripts/audit_android_ci.js');
   const checks = Object.fromEntries(audit().checks.map(c => [c.id, c.status]));
@@ -1844,4 +1844,45 @@ test('§88 native preserved/boot honesty, exact extraction gain, Android audit t
   assert.match(styles, /android:windowBackground">#120A04/);
   assert.match(styles, /android:windowLightStatusBar">false/);
   assert.match(styles, /android:windowLightNavigationBar">false/);
+});
+
+test('§89 escape buffering, slam telegraph, boss badge, win upgrades, save/settings honesty', () => {
+  const fs = require('node:fs');
+  const game = fs.readFileSync(new URL('../js/game.js', import.meta.url), 'utf8');
+  assert.match(game, /const esc = G\.stage === 'escape' && ESC; \/\/ §89 escape never fights back/);
+  assert.match(game, /take\('attack'\); take\('parry'\); take\('execute'\);/);
+  assert.ok((game.match(/hideSlamRing\(b\)/g) || []).length >= 4, 'kill/catch/angel/impact hide ring');
+  assert.match(game, /for \(const r of FX\.slamRings/);
+  assert.doesNotMatch(game, /stumbleT|state === 'stumble'/);
+  assert.match(game, /bossWindow\(b\) \|\| b\.state === 'reel'/);
+  assert.match(game, /ups = Object\.values\(G\.up \|\| \{\}\)\.reduce/);
+  assert.match(game, /nativeMessage \|\| tx\('settings\.saveCopiedNative'/);
+  assert.match(game, /if\(!SETTINGS_BOOT_UNPRESERVED\)saveSettings\(\);/);
+  assert.match(game, /menu\/title focus survives rotation/);
+  assert.ok((game.match(/_pendingAdoptedLevel = null; \/\/ §89 explicit/g) || []).length >= 2);
+  const order = LEVEL_ORDER.map(l => l.run);
+  for (const raw of ['{"_v":1,"done":{"1":true},"level":2}', '{"_v":2,"done":{"1":true},"covenants":["shield"],"relics":["ephod"]}']) {
+    const restore = planRestore(raw, order);
+    assert.equal(restore.ok, true, raw);
+    assert.equal(planImport(restore.save, {}, order).ok, true, 'normalized export round-trips Import');
+  }
+  assert.equal(summarizePreservedSave('{"_v":1,"covenants":["shield"],"relics":["ephod"]}', order).kind, 'salvageable');
+  assert.equal(planImport({ _v: 2 }, {}, order).ok, false);
+  assert.equal(planImport({ coins: 'x' }, {}, order).ok, false);
+  const many = {}; for (let i = 0; i < 200; i++) many['unknown' + i] = 'x'.repeat(4000);
+  assert.ok(JSON.stringify(normalizeSettings(many, {})).length < 40000, 'unknown settings aggregate capped');
+  const futureMany = { _v: 2 }; for (let i = 0; i < 50; i++) futureMany['future' + i] = 'x'.repeat(60000);
+  assert.ok(JSON.stringify(normalizeSettings(futureMany, {})).length < 200000, 'future unknown aggregate capped');
+  assert.equal(normalizeSettings({ _v: 2, modestFuture: 'ok' }, {}).modestFuture, 'ok');
+  const auditSrc = fs.readFileSync(new URL('../scripts/audit_android_ci.js', import.meta.url), 'utf8');
+  assert.match(auditSrc, /pull_request_target/);
+  assert.match(auditSrc, /maxOutputLength/);
+  assert.match(auditSrc, /dimen\|bool\|integer\|array\|plurals\|font/);
+  assert.match(auditSrc, /hardcodedSecret/);
+  const { audit } = require('../scripts/audit_android_ci.js');
+  const checks = Object.fromEntries(audit().checks.map(c => [c.id, c.status]));
+  assert.equal(checks['workflow-trigger'], 'pass');
+  assert.equal(checks['workflow-permissions'], 'pass');
+  assert.equal(checks['android-hardening'], 'pass');
+  assert.equal(checks['resource-references'], 'pass');
 });

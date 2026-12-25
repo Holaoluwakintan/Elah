@@ -18,11 +18,13 @@ const exists = rel => fs.existsSync(path.join(ROOT, rel));
    non-interlaced PNGs this repo ships; anything else fails the check. */
 function samplePng(rel, xRatio, yRatio) {
   const buf = fs.readFileSync(path.join(ROOT, rel));
+  if (buf.length > 4 * 1024 * 1024) throw new Error('PNG too large'); // §89 decompression-bomb bound
   if (buf.subarray(0, 8).toString('hex') !== '89504e470d0a1a0a') throw new Error('not PNG');
   let off = 8, width = 0, height = 0, depth = 0, type = 0, interlace = 0;
   const idat = [];
   while (off + 12 <= buf.length) {
     const len = buf.readUInt32BE(off), kind = buf.toString('ascii', off + 4, off + 8);
+    if (len > buf.length || off + 12 + len > buf.length) throw new Error('PNG chunk out of bounds');
     const data = buf.subarray(off + 8, off + 8 + len);
     if (kind === 'IHDR') { width = data.readUInt32BE(0); height = data.readUInt32BE(4); depth = data[8]; type = data[9]; interlace = data[12]; }
     else if (kind === 'IDAT') idat.push(data);
@@ -30,8 +32,11 @@ function samplePng(rel, xRatio, yRatio) {
     off += 12 + len;
   }
   const channels = type === 6 ? 4 : type === 2 ? 3 : 0;
-  if (!width || !height || depth !== 8 || !channels || interlace !== 0) throw new Error('unsupported PNG');
-  const raw = zlib.inflateSync(Buffer.concat(idat));
+  if (!width || !height || width > 4096 || height > 4096 || depth !== 8 || !channels || interlace !== 0) throw new Error('unsupported PNG');
+  const expectedRaw = height * (1 + width * channels);
+  if (expectedRaw > 32 * 1024 * 1024) throw new Error('PNG inflated size too large');
+  const raw = zlib.inflateSync(Buffer.concat(idat), { maxOutputLength: expectedRaw });
+  if (raw.length !== expectedRaw) throw new Error('PNG raw length mismatch');
   const stride = width * channels, x = Math.min(width - 1, Math.floor(width * xRatio)), y = Math.min(height - 1, Math.floor(height * yRatio));
   let prev = Buffer.alloc(stride), row = null;
   for (let yy = 0; yy <= y; yy++) {
@@ -68,10 +73,12 @@ function audit() {
   const add = (id, ok, detail, severity = ok ? 'pass' : 'blocker') => checks.push({ id, status: ok ? 'pass' : severity, detail });
 
   add('workflow-file', exists('.github/workflows/build-apk.yml'), 'Build Android APK workflow exists.');
-  add('workflow-trigger', /workflow_dispatch:/.test(workflow) && /branches: \[ main \]/.test(workflow),
-    'Manual dispatch + push to main only; roadmap-branch pushes do not trigger APK builds.');
-  add('workflow-permissions', /permissions:\s*\n\s+contents: read/.test(workflow) && !/contents: write/.test(workflow),
-    'Least-privilege contents: read; no write permission in workflow.');
+  add('workflow-trigger', /workflow_dispatch:/.test(workflow) && /branches: \[ main \]/.test(workflow) &&
+    !/pull_request_target\s*:|pull_request\s*:|schedule\s*:|release\s*:/.test(workflow),
+    'Manual dispatch + push to main only; no pull_request_target or other triggers.'); /* §89 presence regex gave false passes */
+  add('workflow-permissions', /permissions:\s*\n\s+contents: read/.test(workflow) && !/:\s*write\b/.test(workflow) &&
+    !/persist-credentials:\s*true/.test(workflow),
+    'Least-privilege contents: read; no write permission or persisted checkout credentials.');
   add('java-node-android', /setup-java@v4/.test(workflow) && /java-version: '21'/.test(workflow) &&
     /setup-android@v3/.test(workflow) && /setup-node@v4/.test(workflow),
     'Java 21, Android SDK and Node setup steps present.');
@@ -93,11 +100,19 @@ function audit() {
       ? 'Package id is consistent, but delight must confirm it before first Play publication because it becomes permanent.'
       : 'Package id diverges between capacitor.config.json and Gradle applicationId; fix before building.', consistent ? 'warning' : 'blocker'); }
   { const hasSigning = /signingConfig|storeFile|keyAlias/.test(gradle);
-    add('signing-absent', hasSigning,
-      hasSigning ? 'Signing config present in gradle (keystore itself must stay out of repo).' : 'No signing config/keystore in repo. CI can only produce debug APK + unsigned AAB until delight provides signing through a secure route.', 'warning'); } /* §87 computed */
-  add('android-hardening', /allowBackup="false"/.test(manifest) && /usesCleartextTraffic="false"/.test(manifest) &&
-    cap.server.cleartext === false && cap.android.allowMixedContent === false && cap.android.webContentsDebuggingEnabled === false,
-    'Backup/cleartext/mixed-content/WebView debugging are off.');
+    const hardcodedSecret = /(?:storePassword|keyPassword)\s*(?:=|\s)\s*['"][^'"]+['"]/.test(gradle);
+    add('signing-absent', hasSigning && !hardcodedSecret,
+      hardcodedSecret ? 'Hardcoded signing password in gradle: remove it; secrets stay out of repo.'
+        : hasSigning ? 'Signing config present in gradle (keystore itself must stay out of repo).' : 'No signing config/keystore in repo. CI can only produce debug APK + unsigned AAB until delight provides signing through a secure route.',
+      hardcodedSecret ? 'blocker' : 'warning'); } /* §87 computed; §89 hardcoded passwords block */
+  { let netOk = false;
+    try { const net = read('android/app/src/main/res/xml/network_security_config.xml');
+      netOk = /cleartextTrafficPermitted="false"/.test(net) && !/cleartextTrafficPermitted="true"/.test(net) && !/certificates\s+src="user"/.test(net);
+    } catch { netOk = false; }
+    add('android-hardening', /allowBackup="false"/.test(manifest) && /usesCleartextTraffic="false"/.test(manifest) && netOk &&
+      cap.server.cleartext === false && !cap.server.url && !(cap.server.allowNavigation || []).length &&
+      cap.android.allowMixedContent === false && cap.android.webContentsDebuggingEnabled === false,
+      'Backup/cleartext/mixed-content/WebView debugging are off; network config forbids cleartext/user trust; no remote Capacitor server.'); } /* §89 content, not presence */
   add('permissions-minimal', (manifest.match(/uses-permission/g) || []).length === 2 &&
     /android\.permission\.INTERNET/.test(manifest) && /android\.permission\.VIBRATE/.test(manifest),
     'Only INTERNET and VIBRATE Android permissions.');
@@ -130,13 +145,13 @@ function audit() {
     const walkRes = (dir) => { for (const e of fs.readdirSync(dir, { withFileTypes: true })) { const full = path.join(dir, e.name);
       if (e.isDirectory()) { walkRes(full); continue; }
       const rel = path.relative(resRoot, full); const type = rel.split(path.sep)[0].replace(/-.*$/, '');
-      if (type !== 'values') defined.add(type + '/' + e.name.replace(/\.[^.]+$/, ''));
+      if (type !== 'values') defined.add(type + '/' + e.name.replace(/\.9\.png$/, '').replace(/\.[^.]+$/, ''));
       if (/\.xml$/.test(e.name)) { const text = fs.readFileSync(full, 'utf8');
-        if (type === 'values') for (const m of text.matchAll(/<(?:color|string|dimen|style|bool|integer|array)\s+name="([^"]+)"/g)) defined.add((text.slice(Math.max(0,m.index-0),m.index+20).match(/<(color|string|dimen|style|bool|integer|array)/)||[])[1] + '/' + m[1]);
-        for (const m of text.matchAll(/@(color|drawable|mipmap|string|style|layout|xml)\/([A-Za-z0-9_.]+)/g)) refs.push(m[1] + '/' + m[2]); } } };
+        if (type === 'values') for (const m of text.matchAll(/<(color|string|dimen|style|bool|integer|array|string-array|integer-array|plurals)\s+name="([^"]+)"/g)) defined.add((m[1].includes('array') ? 'array' : m[1]) + '/' + m[2]); for (const m of text.matchAll(/<item\s+type="([a-z]+)"\s+name="([^"]+)"/g)) defined.add(m[1] + '/' + m[2]); /* §89 item type= definitions */
+        for (const m of text.matchAll(/@(color|drawable|mipmap|string|style|layout|xml|dimen|bool|integer|array|plurals|font|menu|raw|anim|animator|interpolator|navigation|transition)\/([A-Za-z0-9_.]+)/g)) refs.push(m[1] + '/' + m[2]); /* §89 all AAPT resource types */ } } };
     let resOk = false, splashOk = false;
     try { walkRes(resRoot);
-      const manifestRefs = [...manifest.matchAll(/@(color|drawable|mipmap|string|style|layout|xml)\/([A-Za-z0-9_.]+)/g)].map(m => m[1] + '/' + m[2]);
+      const manifestRefs = [...manifest.matchAll(/@(color|drawable|mipmap|string|style|layout|xml|dimen|bool|integer|array|plurals|font|menu|raw|anim|animator|interpolator|navigation|transition)\/([A-Za-z0-9_.]+)/g)].map(m => m[1] + '/' + m[2]);
       const missing = [...new Set([...refs, ...manifestRefs])].filter(r => !defined.has(r));
       resOk = missing.length === 0;
       const styles = read('android/app/src/main/res/values/styles.xml');
@@ -182,6 +197,8 @@ function markdown(report) {
   ].join('\n');
 }
 if (require.main === module) {
+  const args = process.argv.slice(2);
+  if (args.some(a => !['--write', '--check'].includes(a)) || args.length > 1) { console.error('usage: audit_android_ci.js [--check|--write]'); process.exit(1); } /* §89 typo must not silently pass */
   const report = audit();
   if (process.argv.includes('--write')) {
     fs.writeFileSync(path.join(ROOT, 'docs/ANDROID-CI-READINESS.json'), JSON.stringify(report, null, 2) + '\n');

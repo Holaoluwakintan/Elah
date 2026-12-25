@@ -2722,3 +2722,48 @@ code, not a public-online launch.
   submitted, spent on, contacted about or enabled publicly.
   Evidence bot/headless/synthetic only; not premium, 10/10 or
   launch-ready.
+
+## §89 audit (2026-12-25)
+
+- Gameplay/client: Level 1 escape no longer leaks combat through
+  dodge recovery buffering; combat presses are discarded during
+  escape and buffered parry/attack/sling/Spirit are gated, dodge
+  kept. Boss slam telegraph ring hides on stone catch, kill,
+  angel-rescue daze and run reset. Boss vulnerable badge uses the
+  real boss window/reel state. Win summary counts every owned
+  upgrade track, including tracks outside the chapter table.
+- Save/settings/accessibility: sparse restorable preserved saves
+  export a normalised full save that round-trips Import; future
+  copies stay verbatim export-only and unreadable copies stay raw,
+  with distinct native copy messages. Covenants/relics are typed
+  as arrays. Flash warning no longer overwrites an unpreserved
+  corrupt settings copy. Portrait rotation preserves menu/title
+  focus. Stale cross-tab pending level is cleared on explicit
+  start/switch. Unknown settings fields are aggregate-capped.
+  Dictionary 791 keys (Yorùbá draft, native review pending).
+- Builders/server/moderation/Android: raw-query gate spellings
+  refused in gate files with server parity; SW precache entries
+  must exist in the manifest/snapshot; server forbidden-path
+  filename boundary fixed; resumed multiplayer player IP refreshed;
+  future-dated score flags dropped and capacity-discarded
+  flags/sanctions fail instead of false success; moderation
+  snapshot isolated; contradictory builder --check flags refuse.
+  Android audit rejects extra workflow triggers, write permissions,
+  persisted credentials, hardcoded signing passwords, cleartext or
+  user-trust network config and remote Capacitor server; PNG
+  sampler bounded; resource references expanded.
+- Deferred (named): import/restore replacing the single backup
+  copy without naming that loss in confirm text, per-chapter
+  leaderboard UI, remaining English toasts/damage text/settings
+  summaries in Yorùbá mode as a native-reviewed draft batch,
+  subpath/hosting model, static compression precompute/first-hit
+  cost, builder/server bundle parity remainder, Adullam Defence
+  arena override, Goliath periodic throws, growth-chapter Spirit
+  redesign, native share/filesystem plugin with device
+  verification, PWA maskable/apple icon variants, beta/status doc
+  refresh, hidden-online projectile/terrain perf near theoretical
+  capacity, and Android supply-chain remainder. Still
+  delight/human gates unchanged. Online hidden/disabled; nothing
+  merged, deployed, signed, submitted, spent on, contacted about
+  or enabled publicly. Evidence bot/headless/synthetic only; not
+  premium, 10/10 or launch-ready.

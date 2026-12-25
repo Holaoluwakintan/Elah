@@ -1148,3 +1148,24 @@ test('§88 sanction minutes validated in shared path; filter precomputed', () =>
   assert.equal(isReservedName('AdminTeam'), true);
   assert.equal(isReservedName('Modupe'), false);
 });
+
+test('§89 future score flags, duplicate sanction at capacity, snapshot isolation', () => {
+  const now = Date.now();
+  const future = {}; for (let i = 0; i < 1000; i++) future['old' + i] = { flaggedAt: now + 10 * 365 * 86400000, note: 'x' };
+  assert.deepEqual(trimScoreFlags(future, 1000, now), {}, 'future flags dropped, cannot evict new flags');
+  const moderation = new ModerationStore(fs.mkdtempSync(path.join(os.tmpdir(), 'elah-mod89-')));
+  moderation.data.scoreFlags = future;
+  const res = moderation.setScoreFlag('score1', true, '', now);
+  assert.equal(res.flagged, true);
+  assert.ok(Object.hasOwn(moderation.data.scoreFlags, 'score1'));
+  const snap = moderation.snapshot();
+  snap.scoreFlags.score1.note = 'mutated';
+  assert.notEqual(moderation.data.scoreFlags.score1.note, 'mutated');
+  const dup = new ModerationStore(fs.mkdtempSync(path.join(os.tmpdir(), 'elah-mod89-dup-')));
+  dup.data.actions = Array.from({ length: MAX_ACTIONS }, (_, i) => ({
+    id: 'a' + i, action: 'mute', targetName: 'User' + i, targetNameKey: 'user' + i,
+    targetSessionHash: '', minutes: 0, note: '', actor: 'test', at: now, expiresAt: null,
+  }));
+  assert.throws(() => dup._applyAction({ action: 'mute', targetName: 'User0', minutes: 0, at: now }),
+    e => e.code === 'MODERATION_CAPACITY', 'discarded duplicate must not report success');
+});

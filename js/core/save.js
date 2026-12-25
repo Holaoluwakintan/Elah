@@ -95,11 +95,13 @@ export function normalizeSettings(raw, defaults = {}) {
   // older tab adopting then saving) must not silently destroy them.
   const future = typeof s._v === 'number' && s._v > 1;
   if (future) out._v = s._v;
+  let unknownCount = 0, unknownBytes = 0; // §89 aggregate cap: many individually-valid fields must not bloat every settings write
   for (const [k,v] of Object.entries(s)) {
     if (k in out || k==='__proto__' || k==='constructor' || k==='prototype' || !/^[A-Za-z][A-Za-z0-9_-]{0,40}$/.test(k)) continue;
     // Future settings must round-trip verbatim through an older tab:
     // dropping _v/large unknown fields silently downgrades them.
-    try { const j=JSON.stringify(v); if (j && (future ? j.length<=65536 : j.length<=4096)) out[k]=JSON.parse(j); } catch {}
+    try { const j=JSON.stringify(v); const cap=future?65536:4096, totalCap=future?131072:16384;
+      if (j && j.length<=cap && unknownCount<32 && unknownBytes+j.length<=totalCap) { out[k]=JSON.parse(j); unknownCount++; unknownBytes+=j.length; } } catch {}
   }
   return out;
 }
@@ -215,6 +217,12 @@ export function quarantineKey(i) {
 }
 const KNOWN_SAVE_FIELDS = ['done', 'level', 'coins', 'armour', 'up', 'open', 'highWave',
   'highKills', 'feats', 'growth', 'covenants', 'relics', 'unlocked'];
+function knownSaveField(data, k) {
+  const v = data[k];
+  if (k === 'covenants' || k === 'relics') return Array.isArray(v);
+  if (['done', 'up', 'open', 'feats', 'growth'].includes(k)) return !!v && typeof v === 'object' && !Array.isArray(v);
+  return typeof v === 'number' && Number.isFinite(v);
+}
 export function summarizePreservedSave(raw, orderRuns = []) {
   const bytes = typeof raw === 'string'
     ? (typeof TextEncoder !== 'undefined' ? new TextEncoder().encode(raw).length : raw.length) : 0;
@@ -222,12 +230,7 @@ export function summarizePreservedSave(raw, orderRuns = []) {
   if (cls.kind === 'absent') return { kind: 'absent', restorable: false, bytes };
   if (cls.kind === 'corrupt' && !cls.data) return { kind: 'unreadable', restorable: false, bytes };
   const data = cls.data;
-  const known = KNOWN_SAVE_FIELDS.some(k => {
-    const v = data[k];
-    return ['done', 'up', 'open', 'feats', 'growth', 'covenants', 'relics'].includes(k)
-      ? !!v && typeof v === 'object' && !Array.isArray(v)
-      : typeof v === 'number' && Number.isFinite(v);
-  });
+  const known = KNOWN_SAVE_FIELDS.some(k => knownSaveField(data, k)); // §89 covenants/relics are arrays in the real shape
   if (cls.kind === 'future') {
     const s = normalizeSave(data);
     return { kind: 'future', restorable: false, version: data._v, bytes,
@@ -257,12 +260,7 @@ export function planRestore(raw, orderRuns = []) {
 export function planImport(data, current, orderRuns = []) {
   if (!data || typeof data !== 'object' || Array.isArray(data)) return { ok:false, reason:'invalid' };
   if ('_v' in data && !(data._v === 1 || data._v === 2)) return { ok:false, reason:'version' };
-  const typed = KNOWN_SAVE_FIELDS.filter(k => {
-    const v=data[k];
-    return ['done','up','open','feats','growth','covenants','relics'].includes(k)
-      ? !!v && typeof v==='object' && !Array.isArray(v)
-      : typeof v==='number' && Number.isFinite(v);
-  });
+  const typed = KNOWN_SAVE_FIELDS.filter(k => knownSaveField(data, k));
   // A real export carries the full shape; {_v:2} or {coins:"x"} must not
   // normalize into a fresh save and wipe progress on confirm.
   if (typed.length < 3) return { ok:false, reason:'thin' };

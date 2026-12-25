@@ -118,7 +118,7 @@ test('§75 strip rejects rewired FEATURES fields (Object.fromEntries query)', ()
     "const q = Object.fromEntries(new URLSearchParams(location.search)); " +
     "export const FEATURES = Object.freeze({ online: q.online === '1', multiplayer: q.online === '1', " +
     "leaderboard: q.online === '1', proceduralArena: false, realismPreview: false, });";
-  assert.throws(() => stripQa.assertNoQa('js/features.js', evil), /expected stripped assignment|forbidden/);
+  assert.throws(() => stripQa.assertNoQa('js/features.js', evil), /expected stripped assignment|forbidden|extra live/);
   const good = stripQa.stripBundleFile('js/features.js', features);
   assert.match(good, /online: devOnline,/);
 });
@@ -254,4 +254,27 @@ test('§87 destructured-location scan is linear and still refuses', () => {
   assert.throws(() => stripQa.assertNoQa('js/extra.js', 'const {search} = location;'), /forbidden/);
   assert.throws(() => stripQa.assertNoQa('js/extra.js', 'const {href: h, x} = document.location;'), /forbidden/);
   stripQa.assertNoQa('js/extra.js', 'const {search} = params; const o = {href: 1};');
+});
+
+test('§89 raw-query gate spellings in gate files refused; precache subset verified', async () => {
+  const fs = await import('node:fs'); const { createRequire } = await import('node:module'); const require = createRequire(import.meta.url);
+  const game = stripQa.stripBundleFile('js/game.js', fs.readFileSync(new URL('../js/game.js', import.meta.url), 'utf8'));
+  const features = stripQa.stripBundleFile('js/features.js', fs.readFileSync(new URL('../js/features.js', import.meta.url), 'utf8'));
+  for (const [label, base] of [['js/game.js', game], ['js/features.js', features]]) {
+    for (const src of [
+      "const p = new URL(location.href).searchParams; if (p.toString().includes('online')) {}",
+      "const s = (location.search); if (s.includes('online')) {}",
+      "const q = new URLSearchParams(location.search); if (q.toString().includes('online')) {}",
+    ]) assert.throws(() => stripQa.assertNoQa(label, base + '\n' + src), /forbidden|raw searchParams|extra live/, label + ' ' + src);
+  }
+  const { verifySwCache } = require('../scripts/sw_cache.js');
+  const os = require('node:os'); const path = require('node:path'); const crypto = require('node:crypto');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'elah-sw89-'));
+  fs.writeFileSync(path.join(dir, 'index.html'), 'x');
+  const swBody = "const PRECACHE = ['./index.html', './js/missing-critical.js']; const PRECACHE_OPTIONAL = []; const CACHE='elah-__ELAH_CACHE_HASH__-v1';";
+  const hash = crypto.createHash('sha256');
+  hash.update('sw.js').update('\0').update(swBody).update('\0');
+  hash.update('index.html').update('\0').update('x').update('\0');
+  fs.writeFileSync(path.join(dir, 'sw.js'), swBody.replaceAll('__ELAH_CACHE_HASH__', hash.digest('hex').slice(0, 12)));
+  assert.equal(verifySwCache(dir, ['index.html', 'sw.js']), false, 'missing precache file must fail verify');
 });

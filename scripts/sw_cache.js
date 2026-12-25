@@ -80,7 +80,8 @@ function verifySwCache(outDir, manifestPaths = null) {
   let source; try { source = readRegularFileSync(swPath, 'sw.js', 1024 * 1024).toString('utf8'); } catch { return false; }
   const m = source.match(/elah-([a-f0-9]{12})/) || source.match(/CACHE[^=]*=\s*['"][^'"]*?([a-f0-9]{12})/);
   if (!m || source.includes(TOKEN)) return false;
-  try { precachePaths(source); } catch { return false; } // §83 verify rejects escaping precache entries like stamp
+  let precache; try { precache = precachePaths(source); } catch { return false; } // §83 verify rejects escaping precache entries like stamp
+  if (Array.isArray(manifestPaths) && precache.some(rel => !manifestPaths.includes(rel))) return false; // §89 precaching a missing file breaks SW install despite a self-consistent hash
   const unstamped = source.replaceAll(m[1], TOKEN);
   const hash = crypto.createHash('sha256');
   hash.update('sw.js').update('\0').update(unstamped).update('\0');

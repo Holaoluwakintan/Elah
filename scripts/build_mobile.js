@@ -20,6 +20,7 @@ const { resolveBuildPaths } = require('./build_paths.js');
 const { ROOT, OUT: WWW } = resolveBuildPaths(path.join(__dirname, '..'), 'www');
 for (const a of process.argv.slice(2)) if (!['--check','--dev-qa'].includes(a)) { console.error(`✗ unknown argument: ${a}`); process.exit(1); }
 const DEV_QA = process.argv.includes('--dev-qa'); // local QA builds only; public bundle strips QA gates
+if (process.argv.includes('--check') && DEV_QA) { console.error('✗ --check verifies the public QA-stripped bundle; it cannot combine with --dev-qa'); process.exit(1); } // §89
 const { stripBundleFile, assertNoQa, assertFileParses } = require('./strip_qa.js');
 // Exclusion rules are shared with build_web.js (one list, no drift):
 // realism/dev provenance gate + internal working files. Mobile never

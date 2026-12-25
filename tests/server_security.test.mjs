@@ -19,7 +19,7 @@ const SECRET = 'test-secret-that-is-at-least-32-chars-long';
 
 // Minimal QA-stripped public bundle fixture: the server must serve this
 // (not the repo source) unless dev-source is explicitly opted into.
-function makeBundle(t, { qaStripped = true, gameJs = "for (const k of ['q','challenge','nomusic','intro']) {} const BOT = false; const QA_SPEED = 1; const BOT_MENU = false; const QA_RENDER = 1; const HD = 0; const LQ = null, LQO = null; const SHOT_X = 1; // stripped\n", omit = null, extraFiles = {} } = {}) {
+function makeBundle(t, { qaStripped = true, gameJs = "const Q = (() => { const raw = new URLSearchParams(location.search); return raw; })(); for (const k of ['q','challenge','nomusic','intro']) {} const BOT = false; const QA_SPEED = 1; const BOT_MENU = false; const QA_RENDER = 1; const HD = 0; const LQ = null, LQO = null; const SHOT_X = 1; // stripped\n", omit = null, extraFiles = {} } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'elah-bundle-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const files = {
@@ -753,7 +753,7 @@ test('instance lock stale takeover cannot steal a rival fresh lock', t => {
 });
 
 test('static compression honours Accept-Encoding q values, HEAD and ETag lists', async t => {
-  const big = "for (const k of ['q','challenge','nomusic','intro']) {} const BOT = false; const QA_SPEED = 1; const BOT_MENU = false; const QA_RENDER = 1; const HD = 0; const LQ = null, LQO = null; const SHOT_X = 1;\n" + 'x'.repeat(5000) + '\n';
+  const big = "const Q = (() => { const raw = new URLSearchParams(location.search); return raw; })(); for (const k of ['q','challenge','nomusic','intro']) {} const BOT = false; const QA_SPEED = 1; const BOT_MENU = false; const QA_RENDER = 1; const HD = 0; const LQ = null, LQO = null; const SHOT_X = 1;\n" + 'x'.repeat(5000) + '\n';
   const ctx = await startApp(t, { staticDir: makeBundle(t, { gameJs: big }) });
   const get = (headers, method = 'GET') => fetch(ctx.base + '/js/game.js', { headers, method });
   // br refused by q=0: gzip is used, never Brotli.
@@ -790,7 +790,7 @@ test('static compression honours Accept-Encoding q values, HEAD and ETag lists',
 });
 
 test('§74 identity;q=0 holds for small/incompressible/range; If-Range and invalid ranges', async t => {
-  const big = "for (const k of ['q','challenge','nomusic','intro']) {} const BOT = false; const QA_SPEED = 1; const BOT_MENU = false; const QA_RENDER = 1; const HD = 0; const LQ = null, LQO = null; const SHOT_X = 1;\n" + 'x'.repeat(5000) + '\n';
+  const big = "const Q = (() => { const raw = new URLSearchParams(location.search); return raw; })(); for (const k of ['q','challenge','nomusic','intro']) {} const BOT = false; const QA_SPEED = 1; const BOT_MENU = false; const QA_RENDER = 1; const HD = 0; const LQ = null, LQO = null; const SHOT_X = 1;\n" + 'x'.repeat(5000) + '\n';
   const ctx = await startApp(t, { staticDir: makeBundle(t, { gameJs: big, extraFiles: { 'assets/og.png': Buffer.alloc(4000, 7).toString('latin1') } }) });
   const get = (path, headers) => fetch(ctx.base + path, { headers });
   // Small file, identity refused, gzip acceptable: encoded, not identity.
@@ -1178,7 +1178,7 @@ test('§73 nonce cap covers sustained budget; server QA parity + preview atomici
   // A bundle whose game.js probes a gate with a backtick member access
   // must fail server verification and never be served as the public game.
   const ctx = await startApp(t, { staticDir: makeBundle(t, {
-    gameJs: "for (const k of ['q','challenge','nomusic','intro']) {} const BOT = false; const QA_SPEED = 1; const BOT_MENU = false; const QA_RENDER = 1; const HD = 0; const LQ = null, LQO = null; const SHOT_X = 1; params[`get`](`online`);\n",
+    gameJs: "const Q = (() => { const raw = new URLSearchParams(location.search); return raw; })(); for (const k of ['q','challenge','nomusic','intro']) {} const BOT = false; const QA_SPEED = 1; const BOT_MENU = false; const QA_RENDER = 1; const HD = 0; const LQ = null, LQO = null; const SHOT_X = 1; params[`get`](`online`);\n",
   }) });
   const res = await fetch(ctx.base + '/js/game.js');
   assert.equal(res.status, 503, 'tampered QA bundle fails closed');
@@ -1212,7 +1212,7 @@ test('§75 favicon/credits parity and empty-file range', async t => {
 });
 
 test('§80 server parity: double-quoted concat probe, scripted SVG, weakened CSP refused', async t => {
-  const evil = "for (const k of ['q','challenge','nomusic','intro']) {} const BOT = false; const QA_SPEED = 1; const BOT_MENU = false; const QA_RENDER = 1; const HD = 0; const LQ = null, LQO = null; const SHOT_X = 1; const v = new URLSearchParams(window[\"loc\"+\"ation\"][\"sea\"+\"rch\"]).get(atob(\"b25saW5l\"));\n";
+  const evil = "const Q = (() => { const raw = new URLSearchParams(location.search); return raw; })(); for (const k of ['q','challenge','nomusic','intro']) {} const BOT = false; const QA_SPEED = 1; const BOT_MENU = false; const QA_RENDER = 1; const HD = 0; const LQ = null, LQO = null; const SHOT_X = 1; const v = new URLSearchParams(window[\"loc\"+\"ation\"][\"sea\"+\"rch\"]).get(atob(\"b25saW5l\"));\n";
   let ctx = await startApp(t, { staticDir: makeBundle(t, { gameJs: evil }) });
   assert.equal((await fetch(ctx.base + '/js/game.js')).status, 503, 'double-quoted concat gate probe fails closed');
   ctx = await startApp(t, { staticDir: makeBundle(t, { extraFiles: { 'assets/card.svg': '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>' } }) });

@@ -359,10 +359,10 @@ function trimActions(actions, cap = MAX_ACTIONS, now = Date.now()) {
     for(const [,i] of cand){if(excess<=0)break;drop.add(i);excess--;}}
   return actions.filter((_,i)=>!drop.has(i));
 }
-function trimScoreFlags(flags, cap = MAX_SCORE_FLAGS) {
+function trimScoreFlags(flags, cap = MAX_SCORE_FLAGS, now = Date.now()) {
   const entries = Object.entries(flags)
     .filter(([id, f]) => id.length >= 1 && id.length <= 64 && !/[\u0000-\u001f\u007f]/.test(id) &&
-      f && typeof f === 'object' && Number.isFinite(f.flaggedAt))
+      f && typeof f === 'object' && Number.isFinite(f.flaggedAt) && f.flaggedAt <= now + 5 * 60 * 1000) /* §89 future flags must not evict every new flag */
     .map(([id, f]) => [id, { flaggedAt: f.flaggedAt, note: stripSpoof(f.note).slice(0, 240) }])
     .sort((a, b) => a[1].flaggedAt - b[1].flaggedAt);
   return Object.fromEntries(entries.slice(-cap)); // fromEntries keeps __proto__ an own key
@@ -859,6 +859,9 @@ class ModerationStore {
     };
     const candidate = [...this.data.actions, entry];
     const trimmed = trimActions(candidate, MAX_ACTIONS, at);
+    if (!trimmed.some(a => a.id === entry.id)) { /* §89 duplicate at capacity: never audit a discarded sanction as new */
+      throw Object.assign(new Error('moderation action store at capacity'), { code: 'MODERATION_CAPACITY', status: 503 });
+    }
     if (trimmed.length < candidate.length) {
       // At capacity, trimming must never silently discard the new
       // sanction or lift an unrelated one while reporting success (§62).
@@ -901,10 +904,12 @@ class ModerationStore {
   _applyScoreFlag(scoreId, flagged, note, at) {
     if (flagged) {
       // __proto__ must be an own flag key, not a prototype assignment (§62).
-      this.data.scoreFlags = trimScoreFlags(Object.fromEntries([
+      const next = trimScoreFlags(Object.fromEntries([
         ...Object.entries(this.data.scoreFlags),
         [scoreId, { flaggedAt: at, note: note || '' }],
-      ])); // bounded; oldest flags evict first
+      ]), MAX_SCORE_FLAGS, at); // bounded; oldest flags evict first
+      if (!Object.hasOwn(next, scoreId)) throw Object.assign(new Error('moderation score-flag store at capacity'), { code: 'MODERATION_CAPACITY', status: 503 }); /* §89 no success audit for an evicted flag */
+      this.data.scoreFlags = next;
     } else delete this.data.scoreFlags[scoreId];
     return { scoreId, flagged: flagged ? Object.hasOwn(this.data.scoreFlags, scoreId) : false };
   }
@@ -956,11 +961,11 @@ class ModerationStore {
       scoreFlags: Object.keys(this.data.scoreFlags).length,
       pendingIntents: this.data.adminIntents.length,
     };
-    return {
-      reports: reportPage,
-      actions: page(this.data.actions),
-      scoreFlags: { ...this.data.scoreFlags },
-      audit: page(this.data.audit),
+    return { /* §89 snapshot is a copy: mutating it must not mutate the store unaudited */
+      reports: reportPage.map(r => structuredClone(r)),
+      actions: page(this.data.actions).map(a => ({ ...a })),
+      scoreFlags: Object.fromEntries(Object.entries(this.data.scoreFlags).map(([k, v]) => [k, { ...v }])),
+      audit: page(this.data.audit).map(a => ({ ...a })),
       pendingIntents: this.data.adminIntents.map(i => ({ ...i })),
       limit: n,
       offset: start,

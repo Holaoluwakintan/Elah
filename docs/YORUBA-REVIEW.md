@@ -24,7 +24,7 @@ speaker / pastor / hymn-Bible wording check. Watch diacritics (tone
 marks and underdots ẹ ọ ṣ change meaning), loanwords, and Bible/hymn
 phrasing delight wants echoed.
 
-## All 789 keys
+## All 791 keys
 
 | Key | English | Yorùbá (draft) | Delight decision |
 |---|---|---|---|
@@ -671,7 +671,9 @@ phrasing delight wants echoed.
 | `settings.restoreDone` | Save restored! Reloading… | A ti gba ìfipamọ́ padà! À ń tún gbé e wọlé… |  |
 | `settings.restoreFailed` | Restore failed — your current progress was kept unchanged. | Gbígbà padà kùnà — a pa ìtẹ̀síwájú rẹ lọ́wọ́lọ́wọ́ mọ́ láìyí padà. |  |
 | `settings.saveBackup` | Save Backup | Àfipamọ́ ìtẹ̀síwájú |  |
+| `settings.saveCopiedFutureNative` | Future-version save copied for safekeeping. This version cannot restore it. | A ti da ìfipamọ́ ẹ̀yà ọjọ́ iwájú kọ fún ìpamọ́. Ẹ̀yà yìí kò le dá a padà. |  |
 | `settings.saveCopiedNative` | Save copied. Paste it somewhere safe; use Import and paste it back to restore. | A ti da ìfipamọ́ náà kọ. Lẹ̀ ẹ́ sí ibi ààbò; lo Kó Wọlé kí o sì lẹ̀ ẹ́ padà láti dá a padà. |  |
+| `settings.saveCopiedRawNative` | Unreadable save copied as raw quarantine text. This version cannot restore it. | A ti da ìfipamọ́ tí a kò le kà kọ gẹ́gẹ́ bí ọ̀rọ̀ ìpamọ́. Ẹ̀yà yìí kò le dá a padà. |  |
 | `settings.saveCopyNativeFailed` | Save could not be copied in the app. Try Export again, or export from the web version. | A kò lè da ìfipamọ́ náà kọ nínú app náà. Gbìyànjú Kó Jáde lẹ́ẹ̀kan sí i, tàbí kó o jáde láti ẹ̀yà web. |  |
 | `settings.saveExportFuture` | Future-version save exported for safekeeping. This version cannot restore it. | A ti kó ìfipamọ́ ìtẹ̀jáde ọjọ́ iwájú jáde fún ìtọ́jú. Ìtẹ̀jáde yìí kò lè dá a padà. |  |
 | `settings.saveExportRaw` | Unreadable save exported as raw quarantine text. This version cannot restore it. | A ti kó ìfipamọ́ tí a kò lè kà jáde gẹ́gẹ́ bí ọ̀rọ̀ ìyàsọ́tọ̀. Ìtẹ̀jáde yìí kò lè dá a padà. |  |
@@ -822,7 +824,7 @@ phrasing delight wants echoed.
 
 - **Status: DRAFT — shipped as labelled draft, pending delight /
   native-speaker review. Not approved, not final.**
-- Coverage: all 789 dictionary keys listed above.
+- Coverage: all 791 dictionary keys listed above.
 - Next step: delight corrects/approves each row (or marks rows for a
   second native reviewer); approved wording lands in `js/core/i18n.js`
   in a separate reviewed change, then this sheet is regenerated.
