@@ -242,6 +242,54 @@ function stripCssComments(src) {
   return out;
 }
 
+
+// §97 external-reference normalisation: CSS escapes (\68ttps, u\72l,
+// @\69mport, \/\/) and image-set() string forms passed the plain regexes,
+// and manifest URLs hid behind backslashes/C0/tab that the WHATWG URL
+// parser strips. Decode first, then check; collect manifest URL fields
+// recursively so future fields fail closed (related_applications is
+// external by design and skipped).
+function decodeCssEscapes(src) {
+  return String(src).replace(/\\([0-9a-fA-F]{1,6})[ \t\r\n\f]?/g, (_, h) => {
+    const n = parseInt(h, 16);
+    return n === 0 || n > 0x10FFFF ? '\uFFFD' : String.fromCodePoint(n);
+  }).replace(/\\([\s\S])/g, (_, c) => (c === '\n' || c === '\r' || c === '\f' ? '' : c));
+}
+function cssHasExternal(src) {
+  const css = decodeCssEscapes(src).replace(/\s+/g, ' ');
+  return /@import\b/i.test(css)
+    || /url\(\s*['"]?\s*(?:[a-z][a-z0-9+.-]*:)?\/\//i.test(css)
+    || /url\(\s*['"]?\s*(?!data:)[a-z][a-z0-9+.-]*:/i.test(css)
+    || /(?:-webkit-)?image-set\(\s*['"]\s*(?:(?:[a-z][a-z0-9+.-]*:)?\/\/|(?!data:)[a-z][a-z0-9+.-]*:)/i.test(css);
+}
+function manifestHasExternal(m) {
+  const urls = [];
+  const walk = (v, depth) => {
+    if (!v || typeof v !== 'object' || depth > 8 || urls.length > 512) return;
+    if (Array.isArray(v)) { for (const x of v) walk(x, depth + 1); return; }
+    for (const [k, val] of Object.entries(v)) {
+      if (k === 'related_applications') continue;
+      if (typeof val === 'string' && ['url', 'src', 'action', 'start_url', 'scope', 'id'].includes(k)) urls.push(val);
+      else walk(val, depth + 1);
+    }
+  };
+  walk(m, 0);
+  return urls.some(u => {
+    const t = u.replace(/[\t\r\n]/g, '').replace(/^[\u0000-\u0020]+|[\u0000-\u0020]+$/g, '');
+    return t.includes('\\') || /^(?:[a-z][a-z0-9+.-]*:)?\/\//i.test(t) || /^[a-z][a-z0-9+.-]*:/i.test(t);
+  });
+}
+function htmlAttrUrl(attrs, name) {
+  const m = String(attrs).match(new RegExp('\\b' + name + '\\s*=\\s*(?:"([^"]*)"|\'([^\']*)\'|([^\\s>]+))', 'i'));
+  return m ? (m[1] ?? m[2] ?? m[3] ?? '').replace(/[\t\r\n]/g, '').trim() : '';
+}
+function urlIsExternal(u, allowData) {
+  const t = String(u).replace(/[\t\r\n]/g, '').replace(/^[\u0000-\u0020]+|[\u0000-\u0020]+$/g, '');
+  if (!t) return false;
+  if (allowData && /^(?:data|blob):/i.test(t)) return false;
+  return t.startsWith('\\\\') || /^(?:[a-z][a-z0-9+.-]*:)?\/\//i.test(t) || /^[a-z][a-z0-9+.-]*:/i.test(t);
+}
+
 function replaceExact(src, from, to, label) {
   if (!src.includes(from)) throw new Error(`strip_qa: expected source not found (${label}): ${from.slice(0, 80)}`);
   return src.replace(from, to);
@@ -314,14 +362,12 @@ function stripFeaturesJs(src) {
 function assertNoQa(label, src) {
   if (/\.webmanifest$/i.test(label)) { // §81 external start_url/scope/icons escape the shell
     let m; try { m = JSON.parse(String(src)); } catch (e) { throw new Error(`strip_qa: manifest is not JSON in ${label}`); }
-    const urls = [m.start_url, m.scope, m.id, ...(Array.isArray(m.icons) ? m.icons.map(i => i && i.src) : []), ...(Array.isArray(m.screenshots) ? m.screenshots.map(i => i && i.src) : [])].filter(v => typeof v === 'string');
-    if (urls.some(u => /^(?:[a-z][a-z0-9+.-]*:)?\/\//i.test(u.trim()) || /^[a-z][a-z0-9+.-]*:/i.test(u.trim()))) throw new Error(`strip_qa: external manifest URL in ${label}`);
+    if (manifestHasExternal(m)) throw new Error(`strip_qa: external manifest URL in ${label}`); // §97 recursive + backslash/C0/tab
     if (/online=1|__elah|qaSpeed|botMenu/.test(src)) throw new Error(`strip_qa: forbidden QA pattern in ${label}`);
     return;
   }
   if (/\.css$/i.test(label)) { // §81 @import/external url() load off-origin
-    const css = stripCssComments(src).replace(/\s+/g, ' '); /* §92 crafted whitespace runs made url( scan quadratic */
-    if (/@import\b/i.test(css) || /url\(\s*['\"]?\s*(?:[a-z][a-z0-9+.-]*:)?\/\//i.test(css) || /url\(\s*['\"]?\s*(?!data:)[a-z][a-z0-9+.-]*:/i.test(css)) throw new Error(`strip_qa: external CSS reference in ${label}`);
+    if (cssHasExternal(stripCssComments(src))) throw new Error(`strip_qa: external CSS reference in ${label}`); // §97 escape-decoded + image-set
     return;
   }
   if (/\.(?:html?|svg)$/i.test(label)) { // §80 CSP meta is not the only gate (preview/Capacitor have no header CSP)
@@ -338,6 +384,25 @@ function assertNoQa(label, src) {
       || bad(/<(?:iframe|form|object|embed)\b/i)
       || (/\.svg$/i.test(label) && bad(/(?:href|xlink:href)\s*=\s*['"]?\s*(?:[a-z][a-z0-9+.-]*:)?\/\//i)))
       throw new Error(`strip_qa: inline handler/javascript:/refresh/frame/form or scripted SVG in ${label}`);
+    // §97 load-bearing HTML/SVG references were unscanned in plain
+    // spelling (<style>@import, <link>, <img>, style=): CSP blocked the
+    // loads, but the scan must not claim coverage it does not have.
+    // <a href> stays allowed (credits links out legitimately).
+    for (const m of decoded.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style\s*>/gi))
+      if (cssHasExternal(stripCssComments(m[1]))) throw new Error(`strip_qa: external CSS reference in ${label}`);
+    for (const tag of ['link', 'img', 'video', 'audio', 'source', 'track', 'input']) {
+      for (const attrs of scanTagAttrs(spaced, tag, label)) {
+        const dec = decodeEntities(attrs);
+        for (const name of ['href', 'src']) {
+          const u = htmlAttrUrl(dec, name);
+          if (u && urlIsExternal(u, tag !== 'link')) throw new Error(`strip_qa: external ${tag} reference in ${label}`);
+        }
+        const st = htmlAttrUrl(dec, 'style');
+        if (st && cssHasExternal(st)) throw new Error(`strip_qa: external CSS reference in ${label}`);
+      }
+    }
+    for (const m of spaced.matchAll(/\bstyle\s*=\s*(?:"([^"]*)"|'([^']*)')/gi))
+      if (cssHasExternal(decodeEntities(m[1] ?? m[2] ?? ''))) throw new Error(`strip_qa: external CSS reference in ${label}`);
     if (/\.svg$/i.test(label)) {
       if (/online=1|__elah|qaSpeed|botMenu/.test(src)) throw new Error(`strip_qa: forbidden QA pattern in ${label}`);
       return;

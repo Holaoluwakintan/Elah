@@ -2,7 +2,7 @@
 // Run: node --test tests/unit_core.mjs  (also wired into npm test)
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { normalizeSave, migrateSaveV1toV2, normalizeSettings, swapRemap, UP0, DEFAULT_REMAP, DEFAULT_PAD_REMAP, DIFFICULTY, encodeSaveText, decodeSaveText, classifySaveRaw, summarizePreservedSave, planRestore, quarantineKey, SAVE_BACKUP_KEY, classifySettingsRaw, planImport, economyCheckpoint, restoreEconomyCheckpoint } from '../js/core/save.js';
+import { normalizeSave, migrateSaveV1toV2, normalizeSettings, swapRemap, UP0, DEFAULT_REMAP, DEFAULT_PAD_REMAP, DIFFICULTY, encodeSaveText, decodeSaveText, classifySaveRaw, summarizePreservedSave, planRestore, quarantineKey, SAVE_BACKUP_KEY, classifySettingsRaw, planImport, economyCheckpoint, restoreEconomyCheckpoint, mergeSave, mergeSettings } from '../js/core/save.js';
 import { createLevelNav, WORLD_OF } from '../js/core/level-nav.js';
 import { LEVEL_ORDER } from '../js/data/levels.js';
 import { hash, vnoise, fbm, angDiff, turnTo, clamp, clampArenaPoint, segmentCylinderHitT, earliestCoverT } from '../js/core/math.js';
@@ -2067,4 +2067,29 @@ test('§96 Adullam touch, War Map leak, AUTO redetect, AQE refresh/hitch, Androi
   // Perf budget scans biome-kit too.
   const perf = fs.readFileSync(new URL('../scripts/check_perf_budget.js', import.meta.url), 'utf8');
   assert.match(perf, /MESH_BUDGETS = \[\['js\/game\.js'.*\['js\/core\/biome-kit\.js', 70\]/);
+});
+
+test('§97 mergeSave: stale tab cannot overwrite newer stored save', () => {
+  const base = normalizeSave({ coins: 50, armour: 5, done: { 1: true }, level: 2, up: { staff: 1 }, growth: { runs: 1, bestScore: 100 } });
+  const local = normalizeSave({ coins: 60, armour: 5, done: { 1: true }, level: 2, up: { staff: 1 }, growth: { runs: 2, bestScore: 100, playerName: 'StaleTab', analytics: [{ type: 'share_record', at: 5, data: {} }] } });
+  const stored = normalizeSave({ coins: 999, armour: 77, done: { 1: true, 2: true, 3: true }, level: 4, up: { staff: 3, bronze: 2 }, feats: { goliath: true }, highKills: 500, growth: { runs: 5, bestScore: 4242 } });
+  const m = mergeSave(local, stored, base);
+  assert.equal(m.coins, 1009, 'local +10 delta replayed on stored, not replaced');
+  assert.equal(m.armour, 77); assert.deepEqual(Object.keys(m.done).sort(), ['1', '2', '3']);
+  assert.equal(m.level, 4, 'unchanged local level keeps stored');
+  assert.equal(m.up.staff, 3); assert.equal(m.up.bronze, 2); assert.equal(m.feats.goliath, true);
+  assert.equal(m.growth.bestScore, 4242); assert.equal(m.growth.runs, 6, 'counter delta adds once');
+  assert.equal(m.growth.playerName, 'StaleTab', 'locally changed name wins');
+  assert.equal(m.growth.analytics.length, 1);
+  const again = mergeSave(m, m, m);
+  assert.equal(again.coins, 1009); assert.equal(again.growth.runs, 6, 'second merge does not double-count');
+  const spent = mergeSave(normalizeSave({ coins: 40 }), normalizeSave({ coins: 999 }), normalizeSave({ coins: 50 }));
+  assert.equal(spent.coins, 989, 'local spend delta subtracts from stored');
+});
+test('§97 mergeSettings: changed fields win, others adopt stored', () => {
+  const base = normalizeSettings({ lang: 'en', music: 0.7 });
+  const local = normalizeSettings({ lang: 'yo', music: 0.7 });
+  const stored = normalizeSettings({ lang: 'en', music: 0.2, difficulty: 'mighty' });
+  const m = mergeSettings(local, stored, base);
+  assert.equal(m.lang, 'yo'); assert.equal(m.music, 0.2); assert.equal(m.difficulty, 'mighty');
 });

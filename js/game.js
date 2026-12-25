@@ -16,7 +16,7 @@ async function loadNet(){
   return netLoadPromise;
 }
 import { FEATURES } from './features.js';
-import { SET_KEY, SAVE_KEY, SAVE_KEY_V1, UP0, normalizeSettings, normalizeSave, swapRemap, DEFAULT_REMAP, DEFAULT_PAD_REMAP, PAD_BUTTON_LABELS, RESERVED_KEYS, DIFFICULTY, migrateSaveV1toV2, encodeSaveText, decodeSaveText, classifySaveRaw, SAVE_BACKUP_KEY, SAVE_PRESERVED_META_KEY, quarantineKey, summarizePreservedSave, planRestore, classifySettingsRaw, planImport, economyCheckpoint, restoreEconomyCheckpoint } from './core/save.js';
+import { SET_KEY, SAVE_KEY, SAVE_KEY_V1, UP0, normalizeSettings, normalizeSave, swapRemap, DEFAULT_REMAP, DEFAULT_PAD_REMAP, PAD_BUTTON_LABELS, RESERVED_KEYS, DIFFICULTY, migrateSaveV1toV2, encodeSaveText, decodeSaveText, classifySaveRaw, SAVE_BACKUP_KEY, SAVE_PRESERVED_META_KEY, quarantineKey, summarizePreservedSave, planRestore, classifySettingsRaw, planImport, economyCheckpoint, restoreEconomyCheckpoint, mergeSave, mergeSettings } from './core/save.js';
 import { createLevelNav, WORLD_OF } from './core/level-nav.js';
 import { hash, vnoise, fbm, angDiff, turnTo, clampArenaPoint, earliestCoverT } from './core/math.js';
 import { stripTags, narrId } from './core/text.js';
@@ -161,19 +161,20 @@ function detectQuality() {
 const _prefersReduced = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 let SETTINGS_BOOT_NOTICE=false; let SETTINGS_BOOT_UNPRESERVED=false; let SETTINGS_READ_FAILED=false; let SETTINGS_FUTURE=false; let SETTINGS_FUTURE_NOTICE=false; let _pendingAdoptedLevel=null; // §63 future settings read-only on write
 function quarantineSettings(raw){try{if(!raw)return false;for(let i=1;i<=10;i++){const k='elah-settings-quarantine'+(i>1?'-'+i:'');const ex=localStorage.getItem(k);if(ex===raw)return true;if(!ex){localStorage.setItem(k,raw);return true;}}}catch(e){}return false;}
-const _settingsBoot=(()=>{let raw=null;try{raw=localStorage.getItem(SET_KEY);}catch(e){SETTINGS_READ_FAILED=true;SETTINGS_BOOT_NOTICE=true;return {};} /* §93 a throwing read is not "no settings": defaults must be announced, never silent */const c=classifySettingsRaw(raw);if(c.kind==='corrupt'){SETTINGS_BOOT_UNPRESERVED=!quarantineSettings(raw);SETTINGS_BOOT_NOTICE=true;return {};}if(c.kind==='future'){SETTINGS_FUTURE=true;SETTINGS_FUTURE_NOTICE=true;}return c.data||{};})();
+let _settingsBootRaw=null; const _settingsBoot=(()=>{let raw=null;try{raw=localStorage.getItem(SET_KEY);_settingsBootRaw=raw;}catch(e){SETTINGS_READ_FAILED=true;SETTINGS_BOOT_NOTICE=true;return {};} /* §93 a throwing read is not "no settings": defaults must be announced, never silent */const c=classifySettingsRaw(raw);if(c.kind==='corrupt'){SETTINGS_BOOT_UNPRESERVED=!quarantineSettings(raw);SETTINGS_BOOT_NOTICE=true;return {};}if(c.kind==='future'){SETTINGS_FUTURE=true;SETTINGS_FUTURE_NOTICE=true;}return c.data||{};})();
+let _settingsBaselineRaw=_settingsBootRaw,_settingsBaseline=null; // §97 stale-tab settings merge baseline
 const SETTINGS = normalizeSettings(_settingsBoot,
   { shake: !_prefersReduced, reducedMotion: _prefersReduced });
 function applyAccessibilitySettings(){if(!document.body)return;document.body.classList.toggle('subs-off',!SETTINGS.subs);document.body.classList.toggle('subs-large',SETTINGS.subtitleSize==='large');document.body.classList.toggle('subs-xlarge',SETTINGS.subtitleSize==='xlarge');document.body.classList.toggle('high-contrast',!!SETTINGS.highContrast);document.body.classList.toggle('reduced-motion',SETTINGS.reducedMotion);document.body.classList.toggle('flash-reduction',!!SETTINGS.flashReduction);document.documentElement.style.setProperty('--hud-scale',String(SETTINGS.hudScale||1));document.documentElement.style.setProperty('--text-scale',String(SETTINGS.textScale||1));document.querySelectorAll('[data-build-version]').forEach(el=>el.textContent='ELAH WARRIOR v'+BUILD_VERSION);}
 if (typeof document !== 'undefined' && document.body) applyAccessibilitySettings();
-const difficultyProfile=()=>DIFFICULTY[SETTINGS.difficulty]||DIFFICULTY.warrior;
+_settingsBaseline=JSON.parse(JSON.stringify(SETTINGS)); const difficultyProfile=()=>DIFFICULTY[SETTINGS.difficulty]||DIFFICULTY.warrior;
 const reducedMotion = () => !!SETTINGS.reducedMotion;
 function applyReducedMotion() {
   if (document.body) document.body.classList.toggle('reduced-motion', SETTINGS.reducedMotion);
   if (SETTINGS.reducedMotion && typeof G !== 'undefined') { G.shake = 0; G.flashV = Math.min(G.flashV || 0, 0.03); G.hitstop = Math.min(G.hitstop || 0, 0.03); }
 }
 const _storageWarned=new Set();let _storageBroken=false;function storageFailed(kind,err){_storageBroken=true;if(_storageWarned.has(kind))return;_storageWarned.add(kind);captureLocalError(kind,err);if(kind==='settings-storage'&&[..._storageWarned].some(k=>k.startsWith('save-')))return; /* §81 boot settings failure must not suppress the later save warning */ if(typeof syncSettingsBanner==='function')try{syncSettingsBanner()}catch(e){} const msg=()=>{try{const v=i18n(SETTINGS.lang||'en','storage.failed');return v==='storage.failed'?'This browser could not save progress. Export your save from Settings before closing.':v}catch(e){return 'This browser could not save progress. Export your save from Settings before closing.'}};toastText(msg(),6000);}
-function saveSettings() { if (SETTINGS_FUTURE || (typeof SETTINGS._v==='number' && SETTINGS._v>1)) return false; try { localStorage.setItem(SET_KEY, JSON.stringify(SETTINGS)); _storageWarned.delete('settings-storage'); if(![..._storageWarned].some(k=>k.startsWith('save-')))_storageBroken=false; return true; } catch (e) { storageFailed('settings-storage',e); return false; } }
+function saveSettings() { if (SETTINGS_FUTURE || (typeof SETTINGS._v==='number' && SETTINGS._v>1)) return false; try { let raw=null; try{raw=localStorage.getItem(SET_KEY);}catch(e){} if(raw!==_settingsBaselineRaw&&raw!=null){const cls=classifySettingsRaw(raw); if(cls.kind==='corrupt'){quarantineSettings(raw); return false;} if(cls.kind==='future'){SETTINGS_FUTURE=true; return false;} const merged=mergeSettings(SETTINGS,cls.data||{},_settingsBaseline||{},{shake:!_prefersReduced,reducedMotion:_prefersReduced}); for(const k of Object.keys(SETTINGS))if(!Object.hasOwn(merged,k))delete SETTINGS[k]; Object.assign(SETTINGS,merged);} const body=JSON.stringify(SETTINGS); localStorage.setItem(SET_KEY, body); _settingsBaselineRaw=body; _settingsBaseline=JSON.parse(body); _storageWarned.delete('settings-storage'); if(![..._storageWarned].some(k=>k.startsWith('save-')))_storageBroken=false; return true; } catch (e) { storageFailed('settings-storage',e); return false; } }
 { const _autoPick = detectQuality(); if (SETTINGS.q === 'auto' || !SETTINGS.auto) { if (SETTINGS.auto !== _autoPick) { SETTINGS.auto = _autoPick; if(!SETTINGS_BOOT_UNPRESERVED&&!SETTINGS_READ_FAILED)saveSettings(); } } } // §96 AUTO is re-detected each boot: a wrong first pick (under-reported deviceMemory, driver/WebView change, settings moved to a better phone) must not cap AQE forever; never overwrite an unpreserved corrupt blob (§62/§93)
 const QQ = Q.get('q');
 let QUALITY = ['low', 'med', 'high'].includes(QQ) ? QQ : SETTINGS.q !== 'auto' ? SETTINGS.q : SETTINGS.auto;
@@ -282,14 +283,37 @@ let SAVE = loadSave();
 let _persistState='unknown',_persistAsked=false;
 function requestPersistentStorage(){if(_persistAsked)return;_persistAsked=true;try{const st=navigator.storage;if(!st||!st.persist){_persistState='unsupported';return}st.persisted?.().then(p=>{if(p){_persistState='persisted';return}return st.persist().then(ok=>{_persistState=ok?'persisted':'denied'})}).catch(()=>{_persistState='denied'})}catch(e){_persistState='unsupported'}}
 let _saveReloadPending=false; // §67 import/restore latch: old in-memory state must not overwrite imported save
-function writeSave() { if (_saveReloadPending) return false; if (SAVE_READ_ONLY) { storageFailed('save-read-only', new Error('future/corrupt save preserved read-only')); return false; } try { SAVE._v = 2; localStorage.setItem(SAVE_KEY, JSON.stringify(SAVE)); _storageWarned.delete('save-storage'); _storageWarned.delete('save-read-only'); if(!_storageWarned.has('settings-storage'))_storageBroken=false; requestPersistentStorage(); return true; } catch (e) { storageFailed('save-storage',e); return false; } }
+// §97 stale-tab whole-save overwrite: the storage-event adoption task can
+// lose to queued input in a busy/background tab, so every write re-reads
+// and merges local changes (vs baseline) onto the stored save. An epoch
+// change (reset/erase/import/restore elsewhere) refuses and reloads:
+// union-merging would resurrect replaced progress.
+let _saveBaselineRaw=null,_saveBaseline=null,_saveEpoch=null;
+try{_saveBaselineRaw=localStorage.getItem(SAVE_KEY);_saveEpoch=localStorage.getItem('elah-erase-epoch');}catch(e){}
+_saveBaseline=JSON.parse(JSON.stringify(SAVE));
+function _reconcileGEconomy(prev){ if(typeof G==='undefined')return; if(['play','adullam','upgrade','cine'].includes(G.phase)){const bonus=G._joshuaBonus||0; G.coins=Math.max(bonus,SAVE.coins+bonus+((G.coins-bonus)-(prev.coins||0))); G.armour=Math.max(0,SAVE.armour+(G.armour-(prev.armour||0))); const up={...SAVE.up}; for(const k of Object.keys(G.up||{}))up[k]=Math.max(up[k]||0,G.up[k]||0); G.up=up;} else {G.coins=SAVE.coins+(G._joshuaBonus||0); G.armour=SAVE.armour; G.up={...SAVE.up};} }
+function syncSaveFromStorage(){ // returns false when writing must refuse
+  let raw,epoch; try{raw=localStorage.getItem(SAVE_KEY);epoch=localStorage.getItem('elah-erase-epoch');}catch(e){return true;}
+  if(epoch!==_saveEpoch){_saveReloadPending=true; location.reload(); return false;}
+  if(raw===_saveBaselineRaw) return true;
+  if(raw==null){ if(_saveBaselineRaw!=null){_saveReloadPending=true; location.reload(); return false;} return true; }
+  const c=classifySaveRaw(raw);
+  if(c.kind!=='v2'){ SAVE_READ_ONLY=true; SAVE_BOOT_NOTICE=true; quarantineSave(raw); return false; }
+  const prev=SAVE; SAVE=mergeSave(SAVE,c.data,_saveBaseline||{}); _reconcileGEconomy(prev);
+  _saveBaselineRaw=raw; _saveBaseline=normalizeSave(c.data);
+  return true;
+}
+function writeSave() { if (_saveReloadPending) return false; if (SAVE_READ_ONLY) { storageFailed('save-read-only', new Error('future/corrupt save preserved read-only')); return false; } if(!syncSaveFromStorage()){ if(!_saveReloadPending)storageFailed('save-read-only', new Error('stored save changed to a future/corrupt copy')); return false; } try { SAVE._v = 2; const body=JSON.stringify(SAVE); localStorage.setItem(SAVE_KEY, body); _saveBaselineRaw=body; _saveBaseline=JSON.parse(body); _storageWarned.delete('save-storage'); _storageWarned.delete('save-read-only'); if(!_storageWarned.has('settings-storage'))_storageBroken=false; requestPersistentStorage(); return true; } catch (e) { storageFailed('save-storage',e); return false; } }
 // Cross-tab: adopt other tabs' save/settings so stale tabs never clobber/resurrect.
 addEventListener('storage',e=>{try{
   if(e.key===null||e.key==='elah-erase-epoch'){location.reload();return;} // clear()/erase-all in another tab: no stale resurrection
   if(e.key===SAVE_KEY){
     const prev=SAVE;
-    if(e.newValue){const c=classifySaveRaw(e.newValue);if(c.kind!=='v2'){location.reload();return;}SAVE=normalizeSave(c.data);}
-    else SAVE=normalizeSave({});
+    // §97 re-read actual stored raw (e.newValue may already be stale if
+    // this tab merged and wrote) and merge, never adopt wholesale.
+    let _storedRaw=null; try{_storedRaw=localStorage.getItem(SAVE_KEY);}catch(_){}
+    if(_storedRaw){const c=classifySaveRaw(_storedRaw);if(c.kind!=='v2'){location.reload();return;}SAVE=mergeSave(SAVE,c.data,_saveBaseline||{});_saveBaselineRaw=_storedRaw;_saveBaseline=normalizeSave(c.data);}
+    else {SAVE=normalizeSave({});_saveBaselineRaw=null;_saveBaseline=JSON.parse(JSON.stringify(SAVE));}
     SAVE_READ_ONLY=false; SAVE_V1_BLOCKED=false;
     // Adopt the other tab's banked progress, but a routine write there
     // must not erase this tab's unbanked mid-run earnings or purchases.
@@ -331,7 +355,7 @@ addEventListener('storage',e=>{try{
     const cls=classifySettingsRaw(e.newValue);if(cls.kind==='corrupt'){const kept=quarantineSettings(e.newValue);const msg=kept?tx('settings.settingsCrossTabNotice','Another tab wrote settings that could not be read. A copy was preserved and your current settings are still in use.'):tx('settings.settingsCrossTabUnpreservedNotice','Another tab wrote settings that could not be read, and a copy could not be preserved. Your current settings are still in use.');toastText(msg,6000);announceSrText(msg,true);return;}
     const parsed=cls.data||{}; const wasFuture=SETTINGS_FUTURE; SETTINGS_FUTURE = cls.kind==='future'; if(SETTINGS_FUTURE&&!wasFuture){const msg=tx('settings.settingsFutureNotice','These settings came from a newer version of ELAH. Changes here apply only until you close the game and will not be saved.');toastText(msg,7000);announceSrText(msg,true);}
     const prev={...SETTINGS};
-    {const next=normalizeSettings(parsed,{shake:!_prefersReduced,reducedMotion:_prefersReduced});for(const k of Object.keys(SETTINGS))if(!Object.hasOwn(next,k))delete SETTINGS[k];Object.assign(SETTINGS,next);} // removed future fields must not resurrect (§62)
+    {const next=mergeSettings(SETTINGS,parsed,_settingsBaseline||{},{shake:!_prefersReduced,reducedMotion:_prefersReduced});for(const k of Object.keys(SETTINGS))if(!Object.hasOwn(next,k))delete SETTINGS[k];Object.assign(SETTINGS,next);_settingsBaselineRaw=e.newValue;_settingsBaseline=normalizeSettings(parsed,{shake:!_prefersReduced,reducedMotion:_prefersReduced});} // §97 local pending changes survive adoption; removed future fields must not resurrect (§62)
     applyAccessibilitySettings();
     // Language first and guarded: if boot failed partway (WebGL), later
     // consts are still in TDZ and their side effects must not stop the
@@ -360,7 +384,7 @@ function showManualSaveExport(body) {
   return true;
 }
 async function exportSave() {
-  try {
+  try { if(!SAVE_READ_ONLY)syncSaveFromStorage(); // §97 never export a stale in-memory save as current
     // §65 classify before downloading: a future/unreadable blob must not
     // wear a normal restorable-save filename or success toast, and an
     // inaccessible stored save must not export fresh in-memory progress.
@@ -452,7 +476,8 @@ function replaceSaveTransaction(nextSave) {
     return false;
   }
   SAVE = normalizeSave(nextSave); SAVE_READ_ONLY = false;
-  try { localStorage.setItem('elah-erase-epoch', String(Date.now()) + '-' + Math.random()); } catch (_) {}
+  try { _saveEpoch=String(Date.now()) + '-' + Math.random(); localStorage.setItem('elah-erase-epoch', _saveEpoch); } catch (_) {}
+  try{_saveBaselineRaw=localStorage.getItem(SAVE_KEY);}catch(_){} _saveBaseline=JSON.parse(JSON.stringify(SAVE)); // §97 own replace is the new baseline, not a stale-tab conflict
   if (typeof renderRecovery === 'function') renderRecovery();
   return true;
 }
@@ -760,6 +785,7 @@ function updateGodRay(dt) {
   GR.target = Math.max(0, GR.target - dt * 1.2);
   GR.intensity += (GR.target - GR.intensity) * Math.min(1, dt * 6);
   godRayPass.uniforms.uIntensity.value = GR.intensity;
+  godRayPass.enabled = GR.intensity > 0.004; // §97 zero-intensity pass still cost a full-screen target every frame, menu included
   // Project sun direction to screen space
   const sv = SUN_DIR.clone().multiplyScalar(-1);
   sv.project(camera);
@@ -5434,7 +5460,7 @@ function reconcileStoredEconomy() {
   G.coins = Math.max(bonus, stored.coins + bonus + ((G.coins - bonus) - (prev.coins || 0)));
   G.armour = Math.max(0, stored.armour + (G.armour - (prev.armour || 0)));
   const up = { ...stored.up }; for (const k of Object.keys(G.up || {})) up[k] = Math.max(up[k] || 0, G.up[k] || 0); G.up = up;
-  SAVE = stored;
+  SAVE = stored; _saveBaselineRaw=raw; _saveBaseline=JSON.parse(JSON.stringify(stored)); // §97 purchase delta must not subtract twice
 }
 function buy(u) {
   if (!P || P.state === 'dead') return false;
@@ -7628,6 +7654,11 @@ const AQE = {
   }
 };
 
+// §97 web wake lock: native keeps the screen on (§87) but the PWA had
+// none, so story/cinema/gamepad play could dim mid-read. Request only
+// during active phases; sentinels auto-release on hide, re-acquire on show.
+let _wakeLock=null,_wakeWanted=false,_lastWakeSync=0,_lastMenuRenderAt=0,_menuProbeFrames=0;
+async function syncWakeLock(){ const want=!document.hidden&&!G.paused&&['play','adullam','cine','upgrade'].includes(G.phase); if(want===_wakeWanted&&(!want||_wakeLock))return; _wakeWanted=want; try{ if(want&&navigator.wakeLock&&!_wakeLock){ _wakeLock=await navigator.wakeLock.request('screen'); _wakeLock.addEventListener('release',()=>{_wakeLock=null;}); } else if(!want&&_wakeLock){ const w=_wakeLock; _wakeLock=null; await w.release(); } }catch(e){ _wakeLock=null; } }
 function frame() {
   requestAnimationFrame(frame);
   const rawDt = clock.getDelta(); let rdt = Math.min(rawDt, 0.05);
@@ -7680,7 +7711,20 @@ function frame() {
     }
     AQE.renderHud();
   }
+  if (_frameAt-_lastWakeSync>1000){_lastWakeSync=_frameAt; syncWakeLock();}
   if (document.hidden) return;
+  // §97 menu/title/result screens rendered the full scene at display
+  // rate (70 calls/424k tris headless) for a slow camera drift. Cap to
+  // ~30fps after the §96 refresh probe has had its uncapped frames;
+  // reduced motion redraws at 1Hz. Gamepad polling continues.
+  if (!BOT && ['title','won','lost','loading'].includes(G.phase)) {
+    _menuProbeFrames++;
+    if ((AQE.refreshHz || _menuProbeFrames>120) && !_resizeRenderPending) {
+      const capMs = reducedMotion() ? 1000 : 33;
+      if (_lastMenuRenderAt && _frameAt-_lastMenuRenderAt < capMs) { pollGamepad(rdt); return; }
+      _lastMenuRenderAt = _frameAt;
+    }
+  } else _menuProbeFrames = 0;
   if (_graphicsLost) { clearGameplayInput(); pollGamepad(rdt); return; } // §66 no unseen simulation/render after context loss
   if (!BOT && !G.paused && (G.phase==='play'||G.phase==='adullam') && typeof portraitCoverMq!=='undefined' && portraitCoverMq.matches) togglePause(true); // §63 never simulate unseen under rotate cover (start/retry/cine-to-play)
   if (G.paused) { pollGamepad(rdt); if(_resizeRenderPending){_resizeRenderPending=false;renderer.info.reset();if(POST&&composer)composer.render();else renderer.render(scene,camera);} return; }
@@ -8854,7 +8898,7 @@ function lifecycleHide() {
   if (TRACK.el && !TRACK.el.paused) TRACK.el.pause();
   if (AU.ctx && AU.ctx.state === 'running') AU.ctx.suspend().catch(() => {});
 }
-function lifecycleShow() {
+function lifecycleShow() { syncWakeLock(); // §97 sentinel auto-released on hide
   if (AU.ctx && (AU.ctx.state === 'suspended' || AU.ctx.state === 'interrupted')) AU.ctx.resume().catch(() => {}); // gains enforce mute; a suspended clock must never strand unmute
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden) lifecycleHide(); else lifecycleShow(); });

@@ -298,3 +298,55 @@ export function restoreEconomyCheckpoint(cp,save={}){
     _joshuaBonus:cp.joshuaBonus||0,_joshuaCoins:!!cp.joshuaCoins,_jawKills:cp.jawKills||0,
     _chariotT:cp.chariotT||0,_brookStoneReady:!!cp.brookStoneReady};
 }
+
+// §97 cross-tab reconciliation. A stale tab whose storage-event task lost
+// to queued input must not overwrite a newer whole save/settings object.
+// baseline is what this tab last read or wrote; local changes relative to
+// it are replayed onto the stored value instead of replacing it.
+const _same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+export function mergeSave(localRaw, storedRaw, baselineRaw) {
+  const local=normalizeSave(localRaw||{}), stored=normalizeSave(storedRaw||{}), base=normalizeSave(baselineRaw||{});
+  const out={...stored};
+  for (const k of ['done','open','feats']) { out[k]={...stored[k]}; for (const [key,v] of Object.entries(local[k])) if (v) out[k][key]=true; }
+  out.unlocked=Math.max(local.unlocked,stored.unlocked);
+  out.highKills=Math.max(local.highKills,stored.highKills);
+  out.highWave=Math.max(local.highWave,stored.highWave);
+  out.coins=Math.max(0,stored.coins+(local.coins-base.coins));
+  out.armour=Math.max(0,stored.armour+(local.armour-base.armour));
+  out.up={...stored.up}; for (const k of Object.keys(out.up)) out.up[k]=Math.max(local.up[k]||0,stored.up[k]||0);
+  out.covenants=[...new Set([...stored.covenants,...local.covenants])];
+  out.relics=[...new Set([...stored.relics,...local.relics])];
+  if (local.level!==base.level) out.level=local.level;
+  if (local.activeHero!==base.activeHero) out.activeHero=local.activeHero;
+  const g={...stored.growth}, lg=local.growth, bg=base.growth;
+  for (const k of ['bestScore','bestSeconds','bestParries']) g[k]=Math.max(lg[k],g[k]);
+  for (const k of ['runs','completedRuns','extractions','shares']) g[k]=Math.max(0,g[k]+(lg[k]-bg[k]));
+  for (const k of ['dailyBest','variantBest','mastery']) { g[k]={...g[k]}; for (const [key,v] of Object.entries(lg[k])) g[k][key]=Math.max(g[k][key]||0,v); }
+  for (const k of ['playerName','groupName','groupCode']) if (lg[k]!==bg[k]) g[k]=lg[k];
+  const scores=new Map(g.groupScores.map(r=>[r.name,r]));
+  for (const r of lg.groupScores) { const p=scores.get(r.name); if (!p||r.score>p.score) scores.set(r.name,r); }
+  g.groupScores=[...scores.values()];
+  // Analytics: append only events this tab added since baseline
+  // (multiset difference), so a second merge cannot double-count them.
+  const baseCounts=new Map();
+  for (const e of bg.analytics) { const j=JSON.stringify(e); baseCounts.set(j,(baseCounts.get(j)||0)+1); }
+  const added=[];
+  for (const e of lg.analytics) { const j=JSON.stringify(e); const n=baseCounts.get(j)||0; if (n>0) baseCounts.set(j,n-1); else added.push(e); }
+  g.analytics=[...g.analytics,...added].slice(-100);
+  out.growth=g;
+  // Unknown additive fields: stored wins unless this tab changed them.
+  const known=new Set(Object.keys(normalizeSave({})));
+  for (const k of Object.keys(local)) if (!known.has(k)&&!_same(local[k],base[k])) out[k]=local[k];
+  const knownG=new Set(Object.keys(normalizeSave({}).growth));
+  for (const k of Object.keys(lg)) if (!knownG.has(k)&&!_same(lg[k],bg[k])) g[k]=lg[k];
+  return normalizeSave(out);
+}
+export function mergeSettings(localRaw, storedRaw, baselineRaw, defaults={}) {
+  const local=normalizeSettings(localRaw||{},defaults), stored=normalizeSettings(storedRaw||{},defaults), base=normalizeSettings(baselineRaw||{},defaults);
+  const out={...stored};
+  for (const k of Object.keys(local)) {
+    if (k==='remap'||k==='padRemap') { out[k]={...stored[k]}; for (const a of Object.keys(local[k])) if (local[k][a]!==base[k][a]) out[k][a]=local[k][a]; }
+    else if (!_same(local[k],base[k])) out[k]=local[k];
+  }
+  return normalizeSettings(out,defaults);
+}

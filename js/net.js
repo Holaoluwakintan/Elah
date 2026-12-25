@@ -308,19 +308,23 @@ class NetworkClient {
     this.peerBlockKeys.clear();
   }
 
-  _saveModerationLists() {
-    try {
-      for (const [k, list] of [['elah_mp_blocked_v2', this.blocked], ['elah_mp_muted_v2', this.muted]])
-        localStorage.setItem(k, JSON.stringify([...list].slice(-200)));
-    } catch { /* noop */ }
-  }
-  // Stored as the warrior's pairwise key; false for self/undelivered key.
+  // §97 lists load once at construction with no storage adoption, so a
+  // stale tab writing both whole lists deterministically unblocked and
+  // unmuted entries another tab added. Re-read the one affected list
+  // fresh, apply only this change, write only that list.
   _moderatePlayer(playerId, list, add) {
     const key = playerId && playerId !== this.playerId ? this.peerBlockKeys.get(playerId) : null;
     if (!key) return false;
-    list.delete(key);
-    if (add) { list.add(key); while (list.size > 200) list.delete(list.values().next().value); }
-    this._saveModerationLists();
+    const storeKey = list === this.blocked ? 'elah_mp_blocked_v2' : 'elah_mp_muted_v2';
+    let fresh = list;
+    try {
+      const v = JSON.parse(localStorage.getItem(storeKey) || '[]');
+      if (Array.isArray(v)) fresh = new Set(v.filter(x => /^[A-Za-z0-9_-]{43}$/.test(x)).slice(-200));
+    } catch { /* keep in-memory list */ }
+    fresh.delete(key);
+    if (add) { fresh.add(key); while (fresh.size > 200) fresh.delete(fresh.values().next().value); }
+    if (list === this.blocked) this.blocked = fresh; else this.muted = fresh;
+    try { localStorage.setItem(storeKey, JSON.stringify([...fresh].slice(-200))); } catch { /* noop */ }
     return true;
   }
   blockPlayer(playerId) { return this._moderatePlayer(playerId, this.blocked, true); }

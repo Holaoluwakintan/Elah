@@ -228,7 +228,7 @@ body.dark #vignette{background:radial-gradient(ellipse at center,rgba(0,0,0,0) 3
 #title .tcontrols{margin-top:0}
 #settings{background:radial-gradient(ellipse at center,rgba(40,24,8,.7),rgba(8,4,0,.94));z-index:40}
 .setbox{width:min(520px,92vw);background:rgba(24,14,5,.82);border:1px solid rgba(232,194,122,.35);border-radius:16px;padding:14px 20px 12px;box-shadow:0 20px 60px rgba(0,0,0,.6)}
-.setbox h3{font:400 22px Georgia,serif;letter-spacing:.3em;color:#fff1d2;margin:0 0 8px}
+.setbox h2{font:400 22px Georgia,serif;letter-spacing:.3em;color:#fff1d2;margin:0 0 8px}
 .srow{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:8px 0}
 .srow label{font:700 11px system-ui,sans-serif;letter-spacing:.2em;color:var(--gold);text-transform:uppercase;min-width:84px;text-align:left}
 .seg{display:flex;flex-wrap:wrap;justify-content:flex-end;border:1px solid rgba(232,194,122,.45);border-radius:30px;overflow:hidden}
@@ -239,7 +239,7 @@ body.dark #vignette{background:radial-gradient(ellipse at center,rgba(0,0,0,0) 3
 .tog{min-width:70px;border-radius:30px;border:1px solid rgba(232,194,122,.45);background:transparent;color:#f1e1bf;font:700 11px system-ui;letter-spacing:.15em;padding:8px 12px}
 .tog.on{background:linear-gradient(#f1d08f,#c18f3c);color:#2a1a07}
 body.post:not(.vision):not(.dark) #vignette{background:none}
-@media (max-height:420px){.logo.big .l1{font-size:clamp(40px,8.5vw,78px)} #menu #btn-play{padding:12px 40px} .gold{padding:11px 28px} .ghost{padding:9px 20px} .setbox{padding:10px 16px 8px} .srow{margin:5px 0} .setbox h3{font-size:18px;margin-bottom:4px}}
+@media (max-height:420px){.logo.big .l1{font-size:clamp(40px,8.5vw,78px)} #menu #btn-play{padding:12px 40px} .gold{padding:11px 28px} .ghost{padding:9px 20px} .setbox{padding:10px 16px 8px} .srow{margin:5px 0} .setbox h2{font-size:18px;margin-bottom:4px}}
 
 #combo{position:fixed;right:max(18px,env(safe-area-inset-right));top:34%;display:flex;flex-direction:column;align-items:flex-end;pointer-events:none;opacity:0;transition:opacity .4s}
 #combo.on{opacity:1}
@@ -1195,7 +1195,7 @@ canvas#c,#touch,#touch button,#stick-zone{touch-action:none}
 .gold{font-size:calc(14px*var(--text-scale))}.ghost{font-size:calc(12px*var(--text-scale))}
 #menu #btn-play{font-size:calc(16px*var(--text-scale))}
 .next-goal,.growth-summary{font-size:calc(12px*var(--text-scale))}
-.setbox h3{font-size:calc(22px*var(--text-scale))}
+.setbox h2{font-size:calc(22px*var(--text-scale))}
 .srow label,.seg button,.snote,.beta-label,.beta-check,.build-version{font-size:calc(12px*var(--text-scale))}
 .beta-box summary{font-size:calc(12px*var(--text-scale))}
 #toast{font-size:calc(14px*var(--text-scale))}#toast i{font-size:calc(12px*var(--text-scale))}
@@ -1296,3 +1296,6 @@ body.elah-banner-open #menu, body.elah-banner-open #title { padding-bottom: 96px
 body.elah-banner-open #menu,body.elah-banner-open #title{scroll-padding-bottom:128px}
 body.elah-banner-open #menu .mbox{padding-bottom:140px}
 body.elah-banner-open #menu :is(button,a[href]),body.elah-banner-open #title :is(button,a[href]){scroll-margin-bottom:128px}
+
+/* §97 footer Credits/Reset were 17px tall on touch devices */
+@media (pointer:coarse){.tfoot a{display:inline-flex;align-items:center;min-height:44px;padding:0 6px}}

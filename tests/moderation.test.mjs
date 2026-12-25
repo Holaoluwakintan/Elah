@@ -579,7 +579,7 @@ test('§57 limiter cap eviction; unblock permanence superseded by §59', t => {
   assert.equal(store.isBlocked({ name: 'Alice' }, 2000 + 61000), false, '§59: timed unblock no longer reactivates the sanction');
   const limiter = new RateLimiter({ now: () => 1000, maxKeys: 10 });
   for (let i = 0; i < 10; i++) limiter.hit('k' + i, 1, 60000);
-  assert.equal(limiter.hit('new-legit', 1, 60000).ok, true);
+  assert.equal(limiter.hit('new-legit', 1, 60000).ok, false, '§97 full limiter fails closed for new keys instead of evicting live buckets');
 });
 
 test('§59 unmute/unblock permanent; hide/flag replay survives score eviction', t => {
@@ -1291,4 +1291,16 @@ test('§95 Cherokee lowercase confusable; capacity unmute decision is order-base
     assert.equal(e.code, 'MODERATION_CAPACITY', 'refusal must be honest, not false success');
   }
   if (applied) assert.equal(store.isMuted({ name: 'Target' }, now), false, 'reported unmute must lift the mute');
+});
+
+test('§97 limiter flood cannot reset an exhausted bucket', () => {
+  let now = 1000;
+  const lim = new RateLimiter({ now: () => now, maxKeys: 100 });
+  for (let i = 0; i < 15; i++) lim.hit('victim', 15, 60000);
+  assert.equal(lim.hit('victim', 15, 60000).ok, false);
+  for (let i = 0; i < 5000; i++) lim.hit('flood' + i, 5, 60000);
+  assert.equal(lim.hit('victim', 15, 60000).ok, false, 'silent victim keeps exhausted bucket');
+  now += 61000;
+  assert.equal(lim.hit('victim', 15, 60000).ok, true, 'window roll restores quota');
+  assert.equal(lim.hit('new-after-roll', 5, 60000).ok, true, 'expired buckets pruned for new keys');
 });

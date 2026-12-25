@@ -377,3 +377,33 @@ test('§95 fake literal gate text, comment-split members, non-JS script src refu
   }
   stripQa.assertNoQa('index.html', `<meta ${csp}><script src="js/pwa.js" defer></script><script type="module" src="js/game.js"></script>`);
 });
+
+test('§97 external scan: CSS escapes, image-set, manifest and HTML refs', () => {
+  const cssCases = [
+    String.raw`a{background:url(\68ttps://evil.example/x.png)}`,
+    String.raw`a{background:url("https\3a//evil.example/x.png")}`,
+    String.raw`a{background:u\72l(https://evil.example/x.png)}`,
+    String.raw`@\69mport "https://evil.example/x.css";`,
+    String.raw`a{background:url(\/\/evil.example/x.png)}`,
+    'a{background:image-set("https://evil.example/x.png" 1x)}',
+  ];
+  for (const src of cssCases) assert.throws(() => stripQa.assertNoQa('style.css', src), /external CSS/, src);
+  assert.doesNotThrow(() => stripQa.assertNoQa('style.css', '@font-face{src:url(data:font/woff2;base64,AAAA)}'));
+  const man = (o) => JSON.stringify(o);
+  for (const src of [
+    man({ start_url: '\\\\evil.example/' }), man({ start_url: '\\/\\/evil.example/' }),
+    man({ start_url: '\u0001https://evil.example/' }), man({ start_url: 'ht\ttps://evil.example/' }),
+    man({ shortcuts: [{ url: './', icons: [{ src: 'https://evil.example/i.png' }] }] }),
+    man({ share_target: { action: 'https://evil.example/share' } }),
+  ]) assert.throws(() => stripQa.assertNoQa('manifest.webmanifest', src), /external manifest/, src);
+  assert.doesNotThrow(() => stripQa.assertNoQa('manifest.webmanifest', man({ start_url: './', related_applications: [{ platform: 'webapp', url: 'https://example.com/manifest.json' }] })));
+  const csp = '<meta http-equiv="Content-Security-Policy" content="default-src \'self\'; script-src \'self\' \'sha256-ysRZfogXlxawiIWfKBuUvk70uo71lbSjpW3k4AQhWl8=\'; style-src \'self\' \'unsafe-inline\'; img-src \'self\' data: blob:; media-src \'self\' blob:; font-src \'self\' data:; connect-src \'self\' blob:; worker-src \'self\'; object-src \'none\'; base-uri \'none\'; form-action \'self\'; frame-src \'none\'">';
+  for (const src of [
+    csp + '<style>@import "https://evil.example/x.css";</style>',
+    csp + '<link rel="stylesheet" href="https://evil.example/x.css">',
+    csp + '<img src="https://evil.example/x.png">',
+    csp + '<div style="background:url(https://evil.example/x.png)"></div>',
+  ]) assert.throws(() => stripQa.assertNoQa('index.html', src), /external/, src);
+  assert.doesNotThrow(() => stripQa.assertNoQa('credits.html', csp + '<a href="https://kenney.nl">Kenney</a><img src="og.jpg">'));
+  assert.throws(() => stripQa.assertNoQa('icon.svg', '<svg><style>@import "https://evil.example/x.css";</style></svg>'), /external CSS/);
+});

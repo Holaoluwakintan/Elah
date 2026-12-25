@@ -200,6 +200,54 @@ function stripCssCommentsBounded(src) {
 }
 
 
+// §97 external-reference normalisation: CSS escapes (\68ttps, u\72l,
+// @\69mport, \/\/) and image-set() string forms passed the plain regexes,
+// and manifest URLs hid behind backslashes/C0/tab that the WHATWG URL
+// parser strips. Decode first, then check; collect manifest URL fields
+// recursively so future fields fail closed (related_applications is
+// external by design and skipped).
+function decodeCssEscapes(src) {
+  return String(src).replace(/\\([0-9a-fA-F]{1,6})[ \t\r\n\f]?/g, (_, h) => {
+    const n = parseInt(h, 16);
+    return n === 0 || n > 0x10FFFF ? '\uFFFD' : String.fromCodePoint(n);
+  }).replace(/\\([\s\S])/g, (_, c) => (c === '\n' || c === '\r' || c === '\f' ? '' : c));
+}
+function cssHasExternal(src) {
+  const css = decodeCssEscapes(src).replace(/\s+/g, ' ');
+  return /@import\b/i.test(css)
+    || /url\(\s*['"]?\s*(?:[a-z][a-z0-9+.-]*:)?\/\//i.test(css)
+    || /url\(\s*['"]?\s*(?!data:)[a-z][a-z0-9+.-]*:/i.test(css)
+    || /(?:-webkit-)?image-set\(\s*['"]\s*(?:(?:[a-z][a-z0-9+.-]*:)?\/\/|(?!data:)[a-z][a-z0-9+.-]*:)/i.test(css);
+}
+function manifestHasExternal(m) {
+  const urls = [];
+  const walk = (v, depth) => {
+    if (!v || typeof v !== 'object' || depth > 8 || urls.length > 512) return;
+    if (Array.isArray(v)) { for (const x of v) walk(x, depth + 1); return; }
+    for (const [k, val] of Object.entries(v)) {
+      if (k === 'related_applications') continue;
+      if (typeof val === 'string' && ['url', 'src', 'action', 'start_url', 'scope', 'id'].includes(k)) urls.push(val);
+      else walk(val, depth + 1);
+    }
+  };
+  walk(m, 0);
+  return urls.some(u => {
+    const t = u.replace(/[\t\r\n]/g, '').replace(/^[\u0000-\u0020]+|[\u0000-\u0020]+$/g, '');
+    return t.includes('\\') || /^(?:[a-z][a-z0-9+.-]*:)?\/\//i.test(t) || /^[a-z][a-z0-9+.-]*:/i.test(t);
+  });
+}
+function htmlAttrUrl(attrs, name) {
+  const m = String(attrs).match(new RegExp('\\b' + name + '\\s*=\\s*(?:"([^"]*)"|\'([^\']*)\'|([^\\s>]+))', 'i'));
+  return m ? (m[1] ?? m[2] ?? m[3] ?? '').replace(/[\t\r\n]/g, '').trim() : '';
+}
+function urlIsExternal(u, allowData) {
+  const t = String(u).replace(/[\t\r\n]/g, '').replace(/^[\u0000-\u0020]+|[\u0000-\u0020]+$/g, '');
+  if (!t) return false;
+  if (allowData && /^(?:data|blob):/i.test(t)) return false;
+  return t.startsWith('\\\\') || /^(?:[a-z][a-z0-9+.-]*:)?\/\//i.test(t) || /^[a-z][a-z0-9+.-]*:/i.test(t);
+}
+
+
 // §95 string/regex-aware comment strip + literal blanking. A comment
 // between object and member (location/*x*/.search) defeated every
 // member-access pattern, and a string/regex literal containing the
@@ -489,8 +537,13 @@ function createElahServer(options = {}) {
           }
           if (/\.(?:html?|svg)$/i.test(rel) && ((/\.svg$/i.test(rel) && /<script\b/i.test(htmlNorm)) || /[\s/]on[a-z]+\s*=/i.test(htmlNorm) || /(?:href|src|action)\s*=\s*['"]?\s*javascript:/i.test(htmlNorm) || (() => { const metas = scanTagAttrsBounded(htmlDecoded, 'meta'); return !metas || metas.some(t => /http-equiv\s*=\s*['\"]?refresh/i.test(t.attrs.replace(/ /g, ''))); })() || /<(?:iframe|form|object|embed)\b/i.test(htmlNorm) || (/\.svg$/i.test(rel) && /(?:href|xlink:href)\s*=\s*['"]?\s*(?:[a-z][a-z0-9+.-]*:)?\/\//i.test(htmlNorm)))) return null; // §80 inline handlers/javascript:/refresh/frame/form + scripted SVG refused (CSP meta is not the only gate)
           if ((rel === 'index.html' || rel === 'credits.html') && !js.includes("http-equiv=\"Content-Security-Policy\" content=\"default-src 'self'; script-src 'self' 'sha256-ysRZfogXlxawiIWfKBuUvk70uo71lbSjpW3k4AQhWl8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self' data:; connect-src 'self' blob:; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-src 'none'\"")) return null; // §80 CSP meta pinned (preview/Capacitor have no header CSP)
-          if (/\.css$/i.test(rel)) { const css = stripCssCommentsBounded(js).replace(/\s+/g, ' '); /* §92 crafted whitespace quadratic */ if (/@import\b/i.test(css) || /url\(\s*['"]?\s*(?:[a-z][a-z0-9+.-]*:)?\/\//i.test(css) || /url\(\s*['"]?\s*(?!data:)[a-z][a-z0-9+.-]*:/i.test(css)) return null; } /* §81/§84 external CSS, comment-stripped like the builder */
-          if (/\.webmanifest$/i.test(rel)) { let m; try { m = JSON.parse(js); } catch { return null; } const urls=[m.start_url,m.scope,m.id,...(Array.isArray(m.icons)?m.icons.map(i=>i&&i.src):[]),...(Array.isArray(m.screenshots)?m.screenshots.map(i=>i&&i.src):[])] /* §84 screenshots parity */.filter(v=>typeof v==='string'); if (urls.some(u=>/^(?:[a-z][a-z0-9+.-]*:)?\/\//i.test(u.trim())||/^[a-z][a-z0-9+.-]*:/i.test(u.trim()))) return null; } /* §81 external manifest */
+          if (/\.css$/i.test(rel) && cssHasExternal(stripCssCommentsBounded(js))) return null; /* §97 escape-decoded external CSS parity */
+          if (/\.webmanifest$/i.test(rel)) { let m; try { m = JSON.parse(js); } catch { return null; } if (manifestHasExternal(m)) return null; } /* §97 recursive manifest parity */
+          if (isHtml || /\.svg$/i.test(rel)) { /* §97 load-bearing HTML/SVG refs parity; <a href> allowed */
+            for (const m of htmlDecoded.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style\s*>/gi)) if (cssHasExternal(stripCssCommentsBounded(m[1]))) return null;
+            for (const tag of ['link','img','video','audio','source','track','input']) { const tags=scanTagAttrsBounded(htmlDecoded,tag); if(!tags) return null; for (const t of tags) { for (const name of ['href','src']) { const u=htmlAttrUrl(t.attrs,name); if (u && urlIsExternal(u, tag!=='link')) return null; } const st=htmlAttrUrl(t.attrs,'style'); if (st && cssHasExternal(st)) return null; } }
+            for (const m of htmlDecoded.matchAll(/\bstyle\s*=\s*(?:"([^"]*)"|'([^']*)')/gi)) if (cssHasExternal(m[1] ?? m[2] ?? '')) return null;
+          }
           if (isJs && rel !== 'js/game.js' && rel !== 'js/features.js' && (js.includes('URLSearchParams') || /\bsearchParams\b/.test(js))) return null; // §66/§78
           /* §78 parity with strip_qa: gate checks run on comment-stripped
              code; duplicate gate properties/constants and non-stripped

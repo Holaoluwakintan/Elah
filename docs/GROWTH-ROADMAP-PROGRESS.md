@@ -2961,3 +2961,31 @@ code, not a public-online launch.
   submitted, spent on, contacted about or enabled publicly.
   Evidence bot/headless/synthetic only; not premium, 10/10 or
   launch-ready.
+- §97 audit (2026-12-25, delight chose to keep audits going):
+  stale-tab whole-save/settings overwrite closed by baseline merge
+  on every write (epoch change refuses/reloads, no resurrection),
+  moderation lists fresh-read per change. Rate limiter fails
+  closed for new keys instead of evicting live buckets. External
+  scan decodes CSS escapes/image-set, recursive manifest URLs,
+  load-bearing HTML/SVG refs, builder+server parity. Menu render
+  ~30fps cap after refresh probe, god-ray pass disabled at zero
+  intensity, web wake lock scoped to active phases, footer 44px
+  coarse targets, sr-only h1, Settings h2. Dictionary 801 keys
+  (Yorùbá draft, native review pending). Ceilings measured +100
+  bytes, code only.
+- Deferred (named): per-chapter leaderboard UI, remaining English
+  toasts/summaries in Yorùbá mode, subpath API/cookie hosting,
+  static compression precompute, builder/server parity remainder,
+  Adullam Defence arena size, Goliath periodic throws, growth
+  Spirit redesign, native share/filesystem plugin, PWA
+  maskable/Apple icons, beta/status doc refresh, hidden-online
+  capacity performance, Android supply-chain remainder, remaining
+  Android audit false passes (effective Gradle short names/suffixes,
+  workflow uses/secret allowlist, CI echo gates, WebView settings,
+  intent-filters, icon density sampling), native keep-screen-on
+  scope (plugin), native immersive bars, boot parse/precache
+  weight, endless mastery laststand crediting. Still
+  delight/human gates unchanged. Online hidden/disabled; nothing
+  merged, deployed, signed, submitted, spent on, contacted about
+  or enabled publicly. Evidence bot/headless/synthetic only; not
+  premium, 10/10 or launch-ready.

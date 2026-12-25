@@ -86,7 +86,10 @@ class RateLimiter {
     let b = this.buckets.get(key);
     if (!b || t >= b.resetAt) {
       if (!b && this.buckets.size >= this.maxKeys) this.prune(t);
-      if (!b && this.buckets.size >= this.maxKeys) { const evict=Math.max(1,Math.floor(this.maxKeys/100)); let n=0; for (const k of this.buckets.keys()) { this.buckets.delete(k); if (++n>=evict) break; } }
+      if (!b && this.buckets.size >= this.maxKeys) { // §97 never evict a live bucket: 10k distinct keys in one window reset an exhausted victim (or admin-auth) to a fresh quota. Fail closed for the new key until the earliest window rolls.
+        let earliest=Infinity; for (const v of this.buckets.values()) if (v.resetAt<earliest) earliest=v.resetAt;
+        return { ok:false, retryAfterSec: Math.max(1, Math.ceil((earliest-t)/1000)), remaining:0 };
+      }
       b = { count: 0, resetAt: t + windowMs };
       this.buckets.set(key, b);
     }
