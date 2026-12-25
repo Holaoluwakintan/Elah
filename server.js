@@ -849,7 +849,7 @@ function createElahServer(options = {}) {
   // Accept-Encoding with quality values: 'br;q=0, gzip' must not get
   // Brotli, 'gzip;q=0' must not get gzip, '*' covers unlisted codings,
   // and 'identity;q=0' with nothing acceptable is a 406, not a lie.
-  function pickEncoding(header) {
+  function parseAcceptEncoding(header) {
     const q = new Map();
     for (const part of String(header || '').toLowerCase().split(',')) {
       const [tokenRaw, ...params] = part.split(';');
@@ -867,9 +867,47 @@ function createElahServer(options = {}) {
     const candidates = [['br', qualityOf('br')], ['gzip', qualityOf('gzip')]]
       .filter(([, quality]) => quality > 0)
       .sort((a, b) => b[1] - a[1]); // stable: br wins ties
-    if (candidates.length) return candidates[0][0];
     const identityQ = q.has('identity') ? q.get('identity') : (q.has('*') && q.get('*') === 0 ? 0 : 1);
-    return identityQ > 0 ? '' : null;
+    return { coding: candidates.length ? candidates[0][0] : null, identityOk: identityQ > 0 };
+  }
+  function pickEncoding(header) {
+    const { coding, identityOk } = parseAcceptEncoding(header);
+    if (coding) return coding;
+    return identityOk ? '' : null;
+  }
+  // §74 identity;q=0 must hold on every path, not only large
+  // compressible files: small/incompressible/range responses used to
+  // short-circuit to identity. Returns {encoding, range} or null (406).
+  // Range is honoured only with acceptable identity; with identity
+  // refused the range is dropped and the encoded full body is sent.
+  // If-Range can never strong-match our weak ETags (and no
+  // Last-Modified is sent), so its presence ignores Range (RFC 9110).
+  // Invalid ranges (bytes=-0, bytes=5-3, bytes=-) are ignored, not 416;
+  // only a valid range starting past the end is unsatisfiable.
+  function planStaticResponse(req, compressible, size) {
+    const { coding, identityOk } = parseAcceptEncoding(req.headers['accept-encoding']);
+    let range = null;
+    const m = !req.headers['if-range'] && req.headers.range
+      ? /^bytes=(\d*)-(\d*)$/.exec(String(req.headers.range).trim()) : null;
+    if (m && (m[1] || m[2])) {
+      if (m[1]) {
+        const start = parseInt(m[1], 10);
+        const end = m[2] ? parseInt(m[2], 10) : size - 1;
+        if (start < size && end >= start) range = { start, end: Math.min(end, size - 1) };
+        else if (start >= size) range = 'unsatisfiable';
+        // end < start: invalid, ignore the header entirely
+      } else {
+        const suffix = parseInt(m[2], 10);
+        if (suffix > 0) range = { start: Math.max(0, size - suffix), end: size - 1 };
+        // suffix 0: invalid, ignore
+      }
+    }
+    if (range && identityOk) return { encoding: '', range };
+    if (!identityOk && !coding) return null;
+    // Identity refused but a coding is acceptable: encode even small
+    // or incompressible bodies rather than sending refused identity.
+    const encoding = coding && (!identityOk || (compressible && size > 1024)) ? coding : '';
+    return { encoding, range: null };
   }
   function etagMatches(header, etag) {
     if (!header) return false;
@@ -893,22 +931,20 @@ function createElahServer(options = {}) {
     const ext = path.extname(rel).toLowerCase();
     const data = entry.data;
     const compressible = ['.html', '.js', '.css', '.json', '.webmanifest', '.svg', '.glb', '.hdr'].includes(ext);
-    const encoding = compressible && data.length > 1024 && !req.headers.range
-      ? pickEncoding(req.headers['accept-encoding']) : '';
-    if (encoding === null) return sendError(req, res, 406, 'Not acceptable', { Vary: 'Accept-Encoding' });
+    const plan = planStaticResponse(req, compressible, data.length);
+    if (!plan) return sendError(req, res, 406, 'Not acceptable', { Vary: 'Accept-Encoding' });
+    const encoding = plan.encoding;
     const etag = `W/"${entry.sha256.slice(0, 32)}${encoding ? '-' + encoding : ''}"`;
     const noCache = ext === '.html' || path.basename(rel) === 'sw.js';
     const headers = { ...securityHeaders(req), 'Content-Type': MIME[ext], 'ETag': etag,
       'Cache-Control': noCache ? 'no-cache' : 'public, max-age=3600, stale-while-revalidate=86400',
       'Accept-Ranges': 'bytes', 'Vary': 'Accept-Encoding' };
     if (etagMatches(req.headers['if-none-match'], etag)) { res.writeHead(304, headers); return res.end(); }
-    const range = req.headers.range && /^bytes=(\d*)-(\d*)$/.exec(req.headers.range);
-    if (range && (range[1] || range[2])) {
-      const start = range[1] ? parseInt(range[1], 10) : Math.max(0, data.length - parseInt(range[2], 10));
-      const end = range[1] && range[2] ? Math.min(parseInt(range[2], 10), data.length - 1) : data.length - 1;
-      if (start > end || start >= data.length) {
-        res.writeHead(416, { ...headers, 'Content-Range': `bytes */${data.length}` }); return res.end();
-      }
+    if (plan.range === 'unsatisfiable') {
+      res.writeHead(416, { ...headers, 'Content-Range': `bytes */${data.length}` }); return res.end();
+    }
+    if (plan.range) {
+      const { start, end } = plan.range;
       res.writeHead(206, { ...headers, 'Content-Range': `bytes ${start}-${end}/${data.length}`, 'Content-Length': end - start + 1 });
       return res.end(req.method === 'HEAD' ? undefined : data.subarray(start, end + 1));
     }
@@ -949,9 +985,9 @@ function createElahServer(options = {}) {
         const ext = path.extname(realPath).toLowerCase();
         if (!MIME[ext] || ext !== path.extname(url.pathname === '/' ? '/index.html' : url.pathname).toLowerCase()) return sendError(req, res, 404, 'Not found');
         const compressible = ['.html', '.js', '.css', '.json', '.webmanifest', '.svg', '.glb', '.hdr'].includes(ext);
-        const encoding = compressible && stats.size > 1024 && !req.headers.range
-          ? pickEncoding(req.headers['accept-encoding']) : '';
-        if (encoding === null) return sendError(req, res, 406, 'Not acceptable', { Vary: 'Accept-Encoding' });
+        const plan = planStaticResponse(req, compressible, stats.size);
+        if (!plan) return sendError(req, res, 406, 'Not acceptable', { Vary: 'Accept-Encoding' });
+        const encoding = plan.encoding;
         const etag = `W/"${stats.size}-${Math.floor(stats.mtimeMs)}${encoding ? '-' + encoding : ''}"`;
         const noCache = ext === '.html' || path.basename(realPath) === 'sw.js';
         const headers = {
@@ -970,14 +1006,12 @@ function createElahServer(options = {}) {
           if (via) { via.on('error', () => res.destroy()); stream.pipe(via).pipe(res); }
           else stream.pipe(res);
         };
-        const range = req.headers.range && /^bytes=(\d*)-(\d*)$/.exec(req.headers.range);
-        if (range && (range[1] || range[2])) {
-          let start = range[1] ? parseInt(range[1], 10) : Math.max(0, stats.size - parseInt(range[2], 10));
-          let end = range[1] && range[2] ? Math.min(parseInt(range[2], 10), stats.size - 1) : stats.size - 1;
-          if (start > end || start >= stats.size) {
-            res.writeHead(416, { ...headers, 'Content-Range': `bytes */${stats.size}` });
-            return res.end();
-          }
+        if (plan.range === 'unsatisfiable') {
+          res.writeHead(416, { ...headers, 'Content-Range': `bytes */${stats.size}` });
+          return res.end();
+        }
+        if (plan.range) {
+          const { start, end } = plan.range;
           res.writeHead(206, { ...headers, 'Content-Range': `bytes ${start}-${end}/${stats.size}`, 'Content-Length': end - start + 1 });
           if (req.method === 'HEAD') return res.end();
           return pipeFile(fs.createReadStream(realPath, { start, end }));
@@ -2107,23 +2141,48 @@ function createElahServer(options = {}) {
     }, config.wsHeartbeatMs ?? 30_000);
     client.heartbeat.unref();
 
-    let buffer = Buffer.alloc(0);
+    // §74 chunk list, not Buffer.concat per chunk: a trickled max-size
+    // frame in 1-byte chunks copied ~128MiB quadratically. Header peek
+    // copies at most 10 bytes; a complete frame is concatenated once.
+    let chunks = [];
+    let bufferedBytes = 0;
+    const peekBytes = (n) => {
+      const out = Buffer.alloc(Math.min(n, bufferedBytes));
+      let off = 0;
+      for (const c of chunks) {
+        if (off >= out.length) break;
+        const take = Math.min(c.length, out.length - off);
+        c.copy(out, off, 0, take); off += take;
+      }
+      return out;
+    };
+    const takeBytes = (n) => {
+      const parts = [];
+      let need = n;
+      while (need > 0) {
+        const c = chunks[0];
+        if (c.length <= need) { parts.push(c); chunks.shift(); bufferedBytes -= c.length; need -= c.length; }
+        else { parts.push(c.subarray(0, need)); chunks[0] = c.subarray(need); bufferedBytes -= need; need = 0; }
+      }
+      return parts.length === 1 ? parts[0] : Buffer.concat(parts, n);
+    };
     let fragments = [];
     let fragmentBytes = 0;
     const decoder = new TextDecoder('utf-8', { fatal: true });
 
     socket.on('data', chunk => {
       if (client.closed) return;
-      if (!buffer.length && !fragments.length && !client.incompleteFrameSince) client.incompleteFrameSince = now();
-      buffer = Buffer.concat([buffer, chunk]);
+      if (!bufferedBytes && !fragments.length && !client.incompleteFrameSince) client.incompleteFrameSince = now();
+      if (chunk.length) { chunks.push(chunk); bufferedBytes += chunk.length; }
       // A TCP chunk may coalesce many legal small frames; cap each frame
       // (and fragmented message) below, not the aggregate chunk. An
       // incomplete frame is bounded by that same per-frame cap.
       let framesThisChunk = 0;
-      while (buffer.length >= 2) {
+      while (bufferedBytes >= 2) {
         if (++framesThisChunk > 10000) return closeWS(client, 1008);
-        const byte0 = buffer[0];
-        const byte1 = buffer[1];
+        const header = peekBytes(10);
+        const byte0 = header[0];
+        const byte1 = header[1];
         const fin = (byte0 & 0x80) !== 0;
         const rsv = byte0 & 0x70;
         const opcode = byte0 & 0x0f;
@@ -2132,25 +2191,25 @@ function createElahServer(options = {}) {
         let offset = 2;
         if (rsv !== 0 || !masked) return closeWS(client, 1002); // client frames must be masked, no extensions
         if (payloadLen === 126) {
-          if (buffer.length < 4) return;
-          payloadLen = buffer.readUInt16BE(2);
+          if (bufferedBytes < 4) return;
+          payloadLen = header.readUInt16BE(2);
           offset = 4;
         } else if (payloadLen === 127) {
-          if (buffer.length < 10) return;
-          const big = buffer.readBigUInt64BE(2);
+          if (bufferedBytes < 10) return;
+          const big = header.readBigUInt64BE(2);
           if (big > BigInt(MAX_WS_MESSAGE_BYTES)) return closeWS(client, 1009);
           payloadLen = Number(big);
           offset = 10;
         }
         if (payloadLen > MAX_WS_MESSAGE_BYTES) return closeWS(client, 1009);
         if (opcode >= 8 && (!fin || payloadLen > 125)) return closeWS(client, 1002);
-        if (buffer.length < offset + 4 + payloadLen) return;
+        if (bufferedBytes < offset + 4 + payloadLen) return;
         client.lastSeen = now(); // §66 only a complete frame proves liveness
-        const maskKey = buffer.subarray(offset, offset + 4);
+        const frame = takeBytes(offset + 4 + payloadLen);
+        const maskKey = frame.subarray(offset, offset + 4);
         offset += 4;
-        const payload = Buffer.from(buffer.subarray(offset, offset + payloadLen));
+        const payload = Buffer.from(frame.subarray(offset, offset + payloadLen));
         for (let i = 0; i < payload.length; i++) payload[i] ^= maskKey[i % 4];
-        buffer = buffer.subarray(offset + payloadLen);
 
         if (opcode === 8) return closeWS(client, 1000);
         if (opcode === 9) {
@@ -2197,9 +2256,9 @@ function createElahServer(options = {}) {
         // §68 a completed message followed by leftover bytes starts a
         // NEW incomplete frame: its deadline runs from this chunk, not
         // from an earlier partial that has since completed.
-        if (buffer.length && !fragments.length) client.incompleteFrameSince = now();
+        if (bufferedBytes && !fragments.length) client.incompleteFrameSince = now();
       }
-      if (!buffer.length && !fragments.length) client.incompleteFrameSince = 0;
+      if (!bufferedBytes && !fragments.length) client.incompleteFrameSince = 0;
       else if (!client.incompleteFrameSince) client.incompleteFrameSince = now();
     });
     if (head && head.length) socket.emit('data', head); // pipelined first frame (§60)

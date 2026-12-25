@@ -26,7 +26,8 @@ import { QP, PITH, PITD, ARENA_BY, MUSIC_CFG } from './data/config.js';
 import { UPG1, WAVES6, upgradeTableForRun, wavesForRun } from './data/tables.js';
 import { BIOMES, biomeFor, chapterCardArt, motifFor, STRINGS, t as tr, nextGoal, masteryTitle } from './core/growth2.js';
 let I18N=null,I18N_LOAD=null;
-let _covenantRender=null,_relicRender=null,_upgradeRender=null,_recoveryRender=null,_graphicsLost=false,_recoverySpec=null;const i18n=(lang,key,params)=>I18N?I18N.translate(lang,key,params):key;
+let _covenantRender=null,_relicRender=null,_upgradeRender=null,_recoveryRender=null,_graphicsLost=false,_recoverySpec=null,_hordeSummary=null,_winSummary=null; // §74 summary specs for cross-tab/language rerender
+const i18n=(lang,key,params)=>I18N?I18N.translate(lang,key,params):key;
 function ensureI18n(){
   // Failure clears the cache: later calls retry; no null recursion.
   if(!I18N_LOAD)I18N_LOAD=import('./core/i18n.js').then(m=>{I18N=m;applyLanguage();return m;})
@@ -308,6 +309,8 @@ addEventListener('storage',e=>{try{
     if(typeof renderRecovery==='function')renderRecovery();
     if(typeof updateRelicHUD==='function')updateRelicHUD();
     if(_upgradeRender&&document.querySelector('#upgrade.show'))_upgradeRender(); // §66 purse/cards/aria follow cross-tab economy
+    if(typeof renderFeats==='function'&&document.querySelector('#feats-modal.show'))renderFeats(); // §74 open panels follow adopted save
+    if(typeof renderLiveOps==='function'&&document.querySelector('#liveops-modal.show'))renderLiveOps(); // §74 stale group inputs cannot overwrite newer tab data
   }
   else if(e.key===SAVE_BACKUP_KEY||e.key===SAVE_PRESERVED_META_KEY||(e.key&&e.key.startsWith(SAVE_KEY+'-quarantine'))){ if(typeof renderRecovery==='function')renderRecovery(); }
   else if(e.key===SAVE_KEY_V1){
@@ -3289,7 +3292,7 @@ function setupInput() {
   let did = null, lx = 0, sx = 0, dragging = false, downBtn = 0;
   canvas.addEventListener('pointerdown', (e) => { if (did !== null || (e.pointerType === 'mouse' && e.button === 1)) return; did = e.pointerId; lx = sx = e.clientX; dragging = false; downBtn = e.button; cap(canvas, did); audioInit(); });
   canvas.addEventListener('pointermove', (e) => { if (e.pointerId !== did) return; const dx = e.clientX - lx; lx = e.clientX; if (!dragging && Math.abs(e.clientX - sx) <= 6) return; CAM.yaw -= (dragging ? dx : e.clientX - sx) * 0.006 * SETTINGS.cameraSens; dragging = true; CAM.lastDrag = now(); });
-  const endDrag = (click) => (e) => { if (e.pointerId !== did) return; did = null; if (!click || dragging || G.phase !== 'play') return; if (e.pointerType === 'mouse') press(downBtn === 2 ? 'sling' : 'attack'); else if (isOneHandLayout()) press('attack'); };
+  const endDrag = (click) => (e) => { if (e.pointerId !== did) return; did = null; if (!click || dragging || (G.phase !== 'play' && G.phase !== 'adullam')) return; if (e.pointerType === 'mouse') press(downBtn === 2 && G.phase === 'play' ? 'sling' : 'attack'); else if (isOneHandLayout()) press('attack'); }; // §74 mouse swings in the hub too
   canvas.addEventListener('pointerup', endDrag(true));
   canvas.addEventListener('pointercancel', endDrag(false));
   canvas.addEventListener('lostpointercapture', endDrag(false));
@@ -3535,15 +3538,15 @@ function pollGamepad(dt = 1 / 60) {
   const padAct = (action, alias) => pressed[padMap[action]] || (alias !== undefined && !assigned.has(alias) && pressed[alias]);
 
   { const ab = gp.buttons[padMap.attack]; IN.attackPad = !!(ab && (typeof ab === 'object' ? (ab.pressed || ab.value > 0.4) : ab > 0.4)); }
-  if (padAct('attack')) { audioInit(); press(G.phase === 'adullam' ? 'interact' : 'attack'); if (G.phase === 'play') flipSprintLatch(); }
+  if (padAct('attack')) { audioInit(); const nearDummy = G.phase === 'adullam' && typeof ADULLAM !== 'undefined' && ADULLAM.dummy && P && ADULLAM.dummy.pos.distanceTo(P.pos) < 3.5; press(G.phase === 'adullam' && !nearDummy ? 'interact' : 'attack'); if (G.phase === 'play') flipSprintLatch(); } // §74 pad swings at the dummy, interacts elsewhere
   if (padAct('dodge', 10)) { press('dodge'); }
   if (padAct('sling', 7)) { press('sling'); }
   // Execute if vulnerable, else Spirit special (unchanged pairing).
   if (padAct('execute')) {
     if (typeof tryExecute === 'function' && tryExecute()) {
       // executed!
-    } else if (typeof trySpirit === 'function') {
-      trySpirit();
+    } else if (G.phase === 'play' && typeof trySpirit === 'function') {
+      trySpirit(); // §74 never spend Spirit on a hub Execute press
     }
   }
   if (padAct('parry')) { press('parry'); }
@@ -3878,6 +3881,7 @@ function pickTarget(maxD = 30, cone = 1.4, requireLos = false) {
 }
 function startAttack() { if(G.nonCombat){const daniel=LEVEL===9||(G.isEndless&&G.endlessVariant==='lions');toastText(daniel?tx('toast.nonCombatDaniel','Daniel trusts God without striking back — dodge, parry, endure.'):tx('toast.nonCombatStephen','Stephen witnesses without striking back — dodge, parry, endure.'),1800);return;}
   const tg = pickTarget(4.5, 1.6); if (tg) P.yaw = Math.atan2(tg.pos.x - P.pos.x, tg.pos.z - P.pos.z);
+  else if (G.phase === 'adullam' && typeof ADULLAM !== 'undefined' && ADULLAM.dummy && ADULLAM.dummy.pos.distanceTo(P.pos) < 4.5) P.yaw = Math.atan2(ADULLAM.dummy.pos.x - P.pos.x, ADULLAM.dummy.pos.z - P.pos.z); // §74 training combos face the dummy
   P.combo = (P.state === 'attack' ? (P.combo + 1) % 3 : 0);
   P.state = 'attack'; P.st = 0; P.hitDone = false;
   const clip = P.combo === 1 ? 'Punch_Cross' : 'Sword_Attack'; const ts = P.combo === 1 ? 1.5 : 1.7;
@@ -3891,6 +3895,26 @@ function staffHit() {
   // (enemy_damaged/boss_damaged) is the feedback, or clients diverge.
   if (NET && NET.isMultiplayer) { handleMultiplayerMelee(strong); return; }
   const st = STATS(); const fwd = P.yaw; let hits = 0;
+  // §74 Adullam training dummy: dedicated target path (never in
+  // G.enemies, so no kills/spoils/wave counts). Hits build combo and
+  // poise damage; posture break opens the execution window.
+  if (G.phase === 'adullam' && typeof ADULLAM !== 'undefined' && ADULLAM.dummy && ADULLAM.dummy.alive) {
+    const d = ADULLAM.dummy, dx = d.pos.x - P.pos.x, dz = d.pos.z - P.pos.z, dist = Math.hypot(dx, dz);
+    if (dist <= 2.65 && (Math.abs(angDiff(fwd, Math.atan2(dx, dz))) <= 1.35 || dist <= 0.9)) {
+      hits++;
+      const critMult = P.counterCrit ? P.counterCrit : 1.0;
+      if (P.counterCrit) P.counterCrit = null;
+      const dmg = st.staff * (strong ? 1.5 : 1) * critMult;
+      comboHit();
+      dmgText(d.headPos(new THREE.Vector3()), String(Math.round(dmg)), strong || critMult > 1 ? 'crit' : '');
+      flashAt(d.pos.clone().setY(1.5), 1.4, 0.18, 0xffd700);
+      SFX.clang && SFX.clang();
+      if (!d.vulnerable) {
+        d.poise = Math.max(0, (d.poise ?? d.maxPoise) - (strong ? 40 : 25) * critMult);
+        if (d.poise <= 0) triggerPostureBreak(d);
+      }
+    }
+  }
   for (const e of targets()) {
     const dx = e.pos.x - P.pos.x, dz = e.pos.z - P.pos.z, d = Math.hypot(dx, dz); const reach = 2.25 + (e.radius || 0.4);
     if (d > reach) continue; if (Math.abs(angDiff(fwd, Math.atan2(dx, dz))) > 1.35 && d > 0.9) continue; if (meleeBlocked(P,e)) continue;
@@ -3902,7 +3926,7 @@ function staffHit() {
     const dmg = st.staff * (strong ? 1.5 : 1) * (0.9 + Math.random() * 0.2) * critMult * ephod;
     hurtEnemy(e, dmg, new THREE.Vector3(dx, 0, dz).normalize(), 'staff', strong);
   }
-  if (hits) { hitstop(strong ? 0.09 : 0.055); shake(strong ? 0.25 : 0.14); gainSpirit(6 * hits); }
+  if (hits) { hitstop(strong ? 0.09 : 0.055); shake(strong ? 0.25 : 0.14); if (G.phase === 'play') gainSpirit(6 * hits); } // §74 dummy hits train combo/poise, not Spirit farming
 }
 function startSling() { if(LEVEL===2||G.phase!=='play')return false; if(G.nonCombat||STATS().sling<=0){trySpirit();return false;} // Samson/Jonah/Daniel have no ranged weapon: a zero-damage shot still broke shields and controlled enemies (§68); Spirit feedback, never a silent dead press
   if (P.slingCd > 0) return false;
@@ -3973,7 +3997,7 @@ function updatePlayer(dt) {
   switch (p.state) {
     case 'idle': case 'move': {
       if (G.stage === 'escape' && ESC) { escapeControl(p, iv, dt, canAct); break; }
-      if (canCombat && take('execute')) {
+      if ((canCombat || G.phase === 'adullam') && take('execute')) {
         IN.q.execute = -9;
         if (typeof tryExecute === 'function' && tryExecute()) break;
       }
@@ -4022,7 +4046,7 @@ function updatePlayer(dt) {
       if (p.st >= p.atkDur * 0.7) {
         if (take('parry', 0.35)) { startParry(); break; }
         if (takeAttack(0.35)) { startAttack(); break; }
-        if (take('sling', 0.35)) { if (G.nonCombat) { trySpirit(); break; } if (G.spirit >= spiritCost() && trySpirit()) break; if (LEVEL === 2 && G.fin && !G.fin.collapsing && pushHeld() && nearSpot()) { startPush(); break; } if (LEVEL !== 2 && p.slingCd <= 0) { startSling(); break; } }
+        if (canCombat && take('sling', 0.35)) { if (G.nonCombat) { trySpirit(); break; } if (G.spirit >= spiritCost() && trySpirit()) break; if (LEVEL === 2 && G.fin && !G.fin.collapsing && pushHeld() && nearSpot()) { startPush(); break; } if (LEVEL !== 2 && p.slingCd <= 0) { startSling(); break; } } // §74 no Spirit leak from dodge buffer in the hub
       }
       if (p.st >= p.atkDur) p.state = 'idle';
       break;
@@ -5503,6 +5527,12 @@ const WIN_TXT = {
     bridge: 'Jonah was vomited upon the dry land, a living sign that the LORD delivers from the deepest pit. From the shepherd’s sling at Elah to the depths of the great sea, THE BATTLE IS THE LORD’S!'
   },
 };
+function renderWinSummary(){
+  const w=_winSummary;if(!w)return;
+  $('wstats').innerHTML = `<span>${tx('win.time','Time')} <b>${Math.floor(w.t / 60)}:${String(w.t % 60).padStart(2, '0')}</b></span><span>${w.level >= 3 ? tx('win.enemies','Enemies') : tx('win.philistines','Philistines')} <b>${w.kills}</b></span>${w.captives !== null ? `<span>${tx('win.captivesFreed','Captives freed')} <b>${w.captives}</b></span>` : ''}${w.caught !== null ? `<span>${tx('win.caught','Caught')} <b>${w.caught}×</b></span>` : ''}<span>${tx('win.upgrades','Upgrades')} <b>${w.ups}</b></span><span>${tx('win.mastery','Mastery')} <b>${'★'.repeat(w.stars)}${'☆'.repeat(3-w.stars)}</b></span>`;
+  const B2=growthChapter(w.level); const base = WIN_TXT[w.level] || (B2?{h2:B2.name+' — the LORD gave victory',verse:B2.verse+'<span>'+B2.ref+'</span>',bridge:B2.objective}:WIN_TXT[12]); const W_ = {...base}; const NX=w.nx; W_.tag = tx('menu.levelComplete',`LEVEL ${NUM(w.level)} COMPLETE`,{level:NUM(w.level)}); W_.next = (W_.bridge ? `<div class="wbridge">${W_.bridge}</div>` : '') + (NX ? tx('menu.nextUnlocked',`NEXT: ${ORD(NX).name.toUpperCase()} · Level ${NUM(NX)} is unlocked`,{name:ORD(NX).name.toUpperCase(),level:NUM(NX)}).replace(ORD(NX).name.toUpperCase(),`<b>${ORD(NX).name.toUpperCase()}</b>`) : 'MORE OF THE STORY IS COMING'); W_.btn = NX ? tx('menu.nextLevel',`PLAY LEVEL ${NUM(NX)}`,{level:NUM(NX)}) : tx('menu.levelSelect','LEVEL SELECT'); $('wtag').textContent = W_.tag; $('wh2').textContent = W_.h2; $('wverse').innerHTML = W_.verse; $('wnext').innerHTML = W_.next; $('btn-next').textContent = W_.btn;
+  if (w.adullamCave) { const bAdullam = $('btn-win-adullam'); if (bAdullam) bAdullam.textContent = '🏛️ ' + tx('menu.enterAdullam','ENTER CAVE OF ADULLAM'); }
+}
 function winGame() {
   if (P && P.state==='dead') return;
   if (G._winFlow === (G.flowId || 0)) return; G._winFlow = G.flowId || 0;
@@ -5514,8 +5544,8 @@ function winGame() {
   SAVE.done[LEVEL] = true; const NX = NEXT_RUN(LEVEL); if (NX) SAVE.open[ORD(NX).key] = true; SAVE.unlocked = Math.max(SAVE.unlocked, Math.min(37, NUM(LEVEL) + 1)); saveProgress(); clearEconomyCheckpoint(); // §67 display count
   const t = Math.round(G.activeSeconds > 0 ? G.activeSeconds : now() - G.t0), ups = UPG.reduce((s, u) => s + G.up[u.k], 0);
   if(!SAVE.growth) SAVE=normalizeSave(SAVE); const stars=masteryStars({done:true,seconds:t,kills:G.kills,deaths:G.deaths||0}); SAVE.growth.mastery[LEVEL]=Math.max(SAVE.growth.mastery[LEVEL]||0,stars); trackGrowth('chapter_clear',{level:LEVEL,seconds:t,kills:G.kills,stars}); writeSave();
-  $('wstats').innerHTML = `<span>${tx('win.time','Time')} <b>${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}</b></span><span>${LEVEL >= 3 ? tx('win.enemies','Enemies') : tx('win.philistines','Philistines')} <b>${G.kills}</b></span>${LEVEL === 3 ? `<span>${tx('win.captivesFreed','Captives freed')} <b>${(G.captives || []).filter(c => c.freed).length}</b></span>` : ''}${LEVEL === 1 && ESC ? `<span>${tx('win.caught','Caught')} <b>${ESC.caught}×</b></span>` : ''}<span>${tx('win.upgrades','Upgrades')} <b>${ups}</b></span><span>${tx('win.mastery','Mastery')} <b>${'★'.repeat(stars)}${'☆'.repeat(3-stars)}</b></span>`;
-  const B2=growthChapter(LEVEL); const W_ = WIN_TXT[LEVEL] || (B2?{h2:B2.name+' — the LORD gave victory',verse:B2.verse+'<span>'+B2.ref+'</span>',bridge:B2.objective}:WIN_TXT[12]); W_.tag = tx('menu.levelComplete',`LEVEL ${NUM(LEVEL)} COMPLETE`,{level:NUM(LEVEL)}); W_.next = (W_.bridge ? `<div class="wbridge">${W_.bridge}</div>` : '') + (NX ? tx('menu.nextUnlocked',`NEXT: ${ORD(NX).name.toUpperCase()} · Level ${NUM(NX)} is unlocked`,{name:ORD(NX).name.toUpperCase(),level:NUM(NX)}).replace(ORD(NX).name.toUpperCase(),`<b>${ORD(NX).name.toUpperCase()}</b>`) : 'MORE OF THE STORY IS COMING'); W_.btn = NX ? tx('menu.nextLevel',`PLAY LEVEL ${NUM(NX)}`,{level:NUM(NX)}) : tx('menu.levelSelect','LEVEL SELECT'); $('wtag').textContent = W_.tag; $('wh2').textContent = W_.h2; $('wverse').innerHTML = W_.verse; $('wnext').innerHTML = W_.next; $('btn-next').textContent = W_.btn;
+  _winSummary={level:LEVEL,t,kills:G.kills,ups,stars,captives:LEVEL===3?(G.captives||[]).filter(c=>c.freed).length:null,caught:LEVEL===1&&ESC?ESC.caught:null,nx:NX,adullamCave:LEVEL===1&&!!WILD};
+  renderWinSummary();
   if (LEVEL === 1 && WILD) {
     const cv = WILD.cave; P.state = 'cine'; G.cine = { pos: new THREE.Vector3(cv.x + 2.5, cv.y + 2.2, cv.z + 9), look: new THREE.Vector3(cv.x, cv.y + 1.6, cv.z) };
     const bAdullam = $('btn-win-adullam');
@@ -7572,9 +7602,9 @@ function unlockFeat(id) {
   }
 }
 
-async function openFeatsModal() {
-  audioInit(); await ensureI18n();
-  const grid = $('feats-grid');
+function renderFeats() {
+  const modal = $('feats-modal'); const scroll = modal ? modal.scrollTop : 0;
+  const grid = $('feats-grid'); if (!grid) return;
   grid.innerHTML = '';
   let unlockedCount = 0;
   for (const f of FEATS) {
@@ -7592,6 +7622,11 @@ async function openFeatsModal() {
     grid.appendChild(card);
   }
   $('feats-stats').textContent = tx('feats.stats',`Unlocked: ${unlockedCount} / ${FEATS.length} · Record Kills: ${SAVE.highKills || 0}`,{unlocked:unlockedCount,total:FEATS.length,kills:SAVE.highKills || 0});
+  if (modal) modal.scrollTop = scroll;
+}
+async function openFeatsModal() {
+  audioInit(); await ensureI18n();
+  renderFeats();
   show('feats-modal');
 }
 
@@ -7716,16 +7751,20 @@ function exitEndless(){
   if(typeof P!=='undefined'&&P){P._rage=false;P._rageFx=false;P.parryWindow=0.24;}
   if(typeof stones!=='undefined')for(const s of stones){s.life=0;s.hostile=false;s.m.visible=false;s.netSeq=s.netProjectileId=s.netOwnerId=null;}
 }
+function renderHordeSummary(){
+  const h=_hordeSummary;if(!h)return;const rank=getHordeRank(h.kills);$('ho-rank').textContent=h.extracted?tx('endless.extractedRank','EXTRACTED WITH HONOUR'):tx('rank.'+rank.min,rank.title);$('ho-title').textContent=h.extracted?tx('endless.extractedTitle','The Mighty Men Stand Down'):tx('endless.fallenTitle','The Sword Rested Not');
+  $('ho-verse').innerHTML=`“Saul hath slain his thousands, and David his ten thousands.”<span>${rank.verse}</span>`;
+  const target=h.challengeTarget?`<span>${tx('endless.challengeTarget','Challenge target')} <b>${h.challengeTarget.score.toLocaleString()}</b></span><span>${h.score>h.challengeTarget.score?tx('endless.challengeBeaten','✓ CHALLENGE BEATEN'):tx('endless.challengeStands','Challenge stands')}</span>`:'';
+  $('ho-stats').innerHTML=`<span>${tx('endless.mode','Mode')} <b>${h.mode==='daily'?tx('endless.dailyTrial','Daily Trial')+' · '+variantName(endlessVariant(h.variant)):h.mode==='weekly'?tx('endless.weeklyBoss','Weekly Boss'):variantName(endlessVariant(h.variant))}</b></span>${h.prevBest>0&&h.score>h.prevBest?`<span><b>${tx('endless.newRecord','NEW RECORD!')}</b></span>`:''}<span>${tx('endless.variantBest','Variant best')} <b>${h.variantBest.toLocaleString()}</b></span><span>${tx('endless.score','Score')} <b>${h.score.toLocaleString()}</b></span><span aria-label="${tx('endless.wave','Wave '+h.wave,{wave:h.wave})}">${tx('endless.waveLabel','Wave')} <b>${h.wave}</b></span><span aria-label="${tx('endless.seconds',h.seconds+' seconds',{seconds:h.seconds})}">${tx('endless.time','Time')} <b>${Math.floor(h.seconds/60)}:${String(h.seconds%60).padStart(2,'0')}</b></span><span aria-label="${tx('endless.kills','Enemies defeated')} ${h.kills}">${tx('endless.killsLabel','Kills')} <b>${h.kills}</b></span><span aria-label="${tx('endless.parries','Parries')} ${h.parries}">${tx('endless.parriesLabel','Perfect parries')} <b>${h.parries}</b></span><span>${tx('endless.personalBest','Personal best')} <b>${h.personalBest.toLocaleString()}</b></span>${target}`;
+}
 function finishEndless(extracted){
   if(!G.isEndless||G._endlessFlow===(G.flowId||0))return;G._endlessFlow=G.flowId||0;G.isEndless=false;G.growthBossRef=null;$('boss-wrap').classList.add('hidden');G.phase=extracted?'won':'lost';expireJoshuaBonus();
   const prevBest=SAVE.growth?SAVE.growth.bestScore||0:0;const score=recordEndlessBest(extracted);if(extracted){SAVE.growth.extractions++;writeSave();}
   const name=SAVE.growth.playerName||SAVE.growth.groupName||'You';const prev=(SAVE.growth.groupScores||[]).find(r=>r.name===name);SAVE.growth.groupScores=sortGroupScores([...(SAVE.growth.groupScores||[]).filter(r=>r.name!==name),(prev&&prev.score>=score?prev:{name,score,wave:G.hordeWave})]);writeSave();
   trackGrowth(extracted?'endless_extract':'endless_death',{mode:G.endlessMode,wave:G.hordeWave,kills:G.kills,score,seconds:endlessSeconds(),parries:G.parries||0});
   $('hud').classList.add('hidden');$('touch').classList.add('hidden');
-  const rank=getHordeRank(G.kills);$('ho-rank').textContent=extracted?tx('endless.extractedRank','EXTRACTED WITH HONOUR'):tx('rank.'+rank.min,rank.title);$('ho-title').textContent=extracted?tx('endless.extractedTitle','The Mighty Men Stand Down'):tx('endless.fallenTitle','The Sword Rested Not');
-  $('ho-verse').innerHTML=`“Saul hath slain his thousands, and David his ten thousands.”<span>${rank.verse}</span>`;
-  const target=G.challengeTarget?`<span>${tx('endless.challengeTarget','Challenge target')} <b>${G.challengeTarget.score.toLocaleString()}</b></span><span>${score>G.challengeTarget.score?tx('endless.challengeBeaten','✓ CHALLENGE BEATEN'):tx('endless.challengeStands','Challenge stands')}</span>`:'';
-  $('ho-stats').innerHTML=`<span>${tx('endless.mode','Mode')} <b>${G.endlessMode==='daily'?tx('endless.dailyTrial','Daily Trial')+' · '+variantName(endlessVariant(G.endlessVariant)):G.endlessMode==='weekly'?tx('endless.weeklyBoss','Weekly Boss'):variantName(endlessVariant(G.endlessVariant))}</b></span>${prevBest>0&&score>prevBest?`<span><b>${tx('endless.newRecord','NEW RECORD!')}</b></span>`:''}<span>${tx('endless.variantBest','Variant best')} <b>${(SAVE.growth.variantBest[G.endlessVariant]||0).toLocaleString()}</b></span><span>${tx('endless.score','Score')} <b>${score.toLocaleString()}</b></span><span aria-label="${tx('endless.wave','Wave '+G.hordeWave,{wave:G.hordeWave})}">${tx('endless.waveLabel','Wave')} <b>${G.hordeWave}</b></span><span aria-label="${tx('endless.seconds',endlessSeconds()+' seconds',{seconds:endlessSeconds()})}">${tx('endless.time','Time')} <b>${Math.floor(endlessSeconds()/60)}:${String(endlessSeconds()%60).padStart(2,'0')}</b></span><span aria-label="${tx('endless.kills','Enemies defeated')} ${G.kills}">${tx('endless.killsLabel','Kills')} <b>${G.kills}</b></span><span aria-label="${tx('endless.parries','Parries')} ${G.parries||0}">${tx('endless.parriesLabel','Perfect parries')} <b>${G.parries||0}</b></span><span>${tx('endless.personalBest','Personal best')} <b>${SAVE.growth.bestScore.toLocaleString()}</b></span>${target}`;
+  _hordeSummary={extracted,score,prevBest,mode:G.endlessMode,variant:G.endlessVariant,wave:G.hordeWave,kills:G.kills,parries:G.parries||0,seconds:endlessSeconds(),challengeTarget:G.challengeTarget?{score:G.challengeTarget.score}:null,variantBest:SAVE.growth.variantBest[G.endlessVariant]||0,personalBest:SAVE.growth.bestScore};
+  renderHordeSummary();
   show('horde-over-screen');announceSr('announce.endlessOver',{score:score.toLocaleString(),wave:G.hordeWave});extracted?SFX.win&&SFX.win():SFX.lose&&SFX.lose();renderGrowthSummary();
 }
 function handleEndlessDefeat(){finishEndless(false)}
@@ -7968,7 +8007,7 @@ function applyLanguage(){
   setI('save-recovery-summary','settings.recoveryTitle');setI('save-recovery-note','settings.recoveryNote');setI('save-recovery-readonly','settings.recoveryReadOnly');safe(()=>renderRecovery());
   safe(()=>renderSessionSummary());
   setI('btn-again','menu.playAgain');setI('btn-win-adullam','menu.returnAdullam');setI('btn-retry','lose.riseAgain');
-  for(const [id,k] of [['btn-adullam','menu.adullam'],['ho-btn-again','endless.fightAgain'],['ho-btn-copy','endless.copyChallenge'],['ho-btn-adullam','menu.returnAdullam'],['ho-btn-menu','menu.mainMenu'],['btn-extract','endless.extract'],['btn-stand','endless.stand'],['lose-title','lose.title'],['beta-feedback-label','settings.whatHappened'],['remap-summary','settings.keyboardControls'],['remap-note','settings.remapNote'],['remap-reset','settings.resetKeys'],['pad-remap-summary','settings.gamepadControls'],['pad-remap-note','settings.padRemapNote'],['pad-remap-reset','settings.resetPad'],['pwa-install-note','menu.installNote'],['pwa-install-btn','menu.install'],['update-title','menu.updateReady'],['update-note','menu.updateNote'],['update-reload-btn','menu.update'],['btn-pause-report','settings.reportBug'],['btn-reset','menu.resetProgress'],['beta-category-label','settings.reportCategory'],['beta-severity-label','settings.reportSeverity'],['beta-frequency-label','settings.reportFrequency'],['set-erase-all','settings.eraseAll']])setI(id,k);
+  for(const [id,k] of [['btn-adullam','menu.adullam'],['ho-btn-again','endless.fightAgain'],['ho-btn-copy','endless.copyChallenge'],['ho-btn-adullam','menu.returnAdullam'],['ho-btn-menu','menu.mainMenu'],['btn-extract','endless.extract'],['btn-stand','endless.stand'],['lose-title','lose.title'],['beta-feedback-label','settings.whatHappened'],['remap-summary','settings.keyboardControls'],['remap-note','settings.remapNote'],['remap-reset','settings.resetKeys'],['pad-remap-summary','settings.gamepadControls'],['pad-remap-note','settings.padRemapNote'],['pad-remap-reset','settings.resetPad'],['pwa-install-note',($('pwa-banner')&&$('pwa-banner').dataset.elahInstallMode==='ios-safari')?'menu.installIos':($('pwa-banner')&&$('pwa-banner').dataset.elahInstallMode==='ios-other')?'menu.installIosOther':'menu.installNote'],['pwa-install-btn',($('pwa-banner')&&$('pwa-banner').dataset.elahInstallMode)?'menu.installGotIt':'menu.install'],['update-title','menu.updateReady'],['update-note','menu.updateNote'],['update-reload-btn','menu.update'],['btn-pause-report','settings.reportBug'],['btn-reset','menu.resetProgress'],['beta-category-label','settings.reportCategory'],['beta-severity-label','settings.reportSeverity'],['beta-frequency-label','settings.reportFrequency'],['set-erase-all','settings.eraseAll']])setI(id,k);
   if(!$('blessing-screen').classList.contains('show')){setI('blessing-title','endless.chooseBlessing');setI('blessing-sub','endless.blessingSub');}
   document.querySelectorAll('#endless-variants button').forEach(b=>{b.textContent=i18n(lang,'endless.variant.'+b.dataset.variant+'.name');const obj=i18n(lang,'endless.variant.'+b.dataset.variant+'.objective'),haz=i18n(lang,'endless.variant.'+b.dataset.variant+'.hazard');b.title=obj+' '+haz;b.setAttribute('aria-label',b.textContent+'. '+obj+' '+haz);});
   aria('pwa-dismiss-btn','menu.dismiss');aria('update-dismiss-btn','menu.dismiss');
@@ -8009,6 +8048,10 @@ function applyLanguage(){
   safe(()=>{if(_covenantRender&&$('covenant-screen').classList.contains('show'))_covenantRender();});
   safe(()=>{if(_relicRender&&$('relic-screen').classList.contains('show'))_relicRender();});
   safe(()=>{if(_upgradeRender&&$('upgrade').classList.contains('show'))_upgradeRender();});
+  safe(()=>{if($('feats-modal').classList.contains('show'))renderFeats();}); // §74 dynamic panels follow language
+  safe(()=>{if($('liveops-modal').classList.contains('show'))renderLiveOps();});
+  safe(()=>{if($('horde-over-screen').classList.contains('show'))renderHordeSummary();});
+  safe(()=>{if($('win').classList.contains('show'))renderWinSummary();});
   safe(()=>{if(_graphicsLost&&_recoveryRender)_recoveryRender();}); // §66
   safe(()=>{if(_promptSpec&&promptWant)prompt(tx(_promptSpec.key,_promptSpec.fallback,_promptSpec.params),_promptSpec.urgent,true,true);});
   if(!_applyLangDynamic){
@@ -8121,13 +8164,20 @@ function refocusLiveOps(id) {
 
 function renderSocialPanel(){
   const box=$('lo-social');if(!box)return;if(!SAVE.growth)SAVE=normalizeSave(SAVE);
+  // §74 rerender (language/cross-tab) preserves unsaved typing, focus
+  // and selection; untouched inputs adopt the newly saved values.
+  const prevInputs={};const prevSeeds=box._seeds||{};
+  for(const id of ['lo-player','lo-group','lo-group-code','lo-group-data','lo-challenge']){const el=$(id);if(el)prevInputs[id]=el.value;}
+  const activeId=document.activeElement&&box.contains(document.activeElement)?document.activeElement.id:null;
+  const selStart=activeId&&document.activeElement.selectionStart,selEnd=activeId&&document.activeElement.selectionEnd;
+  const seeds={};box._seeds=seeds;
   const g=SAVE.growth,wb=weeklyBoss(),season=seasonFor();box.textContent='';
   const h=document.createElement('b');h.textContent=tx('liveops.socialHeading','⚔ MIGHTY MEN · GROUP & WEEKLY BOSS');box.appendChild(h);
   const info=document.createElement('div');info.textContent=tx('liveops.info',`${season.name} · ends ${season.ends}. Weekly boss: ${wb.name} in ${endlessVariant(wb.variant).name} (${wb.modifier}). Public online stays off; group records below live on this device until delight approves accounts/hosting/moderation.`,{season:season.name,ends:season.ends,boss:wb.name,variant:variantName(endlessVariant(wb.variant)),modifier:wb.modifier});box.appendChild(info);
-  const mk=(label,val,ph)=>{const l=document.createElement('label');l.textContent=label;const i=document.createElement('input');i.value=val||'';i.placeholder=ph;i.maxLength=32;l.appendChild(i);box.appendChild(l);return i};
-  const player=mk(tx('liveops.warriorName','Warrior name'),g.playerName,'e.g. Michael');player.id='lo-player';
-  const group=mk(tx('liveops.groupLabel','Group / church / clan'),g.groupName,'e.g. Blossom Mighty Men');group.id='lo-group';
-  const code=mk(tx('liveops.groupCode','Group code'),g.groupCode,'e.g. BLOSSOM-1');code.id='lo-group-code';
+  const mk=(label,val,ph,id)=>{const l=document.createElement('label');l.textContent=label;const i=document.createElement('input');seeds[id]=val||'';i.value=(id in prevInputs&&prevInputs[id]!==(prevSeeds[id]||''))?prevInputs[id]:(val||'');i.placeholder=ph;i.maxLength=32;l.appendChild(i);box.appendChild(l);return i};
+  const player=mk(tx('liveops.warriorName','Warrior name'),g.playerName,'e.g. Michael','lo-player');player.id='lo-player';
+  const group=mk(tx('liveops.groupLabel','Group / church / clan'),g.groupName,'e.g. Blossom Mighty Men','lo-group');group.id='lo-group';
+  const code=mk(tx('liveops.groupCode','Group code'),g.groupCode,'e.g. BLOSSOM-1','lo-group-code');code.id='lo-group-code';
   const row=document.createElement('div');row.className='row';box.appendChild(row);
   const save=document.createElement('button');save.id='lo-save-group';save.textContent=tx('liveops.saveGroup','SAVE GROUP');save.onclick=()=>{const attempted={player:player.value,group:group.value,code:code.value};const ok=liveOpsSaveTransaction(gr=>{gr.playerName=attempted.player.trim().slice(0,24);gr.groupName=attempted.group.trim().slice(0,32);gr.groupCode=attempted.code.trim().toUpperCase().replace(/[^A-Z0-9-]/g,'').slice(0,16);},'group_save',{hasGroup:!!attempted.group.trim()});renderSocialPanel();renderGrowthSummary();if(!ok){const p2=$('lo-player'),g2=$('lo-group'),c2=$('lo-group-code');if(p2)p2.value=attempted.player;if(g2)g2.value=attempted.group;if(c2)c2.value=attempted.code;refocusLiveOps('lo-save-group');toastText(tx('storage.failed','This browser could not save progress. Export your save from Settings before closing.'),3200);return;}refocusLiveOps('lo-save-group');toastText(tx('liveops.groupSaved','Group saved on this device.'),1800)};row.appendChild(save);
   const weekly=document.createElement('button');weekly.id='lo-weekly';weekly.textContent=tx('liveops.fightWeekly',`FIGHT WEEKLY BOSS · ${wb.name.toUpperCase()} · ${endlessVariant(wb.variant).short}`,{name:wb.name.toUpperCase(),variant:curLang()==='yo'&&I18N?i18n('yo','endless.variant.'+wb.variant+'.name'):endlessVariant(wb.variant).short})+' · '+wb.modifier+' · WAVE 5';weekly.onclick=()=>{requestPlayDisplay();show('liveops-modal',false);startEndlessHorde('weekly',wb.seed,null,wb.variant)};row.appendChild(weekly);
@@ -8136,18 +8186,25 @@ function renderSocialPanel(){
   const funnel=analyticsFunnel(g.analytics||[]);const stats={chapters:finishedChapterCount(SAVE.done||{}),runs:g.runs,bestScore:g.bestScore,bestParries:g.bestParries,extractions:g.extractions,shares:funnel.shares};
   const seasonBox=document.createElement('div');seasonBox.id='lo-season-objectives';{const objectives=seasonObjectives(stats).map(o=>`${o.done?'✓':'○'} ${o.name} (${o.progress.toLocaleString()}/${o.target.toLocaleString()}) → ${o.title}`).join(' · ');seasonBox.textContent=tx('liveops.cosmeticObjectives',`Cosmetic title: ${cosmeticTitle(stats)} · Season objectives: ${objectives}`,{title:cosmeticTitle(stats),objectives});}box.appendChild(seasonBox);
   const funnelBox=document.createElement('div');funnelBox.id='lo-funnel';funnelBox.textContent=tx('liveops.funnelLine',`Local funnel (this device only): chapter clears ${funnel.chapterClears} · endless starts ${funnel.endlessStarts} · finishes ${funnel.endlessFinishes} (${funnel.finishRate}%) · extractions ${funnel.extractions} · shares/challenges ${funnel.shares} (${funnel.shareRate}% of finishes) · challenge imports ${funnel.challengeImports} · group saves ${funnel.groupSaves}.`,{clears:funnel.chapterClears,starts:funnel.endlessStarts,finishes:funnel.endlessFinishes,finishRate:funnel.finishRate,extractions:funnel.extractions,shares:funnel.shares,shareRate:funnel.shareRate,imports:funnel.challengeImports,groupSaves:funnel.groupSaves});box.appendChild(funnelBox);
-  const groupData=mk(tx('liveops.groupDataLabel','Group export / import code'),encodeGroup(g),'ELAHG1.…');groupData.id='lo-group-data';groupData.maxLength=16384;
+  const groupData=mk(tx('liveops.groupDataLabel','Group export / import code'),encodeGroup(g),'ELAHG1.…','lo-group-data');groupData.id='lo-group-data';groupData.maxLength=16384;
   const grow=document.createElement('div');grow.className='row';box.appendChild(grow);
   const copyGroup=document.createElement('button');copyGroup.id='lo-copy-group';copyGroup.textContent=tx('liveops.copyGroup','COPY GROUP EXPORT');copyGroup.onclick=async()=>{try{await navigator.clipboard.writeText(groupData.value);toastText(tx('liveops.groupExportCopied','Group export copied.'),2200)}catch{groupData.select();toastText(tx('liveops.groupExportSelect','Select and copy the group export.'),2200)}};grow.appendChild(copyGroup);
   const importGroup=document.createElement('button');importGroup.id='lo-import-group';importGroup.textContent=tx('liveops.importGroup','IMPORT / MERGE GROUP');importGroup.onclick=()=>{const attempted=groupData.value;const imported=decodeGroup(attempted.trim());if(!imported){toastText(tx('liveops.groupCodeInvalid','That group code is not valid.'),2200);groupData.focus();groupData.select();return;}const ok=liveOpsSaveTransaction(gr=>{if(imported.groupName)gr.groupName=imported.groupName;if(imported.groupCode)gr.groupCode=imported.groupCode;gr.groupScores=mergeGroupScores(gr.groupScores||[],imported.groupScores);},'group_import',{rows:imported.groupScores.length});renderSocialPanel();renderGrowthSummary();if(!ok){const d2=$('lo-group-data');if(d2)d2.value=attempted;refocusLiveOps('lo-import-group');toastText(tx('storage.failed','This browser could not save progress. Export your save from Settings before closing.'),3200);return;}refocusLiveOps('lo-import-group');toastText(tx('liveops.groupMerged','Group records merged on this device.'),2200)};grow.appendChild(importGroup);
-  const chal=mk(tx('liveops.challengeLabel','Paste a friend challenge code or link'),'','ELAH1.…');chal.id='lo-challenge';chal.maxLength=2048;
+  const chal=mk(tx('liveops.challengeLabel','Paste a friend challenge code or link'),'','ELAH1.…','lo-challenge');chal.id='lo-challenge';chal.maxLength=2048;
   const crow=document.createElement('div');crow.className='row';box.appendChild(crow);
   const open=document.createElement('button');open.id='lo-open-challenge';open.textContent=tx('liveops.openChallenge','OPEN CHALLENGE');open.onclick=()=>{const raw=chal.value.trim();const code=(raw.match(/ELAH1\.[A-Za-z0-9_-]+/)||[])[0]||raw;const c=decodeChallenge(code);if(!c||!['laststand','daily','weekly',...ENDLESS_VARIANTS.map(v=>v.id)].includes(c.mode)){toastText(tx('liveops.challengeCodeInvalid','That challenge code is not valid.'),2200);chal.focus();chal.select();return;}liveOpsSaveTransaction(gr=>{const prev=(gr.groupScores||[]).find(r=>r.name===c.name);gr.groupScores=sortGroupScores([...(gr.groupScores||[]).filter(r=>r.name!==c.name),(prev&&prev.score>=c.score?prev:{name:c.name,score:c.score,wave:c.wave})]);},'challenge_import',{mode:c.mode,score:c.score});requestPlayDisplay();show('liveops-modal',false);startEndlessHorde(c.mode,c.seed,c)};crow.appendChild(open);
+  if(activeId){const el=$(activeId);if(el){el.focus({preventScroll:true});try{el.setSelectionRange(selStart,selEnd);}catch(_){}}}
 }
 
 async function openLiveOpsModal() { await ensureI18n();
+  if (!$('liveops-modal')) return;
+  renderLiveOps();
+  show('liveops-modal', true);
+}
+function renderLiveOps() {
   const modal = $('liveops-modal');
   if (!modal) return;
+  const scroll = modal.scrollTop;
   const xp = getWarBondXP();
   const season=seasonFor();$('lo-season').textContent = tx('liveops.seasonEnds',season.name.toUpperCase()+' · ENDS '+season.ends,{season:season.name.toUpperCase(),ends:season.ends});
   $('lo-verse').textContent = LIVE_OPS.verse;
@@ -8173,7 +8230,7 @@ async function openLiveOpsModal() { await ensureI18n();
     list.appendChild(card);
   }
   renderSocialPanel();
-  show('liveops-modal', true);
+  modal.scrollTop = scroll;
 }
 
 async function boot() {
@@ -10531,6 +10588,48 @@ async function initMultiplayerUI() {
     };
   }
 
+  // §74 one reconnect installer for button and invite paths alike;
+  // success is declared only on the room_resumed acknowledgement.
+  const installReconnect = () => {
+    NET.onDisconnect = async () => {
+      if (!NET.room && (!mpModal || mpModal.classList.contains('hidden'))) return;
+      let attempt = 0;
+      const MAX_RETRIES = 5;
+      const delay = (ms) => new Promise(r => setTimeout(r, ms));
+      while (attempt < MAX_RETRIES) {
+        attempt++;
+        const wait = Math.min(1000 * Math.pow(2, attempt - 1), 16000); // 1s, 2s, 4s, 8s, 16s
+        toast(`🔄 Connection lost — reconnecting (${attempt}/${MAX_RETRIES})…`, wait - 100);
+        await delay(wait);
+        try {
+          await NET.connect();
+          if (NET.room) {
+            await NET.resumeRoom(NET.room.code, NET.name, mpSelectedHero);
+            toast('✅ Reconnected to realm!', 2500);
+          } else {
+            NET.listRooms();
+          }
+          return; // acknowledged — stop retry loop
+        } catch (re) {
+          if (re && re.serverRefusal) {
+            // Room gone / grace expired / already connected elsewhere:
+            // retrying the same resume cannot succeed. Clear stale
+            // room state and leave the code ready for a manual rejoin.
+            const code = NET.room && NET.room.code;
+            NET.room = null; NET.isMultiplayer = false;
+            if (codeInput && code) codeInput.value = code;
+            $('mp-view-browser').classList.remove('hidden');
+            $('mp-view-room').classList.add('hidden');
+            toast('❌ That realm could not be rejoined. The code is ready to try again.', 5000);
+            return;
+          }
+          /* transient: keep retrying */
+        }
+      }
+      toast('❌ Could not reconnect. Please refresh and try again.', 5000);
+    };
+  };
+
   if (btnMp) {
     btnMp.onclick = async () => {
       audioInit();
@@ -10538,33 +10637,10 @@ async function initMultiplayerUI() {
       $('mp-view-browser').classList.remove('hidden');
       $('mp-view-room').classList.add('hidden');
       openHiddenDialog('mp-modal');
+      installReconnect();
       try {
         await NET.connect();
         NET.listRooms();
-        // ── Graceful auto-reconnect ────────────────────────────
-        NET.onDisconnect = async () => {
-          if (!NET.room && (!mpModal || mpModal.classList.contains('hidden'))) return;
-          let attempt = 0;
-          const MAX_RETRIES = 5;
-          const delay = (ms) => new Promise(r => setTimeout(r, ms));
-          while (attempt < MAX_RETRIES) {
-            attempt++;
-            const wait = Math.min(1000 * Math.pow(2, attempt - 1), 16000); // 1s, 2s, 4s, 8s, 16s
-            toast(`🔄 Connection lost — reconnecting (${attempt}/${MAX_RETRIES})…`, wait - 100);
-            await delay(wait);
-            try {
-              await NET.connect();
-              if (NET.room) {
-                NET.resumeRoom(NET.room.code, NET.name, mpSelectedHero);
-                toast('✅ Reconnected to realm!', 2500);
-              } else {
-                NET.listRooms();
-              }
-              return; // Success — stop retry loop
-            } catch (re) { /* keep retrying */ }
-          }
-          toast('❌ Could not reconnect. Please refresh and try again.', 5000);
-        };
       } catch (e) {
         toast('Could not connect to multiplayer server', 3000);
       }
@@ -10623,7 +10699,7 @@ async function initMultiplayerUI() {
       const code = (codeInput.value || '').trim();
       if (!code) { toast('Please enter a room code', 2500); return; }
       const nm = (nameInput.value || 'Warrior').trim();
-      NET.joinRoom(code, nm, mpSelectedHero);
+      NET.joinRoom(code, nm, mpSelectedHero).catch(() => {}); // error toast via NET error listener
     };
   }
 
@@ -10682,7 +10758,7 @@ async function initMultiplayerUI() {
       item.append(info, joinBtn);
       joinBtn.onclick = () => {
         const nm = (nameInput.value || 'Warrior').trim();
-        NET.joinRoom(r.code, nm, mpSelectedHero);
+        NET.joinRoom(r.code, nm, mpSelectedHero).catch(() => {});
       };
       box.appendChild(item);
     }
@@ -11022,7 +11098,10 @@ async function initMultiplayerUI() {
   })();
 
   if (hashJoin) {
-    // Clear the hash so reloads don't re-join
+    // §74 keep the code in the manual input before clearing the hash,
+    // so a failed join does not lose the invite; install the same
+    // auto-reconnect the button path gets.
+    if (codeInput) codeInput.value = hashJoin;
     history.replaceState(null, '', location.pathname + location.search);
     after(1200, async () => {
       audioInit();
@@ -11033,12 +11112,13 @@ async function initMultiplayerUI() {
       if (roomView) roomView.classList.add('hidden');
       if (mpModal) openHiddenDialog('mp-modal');
       toast('⚔️ Joining co-op realm via invite link…', 2500);
+      installReconnect();
       try {
         await NET.connect();
         const nm = (nameInput && nameInput.value) || (localStorage.getItem('elah_mp_name') || 'Warrior');
-        NET.joinRoom(hashJoin, nm.trim(), mpSelectedHero);
+        await NET.joinRoom(hashJoin, nm.trim(), mpSelectedHero);
       } catch (e) {
-        toast('Could not connect to multiplayer server', 3000);
+        toast('Could not join that realm — the invite code is ready to try again.', 4000);
       }
     }); // slight delay so the game finishes loading
   }
@@ -11878,7 +11958,25 @@ function triggerPostureBreak(e) { if (!e || e.isBoss || e.growthBoss) return; bl
   dmgText(e.headPos(new THREE.Vector3()), 'VULNERABLE · [X] EXECUTE', 'crit'); soundCaption('caption.executeReady'); announceSr('announce.executeReady',{},true);
 }
 
+function tryTrainingExecute() {
+  // §74 dummy execution: resets the dummy, stays in the hub, grants
+  // no kills/spoils/Spirit (training only).
+  const d = (typeof ADULLAM !== 'undefined' && ADULLAM) ? ADULLAM.dummy : null;
+  if (!d || !d.alive || !d.vulnerable || d.pos.distanceTo(P.pos) >= 3.4) return false;
+  d.vulnerable = false; d.vulnerableT = 0; d.poise = d.maxPoise; d.state = 'idle'; d.stun = 0; d.st = 0; d.warned = false; d.struck = false;
+  if (d.arm) d.arm.rotation.z = Math.PI / 2;
+  P.yaw = Math.atan2(d.pos.x - P.pos.x, d.pos.z - P.pos.z);
+  P.play('Sword_Attack', { loop: false, ts: 1.15, restart: true });
+  shake(0.6); hitstop(0.16);
+  flashAt(d.pos.clone().setY(1.4), 4.5, 0.45, 0xffffff);
+  SFX.clang && SFX.clang(); if (SFX.execute) SFX.execute();
+  dmgText(d.headPos(new THREE.Vector3()), 'CRITICAL EXECUTION', 'execute');
+  comboHit();
+  const bExec = $('b-exec'); if (bExec) bExec.classList.add('hidden');
+  return true;
+}
 function tryExecute() {
+  if (G.phase === 'adullam') return tryTrainingExecute();
   if (G.nonCombat) return false;
   const vulnEnemy = targets().find(e => e.alive && !e.isBoss && !e.growthBoss && e.vulnerable && e.pos.distanceTo(P.pos) < 3.4);
   if (vulnEnemy) {
@@ -12334,38 +12432,53 @@ function updateAdullam(dt) {
   // Click / tap on the prompt element itself
   promptEl.onclick = () => { if (nearZone && ADULLAM && G.phase==='adullam' && !(typeof anyUiScreenOpen==='function' && anyUiScreenOpen())) nearZone.action(); }; // §63 stale closure cannot fire
 
-  // 2. Training Dummy AI Practice Cycle
+  // 2. Training Dummy AI Practice Cycle (§74: parry, combos, execution)
   const d = ADULLAM.dummy;
   if (d && d.alive) {
-    d.st += dt;
-    // Every 4.0 seconds, dummy telegraphs a strike for parry practice
-    if (d.st > 3.2 && d.st < 3.8) {
-      d.arm.rotation.z = Math.PI / 2 + Math.sin((d.st - 3.2) * 10) * 0.4;
-      if (!d.warned) {
-        d.warned = true;
-        flashAt(d.pos.clone().setY(2.0), 1.2, 0.25, 0xffd700);
-        dmgText(d.pos.clone().setY(2.4), tx('adullam.parryNow','PARRY NOW!'), 'parry');
+    if (d.vulnerable) {
+      d.vulnerableT -= dt;
+      d.arm.rotation.z = Math.PI / 2 + 0.9;
+      const bExec = $('b-exec');
+      if (bExec) bExec.classList.toggle('hidden', P.pos.distanceTo(d.pos) >= 3.4);
+      if (d.vulnerableT <= 0) {
+        d.vulnerable = false; d.poise = d.maxPoise; d.state = 'idle'; d.stun = 0; d.st = 0; d.warned = false; d.struck = false;
+        d.arm.rotation.z = Math.PI / 2;
+        if (bExec) bExec.classList.add('hidden');
       }
-    } else if (d.st >= 3.8 && d.st < 4.0) {
-      // Swing strike forward
-      d.arm.rotation.z = Math.PI / 2 - 0.7;
-      if (d.warned) {
-        d.warned = false;
-        // If player within 3.0m and not parrying, dummy gently nudges player
-        if (P.pos.distanceTo(d.pos) < 2.5) {
-          if (P.state === 'parry' && P.st < 0.24) {
-            handlePerfectParry(d.pos);
-            d.poise -= 50;
-            if (d.poise <= 0) { triggerPostureBreak(d); d.poise = d.maxPoise; d.vulnerable = false; d.state = 'idle'; d.stun = 0; d.st = 0; d.arm.rotation.z = Math.PI / 2; }
-          } else {
-            shake(0.2);
-            SFX.clang && SFX.clang();
+    } else {
+      d.st += dt;
+      if (d.st < 3.2) {
+        d.warned = false; d.struck = false;
+        d.arm.rotation.z = Math.PI / 2;
+      } else if (d.st < 3.8) {
+        // Telegraph raise; gold flash + PARRY NOW at 3.60 so pressing
+        // on the prompt is inside the window at the 3.80 strike
+        // (§74: at 3.20 the prompt taught a press that always failed).
+        d.arm.rotation.z = Math.PI / 2 + Math.sin((d.st - 3.2) * 10) * 0.4;
+        if (d.st >= 3.6 && !d.warned) {
+          d.warned = true;
+          flashAt(d.pos.clone().setY(2.0), 1.2, 0.25, 0xffd700);
+          dmgText(d.pos.clone().setY(2.4), tx('adullam.parryNow','PARRY NOW!'), 'parry');
+        }
+      } else if (d.st < 4.0) {
+        d.arm.rotation.z = Math.PI / 2 - 0.7;
+        if (!d.struck) {
+          d.struck = true;
+          if (P.pos.distanceTo(d.pos) < 2.5) {
+            if (P.state === 'parry' && P.st <= (P.parryWindow || 0.24)) {
+              handlePerfectParry(d.pos);
+              d.poise = Math.max(0, (d.poise ?? d.maxPoise) - 50);
+              if (d.poise <= 0) triggerPostureBreak(d); // window stays open (§74)
+            } else {
+              shake(0.2);
+              SFX.clang && SFX.clang();
+            }
           }
         }
+      } else if (d.st >= 4.5) {
+        d.st = 0;
+        d.arm.rotation.z = Math.PI / 2;
       }
-    } else if (d.st >= 4.5) {
-      d.st = 0;
-      d.arm.rotation.z = Math.PI / 2;
     }
   }
 }

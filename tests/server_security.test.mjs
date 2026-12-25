@@ -782,6 +782,76 @@ test('static compression honours Accept-Encoding q values, HEAD and ETag lists',
   assert.equal(r.status, 406);
 });
 
+test('§74 identity;q=0 holds for small/incompressible/range; If-Range and invalid ranges', async t => {
+  const big = "for (const k of ['q','challenge','nomusic','intro']) {} const BOT = false; const QA_SPEED = 1; const BOT_MENU = false; const QA_RENDER = 1; const HD = 0; const LQ = null, LQO = null; const SHOT_X = 1;\n" + 'x'.repeat(5000) + '\n';
+  const ctx = await startApp(t, { staticDir: makeBundle(t, { gameJs: big, extraFiles: { 'assets/og.png': Buffer.alloc(4000, 7).toString('latin1') } }) });
+  const get = (path, headers) => fetch(ctx.base + path, { headers });
+  // Small file, identity refused, gzip acceptable: encoded, not identity.
+  let r = await get('/index.html', { 'Accept-Encoding': 'gzip, identity;q=0' });
+  assert.equal(r.status, 200);
+  assert.equal(r.headers.get('content-encoding'), 'gzip');
+  await r.arrayBuffer();
+  // Small file, everything refused: 406.
+  r = await get('/index.html', { 'Accept-Encoding': 'identity;q=0, gzip;q=0, br;q=0' });
+  assert.equal(r.status, 406);
+  await r.arrayBuffer();
+  // Incompressible file, identity refused: encoded or 406, never identity.
+  r = await get('/assets/og.png', { 'Accept-Encoding': 'gzip, identity;q=0' });
+  assert.ok(r.status === 406 || r.headers.get('content-encoding') === 'gzip', 'no refused identity for incompressible');
+  await r.arrayBuffer();
+  // Range + identity refused + gzip acceptable: range dropped, encoded 200.
+  r = await get('/js/game.js', { 'Accept-Encoding': 'gzip, identity;q=0', Range: 'bytes=0-9' });
+  assert.equal(r.status, 200);
+  assert.equal(r.headers.get('content-encoding'), 'gzip');
+  await r.arrayBuffer();
+  // Range + identity acceptable: 206 identity slice still works.
+  r = await get('/js/game.js', { Range: 'bytes=0-9' });
+  assert.equal(r.status, 206);
+  assert.equal((await r.text()).length, 10);
+  // Stale If-Range validator: Range ignored, full 200.
+  r = await get('/js/game.js', { Range: 'bytes=0-9', 'If-Range': '"stale-etag"' });
+  assert.equal(r.status, 200);
+  assert.equal((await r.text()).length, big.length);
+  r = await get('/js/game.js', { Range: 'bytes=0-9', 'If-Range': 'Wed, 21 Oct 2015 07:28:00 GMT' });
+  assert.equal(r.status, 200);
+  await r.arrayBuffer();
+  // Invalid ranges are ignored (200), valid past-end is 416.
+  for (const range of ['bytes=-0', 'bytes=5-3', 'bytes=-']) {
+    r = await get('/js/game.js', { Range: range });
+    assert.equal(r.status, 200, range + ' ignored');
+    await r.arrayBuffer();
+  }
+  r = await get('/js/game.js', { Range: 'bytes=999999-' });
+  assert.equal(r.status, 416);
+  await r.arrayBuffer();
+});
+
+test('§74 websocket trickled and coalesced frames parse via chunk list', async t => {
+  const ctx = await startApp(t);
+  const cookie = await guestCookie(ctx);
+  const ws = await wsConnect(ctx, { cookie });
+  t.after(() => ws.destroy());
+  // Build one masked list_rooms frame, then trickle it byte by byte.
+  const payload = Buffer.from(JSON.stringify({ type: 'list_rooms' }));
+  const mask = crypto.randomBytes(4);
+  const masked = Buffer.from(payload);
+  for (let i = 0; i < masked.length; i++) masked[i] ^= mask[i % 4];
+  const frame = Buffer.concat([Buffer.from([0x81, 0x80 | payload.length]), mask, masked]);
+  for (const byte of frame) {
+    ws.socket.write(Buffer.from([byte]));
+    await new Promise(r => setImmediate(r));
+  }
+  const list = await ws.waitFor(m => m.type === 'room_list');
+  assert.ok(Array.isArray(list.rooms));
+  // Two frames coalesced in one write both parse.
+  ws.socket.write(Buffer.concat([frame, frame]));
+  await ws.waitFor(m => m.type === 'room_list');
+  await ws.waitFor(m => m.type === 'room_list');
+  const server = fs.readFileSync(new URL('../server.js', import.meta.url), 'utf8');
+  assert.match(server, /chunk list, not Buffer\.concat per chunk/);
+  assert.ok(!server.includes('buffer = Buffer.concat([buffer, chunk])'), 'quadratic concat removed');
+});
+
 test('required shell parity: server list equals builder list and covers the SW precache', async t => {
   assert.deepEqual([...REQUIRED_SHELL_FILES], [...bundleExclusions.REQUIRED_SHELL_FILES],
     'server verification and build_web --check must require the identical shell');

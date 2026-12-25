@@ -1133,7 +1133,7 @@ test('§59 panel teardown, dummy, ship adds, heat, diagnostics, back, export, re
   assert.match(game, /async function enterAdullam[\s\S]{0,400}hideRunDialogs\(\);/);
   assert.match(game, /function goTitle\(\) \{[\s\S]{0,300}hideRunDialogs\(\);/);
   assert.match(game, /play: \(\) => \{\},\s*headPos:/);
-  assert.match(game, /if \(d\.poise <= 0\) \{ triggerPostureBreak\(d\); d\.poise = d\.maxPoise;/);
+  assert.match(game, /if \(d\.poise <= 0\) triggerPostureBreak\(d\); \/\/ window stays open \(§74\)/);
   assert.match(game, /if \(e\.play\) e\.play\('Death01'/);
   assert.match(game, /LEVEL===32\?Math\.max\(-9\.5,Math\.min\(9\.5,x\)\)/);
   assert.match(game, /damagePlayer\(3, P\.pos\.clone\(\)\.add\(new THREE\.Vector3\(0, 0, 1\)\), \{ environment: true \}\)/);
@@ -1495,4 +1495,48 @@ test('§73 routed sequences, Brook segments, boss scaling + client guards', () =
   // Escape goal label localises on entry and language change.
   assert.match(game, /\$\('goal'\)\.querySelector\('span'\)\.textContent=tx\('goal\.cave'/);
   assert.match(game, /goal\.querySelector\('span'\)\.textContent=i18n\(lang,'goal\.cave'\)/);
+});
+
+test('§74 dummy training, iOS guidance, cross-tab panels, invite ack', () => {
+  const game = fs.readFileSync(new URL('../js/game.js', import.meta.url), 'utf8');
+  const pwa = fs.readFileSync(new URL('../js/pwa.js', import.meta.url), 'utf8');
+  const net = fs.readFileSync(new URL('../js/net.js', import.meta.url), 'utf8');
+  // Dummy: hits build combo/poise off G.enemies, posture window stays
+  // open, training execution resets in-hub, prompt timing is honest.
+  assert.match(game, /§74 Adullam training dummy: dedicated target path/);
+  assert.match(game, /d\.poise = Math\.max\(0, \(d\.poise \?\? d\.maxPoise\) - \(strong \? 40 : 25\) \* critMult\)/);
+  assert.match(game, /if \(d\.poise <= 0\) triggerPostureBreak\(d\); \/\/ window stays open/);
+  assert.ok(!game.includes('triggerPostureBreak(d); d.poise = d.maxPoise; d.vulnerable = false'),
+    'posture break no longer self-cancels the same frame');
+  assert.match(game, /function tryTrainingExecute\(\)/);
+  assert.match(game, /if \(G\.phase === 'adullam'\) return tryTrainingExecute\(\);/);
+  assert.match(game, /if \(d\.st >= 3\.6 && !d\.warned\)/);
+  assert.match(game, /P\.st <= \(P\.parryWindow \|\| 0\.24\)/);
+  assert.match(game, /never spend Spirit on a hub Execute press/);
+  assert.match(game, /no Spirit leak from dodge buffer in the hub/);
+  assert.match(game, /pad swings at the dummy, interacts elsewhere/);
+  // iOS manual install guidance on the shared banner.
+  assert.match(pwa, /elahInstallMode = isIosSafari \? 'ios-safari' : 'ios-other'/);
+  assert.match(pwa, /MacIntel' && navigator\.maxTouchPoints > 1/);
+  assert.match(pwa, /CriOS\|FxiOS\|EdgiOS\|OPiOS/);
+  assert.match(game, /menu\.installIosOther/);
+  assert.match(game, /menu\.installGotIt/);
+  // Cross-tab/language dynamic panels rerender; summaries use specs.
+  assert.match(game, /function renderFeats\(\)/);
+  assert.match(game, /function renderLiveOps\(\)/);
+  assert.match(game, /function renderHordeSummary\(\)/);
+  assert.match(game, /function renderWinSummary\(\)/);
+  assert.match(game, /open panels follow adopted save/);
+  assert.match(game, /stale group inputs cannot overwrite newer tab data/);
+  assert.match(game, /prevInputs\[id\]!==\(prevSeeds\[id\]\|\|''\)/);
+  assert.match(game, /dynamic panels follow language/);
+  // Invite reconnect + acknowledgement-settled join/resume.
+  assert.match(game, /const installReconnect = \(\) => \{/);
+  assert.equal((game.match(/installReconnect\(\);/g) || []).length, 2, 'button and invite paths install reconnect');
+  assert.match(game, /await NET\.resumeRoom\(NET\.room\.code, NET\.name, mpSelectedHero\);/);
+  assert.match(game, /if \(codeInput\) codeInput\.value = hashJoin;/);
+  assert.match(net, /_awaitAck\('room_joined'/);
+  assert.match(net, /_awaitAck\('room_resumed'/);
+  assert.match(net, /serverRefusal: true/);
+  assert.match(net, /Online acknowledgement timed out/);
 });

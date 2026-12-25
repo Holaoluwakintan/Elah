@@ -182,7 +182,7 @@ check('CSP frame-src parity across meta/server/vercel', [read('index.html'), rea
   check('reconnect resume + host migration exist', /resume_room/.test(server) && /host_changed/.test(server) && /room_resumed/.test(net));
   check('lobby actions wait for socket (no silent create/join drop)',
     /_connectPromise/.test(net) && /_sendWhenConnected\(\{ type: 'create_room'/.test(net)
-    && /_sendWhenConnected\(\{ type: 'join_room'/.test(net)
+    && /_awaitAck\('room_joined', \{ type: 'join_room'/.test(net) && /_awaitAck\('room_resumed', \{ type: 'resume_room'/.test(net)
     && !/readyState === WebSocket\.CONNECTING\) \{\s*return Promise\.resolve/.test(net));
   check('local damage paths are suppressed in multiplayer',
     /NET\.isMultiplayer\) return; \/\/ Phase 8: server player_damaged/.test(gameJs)
@@ -535,7 +535,7 @@ check('save upgrade tracks clamped to panel caps; stale execute press cannot fir
     && /id="btn-leaderboard" class="gold hidden"/.test(indexHtml)
     && /btnMp\.classList\.remove\('hidden'\)/.test(gameJs));
   check('Adullam hub: interact has producers, pause/exit works, prompt is a button',
-    /press\('interact'\)/.test(gameJs) && /G\.phase === 'adullam' \? 'interact'/.test(gameJs)
+    /press\('interact'\)/.test(gameJs) && /G\.phase === 'adullam' && !nearDummy \? 'interact' : 'attack'/.test(gameJs)
     && /G\.phase !== 'adullam'/.test(gameJs) && /<button type="button" id="hub-prompt"/.test(indexHtml)
     && /enterAdullam\(false\)/.test(gameJs) && !/onclick = enterAdullam;/.test(gameJs));
   check('install banner does not overclaim offline play',

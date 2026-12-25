@@ -24,7 +24,7 @@ speaker / pastor / hymn-Bible wording check. Watch diacritics (tone
 marks and underdots ẹ ọ ṣ change meaning), loanwords, and Bible/hymn
 phrasing delight wants echoed.
 
-## All 775 keys
+## All 778 keys
 
 | Key | English | Yorùbá (draft) | Delight decision |
 |---|---|---|---|
@@ -437,6 +437,9 @@ phrasing delight wants echoed.
 | `menu.enterAdullam` | ENTER CAVE OF ADULLAM | WỌ IHÒ ADULLAM |  |
 | `menu.feats` | FEATS | ÀWỌN ÀṢEYỌRÍ |  |
 | `menu.install` | INSTALL | FI Í SÍLẸ̀ |  |
+| `menu.installGotIt` | GOT IT | MO TI GBỌ́ |  |
+| `menu.installIos` | Tap Share, then Add to Home Screen, for a home-screen icon; downloaded levels keep working offline | Tẹ Share, lẹ́yìn náà Add to Home Screen, fún àmì ojú-ìwé ilé; àwọn ìpele tí o ti gbà yóò máa ṣiṣẹ́ láìsí ìkànnì |  |
+| `menu.installIosOther` | Open ELAH in Safari, then tap Share and Add to Home Screen to install | Ṣí ELAH nínú Safari, lẹ́yìn náà tẹ Share àti Add to Home Screen láti fi í sílẹ̀ |  |
 | `menu.installNote` | Install for a home-screen icon; downloaded levels keep working offline | Fi í sílẹ̀ fún àmì ojú-ìwé ilé; àwọn ìpele tí o ti gbà yóò máa ṣiṣẹ́ láìsí ìkànnì |  |
 | `menu.lastStand` | MIGHTY MEN · LAST STAND | ÀWỌN AKÍKANJÚ · ÌDÚRÓ ÌKẸYÌN |  |
 | `menu.levelComplete` | LEVEL {level} COMPLETE | ÌPELE {level} TI PARÍ |  |
@@ -764,7 +767,7 @@ phrasing delight wants echoed.
 | `toast.shieldBearersBlock` | Shield bearers block from the front. <b>Strike their side</b> while your servants hold their eyes. | Àwọn oní-asà ń dènà láti iwájú. <b>Lu ẹ̀gbẹ́ wọn</b> nígbà tí àwọn ìránṣẹ́ rẹ ń fa ojú wọn. |  |
 | `toast.shieldCaptainsBlock` | Shield captains block from the front. <b>Strike their side</b>, or loose the <b>SPIRIT</b> to shatter shields. | Àwọn olórí oní-asà ń dènà láti iwájú. <b>Lu ẹ̀gbẹ́ wọn</b>, tàbí tú <b>Ẹ̀MÍ</b> sílẹ̀ láti fọ́ àwọn asà. |  |
 | `toast.targetLocked` | TARGET LOCKED: {kind} | ÌFOJÚSÙN TI DÌMỌ́: {kind} |  |
-| `toast.trainingParry` | TRAINING: Watch for the gold flash, then tap PARRY (or press {key}) to deflect! | ÌDÁNILẸ́KỌ̀Ọ́: Wo ìmọ́lẹ̀ wúrà náà, lẹ́yìn náà tẹ DÈNÀ (tàbí tẹ {key}) láti yí ìkọlù padà! |  |
+| `toast.trainingParry` | TRAINING: Attack the dummy to build combos, watch for the gold flash then tap PARRY (or press {key}) to deflect, and EXECUTE when it falls vulnerable! | ÌDÁNILẸ́KỌ̀Ọ́: Lu dummy náà láti kọ́ combo, wo ìmọ́lẹ̀ wúrà náà kí o tẹ DÈNÀ (tàbí tẹ {key}) láti yí ìkọlù padà, kí o sì pa á nígbà tí ó bá ṣubú! |  |
 | `toast.weaponsForged` | ⚒️ WEAPONS FORGED · Explore the Cave of Adullam | ⚒️ OHUN ÌJÀ TI RỌ · Ṣàwárí Ihò Adullam |  |
 | `upgrade.alreadyMax` | Already at maximum level | Ó ti dé ìpele tó ga jùlọ |  |
 | `upgrade.costArmour` | {cost} armour | ìhámọ́ra {cost} |  |
@@ -808,7 +811,7 @@ phrasing delight wants echoed.
 
 - **Status: DRAFT — shipped as labelled draft, pending delight /
   native-speaker review. Not approved, not final.**
-- Coverage: all 775 dictionary keys listed above.
+- Coverage: all 778 dictionary keys listed above.
 - Next step: delight corrects/approves each row (or marks rows for a
   second native reviewer); approved wording lands in `js/core/i18n.js`
   in a separate reviewed change, then this sheet is regenerated.

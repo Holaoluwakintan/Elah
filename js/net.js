@@ -46,6 +46,7 @@ class NetworkClient {
     this.blocked = keySet('elah_mp_blocked_v2', 'elah_mp_blocked');
     this.muted = keySet('elah_mp_muted_v2', 'elah_mp_muted');
     this.peerBlockKeys = new Map(); // playerId -> pairwise key (this room)
+    this._pendingAcks = []; // §74 join/resume acknowledgement waiters
   }
 
   _persistSeq() { try { sessionStorage.setItem('elah_mp_seq', String(this.seq)); } catch { /* private mode */ } }
@@ -126,6 +127,7 @@ class NetworkClient {
           if (this.ws !== ws) return; // stale socket: a newer attempt owns state
           const wasConnected = this.connected;
           this.connected = false;
+          this._settleAcks(null, new Error('Online connection closed'));
           // Keep room/playerId: the server holds the slot for a grace
           // window and resume_room rebinds it with a snapshot.
           this.emit('disconnected');
@@ -181,6 +183,7 @@ class NetworkClient {
         this.applyRoom(msg.room);
         this._prunePeerBlockKeys();
         this.emit('room_joined', msg.room);
+        this._settleAcks('room_joined', null, msg.room);
         break;
       case 'room_resumed':
         this.playerId = msg.playerId;
@@ -189,6 +192,7 @@ class NetworkClient {
         this.applyRoom(msg.room);
         this._prunePeerBlockKeys();
         this.emit('room_resumed', msg);
+        this._settleAcks('room_resumed', null, msg);
         break;
       case 'player_joined': if (this.applyRoom(msg.room)) this.emit('player_joined', msg); break;
       case 'player_left': if (this.applyRoom(msg.room)) this.emit('player_left', msg); break;
@@ -198,7 +202,7 @@ class NetworkClient {
       case 'lobby_updated': if (this.applyRoom(msg.room)) this.emit('lobby_updated', msg.room); break;
       case 'game_started': this.adoptSeq(msg.lastSeq ?? msg.snapshot?.lastSeq); if (this.applyRoom(msg.room)) this.emit('game_started', msg); break;
       case 'seq_resync': this.adoptSeq(msg.lastSeq); break;
-      case 'error': this.emit('error', msg.message); break;
+      case 'error': this.emit('error', msg.message); this._settleAcks(null, Object.assign(new Error(msg.message || 'Online error'), { serverRefusal: true })); break;
       case 'state': this.emit('peer_state', msg); break;
       case 'attack': this.emit('peer_attack', msg); break;
       case 'shoot_projectile': this.emit('peer_projectile', msg); break;
@@ -253,14 +257,40 @@ class NetworkClient {
     this._sendWhenConnected({ type: 'create_room', name, mode, level, hero, visibility, seq: this.seq });
   }
 
+  // §74 join/resume settle only on the server acknowledgement
+  // (room_joined/room_resumed), an error reply, disconnect, or a
+  // timeout — never on socket-open alone, which declared false
+  // reconnect success while the server then refused the resume.
+  _settleAcks(type, err, value) {
+    if (!this._pendingAcks.length) return;
+    const keep = [];
+    for (const w of this._pendingAcks) {
+      if (err || w.type === type) { clearTimeout(w.timer); if (err) w.reject(err); else w.resolve(value); }
+      else keep.push(w);
+    }
+    this._pendingAcks = keep;
+  }
+  _awaitAck(type, msg) {
+    const ack = new Promise((resolve, reject) => {
+      const waiter = { type, resolve, reject, timer: null };
+      waiter.timer = setTimeout(() => {
+        this._pendingAcks = this._pendingAcks.filter(w => w !== waiter);
+        reject(new Error('Online acknowledgement timed out'));
+      }, 10000);
+      this._pendingAcks.push(waiter);
+    });
+    this._sendWhenConnected(msg);
+    return ack;
+  }
+
   joinRoom(code, name, hero = 'david') {
     this.name = name;
     try { localStorage.setItem('elah_mp_name', name); } catch { /* private mode */ }
-    this._sendWhenConnected({ type: 'join_room', code, name, hero, seq: this.seq });
+    return this._awaitAck('room_joined', { type: 'join_room', code, name, hero, seq: this.seq });
   }
 
   resumeRoom(code, name, hero = 'david') {
-    this._sendWhenConnected({ type: 'resume_room', code, name, hero });
+    return this._awaitAck('room_resumed', { type: 'resume_room', code, name, hero });
   }
 
   updateLobby(updates) { this._sendWhenConnected({ type: 'update_lobby', ...updates }); }

@@ -2191,3 +2191,53 @@ code, not a public-online launch.
   hidden/disabled; nothing merged, deployed, signed, submitted, spent
   on, contacted about or enabled publicly. Evidence bot/headless/
   synthetic only; not premium, 10/10 or launch-ready.
+
+### §74 — audit batch: dummy/iOS/panels, invite ack, WS trickle, static identity (2026-12-25)
+
+- Gameplay: Adullam training dummy promise kept. Staff hits on the
+  dummy build combo and poise damage through a dedicated path (never
+  G.enemies, so no kills/spoils/wave counts, no Spirit farming);
+  posture break from hits or two perfect parries opens a real 4.5s
+  vulnerable window (previously self-cancelled the same frame);
+  Execute (keyboard/touch button/gamepad) runs a training execution
+  that resets the dummy and stays in the hub. PARRY NOW flash moved
+  to 3.60 so pressing on the prompt lands inside the parry window at
+  the 3.80 strike, and P.parryWindow is honoured. Gamepad attack
+  swings near the dummy and interacts elsewhere; mouse click attacks
+  in the hub; hub Execute and dodge-buffered sling no longer leak
+  Spirit.
+- Client/PWA/accessibility: iOS manual install guidance on the
+  shared install banner (iPhone/iPad/iPod and iPadOS desktop Safari;
+  Safari gets Share then Add to Home Screen, non-Safari/in-app
+  browsers are told to open Safari first; same safe-surface queue,
+  focus, gamepad and 30-day dismissal, acknowledgement counts as
+  dismissal; applyLanguage picks the guidance note, 3 new keys, 778
+  total, Yorùbá DRAFT native review pending). Cross-tab language and
+  save adoption rerender open Feats and LiveOps panels; LiveOps
+  rerender preserves unsaved typing, focus and selection while
+  untouched inputs adopt newer saved values, so stale group inputs
+  cannot overwrite another tab. Horde-over and win summaries rerender
+  from stored specs on language change without re-recording results.
+- Hidden-online server/builders: invite-link joins install the same
+  auto-reconnect as the button path; joinRoom/resumeRoom settle only
+  on room_joined/room_resumed acknowledgement, server error,
+  disconnect or timeout, so reconnect success is never declared on
+  socket-open alone; terminal resume refusal clears stale room state,
+  shows the browser view and prefills the code; the invite code is
+  kept in the manual input before the hash is cleared. WebSocket
+  frame parsing uses a chunk list with header peek and single
+  concatenation per complete frame, so trickled frames no longer
+  copy quadratically. Static serving honours identity;q=0 for
+  small, incompressible and range responses (encoded full body or
+  406, never refused identity), If-Range ignores Range (weak ETags
+  cannot strong-match), and invalid ranges are ignored instead of
+  416. Perf/asset ceilings moved to measured +100B, code only, no
+  new assets, requests or draw calls.
+- Deferred (named): per-chapter leaderboard UI, remaining English
+  toasts/damage text/settings summaries in Yorùbá mode as a
+  native-reviewed draft batch, subpath/hosting model, static
+  compression precompute, Adullam Defence arena override and Goliath
+  periodic throws. Still delight/human gates unchanged. Online
+  hidden/disabled; nothing merged, deployed, signed, submitted, spent
+  on, contacted about or enabled publicly. Evidence bot/headless/
+  synthetic only; not premium, 10/10 or launch-ready.

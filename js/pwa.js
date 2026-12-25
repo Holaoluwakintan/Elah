@@ -81,12 +81,39 @@
     deferredInstall = e;
     if (!native && !standalone && !dismissedRecently()) showWhenSafe(installBanner);
   });
+  // §74 iOS Safari has no beforeinstallprompt: manual Share guidance
+  // on the same banner (same safe-surface queue, dismissal, focus and
+  // gamepad behaviour). Non-Safari/in-app iOS browsers cannot add to
+  // the home screen, so they are told to open Safari first. The mode
+  // flag lets applyLanguage() pick the right localised note instead
+  // of overwriting guidance with the generic install note.
+  var ua = navigator.userAgent || '';
+  var isIos = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  var isIosSafari = isIos && /Safari/.test(ua) && !/CriOS|FxiOS|EdgiOS|OPiOS|FBAN|FBAV|Instagram|Line\//.test(ua);
+  if (isIos && !native && !standalone && !dismissedRecently() && installBanner) {
+    installBanner.dataset.elahInstallMode = isIosSafari ? 'ios-safari' : 'ios-other';
+    var note = document.getElementById('pwa-install-note');
+    if (note) note.textContent = isIosSafari
+      ? 'Tap Share, then Add to Home Screen, for a home-screen icon; downloaded levels keep working offline'
+      : 'Open ELAH in Safari, then tap Share and Add to Home Screen to install';
+    if (installBtn) installBtn.textContent = 'GOT IT';
+    showWhenSafe(installBanner);
+  }
   window.addEventListener('appinstalled', function () {
     deferredInstall = null;
     cancelBanner(installBanner);
   });
   if (installBtn) installBtn.addEventListener('click', function () {
-    if (!deferredInstall) { cancelBanner(installBanner); return; }
+    if (!deferredInstall) {
+      // Guidance acknowledgement counts as dismissal (30-day rule),
+      // so iOS players are not nagged every launch.
+      cancelBanner(installBanner);
+      try {
+        localStorage.setItem('elah-pwa-dismissed-at', String(Date.now()));
+        localStorage.removeItem('elah-pwa-dismissed');
+      } catch (e) { /* private mode */ }
+      return;
+    }
     var promptEvent = deferredInstall;
     deferredInstall = null;
     promptEvent.prompt();
