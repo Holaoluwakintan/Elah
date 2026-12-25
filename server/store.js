@@ -142,6 +142,7 @@ class LeaderboardStore {
 
   _persist(payload) {
     if (this.loadError) throw this.loadError;
+    if (Buffer.byteLength(payload) > MAX_STORE_BYTES) throw new Error('leaderboard store exceeds size bound'); // §70 never persist a file load would refuse
     const tmp = `${this.file}.tmp-${process.pid}-${crypto.randomBytes(6).toString('hex')}`;
     try {
     const fd = fs.openSync(tmp, 'w', 0o600);

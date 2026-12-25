@@ -166,8 +166,8 @@ function applyReducedMotion() {
   if (document.body) document.body.classList.toggle('reduced-motion', SETTINGS.reducedMotion);
   if (SETTINGS.reducedMotion && typeof G !== 'undefined') { G.shake = 0; G.flashV = Math.min(G.flashV || 0, 0.03); G.hitstop = Math.min(G.hitstop || 0, 0.03); }
 }
-let _storageWarned=false;function storageFailed(kind,err){captureLocalError(kind,err);if(_storageWarned)return;_storageWarned=true;const msg=()=>{try{const v=i18n(SETTINGS.lang||'en','storage.failed');return v==='storage.failed'?'This browser could not save progress. Export your save from Settings before closing.':v}catch(e){return 'This browser could not save progress. Export your save from Settings before closing.'}};toastText(msg(),6000);}
-function saveSettings() { if (SETTINGS_FUTURE || (typeof SETTINGS._v==='number' && SETTINGS._v>1)) return false; try { localStorage.setItem(SET_KEY, JSON.stringify(SETTINGS)); _storageWarned=false; return true; } catch (e) { storageFailed('settings-storage',e); return false; } }
+const _storageWarned=new Set();function storageFailed(kind,err){if(_storageWarned.has(kind))return;_storageWarned.add(kind);captureLocalError(kind,err);if(_storageWarned.size>1)return; /* §70 repeated failures must not flood the beta error ring */ const msg=()=>{try{const v=i18n(SETTINGS.lang||'en','storage.failed');return v==='storage.failed'?'This browser could not save progress. Export your save from Settings before closing.':v}catch(e){return 'This browser could not save progress. Export your save from Settings before closing.'}};toastText(msg(),6000);}
+function saveSettings() { if (SETTINGS_FUTURE || (typeof SETTINGS._v==='number' && SETTINGS._v>1)) return false; try { localStorage.setItem(SET_KEY, JSON.stringify(SETTINGS)); _storageWarned.clear(); return true; } catch (e) { storageFailed('settings-storage',e); return false; } }
 if (!SETTINGS.auto) { SETTINGS.auto = detectQuality(); if(!SETTINGS_BOOT_UNPRESERVED)saveSettings(); } // never overwrite an unpreserved corrupt blob just to persist auto quality (§62)
 const QQ = Q.get('q');
 let QUALITY = ['low', 'med', 'high'].includes(QQ) ? QQ : SETTINGS.q !== 'auto' ? SETTINGS.q : SETTINGS.auto;
@@ -275,7 +275,7 @@ let SAVE = loadSave();
 let _persistState='unknown',_persistAsked=false;
 function requestPersistentStorage(){if(_persistAsked)return;_persistAsked=true;try{const st=navigator.storage;if(!st||!st.persist){_persistState='unsupported';return}st.persisted?.().then(p=>{if(p){_persistState='persisted';return}return st.persist().then(ok=>{_persistState=ok?'persisted':'denied'})}).catch(()=>{_persistState='denied'})}catch(e){_persistState='unsupported'}}
 let _saveReloadPending=false; // §67 import/restore latch: old in-memory state must not overwrite imported save
-function writeSave() { if (_saveReloadPending) return false; if (SAVE_READ_ONLY) { storageFailed('save-read-only', new Error('future/corrupt save preserved read-only')); return false; } try { SAVE._v = 2; localStorage.setItem(SAVE_KEY, JSON.stringify(SAVE)); _storageWarned=false; requestPersistentStorage(); return true; } catch (e) { storageFailed('save-storage',e); return false; } }
+function writeSave() { if (_saveReloadPending) return false; if (SAVE_READ_ONLY) { storageFailed('save-read-only', new Error('future/corrupt save preserved read-only')); return false; } try { SAVE._v = 2; localStorage.setItem(SAVE_KEY, JSON.stringify(SAVE)); _storageWarned.clear(); requestPersistentStorage(); return true; } catch (e) { storageFailed('save-storage',e); return false; } }
 // Cross-tab: adopt other tabs' save/settings so stale tabs never clobber/resurrect.
 addEventListener('storage',e=>{try{
   if(e.key===null||e.key==='elah-erase-epoch'){location.reload();return;} // clear()/erase-all in another tab: no stale resurrection
@@ -602,7 +602,7 @@ const isOpen = (run) => NAV.isOpen(SAVE.done, run);
 const LQ = BOT ? Q.get('l') : null, LQO = qaLevel(LQ);
 let LEVEL = LQO ? LQO.run : (BOT ? 1 : (ORD(SAVE.level) && isOpen(SAVE.level) ? SAVE.level : 1));
 const $ = (id) => document.getElementById(id);
-const isTouch = matchMedia('(pointer:coarse)').matches || 'ontouchstart' in window;
+let isTouch = matchMedia('(pointer:coarse)').matches; // §70 hybrid laptops: fine primary pointer is mouse-first, not touch-first
 const canvas = $('c');
 let renderer; try { renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false }); } catch (e) { captureLocalError('webgl-create-failed', e); showRecovery({key:'recovery.graphicsUnavailable',fallback:'Graphics could not start on this device (WebGL unavailable). Your progress save is kept in this browser. Try reloading, or copy an error report for support.',report:()=>bootReportText()}); throw e; }
 let DPR = Math.min(window.devicePixelRatio || 1, QP[QUALITY].dpr);
@@ -3211,7 +3211,7 @@ let GYRO = { active: false, listening: false, permission: 'unknown', pending: fa
 // PLAY focused when the menu shows; touch/mouse players get no focus ring.
 let _lastInputKind = '';
 addEventListener('keydown', () => { _lastInputKind = 'keyboard'; }, true);
-addEventListener('pointerdown', (e) => { _lastInputKind = e.pointerType || 'pointer'; }, true);
+addEventListener('pointerdown', (e) => { _lastInputKind = e.pointerType || 'pointer'; if(e.pointerType==='touch'&&!isTouch){isTouch=true;if((G.phase==='play'||G.phase==='adullam')&&$('touch'))$('touch').classList.remove('hidden');if(typeof renderTitle==='function'&&$('title')?.classList.contains('show'))renderTitle();} }, true); // §70 first real touch on a hybrid device enables touch UI
 // Push/sprint hold-vs-toggle (Settings): toggle flips a latch, hold uses
 // the physical press. Sprint latch is escape+moving gated (core/input.js).
 const pushHeld = () => (SETTINGS.pushMode === 'toggle' ? IN.pushLatch : (IN.push || IN.pushPad || !!IN.keys[SETTINGS.remap.push])) || (BOT && BOTI.push);
@@ -3259,7 +3259,7 @@ function setupInput() {
   const stick = $('stick'), knob = $('knob'), zone = $('stick-zone'); let sid = null, cx = 0, cy = 0, sDown = 0, sMoved = false; const R = 52;
   const cap = (el, id) => { try { el.setPointerCapture(id); } catch (e) { /* synthetic/inactive pointer */ } };
   const homeStick = () => { stick.style.right = 'auto'; stick.style.left = (SETTINGS.touchLayout === 'left' || SETTINGS.touchLayout === 'left-large' || SETTINGS.touchLayout === 'one-right' || SETTINGS.touchLayout === 'one-right-large') ? 'calc(100% - 110px)' : '110px'; stick.style.top = 'calc(100% - 110px)'; knob.style.transform = ''; stick.classList.remove('active'); };
-  zone.addEventListener('pointerdown', (e) => { if (sid !== null) return; sid = e.pointerId; cap(zone, sid); cx = e.clientX; cy = e.clientY; sDown = performance.now(); sMoved = false; if (isOneHandLayout()) IN.attackZone = true; stick.style.left = cx + 'px'; stick.style.top = cy + 'px'; stick.classList.add('active'); audioInit(); e.preventDefault(); });
+  zone.addEventListener('pointerdown', (e) => { if (e.pointerType==='mouse'||sid !== null) return; /* §70 mouse click/drag stays canvas attack/camera */ sid = e.pointerId; cap(zone, sid); cx = e.clientX; cy = e.clientY; sDown = performance.now(); sMoved = false; if (isOneHandLayout()) IN.attackZone = true; stick.style.left = cx + 'px'; stick.style.top = cy + 'px'; stick.classList.add('active'); audioInit(); e.preventDefault(); });
   zone.addEventListener('pointermove', (e) => { if (e.pointerId !== sid) return; let dx = e.clientX - cx, dy = e.clientY - cy; const d = Math.hypot(dx, dy); if (d > 12) { sMoved = true; IN.attackZone = false; } if (d > R) { dx *= R / d; dy *= R / d; } knob.style.transform = `translate(${dx}px,${dy}px)`; IN.x = dx / R; IN.y = dy / R; });
   const endStick = (click) => (e) => { if (e.pointerId !== sid) return; const tap = click && isOneHandLayout() && !sMoved && performance.now() - sDown < 300 && G.phase === 'play' && !SETTINGS.holdAttack; sid = null; IN.x = IN.y = 0; IN.attackZone = false; homeStick(); if (tap) press('attack'); };
   zone.addEventListener('pointerup', endStick(true)); zone.addEventListener('pointercancel', endStick(false)); zone.addEventListener('lostpointercapture', endStick(false));
@@ -3270,7 +3270,7 @@ function setupInput() {
   const holdBtn = (id, onDown, sync) => {
     const b = $(id), ids = new Set(); held.set(id, ids);
     const release = (e) => { if (!ids.delete(e.pointerId)) return; if (!ids.size) b.classList.remove('down'); if (sync) sync(ids.size > 0); };
-    b.addEventListener('pointerdown', (e) => { if (ids.has(e.pointerId)) return; ids.add(e.pointerId); cap(b, e.pointerId); b.classList.add('down'); onDown(ids.size); if (sync) sync(true); e.preventDefault(); e.stopPropagation(); });
+    b.addEventListener('pointerdown', (e) => { if (e.pointerType==='mouse'||ids.has(e.pointerId)) return; /* §70 touch buttons ignore mouse */ ids.add(e.pointerId); cap(b, e.pointerId); b.classList.add('down'); onDown(ids.size); if (sync) sync(true); e.preventDefault(); e.stopPropagation(); });
     // Switch/voice/keyboard activation arrives as a detail-0 click with
     // no pointerdown (§59); real pointer taps have detail>0 and already
     // fired above, so they must not double-fire here.
@@ -3279,7 +3279,7 @@ function setupInput() {
   };
   for (const [id, k] of [['b-attack', 'attack'], ['b-sling', 'sling'], ['b-dodge', 'dodge'], ['b-parry', 'parry'], ['b-exec', 'execute']])
     holdBtn(id, (fingers) => { press(k); if (id === 'b-attack' && fingers === 1) flipSprintLatch(); }, id === 'b-attack' ? (v) => { IN.sprintBtn = v; IN.attackTouch = v; } : null);
-  const bLock = $('b-lock'); if (bLock) { bLock.addEventListener('pointerdown', (e) => { toggleLockOn(); e.preventDefault(); e.stopPropagation(); }); bLock.addEventListener('click', (e) => { if (e.detail !== 0) return; toggleLockOn(); e.preventDefault(); e.stopPropagation(); }); }
+  const bLock = $('b-lock'); if (bLock) { bLock.addEventListener('pointerdown', (e) => { if(e.pointerType==='mouse')return; toggleLockOn(); e.preventDefault(); e.stopPropagation(); }); bLock.addEventListener('click', (e) => { if (e.detail !== 0) return; toggleLockOn(); e.preventDefault(); e.stopPropagation(); }); }
   $('story').addEventListener('pointerdown', (e) => { if (G.skipStory) G.skipStory(); e.preventDefault(); });
   $('story').addEventListener('click', (e) => { if (e.detail === 0 && G.skipStory) G.skipStory(); }); // keyboard Enter/Space on the skip button
   holdBtn('b-push', (fingers) => { audioInit(); if (fingers === 1) flipPushLatch(); }, (v) => { IN.push = v; });
@@ -3295,7 +3295,7 @@ function setupInput() {
   canvas.addEventListener('lostpointercapture', endDrag(false));
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
   // Blur/backgrounding can swallow pointerup: never leave stuck inputs.
-  const resetTouch = () => { sid = null; did = null; IN.x = IN.y = 0; IN.push = false; IN.sprintBtn = false; IN.attackTouch = false; IN.attackPad = false; IN.attackZone = false; clearLatches(); IN.keys = {}; held.forEach((ids) => ids.clear()); document.querySelectorAll('#touch .down').forEach((b) => b.classList.remove('down')); homeStick(); };
+  const resetTouch = () => { _suppressedKeys.clear(); sid = null; did = null; /* §70 missed keyup outside page must not eat next press */ IN.x = IN.y = 0; IN.push = false; IN.sprintBtn = false; IN.attackTouch = false; IN.attackPad = false; IN.attackZone = false; clearLatches(); IN.keys = {}; held.forEach((ids) => ids.clear()); document.querySelectorAll('#touch .down').forEach((b) => b.classList.remove('down')); homeStick(); };
   addEventListener('blur', resetTouch);
   document.addEventListener('visibilitychange', () => { if (document.hidden) resetTouch(); });
   addEventListener('keydown', (e) => {
@@ -3453,6 +3453,7 @@ function pollGamepad(dt = 1 / 60) {
     // Consume every pad button while UI owns it (no leak on close).
     const uiPressed = {}; for (let idx = 0; idx <= 15; idx++) uiPressed[idx] = isPress(idx);
     const root = ui || $('paused');
+    if (typeof portraitCoverMq !== 'undefined' && portraitCoverMq.matches && !['paused','settings','confirm-dialog','loading'].includes(root.id)) return; // §70 covered dialog/menu is not gamepad-operable unseen
     const items = visibleFocusables(root);
     const moveFocus = (dx, dy) => {
       if (!items.length) return;
@@ -3784,12 +3785,12 @@ function closeHiddenDialog(id, restore = true) {
 // the destructive one. Shows immediately with English fallback copy,
 // then re-localizes in place if the dictionary was still loading.
 let _confirmResolve=null, _confirmToken=null, _confirmRender=null;
-function confirmDialog({titleKey,titleFallback,titleParams,textKey,textFallback,textParams,okKey,okFallback,okParams,cancelKey='dialog.cancel',cancelFallback='Cancel'}){
+function confirmDialog({titleKey,titleFallback,titleParams,textKey,textFallback,textParams,okKey,okFallback,okParams,cancelKey='dialog.cancel',cancelFallback='Cancel',initialFocus='cancel'}){
   if(_confirmResolve)return Promise.resolve(false);
   const token={}; _confirmToken=token; try{remapListening=null;}catch(e){} try{padRemapListening=null;}catch(e){} try{if(typeof renderRemap==='function')renderRemap();if(typeof renderPadRemap==='function')renderPadRemap();}catch(e){}
   const render=()=>{const t=$('confirm-title'),x=$('confirm-text'),ok=$('confirm-ok'),ca=$('confirm-cancel');if(t)t.textContent=tx(titleKey,titleFallback,titleParams);if(x)x.textContent=tx(textKey,textFallback,textParams);if(ok)ok.textContent=tx(okKey,okFallback,okParams);if(ca)ca.textContent=tx(cancelKey,cancelFallback);};
   _confirmRender=render;render();show('confirm-dialog',true);
-  const cancelBtn=$('confirm-cancel');if(cancelBtn)focusVisible(cancelBtn);
+  const initialBtn=$(initialFocus==='ok'?'confirm-ok':'confirm-cancel');if(initialBtn)focusVisible(initialBtn); // §70 flash warning defaults to protection; destructive confirms keep Cancel
   if(!I18N)ensureI18n().then(()=>{if(_confirmToken===token)render();});
   return new Promise(res=>{_confirmResolve=res;const finish=v=>{if(_confirmToken!==token)return;_confirmToken=null;_confirmResolve=null;_confirmRender=null;const ok=$('confirm-ok'),ca=$('confirm-cancel');if(ok)ok.onclick=null;if(ca)ca.onclick=null;show('confirm-dialog',false);res(v);};$('confirm-ok').onclick=()=>finish(true);$('confirm-cancel').onclick=()=>finish(false);});
 }
@@ -3800,7 +3801,7 @@ function confirmDialog({titleKey,titleFallback,titleParams,textKey,textFallback,
 async function maybeFlashWarning(){
   if(BOT)return;
   if(!SETTINGS.flashWarningSeen){
-    const reduce=await confirmDialog({titleKey:'a11y.flashWarningTitle',titleFallback:'Flashing lights warning',textKey:'a11y.flashWarning',textFallback:'ELAH contains bright flashes and fast-moving light that may affect people who are sensitive to flashing light. You can turn on Reduce Flashes now, or change it later in Settings.',okKey:'a11y.flashReduction',okFallback:'Reduce Flashes',cancelKey:'menu.continue',cancelFallback:'CONTINUE'});
+    const reduce=await confirmDialog({titleKey:'a11y.flashWarningTitle',titleFallback:'Flashing lights warning',textKey:'a11y.flashWarning',textFallback:'ELAH contains bright flashes and fast-moving light that may affect people who are sensitive to flashing light. You can turn on Reduce Flashes now, or change it later in Settings.',okKey:'a11y.flashReduction',okFallback:'Reduce Flashes',cancelKey:'menu.continue',cancelFallback:'CONTINUE',initialFocus:'ok'});
     SETTINGS.flashWarningSeen=true;
     if(reduce){SETTINGS.flashReduction=true;applyAccessibilitySettings();}
     saveSettings();
@@ -3813,6 +3814,7 @@ async function maybeFlashWarning(){
 document.addEventListener('keydown', (e) => {
   const top = topDialogEl();
   if (!top) return;
+  if (typeof portraitCoverMq !== 'undefined' && portraitCoverMq.matches && !['paused','settings','confirm-dialog','loading'].includes(top.id)) { e.preventDefault(); e.stopPropagation(); return; } // §70 covered dialog is inert to keyboard too
   if (e.repeat && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); e.stopPropagation(); return; }
   if (e.key === 'Tab') {
     const items = visibleFocusables(top);
@@ -4150,8 +4152,8 @@ function samsonSpiritBlast() {
   for (const e of targets()) {
     if (!e.alive || !e.obj.visible) continue; const dx = e.pos.x - P.pos.x, dz = e.pos.z - P.pos.z, d = Math.hypot(dx, dz); if (d > R) continue;
     const dir = new THREE.Vector3(dx, 0, dz).normalize(); if (e.shieldHp > 0) breakShield(e);
-    hurtEnemy(e, st.wave * (1 - d / R * 0.45), dir, 'spirit', true); if(!e.isBoss)e.vel.addScaledVector(dir, 15 * (1 - d / R * 0.5));
-    if (e.alive && !e.isBoss) { releaseAttackToken(e); e.state = 'hit'; e.st = 0; e.stun = 1.9; e.play('Hit_Chest', { loop: false, restart: true, ts: 0.8 }); }
+    hurtEnemy(e, st.wave * (1 - d / R * 0.45), dir, 'spirit', true); if(!e.isBoss&&!e.growthBoss)e.vel.addScaledVector(dir, 15 * (1 - d / R * 0.5));
+    if (e.alive && !e.isBoss && !e.growthBoss) { releaseAttackToken(e); e.state = 'hit'; e.st = 0; e.stun = 1.9; e.play('Hit_Chest', { loop: false, restart: true, ts: 0.8 }); }
   }
   for (const a of arrows) if (a.life > 0 && a.m.position.distanceTo(P.pos) < R) { a.life = 0; a.m.visible = false; }
   if (P.heave && G.fin && !G.fin.collapsing) { G.fin.prog = Math.min(1, G.fin.prog + 0.2); dmgText(P.pos.clone().setY(P.pos.y + 2.4), 'MIGHTY HEAVE', 'crit'); SFX.rumble(); }
@@ -4163,7 +4165,7 @@ function samsonSpiritBlast() {
       const dx = e.pos.x - P.pos.x, dz = e.pos.z - P.pos.z, d = Math.hypot(dx, dz);
       if (d > R2 && d <= 14) { // outer ring — throw enemies to ground
         const dir2 = new THREE.Vector3(dx, 0, dz).normalize();
-        if(e.isBoss){hurtEnemy(e,st.wave*0.5,dir2,'spirit',true);continue;} e.vel.addScaledVector(dir2, 9 * (1 - d / 14 * 0.5));
+        if(e.isBoss||e.growthBoss){hurtEnemy(e,st.wave*0.5,dir2,'spirit',true);continue;} e.vel.addScaledVector(dir2, 9 * (1 - d / 14 * 0.5));
         if (e.alive) { e.state = 'hit'; e.st = 0; e.stun = Math.max(e.stun || 0, 2.4); e.play('Hit_Chest', { loop: false, restart: true, ts: 0.7 }); }
       }
     }
@@ -4185,7 +4187,7 @@ function spiritDavidRicochet() {
     const dir = new THREE.Vector3(best.pos.x - cur.x, 0, best.pos.z - cur.z).normalize();
     hurtEnemy(best, dmg, dir, 'spirit', true);
     flashAt(best.pos.clone().setY(best.pos.y + 1.0), 2.5, 0.25, 0xffd700);
-    if (best.alive && !best.isBoss) { best.state = 'hit'; best.st = 0; best.stun = 1.2; best.play('Hit_Chest', { loop: false, restart: true, ts: 0.9 }); }
+    if (best.alive && !best.isBoss && !best.growthBoss) { best.state = 'hit'; best.st = 0; best.stun = 1.2; best.play('Hit_Chest', { loop: false, restart: true, ts: 0.9 }); }
     cur = best.pos.clone();
   }
 }
@@ -4197,7 +4199,7 @@ function spiritAbramRally() {
   FX.sring.visible = true; FX.sringT = 0; FX.sring.position.set(P.pos.x, P.pos.y + 0.08, P.pos.z);
   for (const a of ALLIES) { if (a.down) continue; a.hp = Math.min(a.maxHp, a.hp + a.maxHp * 0.4); flashAt(a.pos.clone().setY(a.pos.y + 1.0), 2, 0.3, 0xffd36a); a.rallyBuff = 8.0; }
   const st = STATS(); P.hp = Math.min(st.maxHp, P.hp + st.maxHp * 0.2); dmgText(P.pos.clone().setY(P.pos.y + 0.5), '+HEAL', 'heal');
-  const R = 6; for (const e of targets()) { if (!e.alive || !e.obj.visible) continue; const d = Math.hypot(e.pos.x - P.pos.x, e.pos.z - P.pos.z); if (d > R) continue; if(e.isBoss){hurtEnemy(e,STATS().staff*0.6,new THREE.Vector3(e.pos.x-P.pos.x,0,e.pos.z-P.pos.z).normalize(),'spirit',true);continue;} e.stun = Math.max(e.stun || 0, 1.0); releaseAttackToken(e); e.state = 'hit'; e.st = 0; if (e.play) e.play('Hit_Chest', { loop: false, restart: true, ts: 0.9 }); }
+  const R = 6; for (const e of targets()) { if (!e.alive || !e.obj.visible) continue; const d = Math.hypot(e.pos.x - P.pos.x, e.pos.z - P.pos.z); if (d > R) continue; if(e.isBoss||e.growthBoss){hurtEnemy(e,STATS().staff*0.6,new THREE.Vector3(e.pos.x-P.pos.x,0,e.pos.z-P.pos.z).normalize(),'spirit',true);continue;} e.stun = Math.max(e.stun || 0, 1.0); releaseAttackToken(e); e.state = 'hit'; e.st = 0; if (e.play) e.play('Hit_Chest', { loop: false, restart: true, ts: 0.9 }); }
 }
 function spiritBenaiahSeize() {
   const st = STATS(); LOG('spirit', { hero: 'benaiah' });
@@ -4211,7 +4213,7 @@ function spiritBenaiahSeize() {
     P.pos.x = best.pos.x - dir.x * 1.5; P.pos.z = best.pos.z - dir.z * 1.5; collide(P.pos,0.35); clampArena(P.pos,0.5); ground(P); P.yaw = Math.atan2(dir.x, dir.z);
     hurtEnemy(best, dmg, dir, 'spirit', true); flashAt(best.pos.clone().setY(best.pos.y + 1.0), 4, 0.3, 0xff9a40);
     if (best.shieldHp > 0) breakShield(best);
-    if (best.alive && !best.isBoss) { best.state = 'hit'; best.st = 0; best.stun = 2.0; best.play('Hit_Chest', { loop: false, restart: true, ts: 0.7 }); }
+    if (best.alive && !best.isBoss && !best.growthBoss) { best.state = 'hit'; best.st = 0; best.stun = 2.0; best.play('Hit_Chest', { loop: false, restart: true, ts: 0.7 }); }
   }
 }
 function spiritBarakStorm() {
@@ -4226,8 +4228,8 @@ function spiritBarakStorm() {
   for (const e of targets()) {
     if (!e.alive || !e.obj.visible) continue; const dx = e.pos.x - cx, dz = e.pos.z - cz, d = Math.hypot(dx, dz); if (d > R) continue;
     const dmg = st.wave * 1.2 * (1 - d / R * 0.3); const dir = new THREE.Vector3(dx, 0, dz).normalize();
-    hurtEnemy(e, dmg, dir, 'spirit', true); if(!e.isBoss)e.vel.addScaledVector(dir, 10 * (1 - d / R * 0.5));
-    if (e.alive && !e.isBoss) { e.state = 'hit'; e.st = 0; e.stun = 2.5; e.play('Hit_Chest', { loop: false, restart: true, ts: 0.7 }); }
+    hurtEnemy(e, dmg, dir, 'spirit', true); if(!e.isBoss&&!e.growthBoss)e.vel.addScaledVector(dir, 10 * (1 - d / R * 0.5));
+    if (e.alive && !e.isBoss && !e.growthBoss) { e.state = 'hit'; e.st = 0; e.stun = 2.5; e.play('Hit_Chest', { loop: false, restart: true, ts: 0.7 }); }
   }
   for (const a of arrows) if (a.life > 0 && a.m.position.distanceTo(new THREE.Vector3(cx, 0, cz)) < R) { a.life = 0; a.m.visible = false; }
 }
@@ -4240,8 +4242,8 @@ function spiritMightyCharge() {
   const st = STATS(); const R = 7;
   for (const e of targets()) {
     if (!e.alive || !e.obj.visible) continue; const dx = e.pos.x - P.pos.x, dz = e.pos.z - P.pos.z, d = Math.hypot(dx, dz); if (d > R) continue;
-    const dir = new THREE.Vector3(dx, 0, dz).normalize(); hurtEnemy(e, st.staff * 1.5, dir, 'spirit', true); if(!e.isBoss)e.vel.addScaledVector(dir, 8);
-    if (e.alive && !e.isBoss) { e.state = 'hit'; e.st = 0; e.stun = 1.5; }
+    const dir = new THREE.Vector3(dx, 0, dz).normalize(); hurtEnemy(e, st.staff * 1.5, dir, 'spirit', true); if(!e.isBoss&&!e.growthBoss)e.vel.addScaledVector(dir, 8);
+    if (e.alive && !e.isBoss && !e.growthBoss) { e.state = 'hit'; e.st = 0; e.stun = 1.5; }
   }
 }
 function spiritJoshuaShofar() {
@@ -4253,7 +4255,7 @@ function spiritJoshuaShofar() {
   const R = 12;
   for (const e of targets()) {
     if (!e.alive || !e.obj.visible) continue; const dx = e.pos.x - P.pos.x, dz = e.pos.z - P.pos.z, d = Math.hypot(dx, dz); if (d > R) continue;
-    const dir = new THREE.Vector3(dx, 0, dz).normalize(); if(e.isBoss){hurtEnemy(e,STATS().staff*0.8,dir,'spirit',true);continue;} e.poise = 0; e.stagger = 3.0; e.stun = 3.0; e.vel.addScaledVector(dir, 6 * (1 - d / R * 0.5));
+    const dir = new THREE.Vector3(dx, 0, dz).normalize(); if(e.isBoss||e.growthBoss){hurtEnemy(e,STATS().staff*0.8,dir,'spirit',true);continue;} e.poise = 0; e.stagger = 3.0; e.stun = 3.0; e.vel.addScaledVector(dir, 6 * (1 - d / R * 0.5));
     if (e.alive) { e.state = 'hit'; e.st = 0; e.play('Hit_Chest', { loop: false, restart: true, ts: 0.6 }); }
   }
   for (const a of arrows) if (a.life > 0 && a.m.position.distanceTo(P.pos) < R) { a.life = 0; a.m.visible = false; }
@@ -4266,7 +4268,7 @@ function spiritGideonBlaze() {
   const R = 10; const st = STATS();
   for (const e of targets()) {
     if (!e.alive || !e.obj.visible) continue; const dx = e.pos.x - P.pos.x, dz = e.pos.z - P.pos.z, d = Math.hypot(dx, dz); if (d > R) continue;
-    const dir = new THREE.Vector3(dx, 0, dz).normalize(); if(!e.isBoss){e.stun = 4.0; e.vel.addScaledVector(dir, 12 * (1 - d / R * 0.4)); if (e.alive) { releaseAttackToken(e); e.state = 'hit'; e.st = 0; e.play('Hit_Chest', { loop: false, restart: true, ts: 0.5 }); }}
+    const dir = new THREE.Vector3(dx, 0, dz).normalize(); if(!e.isBoss&&!e.growthBoss){e.stun = 4.0; e.vel.addScaledVector(dir, 12 * (1 - d / R * 0.4)); if (e.alive) { releaseAttackToken(e); e.state = 'hit'; e.st = 0; e.play('Hit_Chest', { loop: false, restart: true, ts: 0.5 }); }}
     hurtEnemy(e, st.staff * 0.8, dir, 'spirit', false);
   }
 }
@@ -4279,7 +4281,7 @@ function spiritDanielPrayer() {
   const R = 10;
   for (const e of targets()) {
     if (!e.alive || !e.obj.visible) continue; const dx = e.pos.x - P.pos.x, dz = e.pos.z - P.pos.z, d = Math.hypot(dx, dz); if (d > R) continue;
-    if(e.isBoss){hurtEnemy(e,STATS().staff*0.6,new THREE.Vector3(dx,0,dz).normalize(),'spirit',true);continue;} e.stun = 4.5; const dir = new THREE.Vector3(dx, 0, dz).normalize(); e.vel.addScaledVector(dir, 14 * (1 - d / R * 0.3));
+    if(e.isBoss||e.growthBoss){hurtEnemy(e,STATS().staff*0.6,new THREE.Vector3(dx,0,dz).normalize(),'spirit',true);continue;} e.stun = 4.5; const dir = new THREE.Vector3(dx, 0, dz).normalize(); e.vel.addScaledVector(dir, 14 * (1 - d / R * 0.3));
     if (e.alive) { releaseAttackToken(e); e.state = 'hit'; e.st = 0; }
   }
   const st = STATS(); P.hp = Math.min(st.maxHp, P.hp + st.maxHp * 0.3); dmgText(P.pos.clone().setY(P.pos.y + 0.5), '+HEAL', 'heal');
@@ -4346,7 +4348,7 @@ function hurtEnemy(e, dmg, dir, src, crit = false, from = P) {
     }
   }
   e.hp -= dmg; e.flash = 1; e.impactT = crit ? 1 : 0.65; if((e.growthBoss||e.bossPattern)&&e.hp>0){const f=e.hp/e.maxHp; if(f<=0.34)bossPhase(e,3,e.bossName||e.kind); else if(f<=0.67)bossPhase(e,2,e.bossName||e.kind);} LOG('enemy_hit', { src, dmg: Math.round(dmg), hp: Math.round(e.hp), kind: e.kind }); if (from === P) comboHit();
-  const poiseDmg = (src === 'staff' ? 35 : src === 'sling' ? 25 : src === 'spirit' ? 100 : 22) * (crit ? 1.8 : 1.0);
+  const poiseDmg = (e.growthBoss && src === 'spirit') ? 0 : (src === 'staff' ? 35 : src === 'sling' ? 25 : src === 'spirit' ? 100 : 22) * (crit ? 1.8 : 1.0); // §70 Spirit damages champions, never hard-locks them
   e.poise = Math.max(0, (e.poise ?? e.maxPoise) - poiseDmg);
   if (e.poise <= 0 && e.stagger <= 0 && e.alive) {
     e.stagger = 1.6; e.poise = e.maxPoise; releaseAttackToken(e); SFX.clang(); hitstop(0.12); shake(0.35);
@@ -4366,7 +4368,7 @@ function hurtEnemy(e, dmg, dir, src, crit = false, from = P) {
     sparks(hp, 6, 0.9, dir);
   }
   dmgText(hp.setY(hp.y + 0.6), Math.round(dmg) + (crit ? '!' : ''), crit ? 'crit' : '');
-  e.vel.addScaledVector(dir, src === 'sling' ? 4 : 5.5);
+  if(!(e.growthBoss&&src==='spirit'))e.vel.addScaledVector(dir, src === 'sling' ? 4 : 5.5);
   if (e.hp <= 0) { killEnemy(e); return; }
   if (e.state === 'attack' && e.st > e.hitT * 0.45 && !crit) return; // committed swing: no flinch
   if (e.kind === 'captain' && src === 'staff' && !crit && Math.random() < 0.5) return;
@@ -4399,7 +4401,7 @@ function updateEnemy(e, dt) {
   if (e.alive && !(e.state === 'spawn' && e.st < 0)) e.obj.visible = true; // effects may force delayed spawns into hit/chase
   if (e.state !== 'attack') releaseAttackToken(e); // token safety net: no path can leak a slot
   if (attackers < 0) attackers = 0;
-  if (e.stagger > 0) { e.stagger -= dt / ((G.relics || []).includes('ten_strings') ? 1.2 : 1); if (e.stagger > 0) { e.update(dt); return; } } // Ten-Stringed Harp: stagger lasts 20% longer
+  if (e.stagger > 0) { e.stagger -= dt / ((G.relics || []).includes('ten_strings') ? 1.2 : 1); e.st += dt; e.atkCd -= dt; if (e.stagger > 0) { e.update(dt); return; } } // §70 stagger/stun concurrent (max, not sum); Ten-Stringed Harp: stagger lasts 20% longer
   if (e.poise < e.maxPoise) { e.poise = Math.min(e.maxPoise, e.poise + dt * 18); }
   e.st += dt; e.atkCd -= dt; e.vel.multiplyScalar(Math.pow(0.003, dt));
   let T = P;
@@ -4870,7 +4872,7 @@ function updateBoss(b, dt) {
     if (gradePass && gradePass.uniforms.uChroma) gradePass.uniforms.uChroma.value = 1.2;
     SFX.roar && SFX.roar(); SFX.shatter && SFX.shatter();
     flashAt(b.pos.clone().setY(b.pos.y + 2), 6.0, 0.6, 0xff2200);
-    after(500, () => { toast('"Thou art but a youth! Come to me, and I will give thy flesh unto the fowls of the air AND the beasts of the field!"<br><i>Goliath PHASE 2 — ENRAGED</i>', 4500); promptKey('prompt.enragedDodgeThrows',{name:'GOLIATH'},'GOLIATH IS ENRAGED — DODGE HIS THROWS!'); });
+    after(500, () => { toast('"Thou art but a youth! Come to me, and I will give thy flesh unto the fowls of the air AND the beasts of the field!"<br><i>Goliath PHASE 2 — ENRAGED</i>', 4500); promptKey('prompt.enragedDodgeThrows',{name:'GOLIATH'},'GOLIATH IS ENRAGED — DODGE HIS THROW!'); });
     LOG('boss_phase2_start');
   }
 
@@ -4884,14 +4886,15 @@ function updateBoss(b, dt) {
         const throwPos = b.pos.clone().setY(b.pos.y + 2.2);
         const throwDir = P.pos.clone().setY(P.pos.y + 1.1).sub(throwPos).normalize();
         const st = stones && stones.find(s => s.life <= 0);
-        if (st) { st.hostile = true; st.m.position.copy(throwPos); st.netSeq = st.netProjectileId = st.netOwnerId = null; st.m.lookAt(throwPos.clone().add(throwDir)); st.v.copy(throwDir).multiplyScalar(28); st.life = 2.0; st.dmg = 45; st.m.visible = true; }
-        else { b.stoneHolding = true; b.stoneThrowCd = 0.5; } // pool busy: retry shortly, no instant unfair damage
-        SFX.sling && SFX.sling(); SFX.roar && SFX.roar();
-        flashAt(throwPos, 2.5, 0.3, 0xff6600);
-        dmgText(throwPos.clone().setY(throwPos.y + 0.5), 'HURLED!', 'crit');
-        promptKey('prompt.dodgeNow',{},'INCOMING — DODGE!',true);soundCaption('caption.incomingAttack');
-        b.stoneThrowCd = 4.5 + Math.random() * 2.0;
-        LOG('boss_stone_throw');
+        if (!st) { b.stoneHolding = true; b.stoneThrowCd = 0.5; } // §70 pool busy: retry shortly; no false HURLED, retry not overwritten
+        else {
+          st.hostile = true; st.m.position.copy(throwPos); st.netSeq = st.netProjectileId = st.netOwnerId = null; st.m.lookAt(throwPos.clone().add(throwDir)); st.v.copy(throwDir).multiplyScalar(28); st.life = 2.0; st.dmg = 45; st.m.visible = true;
+          SFX.sling && SFX.sling(); SFX.roar && SFX.roar();
+          flashAt(throwPos, 2.5, 0.3, 0xff6600);
+          dmgText(throwPos.clone().setY(throwPos.y + 0.5), 'HURLED!', 'crit');
+          promptKey('prompt.dodgeNow',{},'INCOMING — DODGE!',true);soundCaption('caption.incomingAttack');
+          LOG('boss_stone_throw');
+        }
       }
     }
   }
@@ -5076,7 +5079,7 @@ const RELIC_DEFS = [
     ref: 'Judges 15:16 (KJV)',
     onKill(e, pos) {
       G._jawKills = (G._jawKills || 0) + 1;
-      if (G._jawKills % 8 === 0) { SFX.spirit && SFX.spirit(); dustRing(pos, 14, 6, 5); shake(0.6); bloomPulse(0.8, 0.4); for (const en of G.enemies) if (en.alive && en.obj.visible && en.state !== 'spawn' && en.pos.distanceTo(pos) < 7) { en.stagger = 2.0; en.state = 'hit'; en.st = 0; en.stun = 2.0; releaseAttackToken(en); } }
+      if (G._jawKills % 8 === 0) { SFX.spirit && SFX.spirit(); dustRing(pos, 14, 6, 5); shake(0.6); bloomPulse(0.8, 0.4); for (const en of G.enemies) if (en.alive && !en.isBoss && !en.growthBoss && en.obj.visible && en.state !== 'spawn' && en.pos.distanceTo(pos) < 7) { en.stagger = 2.0; /* §70 relic shockwave never locks champions */ en.state = 'hit'; en.st = 0; en.stun = 2.0; releaseAttackToken(en); } }
     },
   },
   {
@@ -5161,7 +5164,7 @@ function covenantPanel(opts={}) { const grantRunCoins=opts.grantRunCoins!==false
   const flow = G.flowId || 0;
   return new Promise(res => {
     // Pick 3 unique covenants at random (or fewer if already has one — show upgrade/swap)
-    const useful = c => !G.nonCombat || ['elijah','shield',...(LEVEL>12?[]:['joshua'])].includes(c.id); // sling/staff/kill covenants are dead picks when striking is forbidden
+    const useful = c => !G.nonCombat || ['elijah','shield',...((LEVEL>12||(G.isEndless&&G.nonCombat))?[]:['joshua'])].includes(c.id); // §70 Lions' Den endless has no coin upgrade to spend Horn bonus on // sling/staff/kill covenants are dead picks when striking is forbidden
     const pool = COVENANTS.filter(c => c.id !== G.covenant && useful(c));
     const picks = pool.sort(() => Math.random() - 0.5).slice(0, 3);
     if (G.covenant && useful(COVENANTS.find(c => c.id === G.covenant))) picks.unshift(COVENANTS.find(c => c.id === G.covenant)); // keep current as first option
@@ -6983,11 +6986,25 @@ const _timersHeld = () => _graphicsLost || G.paused || (!BOT && typeof document 
 const { sleep, until, after } = createFlowTimers({ getFlow: () => G.flowId || 0, isHeld: _timersHeld });
 function renderPauseRecap(){const obj=$('pause-objective'),ctl=$('pause-controls');if(!obj||!ctl)return;const key=code=>({Semicolon:';',Comma:',',Period:'.',Slash:'/',BracketLeft:'[',BracketRight:']',Quote:"'",Backquote:'`',Minus:'-',Equal:'=',Backslash:'\\'}[code]||String(code||'').replace('Key','').replace('Digit','').replace('Numpad','Num').replace('Space','SPACE').replace('Arrow',''));const objective=promptWant||G.objectiveText||'';if(!I18N)ensureI18n().then(()=>{if(G.paused)renderPauseRecap()});obj.textContent=objective?(I18N?i18n(SETTINGS.lang||'en','pause.objective',{objective}):'Objective: '+objective):(I18N?i18n(SETTINGS.lang||'en','pause.noObjective'):'Objective: stand firm and watch for the next prompt.');const rm=SETTINGS.remap;ctl.textContent=I18N?i18n(SETTINGS.lang||'en','pause.controls',{forward:key(rm.forward),left:key(rm.left),back:key(rm.back),right:key(rm.right),cameraLeft:key(rm.cameraLeft),cameraRight:key(rm.cameraRight),attack:key(rm.attack),sling:key(rm.sling),dodge:key(rm.dodge),parry:key(rm.parry)}):`Move ${key(rm.forward)}${key(rm.left)}${key(rm.back)}${key(rm.right)} · Camera ${key(rm.cameraLeft)}/${key(rm.cameraRight)} · Attack ${key(rm.attack)} · Sling ${key(rm.sling)} · Dodge ${key(rm.dodge)} · Parry ${key(rm.parry)}`;}
 const portraitCoverMq = matchMedia('(orientation: portrait) and (pointer: coarse)');
+let _portraitInertEl=null,_portraitFocusEl=null;
 function syncPortraitCover(){
   // §68 covered surfaces leave the tab order; RESUME explains itself.
+  // §70 the covered top dialog itself is inert too (paused/settings/
+  // confirm sit above the rotate prompt and stay operable).
   const covered=portraitCoverMq.matches;
-  const dialogOpen=typeof topDialogEl==='function'&&!!topDialogEl();
+  const top=typeof topDialogEl==='function'?topDialogEl():null;
+  const dialogOpen=!!top;
+  const coveredTop=covered&&top&&!['paused','settings','confirm-dialog','loading'].includes(top.id)?top:null;
+  if(_portraitInertEl&&_portraitInertEl!==coveredTop){_portraitInertEl.inert=false;_portraitInertEl=null;}
   for(const id of ['menu','title','hud','touch']){const el=$(id);if(el&&'inert' in el)el.inert=covered||dialogOpen;} // §69 dialog inert survives rotation
+  if(coveredTop&&'inert' in coveredTop){
+    coveredTop.inert=true;_portraitInertEl=coveredTop;
+    if(coveredTop.contains(document.activeElement)){_portraitFocusEl=document.activeElement;const r=$('rotate');if(r&&r.focus)r.focus({preventScroll:true});else document.activeElement.blur();}
+  }else if(!covered&&_portraitFocusEl){
+    const back=_portraitFocusEl;_portraitFocusEl=null;
+    if(back.isConnected&&back.offsetParent!==null&&!back.disabled)focusVisible(back);
+    else if(top&&!top.contains(document.activeElement))focusFirstIn(top);
+  }
   const resume=$('btn-resume');
   if(resume){resume.disabled=covered;resume.title=covered?tx('menu.rotate','Turn your phone sideways to play'):'';}
 }
@@ -8576,8 +8593,8 @@ function syncCombatLabels() {
   const ariaTx = (id, key, fb) => { const el = $(id); if (el) el.setAttribute('aria-label', tx(key, fb)); };
   const nonCombat = typeof G !== 'undefined' && !!G.nonCombat;
   if (nonCombat) {
-    set('b-attack', 'objective.endurance', 'WITNESS'); ariaTx('b-attack', 'objective.endurance', 'Stand and witness');
-    set('b-sling', 'hud.spirit', 'PRAYER'); ariaTx('b-sling', 'action.spirit', 'Spirit power');
+    set('b-attack', 'hud.btnWitness', 'WITNESS'); ariaTx('b-attack', 'objective.endurance', 'Stand and witness');
+    set('b-sling', 'hud.btnPrayer', 'PRAYER'); ariaTx('b-sling', 'action.spirit', 'Spirit power');
     set('b-dodge', 'hud.btnDodge', 'DODGE'); ariaTx('b-dodge', 'action.dodge', 'Dodge');
   } else if (esc) {
     set('b-attack', 'hud.sprint', 'SPRINT'); ariaTx('b-attack', 'hud.sprint', 'SPRINT');
@@ -8594,7 +8611,7 @@ function syncCombatLabels() {
     ariaTx('b-dodge', 'action.dodge', 'Dodge');
   }
   set('b-parry', 'hud.btnParry', 'PARRY'); ariaTx('b-parry', 'action.parry', 'Parry strike');
-  set('b-exec', nonCombat ? 'objective.endurance' : 'hud.btnExecute', nonCombat ? 'WITNESS' : 'EXECUTE'); ariaTx('b-exec', nonCombat ? 'objective.endurance' : 'action.execute', nonCombat ? 'Stand and witness' : 'Execute');
+  set('b-exec', nonCombat ? 'hud.btnWitness' : 'hud.btnExecute', nonCombat ? 'WITNESS' : 'EXECUTE'); ariaTx('b-exec', nonCombat ? 'objective.endurance' : 'action.execute', nonCombat ? 'Stand and witness' : 'Execute');
   set('b-lock', 'hud.btnLock', 'LOCK');
   if (SETTINGS.pushMode === 'toggle') set('b-push', 'hud.push', 'PUSH');
   else set('b-push', 'hud.btnPush', 'HOLD · PUSH');
@@ -8644,17 +8661,18 @@ function renderTitle() {
   // Books II-III + non-combat Stephen), remapped keys, touch layout,
   // sprint mode, language (Yorùbá DRAFT via title.hint* keys).
   const chHint = growthChapter(LEVEL);
-  const nonCombatHint = !!(chHint && chHint.nonCombat);
-  const armsHint = LEVEL === 3 || LEVEL >= 5;
+  const nonCombatHint = LEVEL === 9 || !!(chHint && chHint.nonCombat); // §70 Daniel is non-combat too
+  const armsHint = (LEVEL === 3 || LEVEL >= 5) && LEVEL !== 9 && LEVEL !== 12; // §70 Jonah: staff + Spirit, never sword/bow
   const weaponKey = armsHint ? 'hud.btnSword' : LEVEL === 2 ? 'hud.btnJawbone' : 'hud.btnStaff';
-  const rangedKey = armsHint ? 'hud.btnBow' : LEVEL === 2 ? 'hud.spirit' : 'hud.btnSling';
+  const rangedKey = armsHint ? 'hud.btnBow' : (LEVEL === 2 || LEVEL === 12) ? 'hud.spirit' : 'hud.btnSling';
   const keyName = c => String(c || '').replace('Key', '').replace('Space', 'SPACE').replace('Arrow', '');
   const rm = SETTINGS.remap || {};
   const layout = SETTINGS.touchLayout || 'standard';
   const side = layout.startsWith('one-') ? tx('title.thumbOne', 'One') : layout.startsWith('left') ? tx('title.thumbLeft', 'Left') : tx('title.thumbRight', 'Right');
   const hintParams = {
     side, weapon: tx(weaponKey, armsHint ? 'SWORD' : LEVEL === 2 ? 'JAWBONE' : 'STAFF'),
-    ranged: tx(rangedKey, armsHint ? 'BOW' : LEVEL === 2 ? 'SPIRIT' : 'SLING'),
+    ranged: tx(rangedKey, armsHint ? 'BOW' : (LEVEL === 2 || LEVEL === 12) ? 'SPIRIT' : 'SLING'),
+    witness: tx('hud.btnWitness', 'WITNESS'), prayer: tx('hud.btnPrayer', 'PRAYER'),
     dodge: isTouch ? tx('hud.btnDodge', 'DODGE') : keyName(rm.dodge),
     parry: isTouch ? tx('hud.btnParry', 'PARRY') : keyName(rm.parry),
     lock: tx('hud.btnLock', 'LOCK'), execute: isTouch ? tx('hud.btnExecute', 'EXECUTE') : keyName(rm.execute),
@@ -8663,8 +8681,8 @@ function renderTitle() {
     sprint: SETTINGS.sprintMode === 'toggle' ? tx('title.sprintToggle', 'Tap attack while moving to sprint (escape only)') : tx('title.sprintHold', 'Hold attack to sprint (escape only)'),
   };
   $('tcontrols').textContent = nonCombatHint
-    ? (isTouch ? tx('title.hintTouchNonCombat', `${side} thumb: move · Buttons: DODGE, PARRY, LOCK · No weapons: dodge, parry and endure · Drag empty screen to turn camera`, hintParams)
-               : tx('title.hintKeysNonCombat', `${hintParams.move} move · ${hintParams.dodge} dodge · ${hintParams.parry} parry · Tab lock-on · Esc pause · No weapons: dodge, parry and endure`, hintParams))
+    ? (isTouch ? tx('title.hintTouchNonCombat', `${side} thumb: move · Buttons: ${hintParams.witness}, ${hintParams.prayer}, DODGE, PARRY, LOCK · No weapons: witness, pray, dodge, parry and endure · Drag empty screen to turn camera`, hintParams)
+               : tx('title.hintKeysNonCombat', `${hintParams.move} move · ${hintParams.attack} witness · ${hintParams.sling} prayer · ${hintParams.dodge} dodge · ${hintParams.parry} parry · Tab lock-on · Esc pause · No weapons: witness, pray, dodge, parry and endure`, hintParams))
     : (isTouch ? tx('title.hintTouch', `${side} thumb: move · Buttons: ${hintParams.weapon}, ${hintParams.ranged}, DODGE, PARRY, LOCK, EXECUTE · Drag empty screen to turn camera · ${hintParams.sprint}`, hintParams)
                : tx('title.hintKeys', `${hintParams.move} move · Click / ${hintParams.attack} ${hintParams.weapon} · Right-click / ${hintParams.sling} ${hintParams.ranged} · ${hintParams.dodge} dodge · ${hintParams.parry} parry · ${hintParams.execute} execute · Tab lock-on · Esc pause`, hintParams));
 }
@@ -8758,7 +8776,7 @@ function renderSettings() {
   $('set-nnote').textContent = I18N ? i18n(SETTINGS.lang || 'en', 'settings.narratorNote') : 'Narrator is unavailable for now: no recordings ship yet, and no synthetic voices are used. It will return when real recordings are added.';
   const sMotion = $('set-motion'); if (sMotion) { sMotion.textContent = onOff(SETTINGS.reducedMotion); sMotion.classList.toggle('on', SETTINGS.reducedMotion); sMotion.setAttribute('aria-pressed', String(SETTINGS.reducedMotion)); }
   const sShake = $('set-shake'); if (sShake) { sShake.textContent = onOff(SETTINGS.shake); sShake.classList.toggle('on', SETTINGS.shake); sShake.setAttribute('aria-pressed', String(SETTINGS.shake)); }
-  const sGyro = $('set-gyro'); const gyroOk = isTouch && !!window.DeviceOrientationEvent; if (sGyro) { sGyro.textContent = gyroOk ? onOff(SETTINGS.gyro) : na; sGyro.classList.toggle('on', SETTINGS.gyro && gyroOk); sGyro.setAttribute('aria-pressed', String(SETTINGS.gyro && gyroOk)); sGyro.disabled = !gyroOk; sGyro.title = gyroOk ? '' : tx('settings.gyroUnavailable','Gyro aim needs a touch device with motion sensors'); }
+  const sGyro = $('set-gyro'); const gyroOk = matchMedia('(pointer:coarse)').matches && !!window.DeviceOrientationEvent; /* §70 hybrid touch alone does not prove a gyro sensor */ if (sGyro) { sGyro.textContent = gyroOk ? onOff(SETTINGS.gyro) : na; sGyro.classList.toggle('on', SETTINGS.gyro && gyroOk); sGyro.setAttribute('aria-pressed', String(SETTINGS.gyro && gyroOk)); sGyro.disabled = !gyroOk; sGyro.title = gyroOk ? '' : tx('settings.gyroUnavailable','Gyro aim needs a touch device with motion sensors'); }
   const gSens=$('set-gyrosens'); if(gSens){gSens.value=Math.round((SETTINGS.gyroSens??1)*100);$('set-gyrosens-value').textContent=Math.round((SETTINGS.gyroSens??1)*100)+'%';gSens.disabled=!gyroOk;}
   const gCal=$('set-gyro-cal'); if(gCal){gCal.disabled=!gyroOk||!SETTINGS.gyro;gCal.title=gyroOk?'':tx('settings.gyroUnavailable','Gyro aim needs a touch device with motion sensors');}
   const tOp=$('set-touch-opacity'); if(tOp){tOp.value=Math.round((SETTINGS.touchOpacity??1)*100);$('set-touch-opacity-value').textContent=Math.round((SETTINGS.touchOpacity??1)*100)+'%';}
@@ -11483,7 +11501,7 @@ function onDeviceOrientation(e) {
   GYRO.beta = e.beta;
   GYRO.gamma = e.gamma;
 }
-function gyroAvailable() { return !!(isTouch && window.DeviceOrientationEvent); }
+function gyroAvailable() { return !!(matchMedia('(pointer:coarse)').matches && window.DeviceOrientationEvent); } // §70 as renderSettings
 function startGyroListening() {
   if (GYRO.listening) { GYRO.active = true; return; }
   window.addEventListener('deviceorientation', onDeviceOrientation, true);
@@ -11499,7 +11517,7 @@ function stopGyro() {
 // retry on the next pointerdown instead of stacking listeners per toggle.
 function gyroRetryOnGesture() { GYRO.retryArmed = false; initGyro(); }
 async function initGyro() {
-  if (!SETTINGS.gyro || !isTouch || !window.DeviceOrientationEvent) {
+  if (!SETTINGS.gyro || !gyroAvailable()) {
     stopGyro();
     if (!gyroAvailable()) GYRO.permission = 'na';
     return false;

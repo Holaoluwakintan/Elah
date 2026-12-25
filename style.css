@@ -1206,7 +1206,7 @@ body.subs-large #prompt{font-size:calc(clamp(16px,3.2vw,26px)*var(--text-scale)*
 .lvc b{font-size:calc(12px*var(--text-scale))}.lvc span{font-size:calc(clamp(12px,1.5vw,16px)*var(--text-scale))}.lvc i,.lvc em,.lvc-arc{font-size:calc(12px*var(--text-scale))}
 #win h2,#lose h2,#paused h2{font-size:calc(clamp(26px,5vw,44px)*var(--text-scale))}.pause-recap{font-size:calc(clamp(13px,2.4vw,17px)*var(--text-scale))}
 #confirm-text{font-size:calc(14px*var(--text-scale))}.cvtitle,.rltitle{font-size:calc(20px*var(--text-scale))}.cvsub,.rlsub{font-size:calc(13px*var(--text-scale))}
-#beta-diagnostics{font-size:calc(11px*var(--text-scale))}.setbox input,.setbox select,.setbox textarea,.lo-social input{font-size:calc(13px*var(--text-scale))}
+#beta-diagnostics{font-size:calc(11px*var(--text-scale))}.setbox input:not([type="range"]),.setbox select,.setbox textarea,.lo-social input{font-size:max(16px,calc(13px*var(--text-scale)))} /* §70 iOS Safari focus-zoom floor */
 .dmg{font-size:calc(18px*min(var(--text-scale),1.2))}.dmg.crit{font-size:calc(26px*min(var(--text-scale),1.2))}.dmg.coin{font-size:calc(15px*min(var(--text-scale),1.2))}
 /* One-hand + large: bigger thumb arc, centres stay on the chosen side. */
 #touch.touch-one-large #stick{width:148px;height:148px;margin:-74px 0 0 -74px}

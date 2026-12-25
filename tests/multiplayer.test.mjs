@@ -920,3 +920,19 @@ test('§68 projectile inside sphere travelling away misses; boulder-stuck enemy 
   MP.tickEnemies(room,1000,100);
   assert.ok(room.enemies[0].z>boulder.z,'enemy inside boulder keeps moving toward player');
 });
+
+test('§70 PvP advertised level must be Level 1 (create + lobby update)', async t => {
+  const nowRef = { t: Date.now() };
+  const ctx = await startApp(t, CFG, nowRef);
+  const a = await wsConnect(ctx, { cookie: await guestCookie(ctx) });
+  t.after(() => a.destroy());
+  a.send({ type: 'create_room', name: 'Alice', mode: 'pvp', level: 12, hero: 'david', visibility: 'private' });
+  const err = await a.waitFor(m => m.type === 'error');
+  assert.match(err.message, /PvP currently runs in the Valley of Elah/);
+  a.send({ type: 'create_room', name: 'Alice', mode: 'pvp', level: 1, hero: 'david', visibility: 'private' });
+  const joined = await a.waitFor(m => m.type === 'room_joined');
+  assert.equal(joined.room.level, 1);
+  a.send({ type: 'update_lobby', level: 12 });
+  const err2 = await a.waitFor(m => m.type === 'error');
+  assert.match(err2.message, /PvP currently runs in the Valley of Elah/);
+});

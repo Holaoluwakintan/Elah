@@ -75,10 +75,18 @@ function excluded(rel, { includeRealismDev = false } = {}) {
 // Defence in depth for the finished bundle tree: nothing server-side,
 // secret-shaped, hidden, or excluded may be present, however it got there
 // (copy bug, future dir added to DIRS, stray file in a runtime dir).
+const WINDOWS_RESERVED = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)/i;
+function unsafeBundlePath(rel) {
+  // §70 builder/manifest parity: backslash, control chars and Windows
+  // reserved segments are refused at planning, not only at --check.
+  const raw = String(rel);
+  if (raw.includes('\\') || /[\u0000-\u001f\u007f]/.test(raw)) return true;
+  return raw.split('/').some(seg => /[. ]$/.test(seg) || WINDOWS_RESERVED.test(seg));
+}
 function forbiddenInBundle(rel, { includeRealismDev = false } = {}) {
   // §63 trailing dot/space segments collapse on Windows and evade the
   // .js QA scan (evil.js<space>); no legitimate bundle path has one.
-  if (String(rel).split('\\').join('/').split('/').some(seg => /[. ]$/.test(seg))) return true;
+  if (unsafeBundlePath(rel)) return true;
   const r = norm(rel);
   if (r === 'build-manifest.json') return false; // the bundle's own manifest
   const ext = (r.match(/\.[a-z0-9]+$/i) || [''])[0].toLowerCase();
@@ -117,11 +125,22 @@ function planBundleSource({ root, rootFiles, dirs, isExcluded }) {
   const fileSizes = new Map();
   let excludedFiles = 0, excludedBytes = 0;
   const countExcluded = (p) => {
-    let st; try { st = fs.lstatSync(p); } catch { return; }
-    if (st.isDirectory()) for (const n of fs.readdirSync(p)) countExcluded(path.join(p, n));
-    else if (st.isFile()) { excludedFiles++; excludedBytes += st.size; }
+    // §70 iterative + bounded: deep/unreadable excluded trees cannot
+    // stack-overflow or crash the builder; counting is best-effort.
+    const stack = [{ p, depth: 0 }];
+    let seen = 0;
+    while (stack.length) {
+      const { p: cur, depth } = stack.pop();
+      if (++seen > 20000 || depth > 64) continue;
+      let st; try { st = fs.lstatSync(cur); } catch { continue; }
+      if (st.isDirectory()) {
+        let names; try { names = fs.readdirSync(cur); } catch { continue; }
+        for (const n of names) stack.push({ p: path.join(cur, n), depth: depth + 1 });
+      } else if (st.isFile()) { excludedFiles++; excludedBytes += st.size; }
+    }
   };
   for (const f of rootFiles) {
+    if (unsafeBundlePath(f)) throw new Error(`unsafe bundle source path (backslash/control/reserved/trailing dot/space, refusing): ${f}`); // §70
     const src = path.join(root, f);
     let st; try { st = fs.lstatSync(src); } catch { throw new Error(`required bundle file missing: ${f}`); }
     if (st.isSymbolicLink()) throw new Error(`symlink in bundle source (refusing to follow): ${f}`);
@@ -129,17 +148,18 @@ function planBundleSource({ root, rootFiles, dirs, isExcluded }) {
     if (st.nlink > 1) throw new Error(`hardlinked file in bundle source (refusing outside content): ${f}`); // §67
     files.push(f); fileSizes.set(f, st.size);
   }
-  const walk = (dirAbs, relBase) => {
+  const walk = (dirAbs, relBase, depth = 0) => {
+    if (depth > 32) throw new Error(`bundle source tree too deep (refusing): ${relBase}`); // §70 clean refusal, not stack exhaustion
     for (const e of fs.readdirSync(dirAbs, { withFileTypes: true }).sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0)) {
       const rel = `${relBase}/${e.name}`;
-      if (/[. ]$/.test(e.name)) throw new Error(`trailing dot/space in bundle source path (refusing): ${rel}`); // §63
+      if (unsafeBundlePath(rel)) throw new Error(`unsafe bundle source path (backslash/control/reserved/trailing dot/space, refusing): ${rel}`); // §63/§70
       const src = path.join(dirAbs, e.name);
       if (e.isSymbolicLink()) {
         if (isExcluded(rel) || isExcluded(rel + '/')) continue;
         throw new Error(`symlink in bundle source (refusing to follow): ${rel}`);
       }
       if (isExcluded(rel) || isExcluded(rel + '/')) { countExcluded(src); continue; }
-      if (e.isDirectory()) walk(src, rel);
+      if (e.isDirectory()) walk(src, rel, depth + 1);
       else if (!e.isFile()) throw new Error(`special file in bundle source: ${rel}`);
       else { const st2=fs.lstatSync(src); if (st2.nlink > 1) throw new Error(`hardlinked file in bundle source (refusing outside content): ${rel}`); files.push(rel); fileSizes.set(rel, st2.size); } // §67
     }
@@ -316,4 +336,4 @@ function verifyBundleTree(out, manifest, { label = 'bundle', assertNoQa = null, 
   return { total, files: manifest.files.length };
 }
 
-module.exports = { REALISM_EXCLUDE_PREFIXES, REALISM_ONLY_PREFIXES, ALWAYS_EXCLUDE_PREFIXES, EXCLUDE_FILES, ALLOWED_EXTENSIONS, REQUIRED_SHELL_FILES, excluded, forbiddenInBundle, planBundleSource, validateBundleManifest, verifyBundleTree, prepareTmpOut, commitTmpOut, discardTmpOut };
+module.exports = { REALISM_EXCLUDE_PREFIXES, REALISM_ONLY_PREFIXES, ALWAYS_EXCLUDE_PREFIXES, EXCLUDE_FILES, ALLOWED_EXTENSIONS, REQUIRED_SHELL_FILES, excluded, forbiddenInBundle, unsafeBundlePath, planBundleSource, validateBundleManifest, verifyBundleTree, prepareTmpOut, commitTmpOut, discardTmpOut };

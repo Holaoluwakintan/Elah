@@ -307,7 +307,7 @@ function createElahServer(options = {}) {
         if (rel === 'sw.js' && data.toString('utf8').includes('__ELAH_CACHE_HASH__')) return null;
         if (rel.toLowerCase().endsWith('.js')) {
           const js = data.toString('utf8');
-          if (/window(?:\.__elah|\[['"]__elah['"]\])|\.(?:get|has)\(\s*['"`](?:bot|online|realism|dev|l|hd|shotx|qaSpeed|qaRender|botMenu)['"`]\s*\)|['"](?:qaSpeed|qaRender|botMenu)['"]|(?:location|document\.location|window\.location)\.search\s*(?:\.|\[)|\blocation\s*(?:\.href\s*\.\s*(?:includes|indexOf|match|search)|\[\s*['"](?:search|href)['"]\s*\])|\bdocument\.URL\b|\.(?:get|has)\s*\[|\[\s*['"](?:get|has)['"]\s*\]\s*\(|['"](?:bo|onli|real|de|qaSpe|qaRen|botMe)['"]\s*\+|(?:globalThis|self|window)\s*(?:\.__elah|\[\s*['"]__elah['"]\s*\])/.test(js)) return null; // §68 parity with strip_qa FORBIDDEN
+          if (/window(?:\.__elah|\[['"]__elah['"]\])|\.(?:get|has)\s*(?:\?\.)?\s*\(\s*['"`](?:bot|online|realism|dev|l|hd|shotx|qaSpeed|qaRender|botMenu)['"`]\s*\)|['"](?:qaSpeed|qaRender|botMenu)['"]|(?:location|document\.location|window\.location)\.search\s*(?:\.|\[)|\blocation\s*(?:\.href\s*\.\s*(?:includes|indexOf|match|search)|\[\s*['"](?:search|href)['"]\s*\])|\bdocument\.URL\b|\.(?:get|has)\s*\[|\[\s*['"](?:get|has)['"]\s*\]\s*\(|['"](?:bo|onli|real|de|qaSpe|qaRen|botMe)['"]\s*\+|(?:globalThis|self|window)\s*(?:\.__elah|\[\s*['"]__elah['"]\s*\])|\.search\s*(?:\.|\[|\?\.)|\{\s*[^}]*\b(?:search|searchParams|href)\b[^}]*\}\s*=\s*(?:window\.|document\.)?location\b/.test(js)) return null; // §70 parity with strip_qa FORBIDDEN
           if (rel !== 'js/game.js' && rel !== 'js/features.js' && js.includes('URLSearchParams')) return null; // §66
           if (rel === 'js/game.js' && !['const BOT = false;', 'const QA_SPEED = 1;', 'const BOT_MENU = false;', 'const QA_RENDER = 1;', 'const HD = 0;', 'const LQ = null,', 'const SHOT_X = 1;'].every(x => js.includes(x))) return null;
           if (rel === 'js/features.js' && !['const devOnline = false;', 'proceduralArena: false,', 'realismPreview: false,'].every(x => js.includes(x))) return null;
@@ -563,11 +563,14 @@ function createElahServer(options = {}) {
     // reverse proxy must not make every external request "local".
     return isLoopbackIp(peerIp(req)) && isLoopbackIp(clientIp(req));
   }
+  function adminConfiguredFor(req) {
+    return !!(config.moderationAdmin && instanceLock.held && isLoopback(req)
+      && typeof config.adminToken === 'string' && config.adminToken.length >= 32);
+  }
   function adminAuthorized(req) {
-    if (!config.moderationAdmin || !instanceLock.held || !isLoopback(req)) return false;
+    if (!adminConfiguredFor(req)) return false;
     const token = config.adminToken;
     const supplied = String(req.headers['x-elah-admin'] || '');
-    if (typeof token !== 'string' || token.length < 32) return false;
     const suppliedBuf = Buffer.from(supplied), tokenBuf = Buffer.from(token);
     return suppliedBuf.length === tokenBuf.length && crypto.timingSafeEqual(suppliedBuf, tokenBuf);
   }
@@ -579,7 +582,9 @@ function createElahServer(options = {}) {
     // its own generous bucket so a leaked token cannot spam mutations.
     const ip = clientIp(req);
     if (!adminAuthorized(req)) {
-      if (rateLimited(req, res, `admin-auth:${abuseIpKey(ip)}`, config.adminAuthRateLimit ?? 10, 60_000)) return;
+      // §70 disabled/unconfigured admin stays indistinguishable 404;
+      // only configured loopback token guessing earns a 429.
+      if (adminConfiguredFor(req) && rateLimited(req, res, `admin-auth:${abuseIpKey(ip)}`, config.adminAuthRateLimit ?? 10, 60_000)) return;
       return sendError(req, res, 404, 'Not found');
     }
     if (rateLimited(req, res, `admin:${abuseIpKey(ip)}`, config.adminRateLimit ?? 120, 60_000)) return;
@@ -1204,7 +1209,7 @@ function createElahServer(options = {}) {
     // PvP forfeit: leaving/timing out mid-duel ends it for the remaining player.
     if (room.mode === 'pvp' && room.state === 'playing') {
       const winner = [...room.players.values()].find(p => p.connected) || null;
-      room.state = 'finished'; room.generation += 1; clearRoomTimer(room);
+      room.state = 'finished'; room.finishedAt = now(); room.lastActivityAt = room.finishedAt; room.generation += 1; clearRoomTimer(room);
       flushProjectiles(room);
       broadcast(room, { type: 'pvp_victory', winnerId: winner ? winner.id : null, loserId: player.id, reason: 'forfeit' });
     }
@@ -1352,7 +1357,7 @@ function createElahServer(options = {}) {
     if (opts.extracted) room.extracted = true;
     room.finalScore = roomScore(room);
     flushProjectiles(room);
-    room.state = 'finished';
+    room.state = 'finished'; room.finishedAt = now(); room.lastActivityAt = room.finishedAt;
     room.waveState = victory ? 'won' : 'lost';
     room.generation += 1;
     clearRoomTimer(room);
@@ -1393,7 +1398,7 @@ function createElahServer(options = {}) {
     broadcast(room, { type: 'player_damaged', playerId: player.id, hp: 0, maxHp: player.maxHp, dmg: Math.round(dmg), sourceId, atkType, alive: false });
     broadcast(room, { type: 'player_died', playerId: player.id, sourceId });
     if (room.mode === 'pvp') {
-      room.state = 'finished';
+      room.state = 'finished'; room.finishedAt = now(); room.lastActivityAt = room.finishedAt;
       room.generation += 1;
       clearRoomTimer(room);
       flushProjectiles(room);
@@ -1432,7 +1437,12 @@ function createElahServer(options = {}) {
         // a lobby also has an absolute lifetime from creation.
         const lobbyAgeMs = room.state === 'lobby' ? t - (room.createdAt || t) : 0;
         const lobbyMaxMs = config.lobbyRoomMaxMs ?? 7200000;
-        if (idleMs > ttl || lobbyAgeMs > lobbyMaxMs) {
+        // §70 absolute caps: keepalives cannot squat finished/playing rooms.
+        const finishedAgeMs = room.state === 'finished' ? t - (room.finishedAt || room.lastActivityAt || room.createdAt || t) : 0;
+        const playingAgeMs = room.state === 'playing' ? t - (room.startedAt || room.createdAt || t) : 0;
+        if (idleMs > ttl || lobbyAgeMs > lobbyMaxMs
+          || finishedAgeMs > (config.finishedRoomMaxMs ?? 1800000)
+          || playingAgeMs > (config.playingRoomMaxMs ?? 14400000)) {
           for (const player of [...room.players.values()]) {
             const c = player.client;
             removePlayer(room, player, 'expired');
@@ -1533,7 +1543,12 @@ function createElahServer(options = {}) {
     // limit does not keep eating the shared (possibly NAT) quota.
     const ipLimited = (key, limit, windowMs) => !limiter.hit(`ws:${key}-ip:${abuseIpKey(ip)}`, limit, windowMs).ok;
     if (limited('all', 600, 10_000)) return closeWS(client, 1008);
-    if (client.roomCode && rooms.has(client.roomCode)) rooms.get(client.roomCode).lastActivityAt = now();
+    // §70 only lobby-progress/gameplay intents count as room activity;
+    // list_rooms/chat/report/invalid keepalives cannot extend a room.
+    if (client.roomCode && rooms.has(client.roomCode)
+      && ['update_lobby','start_game','state','attack','shoot_projectile','spirit','hit_enemy','hit_boss','hit_player','choose_blessing','revive_player'].includes(msg.type)) {
+      rooms.get(client.roomCode).lastActivityAt = now();
+    }
 
     if (msg.type === 'list_rooms') {
       if (!hasOnlyKeys(msg, ['type']) || limited('list', 30, 60_000)) return wsError(client, 'Invalid message');
@@ -1559,6 +1574,7 @@ function createElahServer(options = {}) {
       const visibility = msg.visibility === undefined ? 'private' : msg.visibility;
       if (!name || !mode || level === null || !hero || !['public', 'private'].includes(visibility)) return wsError(client, 'Invalid room request');
       if (moderation.isBlocked({ name, sessionId: client.sessionId }, now())) return wsError(client, 'This warrior cannot join online rooms');
+      if (mode === 'pvp' && level !== 1) return wsError(client, 'PvP currently runs in the Valley of Elah (Level 1)'); // §70 advertised level must be played level
       if (mode === 'coop' && !MP.COOP_SUPPORTED_LEVELS.has(level)) return wsError(client, 'Co-op currently supports David (Level 1) only');
       if (mode === 'coop-endless' && visibility !== 'private') return wsError(client, 'Co-op Last Stand is invite-only while online is in dev');
       if (mode === 'coop-endless' && level !== 1) return wsError(client, 'Co-op Last Stand runs in the Valley of Elah (Level 1)');
@@ -1690,7 +1706,7 @@ function createElahServer(options = {}) {
         if (msg.level !== undefined) {
           if (room.hostId !== client.playerId || intIn(msg.level, 1, 12) === null) { sendWS(client, { type: 'lobby_updated', room: roomSnapshot(room) }); return wsError(client, 'Invalid level'); }
           const modeForLevel = msg.mode !== undefined ? msg.mode : room.mode;
-          if ((modeForLevel === 'coop' || modeForLevel === 'coop-endless') && msg.level !== 1) { sendWS(client, { type: 'lobby_updated', room: roomSnapshot(room) }); return wsError(client, 'Co-op currently supports David (Level 1) only'); }
+          if ((modeForLevel === 'coop' || modeForLevel === 'coop-endless' || modeForLevel === 'pvp') && msg.level !== 1) { sendWS(client, { type: 'lobby_updated', room: roomSnapshot(room) }); return wsError(client, modeForLevel === 'pvp' ? 'PvP currently runs in the Valley of Elah (Level 1)' : 'Co-op currently supports David (Level 1) only'); }
           if (msg.level !== room.level) resetAllReady = true;
           next.level = msg.level;
         }
@@ -1699,8 +1715,8 @@ function createElahServer(options = {}) {
           if (msg.mode === 'pvp' && room.players.size > 2) { sendWS(client, { type: 'lobby_updated', room: roomSnapshot(room) }); return wsError(client, 'PvP rooms hold two players'); }
           if (msg.mode !== room.mode) resetAllReady = true;
           next.mode = msg.mode;
-          if ((next.mode === 'coop' || next.mode === 'coop-endless') && next.level !== 1) {
-            if (msg.level !== undefined) { sendWS(client, { type: 'lobby_updated', room: roomSnapshot(room) }); return wsError(client, 'Co-op currently supports David (Level 1) only'); }
+          if ((next.mode === 'coop' || next.mode === 'coop-endless' || next.mode === 'pvp') && next.level !== 1) {
+            if (msg.level !== undefined) { sendWS(client, { type: 'lobby_updated', room: roomSnapshot(room) }); return wsError(client, next.mode === 'pvp' ? 'PvP currently runs in the Valley of Elah (Level 1)' : 'Co-op currently supports David (Level 1) only'); }
             next.level = 1;
           }
           if (next.mode === 'coop-endless') next.visibility = 'private';

@@ -28,6 +28,7 @@ const BLOCKED_TERMS = [
 const RESERVED_COMPACT = new Set([
   'admin', 'administrator', 'moderator', 'mod', 'system', 'official',
   'elah', 'elahstaff', 'support', 'server', 'gamemaster', 'gm',
+  'staff', 'dev', 'developer', 'owner', 'blossom', // §70 staff/brand impersonation (whole-token only)
 ]);
 
 const CONFUSABLES = {
@@ -406,6 +407,7 @@ class ModerationStore {
   get healthy() { return !this.loadError; }
   _persist(payload) {
     if (this.loadError) throw this.loadError;
+    if (Buffer.byteLength(payload) > MAX_STORE_BYTES) throw new Error('moderation store exceeds size bound'); // §70 never persist a file load would refuse
     const tmp = `${this.file}.tmp-${process.pid}-${crypto.randomBytes(6).toString('hex')}`;
     try {
     const fd = fs.openSync(tmp, 'w', 0o600);

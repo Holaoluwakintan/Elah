@@ -2040,3 +2040,48 @@ code, not a public-online launch.
   Yorùbá native review, human/device/SR/balance, history, online
   launch. Online hidden/disabled; nothing merged, deployed, signed,
   submitted, spent or contacted. Evidence bot/headless/synthetic only.
+
+### §70 — audit batch: stagger/champion/input/portrait/PWA, room/admin/builder guards (2026-12-25)
+- Gameplay: stagger and stun now run concurrently (control lasts the
+  longer of the two, not their sum; Joshua shofar 3s+3s was ~6s);
+  growth/endless champions take Spirit/relic damage but are no longer
+  hard-locked by Spirit abilities, poise stagger, knockback or the
+  Jawbone shockwave; Horn of Joshua excluded from Lions' Den endless
+  covenant pool (no coin upgrade there; Daniel keeps it); Goliath
+  pool-busy stone throw retries in 0.5s without false HURLED and the
+  retry is no longer overwritten, prompt singularised to match the
+  once-only catch (periodic throws remain a balance decision).
+- Client/accessibility/PWA/save/beta: portrait rotate cover inerts the
+  covered top dialog, moves/restores focus, announces via alert, and
+  keyboard/gamepad refuse covered dialogs; hybrid touchscreen laptops
+  start mouse-first (coarse pointer only), first real touch enables
+  touch UI, mouse ignored by stick/buttons; suppressed keys cleared on
+  blur/hide; title hints truthful for Daniel/Jonah/Stephen with
+  witness/prayer labels (2 new keys, 774 total, Yorùbá DRAFT, native
+  review pending); iOS settings/feedback inputs floored at 16px;
+  storage-failure kinds captured once until a successful write, so
+  repeats cannot flood the beta error ring; flash warning defaults
+  focus to Reduce Flashes (destructive confirms keep Cancel); PWA
+  precache heal waits for an update recheck and never heals blind.
+- Hidden-online server/builders: QA-strip scanner catches
+  u.search.*, searchParams.get?.() and destructured location spellings
+  (server parity); disabled/unconfigured admin always 404 (429 only
+  for configured loopback guessing); room keepalives no longer extend
+  rooms, finished/playing absolute caps added; PvP advertised level
+  must be Level 1; client seq capped at server range; staff/brand
+  reserved names; stores refuse oversize persist; moderation paging
+  ignores invisible audit; --include-realism-dev requires --dev-qa;
+  builder refuses backslash/control/Windows-reserved paths and deep
+  trees cleanly. Perf/asset ceilings moved to measured +100B, code only.
+- Deferred (named): per-chapter leaderboard UI, invite-link
+  auto-reconnect/resume ack, WS trickle-frame buffer copying,
+  report-queue prioritisation/trust, nonce-cap exhaustion,
+  subpath/hosting, Adullam arena override, static compression
+  precompute, remaining English toasts/dmgText and settings/menu
+  summaries in Yorùbá mode (native-reviewed draft batch, not rushed).
+- Still delight/human: hosting/multi-instance, character commission/
+  refs and Deborah interpretation, P0-6, Android/signing/store,
+  Yorùbá native review, human/device/SR/balance, history, online
+  launch. Online hidden/disabled; nothing merged, deployed, signed,
+  submitted, spent or contacted. Evidence bot/headless/synthetic only.
+

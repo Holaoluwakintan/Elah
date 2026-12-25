@@ -119,3 +119,27 @@ test('§67 hardlinked outside content refused by planner', t => {
   try{fs.linkSync(outside,path.join(dir,'assets','alias.glb'));}catch{return;} // fs without hardlinks
   assert.throws(()=>planBundleSource({root:dir,rootFiles:['index.html'],dirs:['assets'],isExcluded:()=>false}),/hardlinked/);
 });
+
+test('§70 builder refuses backslash/control/reserved paths and deep trees cleanly', t => {
+  for (const rel of ['js\\evil.js', 'js/evil\n.js', 'js/CON.js', 'js/aux.png', 'assets/com1.glb'])
+    assert.equal(forbiddenInBundle(rel), true, rel);
+  assert.equal(forbiddenInBundle('js/game.js'), false);
+  const os = require('node:os'), path = require('node:path');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'elah-deep-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(dir, 'index.html'), 'x');
+  let cur = path.join(dir, 'assets'); fs.mkdirSync(cur);
+  for (let i = 0; i < 40; i++) { cur = path.join(cur, 'd' + i); fs.mkdirSync(cur); }
+  fs.writeFileSync(path.join(cur, 'x.glb'), 'x');
+  assert.throws(() => planBundleSource({ root: dir, rootFiles: ['index.html'], dirs: ['assets'], isExcluded: () => false }), /too deep/);
+  // Deep excluded tree: counted iteratively, no crash, not planned.
+  const plan = planBundleSource({ root: dir, rootFiles: ['index.html'], dirs: ['assets'], isExcluded: rel => rel.startsWith('assets/') });
+  assert.deepEqual(plan.files, ['index.html']);
+  assert.ok(plan.excludedFiles >= 1);
+  // Reserved filename in source is refused at planning.
+  const dir2 = fs.mkdtempSync(path.join(os.tmpdir(), 'elah-reserved-'));
+  t.after(() => fs.rmSync(dir2, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(dir2, 'js')); fs.writeFileSync(path.join(dir2, 'index.html'), 'x');
+  fs.writeFileSync(path.join(dir2, 'js', 'CON.js'), 'x');
+  assert.throws(() => planBundleSource({ root: dir2, rootFiles: ['index.html'], dirs: ['js'], isExcluded: () => false }), /unsafe bundle source path/);
+});

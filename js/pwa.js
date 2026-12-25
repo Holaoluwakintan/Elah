@@ -219,14 +219,23 @@
       if (registration) return;
       registration = reg;
       registerAttempts = 0;
-      if (reg.waiting && navigator.serviceWorker.controller) offerUpdate(reg.waiting);
-      else if (!reg.installing && navigator.serviceWorker.controller) {
-        // §68 same stamped bundle and no update pending: safe to heal
-        // evicted precache entries without mixing builds.
-        try { navigator.serviceWorker.controller.postMessage({ type: 'ELAH_HEAL_PRECACHE' }); } catch (e) {}
-      }
       watchInstalling(reg.installing);
       reg.addEventListener('updatefound', function () { watchInstalling(reg.installing); });
+      if (reg.waiting && navigator.serviceWorker.controller) offerUpdate(reg.waiting);
+      else if (!reg.installing && navigator.serviceWorker.controller) {
+        // §70 recheck for an update first: healing solely because no
+        // worker was waiting/installing at register() time could add a
+        // newer build's files into this build's cache and mix shells.
+        lastUpdateCheck = Date.now();
+        reg.update().then(function () {
+          if (registration !== reg) return;
+          watchInstalling(reg.installing);
+          if (reg.waiting && navigator.serviceWorker.controller) { offerUpdate(reg.waiting); return; }
+          if (!reg.installing && navigator.serviceWorker.controller) {
+            try { navigator.serviceWorker.controller.postMessage({ type: 'ELAH_HEAL_PRECACHE' }); } catch (e) {}
+          }
+        }).catch(function () { lastUpdateCheck = 0; }); // failed check: do not heal blind
+      }
       if (!updateInterval) updateInterval = setInterval(checkForUpdate, 60 * 60 * 1000);
     }).catch(function () {
       registering = false;

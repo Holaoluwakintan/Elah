@@ -1034,3 +1034,19 @@ test('§66 HTTP connection cap, lobby absolute lifetime, WS frame deadline wirin
   assert.match(src, /only a complete frame proves liveness/);
   assert.match(src, /ELAH_MAX_HTTP_CONNECTIONS/);
 });
+
+test('§70 disabled admin stays 404 after rate-limit threshold; room/PvP guards wired', async t => {
+  const off = await startApp(t, { moderationAdmin: false, adminToken: SECRET, adminAuthRateLimit: 2 });
+  for (let i = 0; i < 5; i++) {
+    const res = await fetch(off.base + '/api/admin/moderation', { headers: { 'X-ELAH-Admin': SECRET } });
+    assert.equal(res.status, 404, `attempt ${i + 1} must not fingerprint admin`);
+  }
+  const src = fs.readFileSync(new URL('../server.js', import.meta.url), 'utf8');
+  assert.match(src, /adminConfiguredFor\(req\) && rateLimited/);
+  assert.match(src, /finishedRoomMaxMs/);
+  assert.match(src, /playingRoomMaxMs/);
+  assert.match(src, /only lobby-progress\/gameplay intents count as room activity/);
+  assert.match(src, /mode === 'pvp' && level !== 1/);
+  const buildWeb = fs.readFileSync(new URL('../scripts/build_web.js', import.meta.url), 'utf8');
+  assert.match(buildWeb, /--include-realism-dev requires --dev-qa/);
+});

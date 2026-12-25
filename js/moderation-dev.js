@@ -7,7 +7,7 @@ const pageLimit = () => Math.min(1000, Math.max(1, +($('page-limit')?.value || 5
 const pageTotals = () => { const t=snapshot?.totals||{}; return {
   reports:t.reports??snapshot?.reports?.length??0, actions:t.actions??snapshot?.actions?.length??0,
   audit:t.audit??snapshot?.audit?.length??0, leaderboard:t.leaderboard??snapshot?.leaderboard?.length??0 }; };
-const pageMaxTotal = () => Math.max(0, ...['reports','actions','audit','leaderboard'].map(k => pageTotals()[k] || 0));
+const pageMaxTotal = () => Math.max(0, ...['reports','actions','leaderboard'].map(k => pageTotals()[k] || 0)); // §70 audit is API/CLI-only here; invisible section must not drive paging
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function headers(json=false){ const h={'X-ELAH-Admin':tokenInput.value.trim(),'X-ELAH-Client':'1'}; if(json)h['Content-Type']='application/json'; return h; }
 async function api(path, options={}) {

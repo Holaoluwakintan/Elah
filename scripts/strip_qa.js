@@ -11,7 +11,7 @@
 // fails the public build. URLSearchParams itself is allowed only in the
 // two gate files whose exact stripped assignments are asserted below.
 const FORBIDDEN = [
-  /\.(?:get|has)\(\s*['"`](?:bot|online|realism|dev|l|hd|shotx|qaSpeed|qaRender|botMenu)['"`]\s*\)/,
+  /\.(?:get|has)\s*(?:\?\.)?\s*\(\s*['"`](?:bot|online|realism|dev|l|hd|shotx|qaSpeed|qaRender|botMenu)['"`]\s*\)/, // §70 optional-chaining get?.('online')
   /['"]qaSpeed['"]/, /['"]qaRender['"]/, /['"]botMenu['"]/,
   /window(?:\.__elah|\[['"]__elah['"]\])/,
   /(?:location|document\.location|window\.location)\.search\s*(?:\.|\[)/,
@@ -21,6 +21,8 @@ const FORBIDDEN = [
   /\.(?:get|has)\s*\[|\[\s*['"](?:get|has)['"]\s*\]\s*\(/,
   /['"](?:bo|onli|real|de|qaSpe|qaRen|botMe)['"]\s*\+/,
   /(?:globalThis|self|window)\s*(?:\.__elah|\[\s*['"]__elah['"]\s*\])/,
+  /\.search\s*(?:\.|\[|\?\.)/, // §70 u.search.includes('online=1') (uri.search(regex) stays allowed)
+  /\{\s*[^}]*\b(?:search|searchParams|href)\b[^}]*\}\s*=\s*(?:window\.|document\.)?location\b/, // §70 const {search}=location
 ];
 const QUERY_ALLOWLIST = new Set(['js/game.js', 'js/features.js']);
 

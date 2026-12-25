@@ -24,7 +24,7 @@ speaker / pastor / hymn-Bible wording check. Watch diacritics (tone
 marks and underdots ẹ ọ ṣ change meaning), loanwords, and Bible/hymn
 phrasing delight wants echoed.
 
-## All 772 keys
+## All 774 keys
 
 | Key | English | Yorùbá (draft) | Delight decision |
 |---|---|---|---|
@@ -340,11 +340,13 @@ phrasing delight wants echoed.
 | `hud.btnLock` | LOCK | TẸJÚ MỌ́ |  |
 | `hud.btnMilk` | MILK | WÀRÀ |  |
 | `hud.btnParry` | PARRY | DÈNÀ |  |
+| `hud.btnPrayer` | PRAYER | ÀDÚRÀ |  |
 | `hud.btnPush` | HOLD · PUSH | DÌ MÚ · TÌ |  |
 | `hud.btnSling` | SLING | KÀNNÀKÀNNÀ |  |
 | `hud.btnStaff` | STAFF | Ọ̀PÁ |  |
 | `hud.btnSword` | SWORD | IDÀ |  |
 | `hud.btnTentpeg` | TENT PEG | ÈÈKÀN ÀGỌ́ |  |
+| `hud.btnWitness` | WITNESS | Ẹ̀RÍ |  |
 | `hud.combo` | COMBO ×{count} | ÌLÙ LẸ́SẸ̀SẸ̀ ×{count} |  |
 | `hud.fallen` | 💀 FALLEN | 💀 Ó ṢUBÚ |  |
 | `hud.gameView` | ELAH WARRIOR 3D game view | Ìwòran erè 3D ELAH WARRIOR |  |
@@ -494,7 +496,7 @@ phrasing delight wants echoed.
 | `prompt.dazedStrike` | IT IS DAZED — STRIKE! | Ó DÀRÚ — KỌLÙ! |  |
 | `prompt.dodgeNow` | INCOMING — DODGE! | Ó Ń BỌ̀ — YẸ̀! |  |
 | `prompt.drawingWater` | DRAWING WATER… | Ń FA OMI… |  |
-| `prompt.enragedDodgeThrows` | {name} IS ENRAGED — DODGE HIS THROWS! | {name} BÍNÚ — YẸ̀ ÀWỌN ÌSỌ RẸ̀! |  |
+| `prompt.enragedDodgeThrows` | {name} IS ENRAGED — DODGE HIS THROW! | {name} BÍNÚ — YẸ̀ ÌSỌ RẸ̀! |  |
 | `prompt.flankersClosing` | {name}: flankers closing — watch both sides · {stage} | {name}: àwọn ẹ̀gbẹ́ ń súnmọ́ — ṣọ́ ẹ̀gbẹ́ méjèèjì · {stage} |  |
 | `prompt.heCharges` | HE CHARGES — DODGE! | Ó Ń SÁ BỌ̀ — YẸ̀! |  |
 | `prompt.hidden` | HIDDEN · THEY CANNOT SEE YOU | O TI FARAPAMỌ́ · WỌN KÒ RÍ Ọ |  |
@@ -710,9 +712,9 @@ phrasing delight wants echoed.
 | `story.sequence` | SEQUENCE {n} OF {total} | APÁ {n} NÍNÚ {total} |  |
 | `story.verseRef` | {ref} | Ìwé Mímọ́ · {ref} |  |
 | `title.hintKeys` | {move} move · Click / {attack} {weapon} · Right-click / {sling} {ranged} · {dodge} dodge · {parry} parry · {execute} execute · Tab lock-on · Esc pause | {move} rìn · Tẹ / {attack} {weapon} · Tẹ ọ̀tún / {sling} {ranged} · {dodge} yẹ̀ · {parry} dènà · {execute} parí · Tab dí mọ́ · Esc dúró |  |
-| `title.hintKeysNonCombat` | {move} move · {dodge} dodge · {parry} parry · Tab lock-on · Esc pause · No weapons: dodge, parry and endure | {move} rìn · {dodge} yẹ̀ · {parry} dènà · Tab dí mọ́ · Esc dúró · Kò sí ohun ìjà: yẹ̀, dènà, faradà |  |
+| `title.hintKeysNonCombat` | {move} move · {attack} witness · {sling} prayer · {dodge} dodge · {parry} parry · Tab lock-on · Esc pause · No weapons: witness, pray, dodge, parry and endure | {move} rìn · {attack} jẹ́rìí · {sling} gbàdúrà · {dodge} yẹ̀ · {parry} dènà · Tab dí mọ́ · Esc dúró · Kò sí ohun ìjà: jẹ́rìí, gbàdúrà, yẹ̀, dènà, faradà |  |
 | `title.hintTouch` | {side} thumb: move · Buttons: {weapon}, {ranged}, {dodge}, {parry}, {lock}, {execute} · Drag empty screen to turn camera · {sprint} | Àtàǹpàkò {side}: rìn · Àwọn bọ́tìnì: {weapon}, {ranged}, {dodge}, {parry}, {lock}, {execute} · Fa ojú ìbòjú òfìfo láti yí kámẹ́rà · {sprint} |  |
-| `title.hintTouchNonCombat` | {side} thumb: move · Buttons: {dodge}, {parry}, {lock} · No weapons: dodge, parry and endure · Drag empty screen to turn camera | Àtàǹpàkò {side}: rìn · Àwọn bọ́tìnì: {dodge}, {parry}, {lock} · Kò sí ohun ìjà: yẹ̀, dènà, faradà · Fa ojú ìbòjú òfìfo láti yí kámẹ́rà |  |
+| `title.hintTouchNonCombat` | {side} thumb: move · Buttons: {witness}, {prayer}, {dodge}, {parry}, {lock} · No weapons: witness, pray, dodge, parry and endure · Drag empty screen to turn camera | Àtàǹpàkò {side}: rìn · Àwọn bọ́tìnì: {witness}, {prayer}, {dodge}, {parry}, {lock} · Kò sí ohun ìjà: jẹ́rìí, gbàdúrà, yẹ̀, dènà, faradà · Fa ojú ìbòjú òfìfo láti yí kámẹ́rà |  |
 | `title.sprintHold` | Hold attack to sprint (escape only) | Di ìkọlù mú láti sáré (ìsálọ nìkan) |  |
 | `title.sprintToggle` | Tap attack while moving to sprint (escape only) | Tẹ ìkọlù nígbà tí o ń rìn láti sáré (ìsálọ nìkan) |  |
 | `title.thumbLeft` | Left | Òsì |  |
@@ -805,7 +807,7 @@ phrasing delight wants echoed.
 
 - **Status: DRAFT — shipped as labelled draft, pending delight /
   native-speaker review. Not approved, not final.**
-- Coverage: all 772 dictionary keys listed above.
+- Coverage: all 774 dictionary keys listed above.
 - Next step: delight corrects/approves each row (or marks rows for a
   second native reviewer); approved wording lands in `js/core/i18n.js`
   in a separate reviewed change, then this sheet is regenerated.

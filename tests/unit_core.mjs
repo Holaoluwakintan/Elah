@@ -878,7 +878,7 @@ test('§50 audit: erase/WebGL/pause/resize/Joshua/non-combat', () => {
   assert.match(game, /SAVE\.coins = Math\.max\(0, G\.coins - \(G\._joshuaBonus/, 'bonus excluded from save');
   assert.match(game, /function expireJoshuaBonus/, 'bonus expires at run end');
   // Non-combat pools/copy/feedback.
-  assert.match(game, /LEVEL>12\?\[\]:\['joshua'\]/, 'Stephen excludes dead Joshua covenant');
+  assert.match(game, /LEVEL>12\|\|\(G\.isEndless&&G\.nonCombat\)/, 'Stephen/Lions Den exclude dead Joshua covenant');
   assert.match(game, /toast\.nonCombatDaniel/, 'Daniel named in Lions Den');
   assert.match(game, /if \(G\.nonCombat\) \{ trySpirit\(\); break; \}/, 'sling press gives prayer feedback');
   for (let wave = 1; wave <= 12; wave++) {
@@ -970,7 +970,7 @@ test('§53 Daniel non-combat, display levels, labels, teardown, endless', () => 
   assert.match(game, /const displayLevel = \(typeof NUM==='function' && NUM\(s\.level\)\) \|\| s\.level;/);
   assert.match(game, /level: displayLevel/);
   assert.match(game, /const nonCombat = typeof G !== 'undefined' && !!G\.nonCombat;/);
-  assert.match(game, /set\('b-sling', 'hud\.spirit', 'PRAYER'\)/);
+  assert.match(game, /set\('b-sling', 'hud\.btnPrayer', 'PRAYER'\)/);
   assert.match(game, /const choices = G\.nonCombat \? UPG\.filter\(u => !\['staff','sling','sword','bow','jaw','men'\]\.includes\(u\.k\)\) : UPG;/);
   assert.match(game, /function disposeOwned\(root\)/);
   assert.match(game, /o\.skeleton\.dispose\(\)/);
@@ -1363,4 +1363,56 @@ test('§69 boss phases execute once; portrait inert, watchdog, AQE DPR', () => {
   assert.match(game, /DPR < Math\.min\(QP\[QUALITY\]\.dpr, window\.devicePixelRatio \|\| 1\) - 0\.01/);
   const mod = fs.readFileSync(new URL('../js/moderation-dev.js', import.meta.url), 'utf8');
   assert.ok(mod.indexOf('function sanctionMinutes') < mod.indexOf('function render()'), 'manual sanction handler can reach sanctionMinutes');
+});
+
+test('§70 stagger/stun concurrent, champion hard-control, Joshua/Goliath/input/client guards', () => {
+  const game = fs.readFileSync(new URL('../js/game.js', import.meta.url), 'utf8');
+  const pwa = fs.readFileSync(new URL('../js/pwa.js', import.meta.url), 'utf8');
+  const css = fs.readFileSync(new URL('../style.css', import.meta.url), 'utf8');
+  const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const net = fs.readFileSync(new URL('../js/net.js', import.meta.url), 'utf8');
+  // Behavioural timer model matching updateEnemy: st advances during
+  // stagger, so 3+3 controls for ~3s (max), not ~6s (sum).
+  const control = (stagger, stun) => { let t = 0, st = 0, sg = stagger; const dt = 0.01;
+    while (t < 10) { t += dt; if (sg > 0) { sg -= dt; st += dt; if (sg > 0) continue; }
+      else st += dt; if (st > stun) break; } return t; };
+  assert.ok(Math.abs(control(3, 3) - 3) < 0.05);
+  assert.ok(Math.abs(control(2, 2) - 2) < 0.05);
+  assert.match(game, /e\.stagger -= dt[\s\S]*?e\.st \+= dt; e\.atkCd -= dt;/);
+  // Champions take Spirit damage but no Spirit/relic hard lock.
+  assert.match(game, /e\.isBoss\|\|e\.growthBoss\)\{hurtEnemy\(e,STATS\(\)\.staff\*0\.8/);
+  assert.match(game, /!en\.isBoss && !en\.growthBoss[\s\S]*?en\.stagger = 2\.0/);
+  assert.match(game, /e\.growthBoss && src === 'spirit'\) \? 0/);
+  assert.ok((game.match(/growthBoss/g) || []).length >= 20);
+  // Dead covenant + Goliath retry/singular prompt.
+  assert.match(game, /G\.isEndless&&G\.nonCombat/);
+  assert.match(game, /if \(!st\) \{ b\.stoneHolding = true; b\.stoneThrowCd = 0\.5; \}/);
+  assert.doesNotMatch(game, /stoneThrowCd = 4\.5 \+ Math\.random/);
+  assert.match(game, /DODGE HIS THROW!/);
+  assert.doesNotMatch(game, /DODGE HIS THROWS/);
+  // Input: hybrid mouse-first, mouse ignored by touch controls,
+  // suppressed keys cleared on blur/hide reset.
+  assert.match(game, /let isTouch = matchMedia\('\(pointer:coarse\)'\)\.matches;/);
+  assert.doesNotMatch(game, /'ontouchstart' in window/);
+  assert.match(game, /e\.pointerType==='touch'&&!isTouch/);
+  assert.match(game, /zone\.addEventListener\('pointerdown', \(e\) => \{ if \(e\.pointerType==='mouse'/);
+  assert.match(game, /const resetTouch = \(\) => \{ _suppressedKeys\.clear\(\);/);
+  // Portrait covered dialog inert + keyboard/gamepad guards + alert.
+  assert.match(game, /_portraitInertEl/);
+  assert.match(game, /coveredTop\.inert=true/);
+  assert.match(game, /covered dialog\/menu is not gamepad-operable/);
+  assert.match(game, /covered dialog is inert to keyboard/);
+  assert.match(html, /id="rotate" role="alert" aria-live="assertive"/);
+  // Storage ring, flash focus, title hints, iOS zoom, PWA heal, seq cap.
+  assert.match(game, /const _storageWarned=new Set\(\)/);
+  assert.match(game, /if\(_storageWarned\.has\(kind\)\)return;/);
+  assert.match(game, /initialFocus:'ok'/);
+  assert.match(game, /const nonCombatHint = LEVEL === 9/);
+  assert.match(game, /LEVEL !== 9 && LEVEL !== 12/);
+  assert.match(game, /witness: tx\('hud\.btnWitness'/);
+  assert.match(css, /font-size:max\(16px,calc\(13px\*var\(--text-scale\)\)\)/);
+  assert.match(pwa, /reg\.update\(\)\.then\(function \(\) \{[\s\S]*?ELAH_HEAL_PRECACHE/);
+  assert.ok(pwa.indexOf("addEventListener('updatefound'") < pwa.indexOf('ELAH_HEAL_PRECACHE'));
+  assert.doesNotMatch(net, /1999000000/);
+  assert.match(net, /storedSeq <= 1900000000/);
 });

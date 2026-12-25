@@ -959,3 +959,19 @@ test('§68 trim cannot resurrect cancelled permanent sanction; duplicates first-
   assert.equal(moderation.data.reports[0].reason,'first','report duplicate first-wins');
   assert.equal(moderation.data.adminIntents[0].action,'hide_score','intent duplicate first-wins');
 });
+
+test('§70 staff/brand reserved names; stores refuse oversize persist; paging ignores audit', t => {
+  for (const bad of ['Staff', 'Dev', 'Developer', 'Owner', 'Blossom', 'Blossom Staff', 'dev_ola'])
+    assert.equal(isReservedName(bad), true, bad);
+  for (const ok of ['Modupe', 'Model', 'Modern', 'Devotion', 'Ownership', 'Blossoming'])
+    assert.equal(isReservedName(ok), false, ok);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'elah-mod70-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const moderation = new ModerationStore(dir);
+  assert.throws(() => moderation._persist('x'.repeat(8 * 1024 * 1024 + 1)), /exceeds size bound/);
+  const store = new LeaderboardStore(dir);
+  assert.throws(() => store._persist('x'.repeat(8 * 1024 * 1024 + 1)), /exceeds size bound/);
+  const ui = fs.readFileSync(new URL('../js/moderation-dev.js', import.meta.url), 'utf8');
+  assert.match(ui, /\['reports','actions','leaderboard'\]/);
+  assert.doesNotMatch(ui, /\['reports','actions','audit','leaderboard'\]/);
+});

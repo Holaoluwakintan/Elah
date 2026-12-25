@@ -346,7 +346,7 @@ check('controls onboarding names parry/execute/lock-on',
   /title\.hintKeys/.test(gameJs) && /keyName\(rm\.parry\)/.test(gameJs)); // §40 generated from remap
 
 check('settings honesty: Tab free outside play, gyro/vibration respect OFF',
-  /Tab' && G\.phase === 'play'/.test(gameJs) && /!SETTINGS\.gyro \|\| !isTouch/.test(gameJs)
+  /Tab' && G\.phase === 'play'/.test(gameJs) && /!SETTINGS\.gyro \|\| !gyroAvailable\(\)/.test(gameJs)
   && /if \(!SETTINGS\.vib\) return/.test(gameJs) && /!isTouch \|\| !SETTINGS\.vib/.test(gameJs));
 check('horde/Adullam cannot wipe campaign save; wave-start hooks fire per horde wave',
   /UPG=UPG1;G\.coins=SAVE\.coins/.test(gameJs) && /cvOnWaveStart\(\);/.test(gameJs)

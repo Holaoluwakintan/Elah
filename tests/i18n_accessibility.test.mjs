@@ -369,7 +369,7 @@ test('in-game confirm dialog + first-run flash warning', async () => {
   assert.match(game, /'paused', 'confirm-dialog'\]/);
   assert.match(game, /'confirm-dialog': 'confirm-cancel'/);
   // Safe choice takes initial focus; opener focus restored via show().
-  assert.match(game, /const cancelBtn=\$\('confirm-cancel'\);if\(cancelBtn\)focusVisible\(cancelBtn\)/);
+  assert.match(game, /const initialBtn=\$\(initialFocus==='ok'\?'confirm-ok':'confirm-cancel'\);if\(initialBtn\)focusVisible\(initialBtn\)/);
   assert.match(game, /show\('confirm-dialog',false\);res\(v\);/);
   // Reset/import/erase all route through it with localized copy keys.
   for (const key of ['menu.resetConfirm', 'settings.importSummaryConfirm', 'settings.eraseConfirm', 'dialog.cancel']) {
@@ -854,7 +854,7 @@ test('§41 instruction i18n + hold/auto-lock + setup + text scale + one-hand+lar
   const css = fs.readFileSync(new URL('../style.css', import.meta.url), 'utf8');
   const groups = ['prompt.', 'toast.', 'liveops.', 'feats.', 'feat.', 'upgrade.'];
   for (const g of groups) assert.ok(Object.keys(STRINGS.en).some(k => k.startsWith(g)), g);
-  assert.equal(Object.keys(STRINGS.en).length, 772); // §68 +3 shrine/beta-draft copy
+  assert.equal(Object.keys(STRINGS.en).length, 774); // §70 +witness/prayer button labels
   assert.deepEqual(Object.keys(STRINGS.yo).sort(), Object.keys(STRINGS.en).sort());
   for (const k of ['settings.play','settings.controls','settings.graphicsSound','settings.setupBanner','settings.textScale','settings.holdAttack','settings.autoLock','settings.touchOneRightLarge','settings.touchOneLeftLarge','liveops.title','feats.title','upgrade.title','toast.lockOff','prompt.slingForeheadNow']) {
     assert.ok(STRINGS.en[k] && STRINGS.yo[k] && STRINGS.yo[k] !== STRINGS.en[k], k);

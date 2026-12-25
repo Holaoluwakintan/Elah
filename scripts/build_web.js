@@ -14,6 +14,7 @@ const { ROOT, OUT } = resolveBuildPaths(path.join(__dirname, '..'), 'dist-web');
 for (const a of process.argv.slice(2)) if (!['--check','--dev-qa','--include-realism-dev'].includes(a)) { console.error(`✗ unknown argument: ${a}`); process.exit(1); }
 const INCLUDE_REALISM_DEV = process.argv.includes('--include-realism-dev');
 const DEV_QA = process.argv.includes('--dev-qa'); // local QA builds only; public bundle strips QA gates
+if (INCLUDE_REALISM_DEV && !DEV_QA) { console.error('✗ --include-realism-dev requires --dev-qa (realism JS reads its dev query gate; a QA-stripped realism bundle cannot work)'); process.exit(1); } // §70 fail early, not in QA scan
 const { stripBundleFile, assertNoQa, assertFileParses } = require('./strip_qa.js');
 // Exclusion rules are shared with build_mobile.js (one list, no drift):
 // realism/dev provenance gate + internal working files. See that module.

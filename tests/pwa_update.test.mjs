@@ -335,3 +335,11 @@ test('§68 precache heal adds only missing; offline navigation never undefined',
   const res=await p;
   assert.ok(res instanceof Response,'navigation resolves a Response, never undefined');
 });
+
+test('§70 precache heal waits for update recheck', () => {
+  const pwa = fs.readFileSync(new URL('../js/pwa.js', import.meta.url), 'utf8');
+  assert.ok(pwa.indexOf("addEventListener('updatefound'") < pwa.indexOf('ELAH_HEAL_PRECACHE'),
+    'updatefound watcher installed before heal decision');
+  assert.match(pwa, /reg\.update\(\)\.then\(function \(\) \{[\s\S]*?if \(reg\.waiting[\s\S]*?ELAH_HEAL_PRECACHE/);
+  assert.match(pwa, /\.catch\(function \(\) \{ lastUpdateCheck = 0; \}\); \/\/ failed check: do not heal blind/);
+});
