@@ -24,7 +24,7 @@ speaker / pastor / hymn-Bible wording check. Watch diacritics (tone
 marks and underdots ẹ ọ ṣ change meaning), loanwords, and Bible/hymn
 phrasing delight wants echoed.
 
-## All 791 keys
+## All 796 keys
 
 | Key | English | Yorùbá (draft) | Delight decision |
 |---|---|---|---|
@@ -442,6 +442,7 @@ phrasing delight wants echoed.
 | `menu.installGotIt` | GOT IT | MO TI GBỌ́ |  |
 | `menu.installIos` | Tap Share, then Add to Home Screen, for a home-screen icon; downloaded levels keep working offline | Tẹ Share, lẹ́yìn náà Add to Home Screen, fún àmì ojú-ìwé ilé; àwọn ìpele tí o ti gbà yóò máa ṣiṣẹ́ láìsí ìkànnì |  |
 | `menu.installIosOther` | Open ELAH in Safari, then tap Share and Add to Home Screen to install | Ṣí ELAH nínú Safari, lẹ́yìn náà tẹ Share àti Add to Home Screen láti fi í sílẹ̀ |  |
+| `menu.installManual` | Install from your browser menu: choose Install app or Add to Home Screen | Fi sori ẹ̀rọ láti inú àkójọ aṣàwárí rẹ: yan Fi ohun èlò sori ẹ̀rọ tàbí Fi kún Ojú Ìbẹ̀rẹ̀ |  |
 | `menu.installNote` | Install for a home-screen icon; downloaded levels keep working offline | Fi í sílẹ̀ fún àmì ojú-ìwé ilé; àwọn ìpele tí o ti gbà yóò máa ṣiṣẹ́ láìsí ìkànnì |  |
 | `menu.lastStand` | MIGHTY MEN · LAST STAND | ÀWỌN AKÍKANJÚ · ÌDÚRÓ ÌKẸYÌN |  |
 | `menu.levelComplete` | LEVEL {level} COMPLETE | ÌPELE {level} TI PARÍ |  |
@@ -564,6 +565,8 @@ phrasing delight wants echoed.
 | `samson.takeHoldBtn` | TAKE HOLD | DÌ Í MÚ |  |
 | `settings.autoLock` | Auto Lock-On | Ìdìmọ́ fúnra rẹ̀ |  |
 | `settings.autoLockNote` | Automatically lock the nearest enemy and retarget when it falls. Press Lock to release it for a few seconds. | Dìmọ́ ọ̀tá tó súnmọ́ jùlọ fúnra rẹ̀, kí o sì yí ìfojúsùn padà nígbà tó bá ṣubú. Tẹ Ìdìmọ́ láti tú u sílẹ̀ fún ìṣẹ́jú díẹ̀. |  |
+| `settings.backupReplacedWarning` |  Warning: your current progress becomes the backup copy, replacing the previous backup copy, which will be lost. Export it first if you may need it. |  Ìkìlọ̀: ìtẹ̀síwájú rẹ lọ́wọ́lọ́wọ́ yóò di ẹ̀dà àfipamọ́, yóò sì rọ́pò ẹ̀dà àfipamọ́ tẹ́lẹ̀, èyí tí yóò sọnù. Kó o jáde kọ́kọ́ bí o bá lè nílò rẹ̀. |  |
+| `settings.backupUndoNote` |  Your current progress becomes the backup copy, so you can undo by restoring it. |  Ìtẹ̀síwájú rẹ lọ́wọ́lọ́wọ́ yóò di ẹ̀dà àfipamọ́, nítorí náà o lè dá a padà nípa gbígbà a padà. |  |
 | `settings.betaChecklist` | Beta Checklist | Àkójọ ìdánwò Beta |  |
 | `settings.betaPlaceholder` | What happened, steps to repeat, expected result, screenshot/save attached? | Kí ló ṣẹlẹ̀, ìgbésẹ̀ láti tún un ṣe, èsì tí o retí, ṣé àwòrán/fìfipamọ́ wà? |  |
 | `settings.betaPrivacyNote` | Nothing is sent automatically. Copy or download a report and share it with the Blossom team yourself. | Kò sí ohun tí a fi ránṣẹ́ fúnra rẹ̀. Da ìròyìn kọ tàbí gbà á, kí o sì pín in pẹ̀lú ẹgbẹ́ Blossom fúnra rẹ. |  |
@@ -645,6 +648,7 @@ phrasing delight wants echoed.
 | `settings.preservedBackup` | Backup before import/restore | Àfipamọ́ ṣáájú kíkó wọlé/gbígbà padà |  |
 | `settings.preservedDateUnknown` | date unknown | ọjọ́ kò mọ̀ |  |
 | `settings.preservedFuture` | from a newer game version — export only, cannot restore here | láti ìtẹ̀jáde eré tuntun — kíkó jáde nìkan, a kò lè gbà á padà níbí |  |
+| `settings.preservedKeptNote` |  The preserved copy itself is kept. |  A ó pa ẹ̀dà tí a pa mọ́ fúnra rẹ̀ mọ́. |  |
 | `settings.preservedQuarantine` | Preserved copy {slot} | Ẹ̀dà tí a pa mọ́ {slot} |  |
 | `settings.preservedSalvageable` | older format — can be restored | àtijọ́ àtẹ̀jáde — a lè gbà á padà |  |
 | `settings.preservedSummary` | {done}/36 chapters · level {level} · {coins} coins | {done}/36 ìpele · ìpele {level} · owó {coins} |  |
@@ -666,10 +670,11 @@ phrasing delight wants echoed.
 | `settings.resetKeys` | RESET KEYS | DÁ ÀWỌN BỌ́TÌNÌ PADÀ |  |
 | `settings.resetPad` | RESET GAMEPAD | DÁ OLÙDARÍ PADÀ |  |
 | `settings.restartToApply` | RESTART TO APPLY | BẸ̀RẸ̀ PADÀ LÁTI FI Í LÒ |  |
-| `settings.restoreConfirm` | Restore this copy ({summary})? Your current progress becomes the backup copy, so you can undo by restoring that. The preserved copy itself is kept. | Ṣé kí a gba ẹ̀dà yìí padà ({summary})? Ìtẹ̀síwájú rẹ lọ́wọ́lọ́wọ́ yóò di ẹ̀dà àfipamọ́, nítorí náà o lè dá a padà nípa gbígbà èyẹn padà. A ó pa ẹ̀dà tí a pa mọ́ fúnra rẹ̀ mọ́. |  |
+| `settings.restoreConfirm` | Restore this copy ({summary})? Your current progress becomes the backup copy, so you can undo by restoring that.{warning} | Ṣé kí a gba ẹ̀dà yìí padà ({summary})? Ìtẹ̀síwájú rẹ lọ́wọ́lọ́wọ́ yóò di ẹ̀dà àfipamọ́, nítorí náà o lè dá a padà nípa gbígbà èyẹn padà.{warning} |  |
 | `settings.restoreCopy` | RESTORE | GBÀ PADÀ |  |
 | `settings.restoreDone` | Save restored! Reloading… | A ti gba ìfipamọ́ padà! À ń tún gbé e wọlé… |  |
 | `settings.restoreFailed` | Restore failed — your current progress was kept unchanged. | Gbígbà padà kùnà — a pa ìtẹ̀síwájú rẹ lọ́wọ́lọ́wọ́ mọ́ láìyí padà. |  |
+| `settings.restoreSwapNote` |  This swaps your current progress with the backup copy. |  Èyí yóò pààrọ̀ ìtẹ̀síwájú rẹ lọ́wọ́lọ́wọ́ pẹ̀lú ẹ̀dà àfipamọ́. |  |
 | `settings.saveBackup` | Save Backup | Àfipamọ́ ìtẹ̀síwájú |  |
 | `settings.saveCopiedFutureNative` | Future-version save copied for safekeeping. This version cannot restore it. | A ti da ìfipamọ́ ẹ̀yà ọjọ́ iwájú kọ fún ìpamọ́. Ẹ̀yà yìí kò le dá a padà. |  |
 | `settings.saveCopiedNative` | Save copied. Paste it somewhere safe; use Import and paste it back to restore. | A ti da ìfipamọ́ náà kọ. Lẹ̀ ẹ́ sí ibi ààbò; lo Kó Wọlé kí o sì lẹ̀ ẹ́ padà láti dá a padà. |  |
@@ -824,7 +829,7 @@ phrasing delight wants echoed.
 
 - **Status: DRAFT — shipped as labelled draft, pending delight /
   native-speaker review. Not approved, not final.**
-- Coverage: all 791 dictionary keys listed above.
+- Coverage: all 796 dictionary keys listed above.
 - Next step: delight corrects/approves each row (or marks rows for a
   second native reviewer); approved wording lands in `js/core/i18n.js`
   in a separate reviewed change, then this sheet is regenerated.

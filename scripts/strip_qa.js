@@ -47,6 +47,28 @@ const FORBIDDEN = [
   /\b\w+\s*\.\s*toString\s*\(\s*\)\s*\.\s*(?:includes|indexOf|match|search)\s*\(\s*['"`](?:bot|online|realism|dev|qaSpeed|qaRender|botMenu)\b/,
 ];
 const QUERY_ALLOWLIST = new Set(['js/game.js', 'js/features.js']);
+// §90 normalised gate scan: spelling accumulation kept missing equivalent
+// forms (self/top/parent.location, computed members, \x/\u escapes in
+// strings and identifiers, .get.call/apply, new URL(location.href).search,
+// navigation-entry name). Decode escapes and fold ['name']/[`name`] to
+// .name, then run FORBIDDEN plus these on the normalised text too.
+function normalizeGateScan(src) {
+  let out = String(src)
+    .replace(/\\u\{([0-9a-fA-F]+)\}/g, (_, h) => { const n = parseInt(h, 16); return n <= 0x10FFFF ? String.fromCodePoint(n) : '\uFFFD'; })
+    .replace(/\\u([0-9a-fA-F]{4})/g, (_, h) => String.fromCharCode(parseInt(h, 16)))
+    .replace(/\\x([0-9a-fA-F]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16)));
+  out = out.replace(/\[\s*['"`]([A-Za-z_$][A-Za-z0-9_$]*)['"`]\s*\]/g, '.$1');
+  return out;
+}
+const EXTRA_FORBIDDEN = [
+  /\blocation\s*\.\s*search\b/, // any receiver chain ending in location.search (exact live construction removed by caller)
+  /\b(?:self|top|parent|window|document|globalThis)\s*\.\s*location\s*\.\s*href\s*\.\s*(?:includes|indexOf|match|search|split)\b/,
+  /\blocation\s*\.\s*href\s*\.\s*split\b/,
+  /new\s+URL\s*\([^)]{0,256}\blocation\b[^)]{0,256}\)\s*\.\s*(?:search|searchParams)\b/,
+  /\{[^}]{0,256}\bsearchParams\b[^}]{0,256}\}\s*=\s*new\s+URL\b/,
+  /\.(?:get|has)\s*\.\s*(?:call|apply)\s*\(/,
+  /getEntries(?:ByType)?\s*\([^)]{0,128}\)\s*(?:\[[^\]]{0,32}\]\s*)?\.\s*name\b/,
+];
 // §87 destructured-location gate as a linear brace-segment scan: the
 // regex backtracked quadratically on '{search search search…' with no
 // closing brace (2.3s at 112KB), hanging builder/server verification.
@@ -255,6 +277,16 @@ function assertNoQa(label, src) {
   for (const re of FORBIDDEN) {
     if (re.test(src)) throw new Error(`strip_qa: forbidden QA pattern ${re} still present in ${label}`);
   }
+  { // §90 normalised scan; the one exact stripped live construction in
+    // game.js is removed first (count asserted below), everything else
+    // touching location.search in any spelling refuses.
+    let norm = normalizeGateScan(src);
+    if (String(label).replace(/\\/g, '/') === 'js/game.js') norm = norm.replace('new URLSearchParams(location.search)', 'new URLSearchParams()').split('location.pathname + location.search').join('location.pathname'); // §90 exact history-preserve reads
+    for (const re of [...FORBIDDEN, ...EXTRA_FORBIDDEN]) {
+      if (re.test(norm)) throw new Error(`strip_qa: forbidden QA pattern ${re} still present in ${label}`);
+    }
+    if (hasDestructuredLocation(norm)) throw new Error(`strip_qa: forbidden QA pattern destructured location still present in ${label}`);
+  }
   if (hasDestructuredLocation(src)) throw new Error(`strip_qa: forbidden QA pattern destructured location still present in ${label}`);
   const rel = String(label).replace(/\\/g, '/');
   if (!QUERY_ALLOWLIST.has(rel) && /URLSearchParams|\bsearchParams\b/.test(src)) {
@@ -348,4 +380,4 @@ function assertFileParses(file, source) {
   require('child_process').execFileSync(process.execPath, ['--check', file], { stdio: 'pipe' });
 }
 
-module.exports = { stripGameJs, stripFeaturesJs, stripBundleFile, assertNoQa, assertFileParses, FORBIDDEN, hasDestructuredLocation };
+module.exports = { stripGameJs, stripFeaturesJs, stripBundleFile, assertNoQa, assertFileParses, FORBIDDEN, EXTRA_FORBIDDEN, normalizeGateScan, hasDestructuredLocation };

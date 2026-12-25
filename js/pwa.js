@@ -125,11 +125,15 @@
       return;
     }
     var promptEvent = deferredInstall;
+    var promptFailed = function () { /* §90 failure is not dismissal, and beforeinstallprompt will not refire: keep a manual path */
+      installPrompting = false;
+      if (installBanner) { installBanner.dataset.elahInstallMode = 'manual'; var note = document.getElementById('pwa-install-note'); if (note) note.textContent = 'Install from your browser menu: choose Install app or Add to Home Screen'; if (installBtn) installBtn.textContent = 'GOT IT'; showWhenSafe(installBanner); }
+    };
     deferredInstall = null;
     installPrompting = true;
     var prompted;
-    try { prompted = promptEvent.prompt(); } catch (e) { installPrompting = false; cancelBanner(installBanner); return; } /* §82 failed prompt is not a dismissal: no 30-day timestamp */
-    if (prompted && prompted.catch) prompted.catch(function () { installPrompting = false; cancelBanner(installBanner); });
+    try { prompted = promptEvent.prompt(); } catch (e) { promptFailed(); return; } /* §82 failed prompt is not a dismissal: no 30-day timestamp */
+    if (prompted && prompted.catch) prompted.catch(promptFailed);
     promptEvent.userChoice.then(function (choice) {
       installPrompting = false;
       cancelBanner(installBanner);
@@ -138,7 +142,7 @@
       } else if (choice && choice.outcome === 'dismissed') {
         snoozeInstall(); /* §84 native dismissal snoozes like the banner dismiss button */
       }
-    }).catch(function () { installPrompting = false; cancelBanner(installBanner); });
+    }).catch(promptFailed);
   });
   if (dismissBtn) dismissBtn.addEventListener('click', function () {
     cancelBanner(installBanner);
@@ -179,10 +183,18 @@
         document.getElementById('elah-boot-repair').textContent = 'Reconnect first';
         return;
       }
+      var probe = function () { /* §90 onLine true on captive portal/dead host: prove a replacement shell is fetchable before deleting the only copy */
+        var bust = '?elah-repair-probe=' + Date.now();
+        return Promise.all([
+          fetch('./sw.js' + bust, { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }),
+          fetch('./index.html' + bust, { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; })
+        ]).then(function (texts) { return /PRECACHE/.test(texts[0]) && /ELAH/.test(texts[1]); }).catch(function () { return false; });
+      };
       var unregister = function () {
         if (!('serviceWorker' in navigator) || !navigator.serviceWorker.getRegistration) return Promise.resolve();
         return navigator.serviceWorker.getRegistration().then(function (reg) { return reg ? reg.unregister() : false; }).catch(function () {});
       };
+      var proceed = function () {
       if (!window.caches) return unregister().then(done, done);
       // Clear only this scope's caches (same injective suffix as sw.js).
       var scope = 's00002f';
@@ -190,6 +202,15 @@
       unregister().then(function () { return caches.keys(); }).then(function (keys) {
         return Promise.all(keys.filter(function (k) { return new RegExp('^elah-.+-' + scope + '$').test(k); }).map(function (k) { return caches.delete(k); }));
       }).then(done, done);
+      };
+      probe().then(function (ok) {
+        if (!ok) {
+          bar.firstChild.textContent = 'ELAH is taking unusually long to start. The game server could not be reached, so your offline copy was kept. Reconnect, then repair. Your save is kept in this browser.';
+          document.getElementById('elah-boot-repair').textContent = 'Reconnect first';
+          return;
+        }
+        proceed();
+      });
     });
   }, 20000);
 

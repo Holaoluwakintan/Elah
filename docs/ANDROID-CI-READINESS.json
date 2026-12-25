@@ -31,7 +31,7 @@
     {
       "id": "install-test-bundle",
       "status": "pass",
-      "detail": "Clean install, full test gate and mobile bundle precede Gradle."
+      "detail": "Clean install, full test gate and mobile bundle precede Gradle (anchored run steps, in order)."
     },
     {
       "id": "gradle-build",

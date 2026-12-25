@@ -164,7 +164,7 @@ test('PWA range/query: canonical keys, 206 slicing, full-file background cache',
   r=get('https://elah.test/audio/music2.ogg?v=1',{range:'bytes=0-3'});
   res=await r.p; await Promise.all(r.waits);
   assert.ok(puts.includes('https://elah.test/audio/music2.ogg'),'full file cached canonical, never the 206');
-  assert.ok(fetches.some(u=>u==='https://elah.test/audio/music2.ogg'),'background full fetch');
+  assert.equal(fetches.length,1,'§90 full 200 range response cached, no second download');
   // Scope root without trailing slash is shell navigation.
   store.set('./index.html',new Response('shell'));
   let p;handlers.fetch({request:{method:'GET',mode:'navigate',url:'https://elah.test/elah',headers:new Headers()},respondWith:x=>p=x});

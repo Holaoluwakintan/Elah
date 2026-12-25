@@ -70,21 +70,28 @@ function audit() {
   const cap = JSON.parse(read('capacitor.config.json'));
   const pkg = JSON.parse(read('package.json'));
   const checks = [];
+  // §90 comment-stripped views: a permission/step named only in a comment
+  // must not satisfy the audit (false passes reproduced by mutation).
+  const workflowCode = workflow.split('\n').filter(l => !/^\s*#/.test(l)).join('\n');
+  const manifestCode = manifest.replace(/<!--[\s\S]*?-->/g, '');
   const add = (id, ok, detail, severity = ok ? 'pass' : 'blocker') => checks.push({ id, status: ok ? 'pass' : severity, detail });
 
   add('workflow-file', exists('.github/workflows/build-apk.yml'), 'Build Android APK workflow exists.');
   add('workflow-trigger', /workflow_dispatch:/.test(workflow) && /branches: \[ main \]/.test(workflow) &&
     !/pull_request_target\s*:|pull_request\s*:|schedule\s*:|release\s*:/.test(workflow),
     'Manual dispatch + push to main only; no pull_request_target or other triggers.'); /* §89 presence regex gave false passes */
-  add('workflow-permissions', /permissions:\s*\n\s+contents: read/.test(workflow) && !/:\s*write\b/.test(workflow) &&
-    !/persist-credentials:\s*true/.test(workflow),
+  add('workflow-permissions', /permissions:\s*\n\s+contents: read/.test(workflowCode) && !/:\s*write\b/.test(workflowCode) &&
+    /persist-credentials:\s*false/.test(workflowCode) && !/persist-credentials:\s*true/.test(workflowCode), /* §90 checkout persists by default: absence fails */
     'Least-privilege contents: read; no write permission or persisted checkout credentials.');
   add('java-node-android', /setup-java@v4/.test(workflow) && /java-version: '21'/.test(workflow) &&
     /setup-android@v3/.test(workflow) && /setup-node@v4/.test(workflow),
     'Java 21, Android SDK and Node setup steps present.');
-  add('install-test-bundle', /npm ci/.test(workflow) && /npm test/.test(workflow) && /npm run build:mobile/.test(workflow),
-    'Clean install, full test gate and mobile bundle precede Gradle.');
-  add('gradle-build', /assembleDebug bundleRelease/.test(workflow), 'Debug APK + unsigned release AAB build command present.');
+  { const at = (re) => { const m = re.exec(workflowCode); return m ? m.index : -1; };
+    const iCi = at(/^\s*run:\s*npm ci\s*$/m), iTest = at(/^\s*run:\s*npm test\s*$/m),
+      iBundle = at(/^\s*run:\s*npm run build:mobile\s*$/m), iGradle = at(/\.\/gradlew assembleDebug bundleRelease/);
+    add('install-test-bundle', iCi >= 0 && iCi < iTest && iTest < iBundle && iBundle < iGradle,
+      'Clean install, full test gate and mobile bundle precede Gradle (anchored run steps, in order).'); } /* §90 echo npm ci no longer passes */
+  add('gradle-build', /^\s*\.\/gradlew assembleDebug bundleRelease\b/m.test(workflowCode), 'Debug APK + unsigned release AAB build command present.');
   add('artifacts', /app-debug\.apk/.test(workflow) && /app-release\.aab/.test(workflow) && /if-no-files-found: error/.test(workflow),
     'APK/AAB artifact paths are explicit and missing files fail the job.');
   add('ci-bundle-gate', /build_web\.js --check/.test(ci) && /dist-web\/realism\.html/.test(ci),
@@ -95,7 +102,7 @@ function audit() {
   { const vc = Number((gradle.match(/versionCode\s+(\d+)/) || [])[1] || 0);
     add('version-code', vc > 1,
       vc > 1 ? `versionCode is ${vc}; bump before every Play upload.` : 'versionCode is still 1; bump before every Play upload. This is expected before first submission, not a CI blocker.', 'warning'); } /* §87 computed, not hardcoded */
-  { const consistent = cap.appId === 'com.blossom.elahwarrior' && /applicationId "com\.blossom\.elahwarrior"/.test(gradle); /* §88 evaluate consistency; warning only for delight confirmation */
+  { const consistent = cap.appId === 'com.blossom.elahwarrior' && cap.webDir === 'www' && cap.appName === 'Elah Warrior' && !(cap.server && cap.server.hostname) && /applicationId "com\.blossom\.elahwarrior"/.test(gradle) && /namespace\s*=\s*"com\.blossom\.elahwarrior"/.test(gradle); /* §90 webDir/appName/hostname/namespace identity */ /* §88 evaluate consistency; warning only for delight confirmation */
     add('package-id', false, consistent
       ? 'Package id is consistent, but delight must confirm it before first Play publication because it becomes permanent.'
       : 'Package id diverges between capacitor.config.json and Gradle applicationId; fix before building.', consistent ? 'warning' : 'blocker'); }
@@ -111,10 +118,11 @@ function audit() {
     } catch { netOk = false; }
     add('android-hardening', /allowBackup="false"/.test(manifest) && /usesCleartextTraffic="false"/.test(manifest) && netOk &&
       cap.server.cleartext === false && !cap.server.url && !(cap.server.allowNavigation || []).length &&
-      cap.android.allowMixedContent === false && cap.android.webContentsDebuggingEnabled === false,
+      cap.android.allowMixedContent === false && cap.android.webContentsDebuggingEnabled === false &&
+      /<activity[\s\S]*?android:name="\.MainActivity"[\s\S]*?android:screenOrientation="sensorLandscape"[\s\S]*?android:exported="true"/.test(manifestCode), /* §90 launcher activity identity */
       'Backup/cleartext/mixed-content/WebView debugging are off; network config forbids cleartext/user trust; no remote Capacitor server.'); } /* §89 content, not presence */
-  add('permissions-minimal', (manifest.match(/uses-permission/g) || []).length === 2 &&
-    /android\.permission\.INTERNET/.test(manifest) && /android\.permission\.VIBRATE/.test(manifest),
+  add('permissions-minimal', JSON.stringify([...manifestCode.matchAll(/<uses-permission\s+android:name="([^"]+)"/g)].map(m => m[1]).sort()) ===
+    JSON.stringify(['android.permission.INTERNET', 'android.permission.VIBRATE']), /* §90 exact permission set, comments stripped */
     'Only INTERNET and VIBRATE Android permissions.');
   add('mobile-bundle-exclusions', /assets\/realism-low\//.test(read('scripts/bundle_exclusions.js')) &&
     /assets\/procedural\//.test(read('scripts/bundle_exclusions.js')) &&

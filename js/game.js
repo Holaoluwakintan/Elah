@@ -449,7 +449,8 @@ async function importSaveText(text) { await ensureI18n();
     const plan=planImport(data,SAVE,LEVEL_ORDER.map(l=>l.run));
     if(!plan.ok)throw new Error(plan.reason==='version'?'That save is from a newer version of ELAH':'That is not an ELAH save');
     const fmt=x=>`${x.doneCount}/36 chapters · level ${(typeof NUM==='function'&&NUM(x.level))||x.level} · ${x.coins} coins · ${x.armour} armour · ${x.upgrades} upgrades · wave ${x.highWave}`;
-    const warning=(plan.downgrade?tx('settings.importDowngradeWarning',' Warning: the imported save has less progress than your current save.'):'')+(SAVE_READ_ONLY?tx('settings.importReadOnlyWarning',' Warning: your current save is read-only, so the backup copy cannot be restored in this version. Export it first if you may need it.'):'');
+    const _hasBackup=(()=>{try{return localStorage.getItem(SAVE_BACKUP_KEY)!=null;}catch(e){return false;}})();
+    const warning=(_hasBackup?tx('settings.backupReplacedWarning',' Warning: your current progress becomes the backup copy, replacing the previous backup copy, which will be lost. Export it first if you may need it.'):tx('settings.backupUndoNote',' Your current progress becomes the backup copy, so you can undo by restoring it.'))+(plan.downgrade?tx('settings.importDowngradeWarning',' Warning: the imported save has less progress than your current save.'):'')+(SAVE_READ_ONLY?tx('settings.importReadOnlyWarning',' Warning: your current save is read-only, so the backup copy cannot be restored in this version. Export it first if you may need it.'):'');
     const rawBefore=(()=>{try{return localStorage.getItem(SAVE_KEY);}catch(e){return null;}})();
     if (!(await confirmDialog({titleKey:'settings.importSave',titleFallback:'IMPORT',textKey:'settings.importSummaryConfirm',textFallback:`Current: ${fmt(plan.currentSummary)}. Imported: ${fmt(plan.summary)}.${warning} Importing replaces your current progress on this device. Continue?`,textParams:{current:fmt(plan.currentSummary),incoming:fmt(plan.summary),warning},okKey:'settings.importSave',okFallback:'IMPORT'}))) { toastText(tx('settings.importCancelled','Import cancelled — progress unchanged'), 3000); return false; }
     const rawAfter=(()=>{try{return localStorage.getItem(SAVE_KEY);}catch(e){return null;}})();
@@ -529,8 +530,8 @@ async function restorePreserved(entry) {
   const summary = recoverySummaryText({ ...entry, raw, summary: plan.summary });
   const currentBefore = (() => { try { return localStorage.getItem(SAVE_KEY); } catch (e) { return null; } })(); // §77 confirm must cover the save it overwrites too
   if (!(await confirmDialog({ titleKey: 'settings.recoveryTitle', titleFallback: 'RECOVER PRESERVED SAVES',
-    textKey: 'settings.restoreConfirm', textFallback: `Restore this copy (${summary})? Your current progress becomes the backup copy, so you can undo by restoring that. The preserved copy itself is kept.`,
-    textParams: { summary }, okKey: 'settings.restoreCopy', okFallback: 'RESTORE' }))) return;
+    textKey: 'settings.restoreConfirm', textFallback: `Restore this copy (${summary})? Your current progress becomes the backup copy, so you can undo by restoring that.${entry.key===SAVE_BACKUP_KEY?' This swaps your current progress with the backup copy.':(()=>{try{return localStorage.getItem(SAVE_BACKUP_KEY)!=null;}catch(e){return false;}})()?' Warning: this replaces the previous backup copy, which will be lost. Export it first if you may need it.':' The preserved copy itself is kept.'}`,
+    textParams: { summary, warning: entry.key===SAVE_BACKUP_KEY?tx('settings.restoreSwapNote',' This swaps your current progress with the backup copy.'):(()=>{try{return localStorage.getItem(SAVE_BACKUP_KEY)!=null;}catch(e){return false;}})()?tx('settings.backupReplacedWarning',' Warning: your current progress becomes the backup copy, replacing the previous backup copy, which will be lost. Export it first if you may need it.'):tx('settings.preservedKeptNote',' The preserved copy itself is kept.') }, okKey: 'settings.restoreCopy', okFallback: 'RESTORE' }))) return;
   // Re-read after the confirm: another tab may have changed the slot.
   // Identity must match the confirmed copy byte for byte.
   const confirmedRaw = raw;
@@ -599,7 +600,7 @@ async function deletePreserved(entry) {
   toastText(gone ? tx('settings.deletedCopy', 'Preserved copy deleted.') : tx('settings.restoreFailed', 'Restore failed — your current progress was kept unchanged.'), gone ? 3000 : 5000);
   const summaryEl = document.getElementById('save-recovery-summary');
   const next = document.querySelector('#save-recovery-list button') ||
-    (summaryEl && summaryEl.offsetParent !== null ? summaryEl : null) ||
+    (summaryEl && summaryEl.getClientRects().length > 0 ? summaryEl : null) ||
     document.querySelector('#settings button:not([disabled])');
   if (next && document.getElementById('settings')?.classList.contains('show')) next.focus({ preventScroll: true });
 }
@@ -3346,7 +3347,7 @@ function setupInput() {
     // keydown preventDefault cancelling the button. Held Enter must
     // not toggle repeatedly; Space still activates once on keyup.
     const ae = document.activeElement;
-    if ((e.code === 'Enter' || e.code === 'Space') && ae && (ae.id === 'btn-pause' || ae.id === 'btn-mute' || ae.id === 'hub-prompt') && !$('hud').classList.contains('hidden')) {
+    if ((e.code === 'Enter' || e.code === 'Space') && ae && (ae.id === 'btn-pause' || ae.id === 'btn-mute' || ae.id === 'hub-prompt' || ae.closest?.('#touch,#topbtns')) && !$('hud') /* §90 focused combat buttons keep native activation */.classList.contains('hidden')) {
       _suppressedKeys.add(e.code); IN.keys[e.code] = false;
       if (e.repeat && e.code === 'Enter') e.preventDefault();
       return;
@@ -3720,7 +3721,7 @@ function clearGameplayInput(){
 function visibleFocusables(root) {
   if (!root) return [];
   return [...root.querySelectorAll('button, a[href], input, select, textarea, summary, [tabindex]:not([tabindex="-1"])')]
-    .filter(el => { if (el.disabled || el.offsetParent === null || getComputedStyle(el).visibility === 'hidden') return false; /* §81 closed <details> children keep layout in Chromium but are not focusable: Tab stuck on summary */ const closed = el.closest('details:not([open])'); if (closed && el.tagName !== 'SUMMARY') return false; return !el.checkVisibility || el.checkVisibility({ checkVisibilityCSS: true }); });
+    .filter(el => { if (el.disabled || el.getClientRects().length === 0 /* §90 fixed focusables */ || getComputedStyle(el).visibility === 'hidden') return false; /* §81 closed <details> children keep layout in Chromium but are not focusable: Tab stuck on summary */ const closed = el.closest('details:not([open])'); if (closed && el.tagName !== 'SUMMARY') return false; return !el.checkVisibility || el.checkVisibility({ checkVisibilityCSS: true }); });
 }
 function topUiScreen() {
   const top = topDialogEl();
@@ -3780,9 +3781,9 @@ function show(id, on = true) {
     if (top) {
       // Another dialog is still open: focus stays inside it (the
       // opener if it lives there, else its first control).
-      if (back && back.isConnected && top.contains(back) && back.offsetParent !== null) focusVisible(back);
+      if (back && back.isConnected && top.contains(back) && back.getClientRects().length > 0 /* §90 fixed hub-prompt has null offsetParent */) focusVisible(back);
       else if (!top.contains(document.activeElement)) focusFirstIn(top);
-    } else if (back && back.isConnected && back.offsetParent !== null && !el.contains(back)) {
+    } else if (back && back.isConnected && back.getClientRects().length > 0 /* §90 fixed hub-prompt has null offsetParent */ && !el.contains(back)) {
       focusVisible(back);
     } else {
       const screen = topUiScreen();
@@ -3819,9 +3820,9 @@ function closeHiddenDialog(id, restore = true) {
   if (!was || !restore || !hadFocus) return;
   const top = topDialogEl();
   if (top) {
-    if (back && back.isConnected && top.contains(back) && back.offsetParent !== null) focusVisible(back);
+    if (back && back.isConnected && top.contains(back) && back.getClientRects().length > 0 /* §90 fixed hub-prompt has null offsetParent */) focusVisible(back);
     else focusFirstIn(top);
-  } else if (back && back.isConnected && back.offsetParent !== null && !el.contains(back)) focusVisible(back);
+  } else if (back && back.isConnected && back.getClientRects().length > 0 /* §90 fixed hub-prompt has null offsetParent */ && !el.contains(back)) focusVisible(back);
   else { const screen = topUiScreen(); if (screen) focusFirstIn(screen); }
 }
 // In-game accessible confirm dialog (replaces the native confirm for
@@ -6075,10 +6076,10 @@ async function chaseToHobah() {
   G.resumeWave = 4; G.stage = 'chase'; $('boss-wrap').classList.add('hidden'); seqBanner(5); $('wave').textContent = seqTag() + 'THE CHASE TO HOBAH';
   toast('“…and smote them, and pursued them unto Hobah, which is on the left hand of Damascus.”<i>GENESIS 14:15 (KJV)</i>', 4200); SFX.shout();
   const spots = [[-8, -6], [8, -8], [-3, -12], [12, -2], [-14, -10]];
-  spots.forEach(([x, z], j) => { const e = spawnEnemy(j === 2 ? 'archer' : 'phil', x, z, 0); e.state = 'flee'; e.fleeing = true; e.fleeX = x * 0.6 + (Math.random() - 0.5) * 8; e.st = 0; e.obj.visible = true; e.hp = e.maxHp = e.maxHp * 0.6; e.speed = 2.6 + Math.random() * 0.4; });
-  const t0 = now(); await until(() => G.enemies.every(e => !e.alive) || playerDown() || now() - t0 > 30);
+  const fleeing = spots.map(([x, z], j) => { const e = spawnEnemy(j === 2 ? 'archer' : 'phil', x, z, 0); e.state = 'flee'; e.fleeing = true; e.chaseFlee = true; e.fleeX = x * 0.6 + (Math.random() - 0.5) * 8; e.st = 0; e.obj.visible = true; e.hp = e.maxHp = e.maxHp * 0.6; e.speed = 2.6 + Math.random() * 0.4; return e; }); // §90 count/wait only fleeing host, not guard corpses
+  const t0 = now(); await until(() => fleeing.every(e => !e.alive) || playerDown() || now() - t0 > 30);
   if (playerDown()) return;
-  const caught = G.enemies.filter(e => !e.escaped && !e.alive).length; LOG('chase_done', { caught, escaped: G.enemies.filter(e => e.escaped).length });
+  const caught = fleeing.filter(e => !e.escaped && !e.alive).length; LOG('chase_done', { caught, escaped: fleeing.filter(e => e.escaped).length });
   toast(caught ? `<b>${caught} of the fleeing host struck down.</b> The rest scatter into the night.` : '<b>The rest scatter into the night.</b>', 2600);
   await sleep(2200); if (playerDown()) return; await until(() => spoils.every(s => !s.live || s.t > 5) || playerDown()); if (playerDown()) return;
   await endingL3();
@@ -7107,7 +7108,7 @@ function syncPortraitCover(){
     if(coveredTop.contains(document.activeElement)){_portraitFocusEl=document.activeElement;const r=$('rotate');if(r&&r.focus)r.focus({preventScroll:true});else document.activeElement.blur();}
   }else if(!covered&&_portraitFocusEl){
     const back=_portraitFocusEl;_portraitFocusEl=null;
-    if(back.isConnected&&back.offsetParent!==null&&!back.disabled)focusVisible(back);
+    if(back.isConnected&&back.getClientRects().length>0&&!back.disabled)focusVisible(back);
     else if(top&&!top.contains(document.activeElement))focusFirstIn(top);
   }
   const resume=$('btn-resume');
@@ -7488,7 +7489,7 @@ const AQE = {
   },
   upgrade() {
     // Re-enable the most recently disabled feature
-    if (!POST && QP[QUALITY].post) {
+    if (!POST && QP[QUALITY].post && composer && !Q.has('nopost')) { // §90 no composer (load failed) or explicit opt-out: never claim post on
       POST = true;
       document.body.classList.toggle('post', POST);
       LOG('aqe_upgrade', { step: 'post_on' });
@@ -8166,7 +8167,7 @@ function applyLanguage(){
   setI('save-recovery-summary','settings.recoveryTitle');setI('save-recovery-note','settings.recoveryNote');setI('save-recovery-readonly','settings.recoveryReadOnly');safe(()=>renderRecovery());
   safe(()=>renderSessionSummary());
   setI('btn-again','menu.playAgain');setI('btn-win-adullam','menu.returnAdullam');setI('btn-retry','lose.riseAgain');
-  for(const [id,k] of [['btn-adullam','menu.adullam'],['ho-btn-again','endless.fightAgain'],['ho-btn-copy','endless.copyChallenge'],['ho-btn-adullam','menu.returnAdullam'],['ho-btn-menu','menu.mainMenu'],['btn-extract','endless.extract'],['btn-stand','endless.stand'],['lose-title','lose.title'],['beta-feedback-label','settings.whatHappened'],['remap-summary','settings.keyboardControls'],['remap-note','settings.remapNote'],['remap-reset','settings.resetKeys'],['pad-remap-summary','settings.gamepadControls'],['pad-remap-note','settings.padRemapNote'],['pad-remap-reset','settings.resetPad'],['pwa-install-note',($('pwa-banner')&&$('pwa-banner').dataset.elahInstallMode==='ios-safari')?'menu.installIos':($('pwa-banner')&&$('pwa-banner').dataset.elahInstallMode==='ios-other')?'menu.installIosOther':'menu.installNote'],['pwa-install-btn',($('pwa-banner')&&$('pwa-banner').dataset.elahInstallMode)?'menu.installGotIt':'menu.install'],['update-title','menu.updateReady'],['update-note','menu.updateNote'],['update-reload-btn','menu.update'],['btn-pause-report','settings.reportBug'],['btn-reset','menu.resetProgress'],['beta-category-label','settings.reportCategory'],['beta-severity-label','settings.reportSeverity'],['beta-frequency-label','settings.reportFrequency'],['set-erase-all','settings.eraseAll']])setI(id,k);
+  for(const [id,k] of [['btn-adullam','menu.adullam'],['ho-btn-again','endless.fightAgain'],['ho-btn-copy','endless.copyChallenge'],['ho-btn-adullam','menu.returnAdullam'],['ho-btn-menu','menu.mainMenu'],['btn-extract','endless.extract'],['btn-stand','endless.stand'],['lose-title','lose.title'],['beta-feedback-label','settings.whatHappened'],['remap-summary','settings.keyboardControls'],['remap-note','settings.remapNote'],['remap-reset','settings.resetKeys'],['pad-remap-summary','settings.gamepadControls'],['pad-remap-note','settings.padRemapNote'],['pad-remap-reset','settings.resetPad'],['pwa-install-note',($('pwa-banner')&&$('pwa-banner').dataset.elahInstallMode==='ios-safari')?'menu.installIos':($('pwa-banner')&&$('pwa-banner').dataset.elahInstallMode==='ios-other')?'menu.installIosOther':($('pwa-banner')&&$('pwa-banner').dataset.elahInstallMode==='manual')?'menu.installManual':'menu.installNote'],['pwa-install-btn',($('pwa-banner')&&$('pwa-banner').dataset.elahInstallMode)?'menu.installGotIt':'menu.install'],['update-title','menu.updateReady'],['update-note','menu.updateNote'],['update-reload-btn','menu.update'],['btn-pause-report','settings.reportBug'],['btn-reset','menu.resetProgress'],['beta-category-label','settings.reportCategory'],['beta-severity-label','settings.reportSeverity'],['beta-frequency-label','settings.reportFrequency'],['set-erase-all','settings.eraseAll']])setI(id,k);
   if(!$('blessing-screen').classList.contains('show')){setI('blessing-title','endless.chooseBlessing');setI('blessing-sub','endless.blessingSub');}
   document.querySelectorAll('#endless-variants button').forEach(b=>{b.textContent=i18n(lang,'endless.variant.'+b.dataset.variant+'.name');const obj=i18n(lang,'endless.variant.'+b.dataset.variant+'.objective'),haz=i18n(lang,'endless.variant.'+b.dataset.variant+'.hazard');b.title=obj+' '+haz;b.setAttribute('aria-label',b.textContent+'. '+obj+' '+haz);});
   aria('pwa-dismiss-btn','menu.dismiss');aria('update-dismiss-btn','menu.dismiss');
@@ -8236,7 +8237,8 @@ function renderNextGoal(){
 }
 let _clipRecording=false;
 async function recordClip(){
-  if(_clipRecording||_recordCardSharing||_challengeCopying)return; /* §84 one summary export at a time */
+  if(_clipRecording||_recordCardSharing||_challengeCopying)return;
+  if(isNativeShell()){let can=false;try{can=!!(navigator.canShare&&navigator.canShare({files:[new File(['x'],'elah-last-stand.webm',{type:'video/webm'})]}));}catch(e){} if(!can){toastText(tx('toast.shareUnavailableNative','Sharing is not available in this app build yet. Nothing was downloaded.'),4500);return;}} // §90 fail before 6s recording, not after /* §84 one summary export at a time */
   const canvas=renderer&&renderer.domElement;
   if(!canvas||!canvas.captureStream||typeof MediaRecorder==='undefined'){toastText(tx('endless.clipUnsupported','Clip recording is not supported on this device — share the record card instead.'),3600);return;}
   _clipRecording=true;let stream=null,rec=null; const clipFlow=G.flowId||0; const clipStillOpen=()=> (G.flowId||0)===clipFlow && $('horde-over-screen') && $('horde-over-screen').classList.contains('show') && !document.hidden; /* §81 leaving summary discards clip */

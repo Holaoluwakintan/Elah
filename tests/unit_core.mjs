@@ -1467,7 +1467,7 @@ test('§73 routed sequences, Brook segments, boss scaling + client guards', () =
   // fleeing host is the objective itself.
   assert.match(game, /const hostStillFighting = \(\) => G\.enemies\.some\(e => e\.alive && !e\.routed\);/);
   assert.ok((game.match(/hostStillFighting\(\)/g) || []).length >= 11, 'all Book I sequence waits + bot adds use it');
-  assert.match(game, /async function chaseToHobah\(\) \{[\s\S]*?await until\(\(\) => G\.enemies\.every\(e => !e\.alive\)/);
+  assert.match(game, /async function chaseToHobah\(\) \{[\s\S]*?await until\(\(\) => fleeing\.every\(e => !e\.alive\)/);
   assert.match(game, /e\.alive && !e\.routed && e\.raid/, 'routed raiders no longer trample lentils');
   // Brook arms at flow-segment starts without a Helm heal; finale uses
   // the full wave hook exactly once.
@@ -1885,4 +1885,37 @@ test('§89 escape buffering, slam telegraph, boss badge, win upgrades, save/sett
   assert.equal(checks['workflow-permissions'], 'pass');
   assert.equal(checks['android-hardening'], 'pass');
   assert.equal(checks['resource-references'], 'pass');
+});
+
+test('§90 touch keyboard, hub focus, chase count, save cap, backup honesty, AQE/clip/PWA', () => {
+  const fs = require('node:fs');
+  const game = fs.readFileSync(new URL('../js/game.js', import.meta.url), 'utf8');
+  assert.match(game, /ae\.closest\?\.\('#touch,#topbtns'\)/);
+  assert.doesNotMatch(game, /\.offsetParent/);
+  assert.match(game, /const fleeing = spots\.map/);
+  assert.match(game, /fleeing\.every\(e => !e\.alive\)/);
+  assert.match(game, /const caught = fleeing\.filter/);
+  const many = { growth: {} };
+  for (let i = 0; i < 32; i++) { many['unknown' + i] = 'x'.repeat(4000); many.growth['gunknown' + i] = 'y'.repeat(4000); }
+  assert.ok(JSON.stringify(normalizeSave(many)).length < 40000, 'save unknown aggregate capped across top+growth');
+  assert.match(game, /settings\.backupReplacedWarning/);
+  assert.match(game, /settings\.restoreSwapNote/);
+  assert.match(game, /QP\[QUALITY\]\.post && composer && !Q\.has\('nopost'\)/);
+  const clip = game.slice(game.indexOf('async function recordClip'), game.indexOf('function renderGrowthSummary'));
+  assert.ok(clip.indexOf('isNativeShell') < clip.indexOf('captureStream'), 'native clip fails before recording');
+  const sw = fs.readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
+  assert.match(sw, /bytes=0- 206/);
+  assert.match(sw, /elah-repair-probe/);
+  const pwa = fs.readFileSync(new URL('../js/pwa.js', import.meta.url), 'utf8');
+  assert.match(pwa, /elah-repair-probe=/);
+  assert.match(pwa, /elahInstallMode = 'manual'/);
+  const excl = fs.readFileSync(new URL('../scripts/bundle_exclusions.js', import.meta.url), 'utf8');
+  for (const f of ['meshopt_decoder', 'RGBELoader', 'BokehPass', 'OutputPass']) assert.ok(excl.includes(f), f);
+  const auditSrc = fs.readFileSync(new URL('../scripts/audit_android_ci.js', import.meta.url), 'utf8');
+  assert.match(auditSrc, /persist-credentials:\\s\*false/);
+  assert.match(auditSrc, /cap\.webDir === 'www'/);
+  assert.match(auditSrc, /manifestCode\.matchAll/);
+  const perf = fs.readFileSync(new URL('../scripts/check_perf_budget.js', import.meta.url), 'utf8');
+  assert.match(perf, /'js\/pwa\.js', 'js\/core\/i18n\.js'/);
+  assert.match(perf, /CanvasTexture\|DataTexture/);
 });

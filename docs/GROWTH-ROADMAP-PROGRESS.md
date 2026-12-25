@@ -2767,3 +2767,49 @@ code, not a public-online launch.
   merged, deployed, signed, submitted, spent on, contacted about
   or enabled publicly. Evidence bot/headless/synthetic only; not
   premium, 10/10 or launch-ready.
+
+## §90 audit (2026-12-25)
+
+- Gameplay/client/accessibility: focused touch and top combat
+  buttons keep native Enter/Space activation; focus restore uses
+  client rects so the fixed-position hub prompt regains focus after
+  panels close; Level 3 chase to Hobah counts and waits only for
+  the five fleeing enemies, not the king's guards; adaptive
+  quality cannot enable post-processing without a composer or
+  override an explicit ?nopost; native clip recording preflights
+  file sharing before recording. Import and restore confirms now
+  name when the previous backup copy will be replaced and lost,
+  closing the §89 deferred item. Save unknown fields are
+  aggregate-capped across top-level and growth objects.
+  Dictionary 796 keys (Yorùbá draft, native review pending).
+- Builders/server/PWA/Android/perf: normalised gate scan decodes
+  escapes and folds computed members, refusing equivalent
+  raw-query spellings in builder and server (exact stripped
+  construction and history-preserve reads excepted), so tampered
+  bundle code cannot read the query around the frozen gate. Full
+  range responses are cached without a second full download;
+  boot Repair probes the server before deleting the offline
+  shell and keeps it when unreachable; a failed native install
+  prompt falls back to manual browser-menu guidance. Six
+  realism-only or unused vendor modules (49,181 bytes) leave the
+  public bundle. Android audit false passes closed for workflow
+  credentials and steps, Capacitor identity, namespace, launcher
+  orientation/exported and the exact permission set. Perf budget
+  counts pwa.js and i18n.js as initial code, mesh occurrences
+  rather than lines, and canvas/data textures as failing items.
+  Ceilings measured +100 bytes; initial shell accounting rises
+  because previously uncounted boot code is now included.
+- Deferred (named): per-chapter leaderboard UI, remaining English
+  toasts/damage text/settings summaries in Yorùbá mode as a
+  native-reviewed draft batch, subpath/hosting model, static
+  compression precompute/first-hit cost, builder/server bundle
+  parity remainder, Adullam Defence arena override, Goliath
+  periodic throws, growth-chapter Spirit redesign, native
+  share/filesystem plugin with device verification, PWA
+  maskable/apple icon variants, beta/status doc refresh,
+  hidden-online projectile/terrain perf near theoretical
+  capacity, and Android supply-chain remainder. Still
+  delight/human gates unchanged. Online hidden/disabled; nothing
+  merged, deployed, signed, submitted, spent on, contacted about
+  or enabled publicly. Evidence bot/headless/synthetic only; not
+  premium, 10/10 or launch-ready.

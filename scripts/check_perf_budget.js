@@ -64,7 +64,7 @@ for (const line of lines) {
   const isInFunction = lc.includes('function') || lc.includes('=>');
 
   if (isMeshLine && !isInstanced) {
-    uninstancedCount++;
+    uninstancedCount += (line.match(/new THREE\.(?:Mesh|Points|Sprite)\b/g) || []).length; // §90 count occurrences, not lines
   }
 }
 
@@ -78,12 +78,12 @@ if (uninstancedCount > MAX_UNINSTANCED_OBJECTS) {
 }
 
 // ── 2. Count texture load calls ──────────────────────────────
-const textureLoadMatches = src.match(/TextureLoader\(\)|\.load\s*\(\s*['"]/g) || [];
+const textureLoadMatches = src.match(/TextureLoader\(\)|\.load\s*\(\s*['"]|new THREE\.(?:CanvasTexture|DataTexture)\b/g) || []; // §90 canvas/data textures count too
 const textureCount = textureLoadMatches.length;
 console.log(`  Texture loads found: ${textureCount}`);
 if (textureCount > MAX_TEXTURES) {
-  console.warn(`  ⚠ WARNING: ${textureCount} texture loads > ${MAX_TEXTURES} recommended`);
-  warnings++;
+  console.error(`  ✗ BUDGET EXCEEDED: ${textureCount} texture loads > ${MAX_TEXTURES}`); // §90 failing, not advisory
+  errors++;
 } else {
   console.log(`  ✓ Texture load count within budget (≤${MAX_TEXTURES})`);
 }
@@ -149,7 +149,7 @@ const graph = new Set();
     if (fs.existsSync(path.join(ROOT, dep))) walk(dep);
   }
 })('js/game.js');
-const shell = ['index.html', 'style.css', 'icon.svg', 'manifest.webmanifest', ...graph];
+const shell = ['index.html', 'style.css', 'icon.svg', 'manifest.webmanifest', 'js/pwa.js', 'js/core/i18n.js', ...graph]; // §90 defer pwa.js + boot dynamic-import i18n.js are initial code too
 const shellRaw = shell.reduce((n, f) => n + fileBytes(f), 0);
 const shellGzip = shell.reduce((n, f) => n + gzipBytes(f), 0);
 // +Book I procedural art/motifs, beta diagnostics, Yoruba: shell +~14KB raw,
@@ -291,8 +291,8 @@ const shellGzip = shell.reduce((n, f) => n + gzipBytes(f), 0);
 // +§54 audit batch: spawn visibility, Jericho/Adullam caps, results
 // spoils and dialog guards: +~0.6KB raw/+~0.1KB gzip shell/precache.
 // No new assets/requests/draw calls. Minimal raise to measured +~100B.
-budget('initial shell+code raw', shellRaw, 2100526); // §89 measured 2,100,426 escape/save/gate honesty, code only, no new assets/requests
-budget('initial shell+code gzip', shellGzip, 588620); // §89 measured 588,520 as above
+budget('initial shell+code raw', shellRaw, 2249109); // §90 measured 2,249,009 incl. pwa.js+i18n.js initial code (truthful accounting, +~143KB previously uncounted) + audit fixes
+budget('initial shell+code gzip', shellGzip, 636391); // §90 measured 636,291 as above
 budget('initial static modules', graph.size, 20, 'files');
 if ([...graph].some(f => f.includes('postprocessing'))) { console.error('  ✗ post-processing leaked into static import graph (Low must not download it)'); errors++; }
 else console.log('  ✓ post-processing is dynamic-import only (Low initial graph excludes it)');
@@ -330,7 +330,7 @@ const swList = (list) => list.filter(f => {
   console.error(`  ✗ precache file missing: ${f}`); errors++; return false;
 });
 const precache = swList(precacheLists.critical);
-budget('service-worker critical precache raw', precache.reduce((n, f) => n + fileBytes(f), 0), 4011861); // §89 measured 4,011,761 as above
+budget('service-worker critical precache raw', precache.reduce((n, f) => n + fileBytes(f), 0), 4016900); // §90 measured 4,016,800 audit fixes/dictionary
 budget('service-worker critical precache files', precache.length, 33, 'files'); // §44 +hero/post chain
 const precacheOptional = swList(precacheLists.optional);
 budget('service-worker optional precache raw (icons/credits, post-load)', precacheOptional.reduce((n, f) => n + fileBytes(f), 0), 51000); // §44 tightened: hero/post now critical

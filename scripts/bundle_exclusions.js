@@ -13,6 +13,14 @@ const REALISM_ONLY_PREFIXES = [
   'realism.html', 'realism.css', 'js/realism.js', 'js/realism-gate.js',
   'assets/tex/', 'assets/mh/', 'assets/models/', 'assets/real/',
   'assets/realism-low/', 'assets/realism-med/',
+  // §90 vendor modules only realism imports (or nothing imports):
+  // 49KB shipped in both public bundles for no public code path.
+  'vendor/addons/libs/meshopt_decoder.module.js',
+  'vendor/addons/loaders/RGBELoader.js',
+  'vendor/addons/postprocessing/BokehPass.js',
+  'vendor/addons/shaders/BokehShader.js',
+  'vendor/addons/postprocessing/OutputPass.js',
+  'vendor/addons/shaders/OutputShader.js',
 ];
 const ALWAYS_EXCLUDE_PREFIXES = [
   'js/procedural-preview.js', 'js/core/procedural-actor.js',
@@ -67,9 +75,9 @@ const norm = rel => String(rel).split('\\').join('/').replace(/^\.\//, '')
 function excluded(rel, { includeRealismDev = false } = {}) {
   const r = norm(rel);
   if (EXCLUDE_FILES.has(r)) return true;
-  if (ALWAYS_EXCLUDE_PREFIXES.some(p => r === p || r.startsWith(p))) return true;
+  if (ALWAYS_EXCLUDE_PREFIXES.some(p => { const q = p.toLowerCase(); return r === q || r.startsWith(q); })) return true; // §90 norm() lowercases; mixed-case vendor prefixes must still match
   if (includeRealismDev) return false;
-  return REALISM_ONLY_PREFIXES.some(p => r === p || r.startsWith(p));
+  return REALISM_ONLY_PREFIXES.some(p => { const q = p.toLowerCase(); return r === q || r.startsWith(q); });
 }
 
 // Defence in depth for the finished bundle tree: nothing server-side,

@@ -169,7 +169,7 @@ export function normalizeSave(raw) {
   };
   // §71 preserve bounded unknown fields (top-level + growth) so an older
   // tab/build adopting then saving cannot destroy additive newer data.
-  const preserve=(dst,srcObj)=>{let n=0;for(const[k,v]of Object.entries(srcObj)){if(n>=32)break;if(k in dst||['__proto__','constructor','prototype'].includes(k)||!/^[A-Za-z][A-Za-z0-9_-]{0,40}$/.test(k))continue;try{const j=JSON.stringify(v);if(j&&j.length<=4096){dst[k]=JSON.parse(j);n++;}}catch{}}};
+  let unknownBytes=0; const preserve=(dst,srcObj)=>{let n=0;for(const[k,v]of Object.entries(srcObj)){if(n>=32)break;if(k in dst||['__proto__','constructor','prototype'].includes(k)||!/^[A-Za-z][A-Za-z0-9_-]{0,40}$/.test(k))continue;try{const j=JSON.stringify(v);if(j&&j.length<=4096&&unknownBytes+j.length<=16384){dst[k]=JSON.parse(j);n++;unknownBytes+=j.length;}}catch{}}}; // §90 aggregate cap shared top+growth, mirroring settings
   preserve(out,src); preserve(out.growth,growthSrc); return out;
 }
 export function migrateSaveV1toV2(v1, orderRuns = []) {

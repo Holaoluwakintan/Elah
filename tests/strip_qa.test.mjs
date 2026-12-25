@@ -145,7 +145,7 @@ test('§78 duplicate properties and block comments cannot enable gates', () => {
     '/* const params = new URLSearchParams(); const devOnline = false; online: devOnline, multiplayer: devOnline, ' +
     'leaderboard: devOnline, proceduralArena: false, realismPreview: false, */ let devOnline = true;'), /expected stripped/);
   assert.throws(() => stripQa.assertNoQa('js/net.js',
-    'Object.fromEntries(new URL(location.href).searchParams)'), /outside gate files/);
+    'Object.fromEntries(new URL(location.href).searchParams)'), /forbidden|outside gate files/);
   assert.throws(() => stripQa.assertNoQa('index.html',
     "<script>location.search='?online'+'=1'</script>"), /forbidden/);
   const gameGood = stripQa.stripBundleFile('js/game.js', game);
@@ -277,4 +277,21 @@ test('§89 raw-query gate spellings in gate files refused; precache subset verif
   hash.update('index.html').update('\0').update('x').update('\0');
   fs.writeFileSync(path.join(dir, 'sw.js'), swBody.replaceAll('__ELAH_CACHE_HASH__', hash.digest('hex').slice(0, 12)));
   assert.equal(verifySwCache(dir, ['index.html', 'sw.js']), false, 'missing precache file must fail verify');
+});
+
+test('§90 normalised gate scan rejects equivalent query spellings', () => {
+  for (const src of [
+    "const x = self.location.search;", "const x = top.location.search;",
+    "const x = parent.location.search;", "const x = new URL(location.href).search;",
+    "const x = location.href.split('?')[1];", "const x = location[`search`];",
+    "const x = window[`location`].search;", "const x = globalThis[`location`][`search`];",
+    "const x = document[`URL`];", "const x = Q.get.call(Q, 'online');",
+    "const x = Q.get.apply(Q, ['online']);", "const x = Q['g\\x65t']('online');",
+    "const x = Q.get('on\\x6cine');", "const x = Q.get('on\\u{6c}ine');",
+    "const x = \\u{6c}ocation.search;", "const x = window['__\\x65lah'];",
+    "const x = performance.getEntries()[0].name;",
+    "const x = performance.getEntriesByType('navigation')[0]['name'];",
+    "const {searchParams: sp} = new URL(location.href); const y = sp.toString();",
+  ]) assert.throws(() => stripQa.assertNoQa('js/other.js', src), /forbidden/, src);
+  stripQa.assertNoQa('js/other.js', "location.href = location.pathname; const u = new URL(location.href); const ok = uri.search(/x/);");
 });

@@ -10,7 +10,7 @@ Summary: **17 pass, 4 warnings, 1 blocker**.
 | `workflow-trigger` | pass | Manual dispatch + push to main only; no pull_request_target or other triggers. |
 | `workflow-permissions` | pass | Least-privilege contents: read; no write permission or persisted checkout credentials. |
 | `java-node-android` | pass | Java 21, Android SDK and Node setup steps present. |
-| `install-test-bundle` | pass | Clean install, full test gate and mobile bundle precede Gradle. |
+| `install-test-bundle` | pass | Clean install, full test gate and mobile bundle precede Gradle (anchored run steps, in order). |
 | `gradle-build` | pass | Debug APK + unsigned release AAB build command present. |
 | `artifacts` | pass | APK/AAB artifact paths are explicit and missing files fail the job. |
 | `ci-bundle-gate` | pass | Main CI verifies reproducible public bundle and realism exclusion. |

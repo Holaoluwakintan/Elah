@@ -174,6 +174,7 @@ self.addEventListener('fetch', e => {
   // runtime cache would serve it offline as if it were live).
   if (url.origin !== self.location.origin || url.pathname.includes('/api/') ||
       url.pathname.endsWith('/healthz')) return;
+  if (/elah-repair-probe/.test(url.href)) return; // §90 repair probe must reach network, never this cache
   if (e.request.mode === 'navigate') {
     // Shell navigation is cache-first: the update contract (no swap
     // until the player accepts the prompt) forbids network-first HTML,
@@ -211,19 +212,29 @@ self.addEventListener('fetch', e => {
         if (sliced) return sliced;
         return cached;
       }
-      // Range miss: serve the network range now, and cache the full file
-      // in the background so offline replay works. Never cache a 206.
+      // Range miss: serve the network range now. §90 a bytes=0- 206
+      // already carries the whole track: cache that body as 200 instead
+      // of downloading it again in the background (metered data). Only a
+      // genuinely partial range still needs the shared background fetch.
+      const fg = await fetch(e.request);
       if (!pinned && /\/(audio|assets)\//.test(url.pathname) && typeof e.waitUntil === 'function') {
-        let bg = runtimeFetchInFlight.get(key);
-        if (!bg) {
-          bg = fetch(key).then(async res => {
-            if (res && res.status === 200) { await cache.put(key, res.clone()); await trimRuntimeCache(cache); }
-          }).catch(() => {}).finally(() => { if (runtimeFetchInFlight.get(key) === bg) runtimeFetchInFlight.delete(key); });
-          runtimeFetchInFlight.set(key, bg);
+        const cr = fg.headers && fg.headers.get ? fg.headers.get('content-range') : null;
+        const m = cr && /^bytes (\d+)-(\d+)\/(\d+)$/.exec(cr.trim());
+        if (fg.status === 200 || (m && +m[1] === 0 && +m[2] === +m[3] - 1)) {
+          const body = fg.clone ? fg.clone() : fg;
+          e.waitUntil((async () => { try { const blob = await body.blob(); await cache.put(key, new Response(blob, { status: 200, headers: { 'Content-Type': (fg.headers.get && fg.headers.get('content-type')) || 'application/octet-stream' } })); await trimRuntimeCache(cache); } catch (err) {} })());
+        } else {
+          let bg = runtimeFetchInFlight.get(key);
+          if (!bg) {
+            bg = fetch(key).then(async res => {
+              if (res && res.status === 200) { await cache.put(key, res.clone()); await trimRuntimeCache(cache); }
+            }).catch(() => {}).finally(() => { if (runtimeFetchInFlight.get(key) === bg) runtimeFetchInFlight.delete(key); });
+            runtimeFetchInFlight.set(key, bg);
+          }
+          e.waitUntil(bg); // §88 concurrent range misses share one full download
         }
-        e.waitUntil(bg); // §88 concurrent range misses share one full download
       }
-      return fetch(e.request);
+      return fg;
     }
     // Pinned precache hit: serve cache only. Fetching anyway wasted
     // metered data on every load (hero GLB/game.js/three) and the
