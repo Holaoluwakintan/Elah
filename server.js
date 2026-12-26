@@ -2298,7 +2298,7 @@ function createElahServer(options = {}) {
         return broadcast(room, { type: 'chat', senderId: client.playerId, name: player.name, text });
       }
       case 'report_player': {
-        if (!hasOnlyKeys(msg, ['type', 'targetId', 'reason']) || limited('report', 5, 60_000)) return wsError(client, 'Invalid report');
+        if (!hasOnlyKeys(msg, ['type', 'targetId', 'reason'])) return wsError(client, 'Invalid report'); /* §110 per-player bucket charged only for a valid, non-deduped, globally-admissible report */
         const target = typeof msg.targetId === 'string'
           ? (room.players.get(msg.targetId) || (room.recentDeparted || []).find(d => d.id === msg.targetId && now() - d.leftAt < 10 * 60_000) || null)
           : null; /* §102 report-after-leave within the bounded window */
@@ -2318,6 +2318,15 @@ function createElahServer(options = {}) {
         if (moderation.isReportQueueFull()) {
           return sendWS(client, { type: 'error', message: 'Report queue is full — please try again later' });
         }
+        // §110 peek the global budget before charging either bucket,
+        // mirroring score (§109): a globally refused valid report must
+        // not burn the per-player or shared NAT bucket and convert a
+        // later honest report into a strike or a NAT-wide refusal.
+        const reportPeek = globalMutationBudget('report', true);
+        if (!reportPeek.ok) {
+          return sendWS(client, { type: 'error', message: 'Report rate limit — please try again later' });
+        }
+        if (limited('report', 5, 60_000)) return wsError(client, 'Invalid report');
         if (ipLimited('report', 20, 60_000)) return wsRefuse(client, 'Report rate limit'); /* §104 shared bucket: no strike */ /* §102 invalid/deduped reports must not eat the shared NAT bucket */
         // Global budget refusal is not abuse: plain sendWS, never
         // wsError, so it adds no strike toward disconnect (§65).

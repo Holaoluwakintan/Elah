@@ -3264,6 +3264,15 @@ code, not a public-online launch.
   bot/headless/synthetic only; not premium, 10/10 or
   launch-ready.
 
+- §110 audit (2026-12-26, checkpoint section): globally
+  refused/deduped reports burn no per-player or shared
+  NAT bucket (global peek first, mirroring score);
+  block/mute lists adopt cross-tab storage writes;
+  initial SW registration guard covers focus/pageshow/
+  visibility/online paths; touch hint movement thumb
+  corrected; Android configChanges covers fontScale/
+  colorMode/layoutDirection, audit-gated (18 pass).
+  Dictionary 801 keys (Yorùbá draft).
 - §109 audit (2026-12-26, audits to §110 checkpoint,
   reports batched): invalid HTTP attempts no longer eat
   shared NAT buckets (score/board/runs after validation,

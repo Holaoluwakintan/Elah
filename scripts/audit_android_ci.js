@@ -159,6 +159,11 @@ function audit() {
           !/minifyEnabled\s+false/.test(gradleCode) && !/debuggable\s+true/.test(gradleCode) &&
           /minifyEnabled\s+true/.test(rel) && /proguardFiles[^\n]*'proguard-rules\.pro'/.test(rel); })(), /* §91/§96 release minified, not debuggable, and actually applies the Capacitor keep rules */
       'Backup/cleartext/mixed-content/WebView debugging are off; only MainActivity exported; release minified and not debuggable; no remote Capacitor server.'); } /* §89 content, not presence */
+  add('activity-config-changes', (() => { /* §110 font-size/colour-mode/layout-direction changes must not recreate the activity and drop a run */
+      const m = manifestCode.match(/<activity\b[^>]*>/); if (!m) return false;
+      const cc = (attr(m[0], 'configChanges') || '').split('|');
+      return ['orientation','screenSize','locale','uiMode','density','fontScale','colorMode','layoutDirection'].every(c => cc.includes(c)); })(),
+    'MainActivity handles orientation, locale, uiMode, density, fontScale, colorMode and layoutDirection without recreation.');
   add('permissions-minimal', JSON.stringify([...manifestCode.matchAll(/<uses-permission\b[^>]*>/g)].map(m => attr(m[0], 'name')).sort()) ===
     JSON.stringify(['android.permission.INTERNET', 'android.permission.VIBRATE']), /* §90 exact permission set, comments stripped */
     'Only INTERNET and VIBRATE Android permissions.');

@@ -45,6 +45,23 @@ class NetworkClient {
     };
     this.blocked = keySet('elah_mp_blocked_v2', 'elah_mp_blocked');
     this.muted = keySet('elah_mp_muted_v2', 'elah_mp_muted');
+    // §110 adopt block/mute writes from other tabs: a tab opened before
+    // a block otherwise kept showing that peer's chat (and kept hiding
+    // after an unblock elsewhere). Same validation as load; a null key
+    // (storage cleared) clears both. Erase-all reloads via epoch.
+    try {
+      window.addEventListener('storage', (e) => {
+        const adopt = (raw) => {
+          try {
+            const v = JSON.parse(raw || '[]');
+            return new Set(Array.isArray(v) ? [...new Set(v.filter(x => /^[A-Za-z0-9_-]{43}$/.test(x)))].slice(-200) : []);
+          } catch { return new Set(); }
+        };
+        if (e.key === null) { this.blocked = new Set(); this.muted = new Set(); }
+        else if (e.key === 'elah_mp_blocked_v2') this.blocked = adopt(e.newValue);
+        else if (e.key === 'elah_mp_muted_v2') this.muted = adopt(e.newValue);
+      });
+    } catch { /* no window in some test harnesses */ }
     this.peerBlockKeys = new Map(); // playerId -> pairwise key (this room)
     this._pendingAcks = []; // §74 join/resume acknowledgement waiters
   }

@@ -593,6 +593,8 @@ test('net client: close-before-open rejects (no hung connect), corrupt storage s
   });
   globalThis.sessionStorage = store({ elah_mp_seq: '1e999' });
   globalThis.location = { protocol: 'http:', host: 'elah.test' };
+  const storageHandlers = [];
+  globalThis.window = { addEventListener: (type, cb) => { if (type === 'storage') storageHandlers.push(cb); } };
   globalThis.fetch = async () => ({ ok: true });
   let mode = 'close';
   globalThis.WebSocket = class {
@@ -630,6 +632,19 @@ test('net client: close-before-open rejects (no hung connect), corrupt storage s
     assert.equal(NET.unblockPlayer('pBob'), true);
     NET.handleMessage({ type: 'chat', senderId: 'pBob', name: 'Bob', text: 'back' });
     assert.deepEqual(chats, ['shown', 'back']);
+    // §110 another tab's block/mute writes are adopted, with validation.
+    assert.equal(storageHandlers.length, 1, 'storage adoption listener registered');
+    const fireStorage = (key, newValue) => storageHandlers.forEach(cb => cb({ key, newValue }));
+    fireStorage('elah_mp_blocked_v2', JSON.stringify([bobKey, 'junk', bobKey]));
+    assert.deepEqual([...NET.blocked], [bobKey], 'cross-tab block adopted and validated');
+    NET.handleMessage({ type: 'chat', senderId: 'pBob', name: 'Bob', text: 'hidden again' });
+    assert.deepEqual(chats, ['shown', 'back'], 'adopted block hides chat in the stale tab');
+    fireStorage('elah_mp_blocked_v2', '[]');
+    assert.equal(NET.blocked.size, 0, 'cross-tab unblock adopted');
+    fireStorage('elah_mp_muted_v2', JSON.stringify([bobKey]));
+    assert.ok(NET.muted.has(bobKey), 'cross-tab mute adopted');
+    fireStorage(null, null);
+    assert.equal(NET.blocked.size + NET.muted.size, 0, 'storage clear clears both lists');
     // Fresh-room seq baseline adopts exactly; resume only raises.
     NET.seq = 500000;
     NET.handleMessage({ type: 'room_joined', playerId: 'pSelf', lastSeq: 500000, room: { code: 'ABCD2345', players: [], revision: 1 } });
@@ -2225,7 +2240,7 @@ test('§106 name caps never split a surrogate pair', () => {
     assert.ok(game.includes(n), n);
   assert.ok(game.includes("s.setAttribute('aria-label',cv.name)") && game.includes("s.setAttribute('aria-label',r.name)"), 'relic HUD accessible names');
   const pwa = fs.readFileSync(new URL('../js/pwa.js', import.meta.url), 'utf8');
-  assert.ok(pwa.includes('registerDeferStarted') && pwa.includes('busy || Date.now() - registerDeferStarted < 60000'), 'initial SW registration defers off safe surface');
+  assert.ok(pwa.includes('registerDeferStarted') && pwa.includes('initialRegisterEligible'), 'initial SW registration defers off safe surface');
 });
 
 test('§107 deferred merge, unit-scale prune, portrait skip inert', () => {
@@ -2246,4 +2261,16 @@ test('§108 dialog inert covers story/cinema; strict script flags; docker health
   }
   const docker = fs.readFileSync(new URL('../Dockerfile', import.meta.url), 'utf8');
   assert.ok(docker.includes('${PORT:-8791}/healthz'), 'healthcheck probes assigned PORT');
+});
+
+test('§110 touch hint thumb, PWA guard paths, Android configChanges', () => {
+  const game = fs.readFileSync(new URL('../js/game.js', import.meta.url), 'utf8');
+  assert.ok(game.includes("layout.startsWith('left') ? tx('title.thumbRight', 'Right') : tx('title.thumbLeft', 'Left')"), 'hint names the movement thumb side');
+  const pwa = fs.readFileSync(new URL('../js/pwa.js', import.meta.url), 'utf8');
+  assert.match(pwa, /function initialRegisterEligible\(\)/);
+  assert.match(pwa, /if \(!initialRegisterEligible\(\)\) return;/, 'checkOrRegister gated');
+  assert.match(pwa, /if \(initialRegisterEligible\(\)\) register\(\);/, 'online handler gated');
+  const manifest = fs.readFileSync(new URL('../android/app/src/main/AndroidManifest.xml', import.meta.url), 'utf8');
+  for (const c of ['fontScale', 'colorMode', 'layoutDirection'])
+    assert.ok(manifest.includes(c), 'configChanges covers ' + c);
 });

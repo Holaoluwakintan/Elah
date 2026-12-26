@@ -3,7 +3,7 @@
   "generatedBy": "scripts/audit_android_ci.js",
   "dispatchAttempted": false,
   "summary": {
-    "pass": 17,
+    "pass": 18,
     "warning": 4,
     "blocker": 1
   },
@@ -77,6 +77,11 @@
       "id": "android-hardening",
       "status": "pass",
       "detail": "Backup/cleartext/mixed-content/WebView debugging are off; only MainActivity exported; release minified and not debuggable; no remote Capacitor server."
+    },
+    {
+      "id": "activity-config-changes",
+      "status": "pass",
+      "detail": "MainActivity handles orientation, locale, uiMode, density, fontScale, colorMode and layoutDirection without recreation."
     },
     {
       "id": "permissions-minimal",

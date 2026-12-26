@@ -392,18 +392,28 @@
     });
   }
   var lastRegisterAttempt = 0;
+  var registerDeferStarted = 0;
+  function initialRegisterEligible() { /* §110 every initial-registration path shares the §106/§107 guard: focus/pageshow/visibility/online must not precache ~4MB mid-battle or on Save-Data/2G */
+    if (updateCheckEligible()) return true;
+    var conn = navigator.connection;
+    var metered = conn && (conn.saveData || /(^|-)2g$/.test(conn.effectiveType || ''));
+    var hudEl = document.getElementById('hud');
+    var busy = metered || (hudEl && !hudEl.classList.contains('hidden')) || document.querySelector('.screen.show:not(#menu):not(#title), #cinema-overlay, #mp-modal:not(.hidden), #lb-modal:not(.hidden)');
+    // The 60s fallback overrides only hidden/idle waits, never busy.
+    return !busy && registerDeferStarted && Date.now() - registerDeferStarted >= 60000;
+  }
   function checkOrRegister() { /* §85 after the boot retry budget, returning to the tab retries registration (throttled), not only online/reload */
     if (registration) { checkForUpdate(); return; }
     if (registering || registerRetryTimer) return;
+    if (!initialRegisterEligible()) return;
     if (Date.now() - lastRegisterAttempt < 60000) return;
     registerAttempts = 0;
     register();
   }
-  window.addEventListener('online', function () { if (!registration) register(); else checkForUpdate(); });
+  window.addEventListener('online', function () { if (!registration) { if (initialRegisterEligible()) register(); } else checkForUpdate(); });
   document.addEventListener('visibilitychange', function () { if (!document.hidden) checkOrRegister(); });
   window.addEventListener('pageshow', checkOrRegister);
   window.addEventListener('focus', checkOrRegister);
-  var registerDeferStarted = 0;
   function deferredRegister() {
     // §106 initial install precaches ~4MB raw with per-file hashing:
     // the idle timeout could fire mid-battle for a fast starter, and
@@ -412,12 +422,7 @@
     if (!registerDeferStarted) registerDeferStarted = Date.now();
     var attempt = function () {
       if (registration || registering) return;
-      var metered = navigator.connection && (navigator.connection.saveData || /(^|-)2g$/.test(navigator.connection.effectiveType || ''));
-      var hudEl = document.getElementById('hud');
-      var busy = metered || (hudEl && !hudEl.classList.contains('hidden')) || document.querySelector('.screen.show:not(#menu):not(#title), #cinema-overlay, #mp-modal:not(.hidden), #lb-modal:not(.hidden)');
-      // §107 the 60s fallback overrides only hidden/idle waits; it must
-      // not precache ~4MB mid-battle or on metered data (the §106 guard).
-      if (!updateCheckEligible() && (busy || Date.now() - registerDeferStarted < 60000)) { setTimeout(attempt, 5000); return; }
+      if (!initialRegisterEligible()) { setTimeout(attempt, 5000); return; }
       register();
     };
     if (window.requestIdleCallback) requestIdleCallback(attempt, { timeout: 5000 });

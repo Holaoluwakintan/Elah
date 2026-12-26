@@ -9134,7 +9134,7 @@ function renderTitle() {
   const keyName = c => String(c || '').replace('Key', '').replace('Space', 'SPACE').replace('Arrow', '');
   const rm = SETTINGS.remap || {};
   const layout = SETTINGS.touchLayout || 'standard';
-  const side = layout.startsWith('one-') ? tx('title.thumbOne', 'One') : layout.startsWith('left') ? tx('title.thumbLeft', 'Left') : tx('title.thumbRight', 'Right');
+  const side = layout.startsWith('one-') ? tx('title.thumbOne', 'One') : layout.startsWith('left') ? tx('title.thumbRight', 'Right') : tx('title.thumbLeft', 'Left'); /* §110 side names the movement thumb: left layouts mirror the stick to the right, standard/large keep it left */
   const hintParams = {
     side, weapon: tx(weaponKey, armsHint ? 'SWORD' : LEVEL === 2 ? 'JAWBONE' : 'STAFF'),
     ranged: tx(rangedKey, armsHint ? 'BOW' : (LEVEL === 2 || LEVEL === 12) ? 'SPIRIT' : 'SLING'),

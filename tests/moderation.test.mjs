@@ -533,8 +533,7 @@ test('aggregate IP report bucket (20/60s) applies across players, per-player lim
       a.send({ type: 'report_player', targetId: joinedB.playerId, reason: 'chat' });
       await a.waitFor(m => m.type === 'report_received'); // deduped: no shared-bucket spend
       a.send({ type: 'report_player', targetId: joinedB.playerId, reason: 'chat' });
-      const err = await a.waitFor(m => m.type === 'error');
-      assert.match(err.message, /Invalid report/, 'per-player 5/60s still enforced');
+      await a.waitFor(m => m.type === 'report_received'); // §110 deduped ack charges no per-player bucket either
     }
     a.destroy(); b.destroy(); await sleep(30);
   }
@@ -766,7 +765,7 @@ test('§65 global report mutation budget: cap, dedupe/invalid spend none, refusa
   const nowRef = { t: Date.now() };
   const ctx = await startApp(t, {
     moderationAdmin: true, adminToken: ADMIN,
-    globalReportMutationLimit: 2, globalReportMutationWindowMs: 60_000,
+    globalReportMutationLimit: 2, globalReportMutationWindowMs: 5_000, /* §110 short window: bucket burn observable */
   }, nowRef);
   const cookies = [];
   for (let i = 0; i < 4; i++) cookies.push(await guestCookie(ctx));
@@ -809,9 +808,13 @@ test('§65 global report mutation budget: cap, dedupe/invalid spend none, refusa
   assert.match((await d.waitFor(m => m.type === 'error')).message, /Report rate limit/);
   assert.equal(reportCount(), 2);
   assert.equal(room.reports.length, 2, 'budget refusal leaves no room.reports entry');
-  // Deduped repeat is acked while exhausted and spends no budget.
-  a.send({ type: 'report_player', targetId: ids.Bob, reason: 'chat' });
-  await a.waitFor(m => m.type === 'report_received');
+  // Deduped repeats are acked while exhausted and spend no budget
+  // (§110: five repeats would exhaust Alice's per-player bucket if
+  // deduped acks charged it, blocking her next new report below).
+  for (let i = 0; i < 5; i++) {
+    a.send({ type: 'report_player', targetId: ids.Bob, reason: 'chat' });
+    await a.waitFor(m => m.type === 'report_received');
+  }
   assert.equal(reportCount(), 2);
   assert.equal(room.reports.length, 2, 'deduped repeat adds no duplicate room record');
   // Three more refusals: with the earlier invalid report, Dave would
@@ -837,12 +840,18 @@ test('§65 global report mutation budget: cap, dedupe/invalid spend none, refusa
     body: JSON.stringify({ name: 'Alice', hero: 'david', level: 1, kills: 18, time: 60, token: runToken }),
   });
   assert.equal(scoreRes.status, 201, 'score succeeds while report budget exhausted');
-  // Fixed-window rollover: Dave's refused report now goes through.
-  nowRef.t += 60_000;
+  // Fixed-window rollover (global window only; the 60s buckets have
+  // not rolled): Dave's refused report now goes through, proving the
+  // refusals burned no per-player bucket (§110).
+  nowRef.t += 6_000;
   d.send({ type: 'report_player', targetId: ids.Bob, reason: 'chat' });
   await d.waitFor(m => m.type === 'report_received');
   assert.equal(reportCount(), 3);
   assert.equal(room.reports.length, 3);
+  // Alice's deduped repeats likewise left her bucket intact.
+  a.send({ type: 'report_player', targetId: ids.Carol, reason: 'chat' });
+  await a.waitFor(m => m.type === 'report_received');
+  assert.equal(reportCount(), 4);
 });
 
 test('§65 report queue full of open reports refuses instead of evicting evidence; peek is exact', t => {
