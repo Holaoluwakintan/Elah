@@ -34,8 +34,11 @@ const compareSpeed = (a, b) => a.time - b.time || b.kills - a.kills || String(a.
 // speed board cannot be starved by high-kill rows (Stephen/Daniel clears).
 // Hidden rows have their own bounded retention pool and cannot starve the
 // visible board while awaiting possible restoration.
-function retainScores(scores, perLevel = RETAIN_PER_LEVEL) {
+function retainScores(scores, perLevel = RETAIN_PER_LEVEL, pinId = null) {
   const kept = new Map();
+  // §106 pin: hide/restore must not evict its own target and then audit
+  // success for a deleted row; pool normalises on the next retain.
+  if (pinId !== null) { const pin = scores.find(s => s.id === pinId); if (pin) kept.set(pin.id, pin); }
   for (const cmp of [compareScores, compareSpeed]) {
     const counts = new Map();
     for (const score of scores.slice().sort(cmp)) {
@@ -285,9 +288,9 @@ class LeaderboardStore {
     return this._mutate(() => {
       const score = this.data.scores.find(s => s.id === id);
       score.hidden = !!hidden;
-      this.data.scores = retainScores(this.data.scores); /* §105 restore-all could exceed the retention union until next submission */
+      this.data.scores = retainScores(this.data.scores, RETAIN_PER_LEVEL, id); /* §105 restore-all union; §106 pin target */
       const kept = this.data.scores.find(s => s.id === id);
-      return kept ? { ...kept } : { ...score };
+      return { ...kept };
     });
   }
 }

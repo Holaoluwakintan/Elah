@@ -61,7 +61,7 @@ const unb64url=s=>{s=String(s).replace(/-/g,'+').replace(/_/g,'/');while(s.lengt
 export function encodeChallenge(c={}){const seed=String(c.seed||'').slice(0,64);let mode=['laststand','daily','weekly'].includes(c.mode)?c.mode:'laststand';let variant=canonicalChallengeVariant(mode,seed,c.variant);if(variant===null){mode='laststand';variant=canonicalChallengeVariant(mode,seed,c.variant);}return 'ELAH1.'+b64url(JSON.stringify({v:1,mode,variant,seed,score:capInt(c.score,0,100000000),wave:capInt(c.wave,1,100000),kills:capInt(c.kills,0,1000000),seconds:capInt(c.seconds,0,1000000),name:cleanName(c.name)||'A Mighty Man'}))}
 // Shared challenge/group names: strip full zero-width/bidi spoof set
 // (cf. server/moderation.js stripSpoof), not just bidi overrides.
-export const cleanName=(v,max=24)=>String(v??'').replace(/[\u0000-\u001f\u007f]/g,' ').replace(/[<>\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g,'').replace(/\s+/g,' ').trim().slice(0,max);
+export const cleanName=(v,max=24)=>String(v??'').replace(/[\u0000-\u001f\u007f]/g,' ').replace(/[<>\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g,'').replace(/\s+/g,' ').trim().slice(0,max).replace(/[\uD800-\uDBFF]$/,''); // §106 never split a surrogate pair at the cap
 const capInt=(v,min,max)=>typeof v==='number'&&Number.isFinite(v)?Math.min(max,Math.max(min,Math.floor(v))):min;
 // Daily/weekly trials are defined by their seed: a crafted code must
 // not keep the named date/week while swapping in an easier or

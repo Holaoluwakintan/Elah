@@ -3263,3 +3263,39 @@ code, not a public-online launch.
   contacted about or enabled publicly. Evidence
   bot/headless/synthetic only; not premium, 10/10 or
   launch-ready.
+
+- §106 audit (2026-12-26, delight said continue; checkpoint
+  §107, reports batched): server bundle gate applies full
+  patterns to normalised JS (builder parity restored);
+  literal cache.add/addAll, importScripts, EventSource,
+  Request off-origin loads refused builder+server; shipped
+  .glb uri fields scanned builder+server (data: only);
+  hide/restore score pins target through retention;
+  dev-source hardlink aliases refused; builder exact-case
+  top segment parity. King of Jericho/Zebah/Zalmunna/
+  Rabshakeh phase announcements use boss names; covenant/
+  relic HUD icons get accessible names; name caps are
+  surrogate-safe across save/group/challenge/display.
+  Initial SW registration defers off battle/modal/metered
+  surfaces (60s fallback); hero GLB preload fetchpriority
+  high. Dictionary 801 keys (Yorùbá draft).
+- Deferred (named): mergeGear deferral for delayed spawns
+  (measured §106: ~15-30ms of a ~100ms 16-actor wave hitch
+  headless, safely bounded, own round), boot warm-up
+  idle-slicing pending program-count redundancy measure,
+  wave-spawn queue/pool, full world rebuild on retry,
+  Android splash, first-session SW warm-up, mobile web-only
+  files, perf heuristics, per-chapter leaderboard UI,
+  Yorùbá batch, subpath hosting, compression, parity
+  remainder, Adullam arena, Goliath throws, growth Spirit
+  redesign, native plugins, PWA icons, doc refresh,
+  hidden-online capacity, Android supply chain, native
+  bars, boot weight, endless mastery crediting, Vercel
+  sw.js/GLB header live check, Sybil aggregation, co-op
+  kiting/revive caps, invalid-WS-intent idle stamping,
+  navigation-spelling loads scope decision. Still
+  delight/human gates unchanged. Online hidden/disabled;
+  nothing merged, deployed, signed, submitted, spent on,
+  contacted about or enabled publicly. Evidence
+  bot/headless/synthetic only; not premium, 10/10 or
+  launch-ready.

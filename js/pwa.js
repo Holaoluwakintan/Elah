@@ -403,9 +403,20 @@
   document.addEventListener('visibilitychange', function () { if (!document.hidden) checkOrRegister(); });
   window.addEventListener('pageshow', checkOrRegister);
   window.addEventListener('focus', checkOrRegister);
+  var registerDeferStarted = 0;
   function deferredRegister() {
-    if (window.requestIdleCallback) requestIdleCallback(register, { timeout: 5000 });
-    else setTimeout(register, 1500);
+    // §106 initial install precaches ~4MB raw with per-file hashing:
+    // the idle timeout could fire mid-battle for a fast starter, and
+    // the §99/§102 guard covered only the update check. Retry on a
+    // safe surface, with a 60s fallback so offline readiness is kept.
+    if (!registerDeferStarted) registerDeferStarted = Date.now();
+    var attempt = function () {
+      if (registration || registering) return;
+      if (!updateCheckEligible() && Date.now() - registerDeferStarted < 60000) { setTimeout(attempt, 5000); return; }
+      register();
+    };
+    if (window.requestIdleCallback) requestIdleCallback(attempt, { timeout: 5000 });
+    else setTimeout(attempt, 1500);
   }
   if (document.readyState === 'complete') deferredRegister();
   else window.addEventListener('load', deferredRegister);

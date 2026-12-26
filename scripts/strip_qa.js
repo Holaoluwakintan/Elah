@@ -84,6 +84,11 @@ const FORBIDDEN = [
   /\b(?:insertRule|replaceSync)\s*\([^)]{0,256}?(?:url\s*\(\s*['"]?\s*(?:[a-z][a-z0-9+.-]*:)?[\\/]{2}|@import)/i,
   /\bnew\s+(?:FontFace|Audio)\s*\([^)]{0,128}?['"`]\s*(?:[a-z][a-z0-9+.-]*:|[\\/]{2})/i,
   /\.\s*srcdoc\b/, // iframe srcdoc script surface
+  // §106 remaining literal off-origin load APIs (shipped cache.add takes
+  // a variable Request; importScripts/EventSource have zero shipped uses)
+  /\bimportScripts\s*\(\s*['"`]\s*(?:[a-z][a-z0-9+.-]*:|[\\/]{2})/i,
+  /\bnew\s+(?:EventSource|Request)\s*\(\s*['"`]\s*(?!(?:data|blob):)(?:[a-z][a-z0-9+.-]*:|[\\/]{2})/i,
+  /\.\s*(?:add|addAll)\s*\(\s*\[?\s*['"`]\s*(?:[a-z][a-z0-9+.-]*:|[\\/]{2})/i, // cache.add/addAll literal absolute (addAll array form too)
 ];
 const QUERY_ALLOWLIST = new Set(['js/game.js', 'js/features.js']);
 // §90 normalised gate scan: spelling accumulation kept missing equivalent

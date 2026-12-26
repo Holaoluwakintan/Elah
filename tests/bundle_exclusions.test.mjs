@@ -168,3 +168,18 @@ test('§99 manifest cacheHash is mandatory', () => {
   assert.throws(() => validateBundleManifest({ ...base, cacheHash: 'xyz' }), /cacheHash/);
   assert.doesNotThrow(() => validateBundleManifest({ ...base, cacheHash: '0123456789ab' }));
 });
+
+test('§106 exact-case top segment and GLB uri scan', () => {
+  const { glbHasExternalUri } = require('../scripts/bundle_exclusions.js');
+  const files = [...REQUIRED_SHELL_FILES.map(path => ({ path, bytes: 1, sha256: 'a'.repeat(64) })),
+    { path: 'JS/extra.js', bytes: 1, sha256: 'a'.repeat(64) }];
+  assert.throws(() => validateBundleManifest({ qaStripped: true, files, totalBytes: files.length, cacheHash: '0123456789ab' }), /forbidden/);
+  const glb = (doc) => { const j = Buffer.from(JSON.stringify(doc)); const pad = (4 - (j.length % 4)) % 4;
+    const head = Buffer.alloc(20); head.write('glTF', 0, 'ascii'); head.writeUInt32LE(2, 4);
+    head.writeUInt32LE(20 + j.length + pad, 8); head.writeUInt32LE(j.length + pad, 12); head.write('JSON', 16, 'ascii');
+    return Buffer.concat([head, j, Buffer.alloc(pad, 0x20)]); };
+  assert.equal(glbHasExternalUri(glb({ buffers: [{ uri: 'https://evil.example/b.bin' }] })), true);
+  assert.equal(glbHasExternalUri(glb({ images: [{ uri: 'tex.png' }] })), true);
+  assert.equal(glbHasExternalUri(glb({ buffers: [{ byteLength: 4 }], images: [{ uri: 'data:image/png;base64,AAAA' }] })), false);
+  assert.equal(glbHasExternalUri(Buffer.from('not a glb')), false);
+});

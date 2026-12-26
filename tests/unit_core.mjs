@@ -2213,3 +2213,17 @@ test('§105 Books II-III spirit upgrade applied once, not squared', () => {
   assert.doesNotMatch(game, /spiritGain: 0\.7 \* \(1 \+ 0\.25/);
   assert.match(game, /LEVEL !== 2 && !dagonSamson\(\) && G\.up && G\.up\.spirit\) S\.spiritGain = \(S\.spiritGain \|\| 1\) \* \(1 \+ 0\.25 \* G\.up\.spirit\)/);
 });
+
+test('§106 name caps never split a surrogate pair', () => {
+  const fire = 'A'.repeat(23) + '\u{1F525}';
+  assert.equal(cleanName(fire), 'A'.repeat(23));
+  const s = normalizeSave({ growth: { playerName: fire, groupName: 'B'.repeat(31) + '\u{1F525}' } });
+  assert.equal(s.growth.playerName, 'A'.repeat(23));
+  assert.equal(s.growth.groupName, 'B'.repeat(31));
+  const game = fs.readFileSync(new URL('../js/game.js', import.meta.url), 'utf8');
+  for (const n of ["king.bossName = 'King of Jericho'", "zebah.bossName = 'Zebah'", "zalmunna.bossName = 'Zalmunna'", "rabshakeh.bossName = 'Rabshakeh'", 'bossPhase(b,3,b.bossName||b.kind)'])
+    assert.ok(game.includes(n), n);
+  assert.ok(game.includes("s.setAttribute('aria-label',cv.name)") && game.includes("s.setAttribute('aria-label',r.name)"), 'relic HUD accessible names');
+  const pwa = fs.readFileSync(new URL('../js/pwa.js', import.meta.url), 'utf8');
+  assert.ok(pwa.includes('registerDeferStarted') && pwa.includes('updateCheckEligible() && Date.now() - registerDeferStarted < 60000'), 'initial SW registration defers off safe surface');
+});

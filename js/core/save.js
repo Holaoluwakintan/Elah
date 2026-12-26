@@ -134,7 +134,7 @@ export function normalizeSave(raw) {
   const unlocked = int(src.unlocked, 1, 1, 37);
   const open = boolMap(src.open);
 
-  const cleanStr=(v,max)=>typeof v==='string'?v.replace(/[\u0000-\u001f\u007f]/g,' ').replace(/[<>\u202a-\u202e\u2066-\u2069]/g,'').replace(/\s+/g,' ').trim().slice(0,max):'';
+  const cleanStr=(v,max)=>typeof v==='string'?v.replace(/[\u0000-\u001f\u007f]/g,' ').replace(/[<>\u202a-\u202e\u2066-\u2069]/g,'').replace(/\s+/g,' ').trim().slice(0,max).replace(/[\uD800-\uDBFF]$/,''):''; // §106 surrogate-safe cap
   const growthSrc=(src.growth&&typeof src.growth==='object'&&!Array.isArray(src.growth))?src.growth:{};
   const scoreMap=(v,keyOk=()=>true,max=100000000,sortDesc=false)=>{const out={};if(v&&typeof v==='object'&&!Array.isArray(v))for(const [k,val] of (sortDesc?Object.entries(v).sort((a,b)=>b[0]<a[0]?-1:1):Object.entries(v))){if(Object.keys(out).length>=90)break;if(/^[a-z0-9_-]{1,32}$/i.test(k)&&keyOk(k))out[k]=int(val,0,0,max)}return out};
   const growth={

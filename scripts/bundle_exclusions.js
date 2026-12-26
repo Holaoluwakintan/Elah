@@ -418,6 +418,11 @@ function validateBundleManifest(manifest, label = 'bundle') {
       fail(`invalid manifest entry: ${rel}`);
     }
     if (forbiddenInBundle(rel)) fail(`forbidden file in bundle: ${rel}`);
+    // §106 exact-case top segment/root file, server parity: JS/extra.js
+    // passed --check then 503'd the whole bundle at serve time.
+    { const top = parts[0];
+      const rootFiles = new Set(['index.html','credits.html','credits.txt','style.css','sw.js','manifest.webmanifest','icon.svg','favicon.ico','og.jpg','build-manifest.json']);
+      if (parts.length === 1 ? !rootFiles.has(top) : !['js','assets','audio','vendor'].includes(top)) fail(`forbidden file in bundle: ${rel}`); }
     seen.add(rel); seenNorm.add(normKey); total += entry.bytes;
     if (total > MAX_BUNDLE_BYTES) fail('bundle exceeds server snapshot caps (2000 files / 64 MiB)');
   }
@@ -469,6 +474,26 @@ function hashFileBounded(file, expectedBytes) {
     return readTotal === expectedBytes ? hash.digest('hex') : null;
   } finally { fs.closeSync(fd); }
 }
+// §106 a shipped .glb is load-bearing: GLTFLoader fetches buffer/image
+// uri fields, so an external (or relative) uri loads off-bundle even
+// where CSP is dropped. Only embedded data: URIs may ship in a
+// parseable GLB (unparseable bytes cannot make the loader fetch).
+function glbHasExternalUri(data) {
+  try {
+    if (!Buffer.isBuffer(data) || data.length < 20 || data.toString('ascii', 0, 4) !== 'glTF') return false; // not a GLB: loader cannot fetch uris from it
+    const jsonLen = data.readUInt32LE(12);
+    if (data.toString('ascii', 16, 20) !== 'JSON' || 20 + jsonLen > data.length) return false;
+    const doc = JSON.parse(data.toString('utf8', 20, 20 + jsonLen));
+    let bad = false;
+    const walk = (v, d) => { if (bad || !v || typeof v !== 'object' || d > 12) return;
+      for (const [k, x] of Object.entries(v)) {
+        if (k === 'uri' && typeof x === 'string' && !/^data:(?:image\/[a-z0-9.+-]+|application\/octet-stream)[;,]/i.test(x)) { bad = true; return; }
+        walk(x, d + 1);
+      } };
+    walk(doc, 0);
+    return bad;
+  } catch { return false; }
+}
 function verifyBundleTree(out, manifest, { label = 'bundle', assertNoQa = null, verifySwCache = null } = {}) {
   const { total, byPath } = validateBundleManifest(manifest, label);
   const expected = [...byPath.keys()];
@@ -510,6 +535,11 @@ function verifyBundleTree(out, manifest, { label = 'bundle', assertNoQa = null, 
     const full = path.join(out, ...entry.path.split('/'));
     if (hashFileBounded(full, entry.bytes) !== entry.sha256) throw new Error(`hash mismatch: ${entry.path}`);
   }
+  for (const entry of manifest.files) { // §106 GLB uri scan runs even without assertNoQa
+    if (!/\.glb$/i.test(entry.path)) continue;
+    const data = readFileBounded(path.join(out, ...entry.path.split('/')), entry.bytes);
+    if (data === null || glbHasExternalUri(data)) throw new Error(`external GLB uri in bundle: ${entry.path}`);
+  }
   if (assertNoQa) {
     for (const entry of manifest.files) {
       if (!/\.(?:js|html?|svg|css|webmanifest)$/i.test(entry.path)) continue; // §71 HTML; §80 SVG; §81 CSS/manifest
@@ -528,4 +558,4 @@ function verifyBundleTree(out, manifest, { label = 'bundle', assertNoQa = null, 
   return { total, files: manifest.files.length };
 }
 
-module.exports = { REALISM_EXCLUDE_PREFIXES, REALISM_ONLY_PREFIXES, ALWAYS_EXCLUDE_PREFIXES, EXCLUDE_FILES, ALLOWED_EXTENSIONS, REQUIRED_SHELL_FILES, excluded, forbiddenInBundle, unsafeBundlePath, planBundleSource, copyPlannedFile, validateBundleManifest, verifyBundleTree, prepareTmpOut, commitTmpOut, discardTmpOut, assertRegularTree, normalizeBundleModes, readRegularFileSync, writeRegularFileSync };
+module.exports = { REALISM_EXCLUDE_PREFIXES, REALISM_ONLY_PREFIXES, ALWAYS_EXCLUDE_PREFIXES, EXCLUDE_FILES, ALLOWED_EXTENSIONS, REQUIRED_SHELL_FILES, excluded, forbiddenInBundle, unsafeBundlePath, planBundleSource, copyPlannedFile, validateBundleManifest, verifyBundleTree, glbHasExternalUri, prepareTmpOut, commitTmpOut, discardTmpOut, assertRegularTree, normalizeBundleModes, readRegularFileSync, writeRegularFileSync };

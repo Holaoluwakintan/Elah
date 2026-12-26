@@ -4837,7 +4837,7 @@ function hurtBoss(b, dmg, dir, src) {
   if (LEVEL !== 1) {
     // Generic later-level bosses (Jericho king, Zebah/Zalmunna, Rabshakeh): full kill path.
     // The 30 HP floor below is Goliath-only (he falls to the forehead stone, 1 Samuel 17).
-    const open = bossWindow(b) || b.state === 'reel', v = dmg * (open ? 1.4 : 1); b.hp -= v; b.flash = open ? 1 : 0.6; b.impactT=0.8; if(b.hp>0){const f=b.hp/b.maxHp; if(f<=0.34)bossPhase(b,3,b.kind); else if(f<=0.67)bossPhase(b,2,b.kind);}
+    const open = bossWindow(b) || b.state === 'reel', v = dmg * (open ? 1.4 : 1); b.hp -= v; b.flash = open ? 1 : 0.6; b.impactT=0.8; if(b.hp>0){const f=b.hp/b.maxHp; if(f<=0.34)bossPhase(b,3,b.bossName||b.kind); else if(f<=0.67)bossPhase(b,2,b.bossName||b.kind); /* §106 named bosses announce their name, not actor kind */ }
     const hp = b.pos.clone().setY(b.pos.y + 2.2);
     SFX.hit(); flashAt(hp, open ? 2.0 : 1.3, 0.18, 0xfff0d0); dmgText(hp.clone().setY(hp.y + 0.7), Math.round(v) + (open ? '!' : ''), open ? 'crit' : '');
     LOG('boss_hit', { src, dmg: Math.round(v), hp: Math.round(b.hp), open });
@@ -5421,8 +5421,8 @@ function updateRelicHUD() {
   const bar = $('relic-hud'); if (!bar) return;
   bar.innerHTML = '';
   const cv = activeCovenant();
-  if (cv) { const s = document.createElement('span'); s.className='rh-cov'; s.title=cv.name; s.textContent=cv.ic; bar.appendChild(s); }
-  for (const r of activeRelics()) { const s = document.createElement('span'); s.className='rh-relic'; s.title=r.name; s.textContent=r.ic; bar.appendChild(s); }
+  if (cv) { const s = document.createElement('span'); s.className='rh-cov'; s.title=cv.name; s.setAttribute('role','img'); s.setAttribute('aria-label',cv.name); s.textContent=cv.ic; bar.appendChild(s); } /* §106 emoji-only icons need accessible names */
+  for (const r of activeRelics()) { const s = document.createElement('span'); s.className='rh-relic'; s.title=r.name; s.setAttribute('role','img'); s.setAttribute('aria-label',r.name); s.textContent=r.ic; bar.appendChild(s); }
 }
 
 let UPG = UPG1;
@@ -8018,7 +8018,7 @@ function recordEndlessBest(extracted){
   SAVE.growth.variantBest[G.endlessVariant||'laststand']=Math.max(SAVE.growth.variantBest[G.endlessVariant||'laststand']||0,score);SAVE.growth.mastery.laststand=Math.max(SAVE.growth.mastery.laststand||0,G.hordeWave>=10?3:G.hordeWave>=5?2:1);
   writeSave();return score;
 }
-function playerDisplayName(fallback='A Mighty Man'){try{return String((SAVE.growth&&SAVE.growth.playerName)||localStorage.getItem('elah_mp_name')||localStorage.getItem('elah-player-name')||fallback).trim().slice(0,24)||fallback;}catch(e){return fallback;}}
+function playerDisplayName(fallback='A Mighty Man'){try{return String((SAVE.growth&&SAVE.growth.playerName)||localStorage.getItem('elah_mp_name')||localStorage.getItem('elah-player-name')||fallback).trim().slice(0,24).replace(/[\uD800-\uDBFF]$/,'')||fallback; /* §106 surrogate-safe */ }catch(e){return fallback;}}
 function currentChallenge(){return encodeChallenge({mode:G.endlessMode,variant:G.endlessVariant,seed:G.endlessSeed,score:endlessScore(!!G.extracted),wave:G.hordeWave,kills:G.kills,seconds:endlessSeconds(),name:playerDisplayName()})}
 function isNativeShell(){try{return !!(window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform());}catch(e){return false;}} /* §87 native WebView: blob downloads/localhost links are false successes */
 function challengeLink(){const code=currentChallenge(); if(isNativeShell()||/^(localhost|127\.0\.0\.1|\[::1\])$/i.test(location.hostname))return 'Challenge code: '+code+' (paste it in ELAH Live-Ops)'; const u=new URL(location.href);u.search='';u.searchParams.set('challenge',code);return u.toString()}
@@ -8562,7 +8562,7 @@ function renderSocialPanel(){
   const group=mk(tx('liveops.groupLabel','Group / church / clan'),g.groupName,'e.g. Blossom Mighty Men','lo-group');group.id='lo-group';
   const code=mk(tx('liveops.groupCode','Group code'),g.groupCode,'e.g. BLOSSOM-1','lo-group-code');code.id='lo-group-code';
   const row=document.createElement('div');row.className='row';box.appendChild(row);
-  const save=document.createElement('button');save.id='lo-save-group';save.textContent=tx('liveops.saveGroup','SAVE GROUP');save.onclick=()=>{const attempted={player:player.value,group:group.value,code:code.value};const ok=liveOpsSaveTransaction(gr=>{gr.playerName=attempted.player.trim().slice(0,24);gr.groupName=attempted.group.trim().slice(0,32);gr.groupCode=attempted.code.trim().toUpperCase().replace(/[^A-Z0-9-]/g,'').slice(0,16);},'group_save',{hasGroup:!!attempted.group.trim()});renderSocialPanel();renderGrowthSummary();if(!ok){const p2=$('lo-player'),g2=$('lo-group'),c2=$('lo-group-code');if(p2)p2.value=attempted.player;if(g2)g2.value=attempted.group;if(c2)c2.value=attempted.code;refocusLiveOps('lo-save-group');toastText(tx('storage.failed','This browser could not save progress. Export your save from Settings before closing.'),3200);return;}refocusLiveOps('lo-save-group');toastText(tx('liveops.groupSaved','Group saved on this device.'),1800)};row.appendChild(save);
+  const save=document.createElement('button');save.id='lo-save-group';save.textContent=tx('liveops.saveGroup','SAVE GROUP');save.onclick=()=>{const attempted={player:player.value,group:group.value,code:code.value};const ok=liveOpsSaveTransaction(gr=>{gr.playerName=attempted.player.trim().slice(0,24).replace(/[\uD800-\uDBFF]$/,'');gr.groupName=attempted.group.trim().slice(0,32).replace(/[\uD800-\uDBFF]$/,''); /* §106 surrogate-safe */ gr.groupCode=attempted.code.trim().toUpperCase().replace(/[^A-Z0-9-]/g,'').slice(0,16);},'group_save',{hasGroup:!!attempted.group.trim()});renderSocialPanel();renderGrowthSummary();if(!ok){const p2=$('lo-player'),g2=$('lo-group'),c2=$('lo-group-code');if(p2)p2.value=attempted.player;if(g2)g2.value=attempted.group;if(c2)c2.value=attempted.code;refocusLiveOps('lo-save-group');toastText(tx('storage.failed','This browser could not save progress. Export your save from Settings before closing.'),3200);return;}refocusLiveOps('lo-save-group');toastText(tx('liveops.groupSaved','Group saved on this device.'),1800)};row.appendChild(save);
   const weekly=document.createElement('button');weekly.id='lo-weekly';weekly.textContent=tx('liveops.fightWeekly',`FIGHT WEEKLY BOSS · ${wb.name.toUpperCase()} · ${endlessVariant(wb.variant).short}`,{name:wb.name.toUpperCase(),variant:curLang()==='yo'&&I18N?i18n('yo','endless.variant.'+wb.variant+'.name'):endlessVariant(wb.variant).short})+' · '+wb.modifier+' · WAVE 5';weekly.onclick=()=>{requestPlayDisplay();show('liveops-modal',false);const fresh=weeklyBoss();startEndlessHorde('weekly',fresh.seed,null,fresh.variant)};row.appendChild(weekly); /* §86 render-captured weekly boss must not go stale across rollover */
   const board=document.createElement('div');board.id='lo-board';const rows=sortGroupScores(g.groupScores||[]);board.textContent=rows.length?tx('liveops.boardTitle','Local leaderboard: '+rows.slice(0,10).map((r,i)=>`${i+1}. ${r.name} — ${r.score.toLocaleString()} (wave ${r.wave})`).join(' · '),{rows:rows.slice(0,10).map((r,i)=>tx('liveops.boardRow',`${i+1}. ${r.name} — ${r.score.toLocaleString()} (wave ${r.wave})`,{rank:i+1,name:r.name,score:r.score.toLocaleString(),wave:r.wave})).join(' · ')}):tx('liveops.boardEmpty','Local leaderboard: finish a Last Stand run to place your first record.');box.appendChild(board);
   const best=document.createElement('div');{const time=`${Math.floor(g.bestSeconds/60)}:${String(g.bestSeconds%60).padStart(2,'0')}`;best.textContent=tx('liveops.personalBestLine',`Personal best ${g.bestScore.toLocaleString()} · longest ${time} · perfect parries ${g.bestParries} · runs ${g.runs} · extractions ${g.extractions} · local analytics events ${g.analytics.length} (never sent automatically).`,{score:g.bestScore.toLocaleString(),time,parries:g.bestParries,runs:g.runs,extractions:g.extractions,events:g.analytics.length});}box.appendChild(best);
@@ -9622,7 +9622,7 @@ async function jerichoBreachFight() { if (playerDown()) return;
 
   // Spawn King of Jericho
   const king = new Actor('goliath', 1.55, 'j_king');
-  king.isBoss = true; king.radius = 0.9; king.summoned = true;
+  king.isBoss = true; king.bossName = 'King of Jericho'; king.radius = 0.9; king.summoned = true;
   king.pos.set(0, hgt(0, -38), -38); king.yaw = 0;
   king.maxHp = king.hp = 1450; king.state = 'stalk'; king.st = 0; king.chargeCd = 3; king.atkCd = 1.0;
   king.play('Walk_Loop', { ts: 0.8 });
@@ -9839,14 +9839,14 @@ async function gideonCampRaidFight() { if (playerDown()) return;
 
   // Spawn Midianite Kings Zebah and Zalmunna
   const zebah = new Actor('captain', 1.25, 'mid_king');
-  zebah.isBoss = true; zebah.radius = 0.8; zebah.summoned = true;
+  zebah.isBoss = true; zebah.bossName = 'Zebah'; zebah.radius = 0.8; zebah.summoned = true;
   zebah.pos.set(-5, hgt(-5, -34), -34); zebah.yaw = 0;
   zebah.maxHp = zebah.hp = 980; zebah.state = 'stalk'; zebah.st = 0; zebah.chargeCd = 3; zebah.atkCd = 1.0;
   zebah.play('Walk_Loop', { ts: 0.85 });
   bossMarker(zebah, 1.0);
 
   const zalmunna = new Actor('captain', 1.25, 'mid_king');
-  zalmunna.isBoss = true; zalmunna.radius = 0.8; zalmunna.summoned = true;
+  zalmunna.isBoss = true; zalmunna.bossName = 'Zalmunna'; zalmunna.radius = 0.8; zalmunna.summoned = true;
   zalmunna.pos.set(5, hgt(5, -34), -34); zalmunna.yaw = 0;
   zalmunna.maxHp = zalmunna.hp = 980; zalmunna.state = 'stalk'; zalmunna.st = 0; zalmunna.chargeCd = 3.5; zalmunna.atkCd = 1.2;
   zalmunna.play('Walk_Loop', { ts: 0.85 });
@@ -10827,7 +10827,7 @@ async function hezekiahSiegeTowerSeq() {
 
   // Boss: Rabshakeh (Assyrian Commander)
   const rabshakeh = new Actor('captain', 1.35, 'rabshakeh');
-  rabshakeh.isBoss = true; rabshakeh.radius = 0.85; rabshakeh.summoned = true;
+  rabshakeh.isBoss = true; rabshakeh.bossName = 'Rabshakeh'; rabshakeh.radius = 0.85; rabshakeh.summoned = true;
   rabshakeh.pos.set(0, hgtJerusalem(0, -18), -18); rabshakeh.yaw = 0;
   rabshakeh.maxHp = rabshakeh.hp = 1500; rabshakeh.state = 'stalk'; rabshakeh.st = 0; rabshakeh.chargeCd = 3; rabshakeh.atkCd = 1.0;
   rabshakeh.play('Walk_Loop', { ts: 0.85 });
