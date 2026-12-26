@@ -59,12 +59,13 @@ const FORBIDDEN = [
   // the CSP: absolute-URL fetch/import/beacon/Image-src/static-from.
   /\b(?:fetch|sendBeacon)\s*\(\s*['\"`]\s*(?!(?:data|blob):)(?:[a-z][a-z0-9+.-]*:|[\\/]{2})/i, // §99 https:evil, leading space, /\evil spellings
   /\bimport\s*\(\s*['\"`]\s*(?!(?:data|blob):)(?:[a-z][a-z0-9+.-]*:|[\\/]{2})/i,
-  /\b(?:import|export)\b[^;]{0,200}?\bfrom\s*['"`](?:[a-z][a-z0-9+.-]*:)?\/\//i,
+  /\b(?:import|export)\b[^;]{0,200}?\bfrom\s*['"`](?:[a-z][a-z0-9+.-]*:)?[\\/]{2}/i, // §109 backslash spelling, server parity
+  /\bimport\s*['"`]\s*(?:[a-z][a-z0-9+.-]*:|[\\/]{2})/i, // §109 side-effect static import loads off-origin too
   /\.src\s*=\s*['\"`]\s*(?!(?:data|blob):)(?:[a-z][a-z0-9+.-]*:|[\\/]{2})/i,
   /\bnew\s+(?:WebSocket|Worker|SharedWorker)\s*\(\s*['\"`]\s*(?!(?:data|blob):)(?:[a-z][a-z0-9+.-]*:|[\\/]{2})/i, // §99 literal off-origin socket/worker (shipped ws URL is a variable)
   /\b(?:fetch|sendBeacon|import)\s*\(\s*['\"`](?!(?:data|blob):)[a-z][a-z0-9+.-]*:['\"`]\s*\+/i, // §99 'https:' + '//evil' concatenation
   /\.open\s*\(\s*['\"`][A-Za-z]+['\"`]\s*,\s*['\"`]\s*(?!(?:data|blob):)(?:[a-z][a-z0-9+.-]*:|[\\/]{2})/i, // §99 xhr.open off-origin
-  /\.setAttribute\s*\(\s*['"`](?:src|href|action|formaction|poster|background)['"`]\s*,\s*['"`]\s*(?!(?:data|blob):)(?:[a-z][a-z0-9+.-]*:|[\\/]{2})/i, // §104 setAttribute('src', absolute)
+  /\.setAttribute\s*\(\s*['"`](?:src|href|action|formaction|poster|background|ping)['"`]\s*,\s*['"`]\s*(?!(?:data|blob):)(?:[a-z][a-z0-9+.-]*:|[\\/]{2})/i, // §104 setAttribute('src', absolute)
   /\b(?:insertAdjacentHTML|document\s*\.\s*write|document\s*\.\s*writeln)\s*\([^)]{0,512}?(?:src|href|action|formaction)\s*=\s*['"]?\s*(?:[a-z][a-z0-9+.-]*:)?[\\/]{2}/i, // §104 injected markup load
   /\bserviceWorker\s*\.\s*register\s*\(\s*['"`]\s*(?:[a-z][a-z0-9+.-]*:|[\\/]{2})/i, // §104 off-origin SW register
   // §105 aliased/dynamic-code gate probes + external-load spellings one
@@ -77,9 +78,9 @@ const FORBIDDEN = [
   /\b(?:fetch|sendBeacon|import)\s*\(\s*['"`][^'"`]{0,32}['"`]\s*\+\s*['"`][^'"`]{0,64}?(?:[a-z][a-z0-9+.-]*:)?[\\/]{2}/i, // split-scheme concat
   /\b(?:fetch|sendBeacon|import)\s*\(\s*`[^`]{0,32}\$\{/i, // template-interpolated load URL
   /\bnew\s+URL\s*\(\s*['"`]\s*(?:[a-z][a-z0-9+.-]*:|[\\/]{2})/i, // fetch(new URL('https://...'))
-  /\.\s*(?:action|formaction|srcset|poster|data|href)\s*=\s*['"`]\s*(?:[a-z][a-z0-9+.-]*:|[\\/]{2})/i, // property-assignment loads
+  /\.\s*(?:action|formaction|srcset|poster|data|href|ping)\s*=\s*['"`]\s*(?:[a-z][a-z0-9+.-]*:|[\\/]{2})/i, // property-assignment loads
   /\.setAttribute(?:NS)?\s*\([^)]{0,128}?['"\`]\s*(?:[a-z][a-z0-9+.-]*:[\\/]{2}|[\\/]{2}|(?:javascript|data|vbscript):)/i, // split attr name / NS variant
-  /\bReflect\s*\.\s*set\s*\([^)]{0,128}?['"`](?:src|href|action|formaction|poster|srcset)['"`]/,
+  /\bReflect\s*\.\s*set\s*\([^)]{0,128}?['"`](?:src|href|action|formaction|poster|srcset|ping)['"`]/,
   /\.style\s*\.\s*setProperty\s*\([^)]{0,256}?(?:url\s*\(\s*['"]?\s*(?:[a-z][a-z0-9+.-]*:)?[\\/]{2}|@import)/i,
   /\b(?:insertRule|replaceSync)\s*\([^)]{0,256}?(?:url\s*\(\s*['"]?\s*(?:[a-z][a-z0-9+.-]*:)?[\\/]{2}|@import)/i,
   /\bnew\s+(?:FontFace|Audio)\s*\([^)]{0,128}?['"`]\s*(?:[a-z][a-z0-9+.-]*:|[\\/]{2})/i,
@@ -94,10 +95,10 @@ const FORBIDDEN = [
   // templates, Object.assign/defineProperty load props, and WebRTC
   // (zero shipped uses; STUN is an off-origin load CSP does not govern).
   /\b(?:fetch|sendBeacon|import)\s*\(\s*['"`]\/[\/"'`]*['"`]\s*\+\s*['"`]\//i,
-  /\.\s*(?:src|href|action|formaction|poster|srcset)\s*=\s*['"`]\/[\/"'`]*['"`]\s*\+\s*['"`]\//i,
+  /\.\s*(?:src|href|action|formaction|poster|srcset|ping)\s*=\s*['"`]\/[\/"'`]*['"`]\s*\+\s*['"`]\//i,
   /\b(?:fetch|sendBeacon)\s*`\s*(?:[a-z][a-z0-9+.-]*:|[\\/]{2})/i,
-  /\bObject\s*\.\s*assign\s*\([^)]{0,256}?\b(?:src|href|action|formaction|poster|srcset)\s*:\s*['"`]\s*(?!(?:data|blob):)(?:[a-z][a-z0-9+.-]*:|[\\/]{2})/i,
-  /\bObject\s*\.\s*defineProperty\s*\([^)]{0,256}?['"`](?:src|href|action|formaction|poster|srcset)['"`][^)]{0,128}?\bvalue\s*:\s*['"`]\s*(?!(?:data|blob):)(?:[a-z][a-z0-9+.-]*:|[\\/]{2})/i,
+  /\bObject\s*\.\s*assign\s*\([^)]{0,256}?\b(?:src|href|action|formaction|poster|srcset|ping)\s*:\s*['"`]\s*(?!(?:data|blob):)(?:[a-z][a-z0-9+.-]*:|[\\/]{2})/i,
+  /\bObject\s*\.\s*defineProperty\s*\([^)]{0,256}?['"`](?:src|href|action|formaction|poster|srcset|ping)['"`][^)]{0,128}?\bvalue\s*:\s*['"`]\s*(?!(?:data|blob):)(?:[a-z][a-z0-9+.-]*:|[\\/]{2})/i,
   /\bRTCPeerConnection\b|\biceServers\b/,
 ];
 const QUERY_ALLOWLIST = new Set(['js/game.js', 'js/features.js']);

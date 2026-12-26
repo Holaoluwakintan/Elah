@@ -927,7 +927,7 @@ test('§51 audit: flash, boss HUD, non-combat pools, execution, env, focus', () 
   // Pointer mute/pause blur, focused HUD button keeps native Enter/Space,
   // mute/angel ARIA state stays in sync.
   assert.match(game, /btn-pause'\)\.onclick = e => \{ togglePause\(\); if\(e&&e\.detail>0\)e\.currentTarget\.blur\(\); \}/);
-  assert.match(game, /btn-mute'\)\.setAttribute\('aria-pressed',String\(!AU\.on\)\)/);
+  assert.match(game, /btn-mute'\)\.setAttribute\('aria-pressed',String\(AU\.on\)\)/); /* §109 Sound name: pressed = sound on */
   assert.match(html, /id="btn-mute"[^>]*aria-pressed="false"/);
   assert.match(game, /e\.code==='Enter'&&\(G\.phase==='play'\|\|G\.phase==='adullam'\)&&!G\.paused\)e\.preventDefault\(\)/);
   assert.match(game, /function syncAngelIcon\(\)/);

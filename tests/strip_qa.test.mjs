@@ -580,3 +580,18 @@ test('§107 ordinary-syntax load spellings, image/mglyph/SMIL, manifest cap fail
     .concat([{ src: 'https://evil.example/i.png', sizes: '512x512' }]) });
   assert.throws(() => stripQa.assertNoQa('manifest.webmanifest', manifest), /external/);
 });
+
+test('§109 side-effect static import, backslash from, ping loads refused', () => {
+  for (const src of [
+    "import 'https://evil.example/x.js';",
+    "import 'data:text/javascript,alert(1)';",
+    "import '//evil.example/x.js';",
+    String.raw`import x from 'https:\\evil.example/x.js';`,
+    String.raw`export { x } from 'https:\\evil.example/x.js';`,
+    "a.ping = 'https://evil.example/p';",
+    "a.setAttribute('ping', 'https://evil.example/p');",
+    "Object.assign(a, { ping: 'https://evil.example/p' });",
+    "Reflect.set(a, 'ping', 'https://evil.example/p');",
+  ]) assert.throws(() => stripQa.assertNoQa('js/other.js', src), /forbidden/, src);
+  stripQa.assertNoQa('js/other.js', "import './local.js'; import x from './x.js'; a.ping = url;");
+});

@@ -7618,7 +7618,7 @@ const AQE = {
   stepIndex: () => {
     if (bloomPass && bloomPass.enabled) return 0; // bloom on → first to drop
     if (DPR > 1.01) return 1;
-    if (sun.castShadow) return 2;
+    if (sun.castShadow || (typeof DEN !== 'undefined' && DEN && DEN.moonLight && DEN.moonLight.castShadow)) return 2; /* §109 den cube shadow counts */
     if (POST) return 3;
     // §95 Low is already DPR 1/no shadow/no post: the weakest devices
     // got zero pixel relief. Sub-1.0 render scale is the last step
@@ -7637,8 +7637,9 @@ const AQE = {
       renderer.setPixelRatio(DPR);
       onResize();
       LOG('aqe_downgrade', { step: 'dpr', dpr: DPR });
-    } else if (idx <= 2 && sun.castShadow) {
+    } else if (idx <= 2 && (sun.castShadow || (DEN && DEN.moonLight && DEN.moonLight.castShadow))) {
       sun.castShadow = false;
+      if (DEN && DEN.moonLight) DEN.moonLight.castShadow = false; /* §109 shadows-off clears every shadow light */
       LOG('aqe_downgrade', { step: 'shadows_off' });
     } else if (idx <= 3 && POST) {
       POST = false;
@@ -7667,6 +7668,7 @@ const AQE = {
       LOG('aqe_upgrade', { step: 'post_on' });
     } else if (!sun.castShadow && QP[QUALITY].shadow > 0) {
       sun.castShadow = true;
+      if (DEN && DEN.moonLight && QUALITY === 'high') DEN.moonLight.castShadow = true;
       LOG('aqe_upgrade', { step: 'shadows_on' });
     } else if (DPR < Math.min(QP[QUALITY].dpr, window.devicePixelRatio || 1) - 0.01) { // §69 never supersample past the display
       DPR = Math.min(QP[QUALITY].dpr, window.devicePixelRatio || 1, DPR + 0.25);
@@ -8192,7 +8194,7 @@ function betaDiagnostics(){
     `ui: ${uiScreens.join('>') || '-'}`,
     `progress: save level=${SAVE.level||1} done=[${doneList.join(',')}] coins=${SAVE.coins||0} armour=${SAVE.armour||0} upgrades=${JSON.stringify(SAVE.up||{})} feats=${Object.keys(SAVE.feats||{}).length} highKills=${SAVE.highKills||0} highWave=${SAVE.highWave||0}`,
     `session: ${sessionLine(true)}`,
-    `fps: ${G.fps || 0} · fps min/median last60s: ${fpsMin}/${fpsMedian} · quality: ${QUALITY} · quality setting/auto: ${SETTINGS.q}/${SETTINGS.auto} · AQE bloom=${!!(typeof bloomPass!=='undefined'&&bloomPass&&bloomPass.enabled)} shadows=${!!(typeof sun!=='undefined'&&sun.castShadow)} post=${!!POST} downgrades/upgrades=${aqeDown}/${aqeUp} · DPR: ${DPR.toFixed(2)} · draw calls: ${renderer.info.render.calls} · tris: ${renderer.info.render.triangles}`,
+    `fps: ${G.fps || 0} · fps min/median last60s: ${fpsMin}/${fpsMedian} · quality: ${QUALITY} · quality setting/auto: ${SETTINGS.q}/${SETTINGS.auto} · AQE bloom=${!!(typeof bloomPass!=='undefined'&&bloomPass&&bloomPass.enabled)} shadows=${!!(typeof sun!=='undefined'&&sun.castShadow)} denShadow=${!!(typeof DEN!=='undefined'&&DEN&&DEN.moonLight&&DEN.moonLight.castShadow)} post=${!!POST} downgrades/upgrades=${aqeDown}/${aqeUp} · DPR: ${DPR.toFixed(2)} · draw calls: ${renderer.info.render.calls} · tris: ${renderer.info.render.triangles}`,
     `cpu update/render ms: ${(G.cpuU || 0).toFixed(1)}/${(G.cpuR || 0).toFixed(1)} · frame median/p95/long/worst: ${perfSummary(G.frameMs||[]).medianMs}/${perfSummary(G.frameMs||[]).p95Ms}/${perfSummary(G.frameMs||[]).longFrames}/${perfSummary(G.frameMs||[]).worstMs}ms · load ms: ${nav ? Math.round(nav.duration) : 'n/a'}`,
     `preserved saves: readOnly=${SAVE_READ_ONLY} copies=${preservedCopies().map(e=>e.slot+':'+e.summary.kind).join(',')||'none'}`,
     `storage: persisted=${_persistState} (denied/unsupported = browser may evict; Export save in Settings) · device: touch=${isTouch} cores=${navigator.hardwareConcurrency || '?'} memoryGB=${navigator.deviceMemory || '?'} screen=${innerWidth}x${innerHeight} orientation=${innerWidth>=innerHeight?'landscape':'portrait'} standalone=${INSTALLED_AT_BOOT} displayMode=${DISPLAY_MODE_AT_BOOT} capacitor=${!!window.Capacitor} online=${navigator.onLine} connection=${navigator.connection?.effectiveType||'?'} input=${_lastInputKind||(isTouch?'touch':'keyboard/mouse')} ua=${navigator.userAgent}`,
@@ -8931,8 +8933,8 @@ $('btn-pause').onclick = e => { togglePause(); if(e&&e.detail>0)e.currentTarget.
 $('btn-resume').onclick = () => togglePause(false);
 $('btn-restart').onclick = () => { location.reload(); };
 $('btn-menu').onclick = () => { location.href = location.pathname + (BOT ? '?bot' : ''); };
-$('btn-mute').onclick = e => { AU.on = !AU.on; $('btn-mute').setAttribute('aria-pressed',String(!AU.on)); if(e&&e.detail>0)e.currentTarget.blur(); if (AU.on) audioInit(); $('btn-mute').classList.toggle('off', !AU.on); if (AU.wind) AU.wind.g.gain.value = AU.on ? 0.05 : 0; musicMute(AU.on); try { localStorage.setItem('elah-mute', AU.on ? '0' : '1'); } catch (e) { } };
-$('btn-mute').classList.toggle('off', !AU.on); $('btn-mute').setAttribute('aria-pressed',String(!AU.on));
+$('btn-mute').onclick = e => { AU.on = !AU.on; $('btn-mute').setAttribute('aria-pressed',String(AU.on)) /* §109 name is Sound: pressed means sound on */; if(e&&e.detail>0)e.currentTarget.blur(); if (AU.on) audioInit(); $('btn-mute').classList.toggle('off', !AU.on); if (AU.wind) AU.wind.g.gain.value = AU.on ? 0.05 : 0; musicMute(AU.on); try { localStorage.setItem('elah-mute', AU.on ? '0' : '1'); } catch (e) { } };
+$('btn-mute').classList.toggle('off', !AU.on); $('btn-mute').setAttribute('aria-pressed',String(AU.on)) /* §109 name is Sound: pressed means sound on */;
 // Cross-tab mute (elah-mute is written by the HUD button, not Settings):
 // adopt it live — button state, wind and music bus — without creating an
 // AudioContext in a tab that never had a gesture; the next audioInit()
@@ -8940,7 +8942,7 @@ $('btn-mute').classList.toggle('off', !AU.on); $('btn-mute').setAttribute('aria-
 function adoptMuteSetting(newValue) {
   AU.on = newValue !== '1';
   const btn = $('btn-mute');
-  if (btn) { btn.classList.toggle('off', !AU.on); btn.setAttribute('aria-pressed', String(!AU.on)); }
+  if (btn) { btn.classList.toggle('off', !AU.on); btn.setAttribute('aria-pressed', String(AU.on)); }
   if (AU.wind) AU.wind.g.gain.value = AU.on ? 0.05 : 0;
   if (AU.ctx && typeof musicMute === 'function') musicMute(AU.on);
   if (AU.on && AU.ctx && (AU.ctx.state === 'suspended' || AU.ctx.state === 'interrupted') && !document.hidden) AU.ctx.resume().catch(() => {});
@@ -9897,7 +9899,7 @@ function buildDen() {
   const shaftGeo = new THREE.CylinderGeometry(1.5, 2.5, 8, 16, 1, true);
   const shaftMat = new THREE.MeshBasicMaterial({ color: 0xccddff, transparent: true, opacity: 0.08, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
   const shaft = new THREE.Mesh(shaftGeo, shaftMat); shaft.position.set(3, 4, -2); W.add(shaft); DEN.moonBeam = shaft;
-  const moonLight = new THREE.PointLight(0xccddff, 15, 20, 1.5); moonLight.position.set(3, 7.5, -2); moonLight.castShadow = true; W.add(moonLight); DEN.lights.push(moonLight);
+  const moonLight = new THREE.PointLight(0xccddff, 15, 20, 1.5); moonLight.position.set(3, 7.5, -2); moonLight.castShadow = QUALITY === 'high' && sun.castShadow; moonLight.shadow.mapSize.set(256, 256); moonLight.shadow.bias = -0.004; moonLight.shadow.normalBias = 0.02; W.add(moonLight); DEN.lights.push(moonLight); DEN.moonLight = moonLight; /* §109 point cube shadow was unconditional 512 and escaped AQE */
   const torchPositions = [[-10, 3.5, -8], [10, 3.5, -6], [0, 3.5, 10]];
   for (const [tx, ty, tz] of torchPositions) {
     const tl = new THREE.PointLight(0xff9944, 22, 18, 1.5); tl.position.set(tx, ty, tz); W.add(tl); DEN.lights.push(tl);

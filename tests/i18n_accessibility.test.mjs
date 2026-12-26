@@ -1257,3 +1257,13 @@ test('§103 no dictionary value carries a literal redaction placeholder', () => 
       assert.ok(!String(value).includes('<' + 'redacted>'), `${locale} ${key} corrupted`);
   assert.equal(translate('en', 'rank.50').split(' ').length, 4, 'rank.50 title intact');
 });
+
+test('§109 mute pressed means sound on; den cube shadow quality-gated', () => {
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const game = readFileSync(new URL('../js/game.js', import.meta.url), 'utf8');
+  assert.ok(html.includes('id="btn-mute" aria-label="Sound"'));
+  assert.ok(!game.includes("setAttribute('aria-pressed',String(!AU.on))"), 'inverted mute pressed');
+  assert.ok(!game.includes("setAttribute('aria-pressed', String(!AU.on))"), 'inverted mute pressed (adopt)');
+  assert.match(game, /moonLight\.castShadow = QUALITY === 'high' && sun\.castShadow/);
+  assert.match(game, /DEN\.moonLight\.castShadow = false/);
+});

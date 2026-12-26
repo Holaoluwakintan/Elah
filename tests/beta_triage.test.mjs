@@ -589,3 +589,13 @@ test('§108 seed label hold cannot preserve embedded phone or room code', () => 
   assert.match(redact('endless seed: elah-daily-2026-12-24 · boss: -'), /elah-daily-2026-12-24/);
   assert.match(redact('seed: abcdef0123456789abcdef0123456789abcdef01'), /abcdef0123456789/);
 });
+
+test('§109 seed hold cannot preserve lowercase room code or slash/underscore phone', () => {
+  for (const [input, leak] of [
+    ['seed: abcd1234', 'abcd1234'],
+    ['seed: 0803/123/4567', '0803'],
+    ['seed: 0803_123_4567', '0803'],
+  ]) assert.ok(!redact(input).includes(leak), input + ' leaked: ' + redact(input));
+  assert.equal(redact('seed: 1234567890123'), 'seed: 1234567890123');
+  assert.match(redact('seed: laststand-1767225600000'), /laststand-1767225600000/);
+});

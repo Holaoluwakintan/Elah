@@ -42,9 +42,9 @@ export function redact(text) {
   // long hex, and short custom seeds.
   const seedUnsafe = (v) => {
     if (secretish.test(v) || /\b(?:room|invite)\b/i.test(v)) return true;
-    if (v.split(/[^A-Za-z0-9]+/).some(tok => /^[A-Z0-9]{8}$/.test(tok) && /[A-Z]/.test(tok) && /\d/.test(tok))) return true;
+    if (v.split(/[^A-Za-z0-9]+/).some(tok => /^[A-Za-z0-9]{8}$/.test(tok) && /[A-Za-z]/.test(tok) && /\d/.test(tok))) return true; /* §109 join uppercases: lowercase copy is still a usable room code */
     if (/^(?:laststand-\d{13}|elah-daily-\d{4}-\d{2}-\d{2}|elah-week-\d+|\d{13}|[A-Fa-f0-9]{32,})$/.test(v)) return false;
-    for (const m of v.matchAll(/\+?\(?\d[\d\s().-]{7,}\d/g)) {
+    for (const m of v.matchAll(/\+?\(?\d[\d\s()._/-]{7,}\d/g)) { /* §109 slash/underscore phone separators */
       const digits = m[0].replace(/\D/g, '');
       if (digits.length >= 10 && digits.length !== 13) return true;
       if (digits.length === 13 && m[0].trim() !== v) return true;

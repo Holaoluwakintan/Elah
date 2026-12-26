@@ -174,6 +174,14 @@ function audit() {
     brandingOk = /#120A04/i.test(read('android/app/src/main/res/values/ic_launcher_background.xml')) &&
       !/#26A69A|#FFFFFF/i.test(read('android/app/src/main/res/drawable/ic_launcher_background.xml')) &&
       /#FFD978/i.test(read('android/app/src/main/res/drawable-v24/ic_launcher_foreground.xml')) &&
+      (() => { /* §109 adaptive foreground must be the safe-zone vector (diamond within 21..87 of 108), not the clipped PNG */
+        const fg = read('android/app/src/main/res/drawable-v24/ic_launcher_foreground.xml');
+        const coords = [...fg.matchAll(/[ML](\d+(?:\.\d+)?),(\d+(?:\.\d+)?)/g)].flatMap(m => [Number(m[1]), Number(m[2])]);
+        return coords.length >= 8 && coords.every(c => c >= 21 && c <= 87) &&
+          ['ic_launcher.xml', 'ic_launcher_round.xml'].every(f =>
+            /@drawable\/ic_launcher_foreground/.test(read('android/app/src/main/res/mipmap-anydpi-v26/' + f))) &&
+          /windowSplashScreenAnimatedIcon">\s*@drawable\/ic_launcher_foreground/.test(read('android/app/src/main/res/values/styles.xml'));
+      })() &&
       isGold(samplePng(launcher, 0.5, 0.5)) && isDark(samplePng(launcher, 0.02, 0.02)) &&
       isGold(samplePng(foreground, 0.5, 0.5)) &&
       isGold(samplePng(splash, 0.5, 0.5)) && isDark(samplePng(splash, 0.02, 0.02));

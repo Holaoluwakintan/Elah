@@ -3264,6 +3264,18 @@ code, not a public-online launch.
   bot/headless/synthetic only; not premium, 10/10 or
   launch-ready.
 
+- §109 audit (2026-12-26, audits to §110 checkpoint,
+  reports batched): invalid HTTP attempts no longer eat
+  shared NAT buckets (score/board/runs after validation,
+  session only on valid new mint, global-budget peek);
+  bundle gate refuses side-effect static imports,
+  backslash from-spellings and ping loads builder+server,
+  server raw-query allowlist game.js only; beta seed hold
+  refuses lowercase room codes and slash/underscore
+  phones; mute aria-pressed matches Sound name; den cube
+  shadow high-only 256 and AQE-covered; Android adaptive
+  and splash icons use safe-zone vector, audit-gated.
+  Dictionary 801 keys (Yorùbá draft).
 - §108 audit (2026-12-26, delight chose audits to §110
   checkpoint, reports batched): maskable icons full-bleed
   with pixel gate (was circle on transparency, 21% opaque
