@@ -120,13 +120,24 @@ function canonicalIp(value) {
   let ip = value.trim().toLowerCase().split('%')[0]; // strip zone id (§63)
   if (!net.isIP(ip)) return null;
   if (net.isIP(ip) === 6) {
-    // §63 canonicalize by parsed bytes: expanded IPv4-mapped forms
+    // §63/§103 canonicalize by parsed bytes: expanded IPv4-mapped forms
     // (0:0:0:0:0:ffff:1.2.3.4) must equal dotted IPv4, else every
     // mapped client shares one abuse bucket; expanded loopback too.
+    // General IPv6 must also compress to one spelling, else an exact
+    // trusted-proxy rule written compressed never matches the same
+    // proxy written expanded in a forwarded chain.
     const b = ipBytes(ip);
     if (b.slice(0, 10).every(x => x === 0) && b[10] === 255 && b[11] === 255) return b.slice(12).join('.');
-    if (b.slice(0, 15).every(x => x === 0) && b[15] === 1) return '::1';
-    if (b.every(x => x === 0)) return '::';
+    const g = []; for (let i = 0; i < 16; i += 2) g.push((b[i] << 8) | b[i + 1]);
+    let best = -1, bestLen = 0, cur = -1, curLen = 0;
+    for (let i = 0; i < 8; i++) {
+      if (g[i] === 0) { if (cur < 0) { cur = i; curLen = 1; } else curLen++; if (curLen > bestLen) { best = cur; bestLen = curLen; } }
+      else { cur = -1; curLen = 0; }
+    }
+    if (bestLen < 2) return g.map(x => x.toString(16)).join(':');
+    const left = g.slice(0, best).map(x => x.toString(16)).join(':');
+    const right = g.slice(best + bestLen).map(x => x.toString(16)).join(':');
+    return left + '::' + right;
   }
   return ip;
 }
@@ -146,12 +157,18 @@ function ipBytes(ip) {
   return out;
 }
 function ipMatches(ip, rule) {
-  const [baseRaw, bitsRaw] = String(rule).split('/');
+  // §103 strict rule shape: a malformed CIDR ('203.0.113.0/', extra
+  // segments, signed/space-padded bits) must never parse as /0 and
+  // trust every peer's forwarded headers.
+  const parts = String(rule).trim().split('/');
+  if (parts.length > 2) return false;
+  const [baseRaw, bitsRaw] = parts;
   const base = canonicalIp(baseRaw);
   if (!base || net.isIP(base) !== net.isIP(ip)) return false;
-  if (bitsRaw === undefined) return ip === base;
+  if (bitsRaw === undefined) return canonicalIp(ip) === base;
+  if (!/^(0|[1-9]\d*)$/.test(bitsRaw)) return false;
   const bits = Number(bitsRaw), max = net.isIP(ip) === 4 ? 32 : 128;
-  if (!Number.isInteger(bits) || bits < 0 || bits > max) return false;
+  if (bits > max) return false;
   const a = ipBytes(ip), b = ipBytes(base);
   for (let i = 0; i < bits; i++) {
     if (((a[i >> 3] >> (7 - (i & 7))) & 1) !== ((b[i >> 3] >> (7 - (i & 7))) & 1)) return false;
@@ -1630,7 +1647,7 @@ function createElahServer(options = {}) {
     return ejected;
   }
   function removePlayer(room, player, reason = 'left') {
-    { const t = now(); room.recentDeparted = (room.recentDeparted || []).filter(d => t - d.leftAt < 10 * 60_000 && d.id !== player.id);
+    { const t = now(); room.recentDeparted = (room.recentDeparted || []).filter(d => t - d.leftAt < 10 * 60_000 && d.id !== player.id && d.sessionId !== player.sessionId); /* §103 one roster slot per session: join/leave churn cannot evict a victim */
       room.recentDeparted.push({ id: player.id, name: player.name, sessionId: player.sessionId, leftAt: t });
       if (room.recentDeparted.length > 32) room.recentDeparted.splice(0, room.recentDeparted.length - 32); } /* §102 bounded recent-departed roster for report-after-leave */
     if (player.disconnectTimer) { clearTimeout(player.disconnectTimer); player.disconnectTimer = null; }
@@ -2252,7 +2269,7 @@ function createElahServer(options = {}) {
         const target = typeof msg.targetId === 'string'
           ? (room.players.get(msg.targetId) || (room.recentDeparted || []).find(d => d.id === msg.targetId && now() - d.leftAt < 10 * 60_000) || null)
           : null; /* §102 report-after-leave within the bounded window */
-        if (!target || target.id === player.id || !['chat', 'name', 'griefing', 'cheating'].includes(msg.reason)) return wsError(client, 'Invalid report');
+        if (!target || target.id === player.id || target.sessionId === player.sessionId || !['chat', 'name', 'griefing', 'cheating'].includes(msg.reason)) /* §103 departed self-report via a fresh connection is still self */ return wsError(client, 'Invalid report');
         const report = { reporterId: player.id, targetId: target.id, reason: msg.reason, at: now() };
         const reportInput = {
           roomCode: room.code, reporterId: player.id, reporterName: player.name,

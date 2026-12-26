@@ -892,10 +892,18 @@ const skyMat = new THREE.ShaderMaterial({
 const sky = new THREE.Mesh(new THREE.SphereGeometry(500, 24, 12), skyMat);
 sky.renderOrder = -10; sky.frustumCulled = false;
 scene.add(sky);
-function makeEnv() {
+let _envCacheName = null, _envCacheTex = null;
+function makeEnv(name) {
+  // §103 single-entry PMREM cache: retry/replay/title-return rebuild
+  // the same world and used to re-render the cube + blur chain every
+  // time. setEnv is deterministic per name, so reuse is exact; one
+  // entry bounds GPU memory (a name change disposes the old texture).
+  if (name && name === _envCacheName && _envCacheTex) { scene.environment = _envCacheTex; return; }
   const pm = new THREE.PMREMGenerator(renderer);
   const m = skyMat.clone(); const es = new THREE.Scene(); es.add(new THREE.Mesh(new THREE.SphereGeometry(10, 16, 8), m));
-  const old = scene.environment; scene.environment = pm.fromScene(es, 0.04).texture; if (old) old.dispose();
+  const tex = pm.fromScene(es, 0.04).texture;
+  if (_envCacheTex && _envCacheTex !== tex) _envCacheTex.dispose();
+  _envCacheName = name || null; _envCacheTex = tex; scene.environment = tex;
   pm.dispose(); m.dispose();
 }
 
@@ -1651,7 +1659,7 @@ function setEnv(name) {
   RIM.value.set(E.rim || (E.warm === 0 ? 0x3a4a78 : E.sun[0])).multiplyScalar(E.rim ? 1 : E.warm === 0 ? 1 : 0.3);
   renderer.toneMappingExposure = E.exp; if (dust) dust.material.color.set(E.dust);
   setEmbers(name === 'carmel' || name === 'belly' || name === 'temple' || name === 'lehi');
-  makeEnv();
+  makeEnv(name);
 }
 function buildWorld(name, force = false) {
   if (WORLD === name && !force) return;
@@ -2212,7 +2220,7 @@ function G_wing(side) {
 }
 
 // ------------------------------------------------------------------ character factory
-let BASE = null, CLIPS = {};
+let BASE = null, CLIPS = {}, CLIPS_LITE = {};
 const tmpV = new THREE.Vector3(), tmpV2 = new THREE.Vector3(), tmpQ = new THREE.Quaternion();
 // the Universal Base Characters rig uses UE-style bone names; the gear code was written against the old Rigify names
 const BONE_ALIAS = { 'DEF-head': 'Head', 'DEF-handR': 'hand_r', 'DEF-handL': 'hand_l', 'DEF-hips': 'pelvis', 'DEF-spine003': 'spine_03', 'DEF-forearmL': 'lowerarm_l', 'DEF-forearmR': 'lowerarm_r', 'DEF-upper_armL': 'upperarm_l', 'DEF-upper_armR': 'upperarm_r' };
@@ -2706,7 +2714,9 @@ class Actor {
   }
   act(name) {
     let a = this.actions[name];
-    if (!a) { const clip = CLIPS[name]; if (!clip) { console.warn('missing clip', name); return null; } a = this.mixer.clipAction(clip); this.actions[name] = a; }
+    if (!a) { // §103 rank-and-file actors use finger/leaf-pruned clips (126 of 195 tracks); heroes, bosses and cinematics keep full hands
+      const lite = /^(phil|archer|shield|captain|captive|servant|isr|bearer|extra|imp)$/.test(this.kind);
+      const clip = (lite && CLIPS_LITE[name]) || CLIPS[name]; if (!clip) { console.warn('missing clip', name); return null; } a = this.mixer.clipAction(clip); this.actions[name] = a; }
     return a;
   }
   play(name, { fade = null, loop = true, ts = 1, restart = false } = {}) { if(fade===null)fade=/Attack|Punch|Hit|Death|Dodge|Roll/.test(name)?0.08:/Jog|Sprint|Walk/.test(name)?0.26:/Idle|Talking/.test(name)?0.34:0.2;
@@ -8609,7 +8619,8 @@ async function boot() {
   buildWorld(WORLD_OF(LEVEL));
   const loader = new GLTFLoader();
   const gltf = await loader.loadAsync('assets/hero2.glb', (e) => { if (e.total) $('lfill').style.width = (e.loaded / e.total * 100).toFixed(0) + '%'; });
-  BASE = gltf.scene; gltf.animations.forEach(c => CLIPS[c.name] = c);
+  BASE = gltf.scene; gltf.animations.forEach(c => { CLIPS[c.name] = c;
+    const lite = c.clone(); lite.tracks = c.tracks.filter(t => !/(thumb|index|middle|ring|pinky|_leaf)/i.test(t.name)); CLIPS_LITE[c.name] = lite; });
   BASE.updateMatrixWorld(true);
   BASE.traverse(o => {
     if (o.isSkinnedMesh && o.name === 'SuperHero_Male') {

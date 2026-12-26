@@ -78,7 +78,9 @@ try {
         if (!/^[a-f0-9]{64}$/.test(arg || '')) throw new Error('session hash must be 64 hex chars');
         let minutes = 0;
         let actionNote = note;
-        if (rest.length && /^\d+$/.test(rest[0])) {
+        // §103 minutes only for mute/block: a leading numeric word in
+        // an unmute/unblock note is note text, not a duration.
+        if ((cmd === 'mute-session' || cmd === 'block-session') && rest.length && /^\d+$/.test(rest[0])) {
           minutes = Number(rest[0]); // §88 shared validation rejects >525600 instead of clamping
           actionNote = cleanNote(rest.slice(1).join(' '));
           if (actionNote === null) throw new Error('Invalid note');
@@ -93,7 +95,7 @@ try {
         if (!name) throw new Error('invalid warrior name');
         let minutes = 0;
         let actionNote = note;
-        if (rest.length && /^\d+$/.test(rest[0])) {
+        if ((cmd === 'mute' || cmd === 'block') && rest.length && /^\d+$/.test(rest[0])) {
           minutes = Number(rest[0]); // §88 shared validation rejects >525600 instead of clamping
           actionNote = cleanNote(rest.slice(1).join(' '));
           if (actionNote === null) throw new Error('Invalid note');

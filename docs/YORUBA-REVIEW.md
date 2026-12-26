@@ -533,7 +533,7 @@ phrasing delight wants echoed.
 | `rank.10000` | DAVID’S TEN THOUSANDS (LEGEND) | ẸGBẸ̀RÚN MẸ́WÀÁ DAFIDI (ÀRÒSỌ) |  |
 | `rank.150` | CAPTAIN OF A THOUSAND | BALÓGUN ẸGBẸ̀RÚN KAN |  |
 | `rank.400` | MIGHTY MAN OF VALOUR | AKÍKANJÚ ALÁGBÁRA |  |
-| `rank.50` | ARMOUR-BEARER <redacted> THE HOST | OLÙGBÉ OHUN-ÌJÀ FÚN OGUN |  |
+| `rank.50` | ARMOUR-BEARER OF THE HOST | OLÙGBÉ OHUN-ÌJÀ FÚN OGUN |  |
 | `rank.5000` | RULER OVER ISRAEL | ALÁKÒÓSO LÓRÍ ISRAELI |  |
 | `recovery.bootFailed` | Could not load ELAH v{version}: {error} | A kò lè gbé ELAH v{version} wọlé: {error} |  |
 | `recovery.copyBlockedDownloaded` | COPY BLOCKED — REPORT DOWNLOADED | DÍDÀKỌ KÒ ṢIṢẸ́ — A TI GBÀ ÌRÒYÌN NÁÀ SÍLẸ̀ |  |

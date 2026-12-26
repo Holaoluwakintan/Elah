@@ -575,6 +575,14 @@ class ModerationStore {
       if (data.actions.length < _acts.length && !_trimPreservesState(_acts, data.actions, Date.now()))
         throw new Error('moderation store actions exceed cap and trim would lift a sanction'); /* §85 fail closed to backup, never silently unmute on restore */ }
     data.scoreFlags = trimScoreFlags(data.scoreFlags);
+    // §103 present-but-wrong-typed containers are corruption, not a
+    // legacy store: fail closed to backup instead of silently
+    // dropping audit/intents/idempotency and overwriting the backup
+    // on the next persist. Missing keys still default (legacy).
+    if ('audit' in data && !Array.isArray(data.audit)) throw new Error('moderation store audit has unexpected shape');
+    if ('adminIntents' in data && !Array.isArray(data.adminIntents)) throw new Error('moderation store adminIntents has unexpected shape');
+    if ('idempotency' in data && (!data.idempotency || typeof data.idempotency !== 'object' || Array.isArray(data.idempotency)))
+      throw new Error('moderation store idempotency has unexpected shape');
     // Audit trail added after v1 shipped: older stores have no audit key.
     data.audit = (Array.isArray(data.audit) ? data.audit : [])
       .map(_normalizeAudit).filter(Boolean).slice(-MAX_AUDIT);
@@ -583,7 +591,12 @@ class ModerationStore {
     // evicted by the cap on load: a store with more than the cap is
     // corrupt/hostile and must fail closed rather than silently drop an
     // unreconciled hide/restore decision.
-    data.adminIntents = Array.isArray(data.adminIntents) ? firstWins(data.adminIntents.filter(_validIntent).map(_normalizeIntent)) : [];
+    // §103 a present intent that fails validation (future-dated,
+    // hidden/action mismatch, malformed fingerprint) is a pending
+    // hide/restore decision: fail closed to backup, never drop it.
+    if (Array.isArray(data.adminIntents) && data.adminIntents.some(a => !_validIntent(a)))
+      throw new Error('moderation store has a malformed pending admin intent');
+    data.adminIntents = Array.isArray(data.adminIntents) ? firstWins(data.adminIntents.map(_normalizeIntent)) : [];
     if (data.adminIntents.length > MAX_ADMIN_INTENTS) throw new Error('moderation store has too many pending admin intents');
     data.idempotency = _pruneIdempotency(
       data.idempotency && typeof data.idempotency === 'object' && !Array.isArray(data.idempotency)
@@ -765,7 +778,10 @@ class ModerationStore {
       this._appendAudit(audit);
       if (intent.idempotencyKeyHash) {
         this.data.idempotency[intent.idempotencyKeyHash] = {
-          fingerprint: intent.fingerprint, status: 200, at: intent.at,
+          // §103 replay TTL runs from completion, not intent creation:
+          // an intent reconciled after the TTL must not lose its
+          // replay record in the same persist that creates it.
+          fingerprint: intent.fingerprint, status: 200, at,
           result: JSON.parse(JSON.stringify(result ?? null)),
         };
         this.data.idempotency = _pruneIdempotency(this.data.idempotency, at);

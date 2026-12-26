@@ -940,10 +940,10 @@ test('§67 trim mixed-channel, identity keys, expiry derivation, limiter LRU', t
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'elah-mod67-')); t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
   fs.writeFileSync(path.join(dir,'moderation.json'),JSON.stringify({version:1,reports:[],scoreFlags:{},
     actions:[{id:'x',action:'block',targetName:'Eve',targetSessionHash:'',minutes:1,at:1000,expiresAt:9999999999999}],
-    adminIntents:[{id:'i1',action:'hide_score',scoreId:'s1',hidden:false,at:1000}]}));
+    adminIntents:[{id:'i1',action:'hide_score',scoreId:'s1',hidden:true,at:1000}]}));
   const store=new ModerationStore(dir);
   assert.equal(store.data.actions[0].expiresAt,61000,'expiry derived from minutes');
-  assert.equal(store.data.adminIntents.length,0,'mismatched intent dropped');
+  assert.equal(store.data.adminIntents.length,1,'valid intent kept (mismatched now fails closed, §103)');
   const lim=new RateLimiter({now:()=>1000,maxKeys:10});
   for(let i=0;i<5;i++)lim.hit('admin',5,60000);
   for(let i=0;i<9;i++)lim.hit('k'+i,5,60000);
@@ -1362,4 +1362,58 @@ test('§102 restored store with excess open reports fails closed; closed trim lo
   assert.equal(closed.healthy, true, 'closed-only excess still trims and loads');
   assert.equal(closed.data.reports.length, MAX_REPORTS);
   assert.ok(closed.data.reports.some(r => r.id === 'o0'), 'open report kept');
+});
+
+test('§103 malformed pending intent / wrong-typed containers fail closed to backup', t => {
+  const base = { version: 1, reports: [], actions: [], scoreFlags: {}, audit: [], adminIntents: [], idempotency: {} };
+  const variants = [
+    { ...base, adminIntents: [{ id: 'i1', action: 'hide_score', scoreId: 's1', hidden: false, at: 1000 }] },
+    { ...base, adminIntents: [{ id: 'i1', action: 'hide_score', scoreId: 's1', hidden: true, at: Date.now() + 3600_000 }] },
+    { ...base, adminIntents: [{ id: 'i1', action: 'hide_score', scoreId: 's1', hidden: true, at: 1000, fingerprint: 'zz' }] },
+    { ...base, audit: 'nope' },
+    { ...base, adminIntents: 'nope' },
+    { ...base, idempotency: 'nope' },
+  ];
+  for (const [i, data] of variants.entries()) {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'elah-mod103-'));
+    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+    fs.writeFileSync(path.join(dir, 'moderation.json'), JSON.stringify(data));
+    assert.equal(new ModerationStore(dir).healthy, false, `variant ${i} must not silently drop records`);
+    // A good backup is consulted instead of the corrupt main.
+    fs.writeFileSync(path.join(dir, 'moderation.json.bak'), JSON.stringify(base));
+    assert.equal(new ModerationStore(dir).healthy, true, `variant ${i} recovers from backup`);
+  }
+  // Legacy missing keys still default and load.
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'elah-mod103-legacy-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(dir, 'moderation.json'),
+    JSON.stringify({ version: 1, reports: [], actions: [], scoreFlags: {} }));
+  assert.equal(new ModerationStore(dir).healthy, true, 'legacy store without new keys loads');
+});
+
+test('§103 intent completed after idempotency TTL keeps its replay record', t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'elah-mod103-idem-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const moderation = new ModerationStore(dir);
+  const store = new LeaderboardStore(dir);
+  store.addScore({ id: 'score-1', name: 'Bob', hero: 'david', level: 1, kills: 10, time: 60, verified: true, date: '2026-12-23' });
+  const begunAt = Date.now() - 8 * 24 * 3600_000;
+  moderation.beginScoreVisibilityIntent({ action: 'hide_score', scoreId: 'score-1', hidden: true, at: begunAt, idempotencyKey: 'hide-late-103', fingerprint: 'f'.repeat(64) });
+  assert.equal(moderation.reconcileScoreVisibilityIntents(store), 1);
+  assert.equal(store.getScore('score-1').hidden, true);
+  const replay = moderation.peekIdempotency('hide-late-103', 'f'.repeat(64));
+  assert.ok(replay && replay.replayed, 'replay record survives late completion');
+});
+
+test('§103 CLI unmute keeps a leading numeric note word', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'elah-mod103-cli-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const cli = args => execFileAsync(process.execPath,
+    [path.join(process.cwd(), 'scripts/moderation_admin.js'), ...args],
+    { env: { ...process.env, ELAH_MODERATION_ADMIN: '1', ELAH_DATA_DIR: dir } });
+  await cli(['mute', 'Ade', '60', 'spam']);
+  await cli(['unmute', 'Ade', '123', 'appeal']);
+  const data = JSON.parse(fs.readFileSync(path.join(dir, 'moderation.json'), 'utf8'));
+  const unmute = data.actions.find(a => a.action === 'unmute');
+  assert.equal(unmute.note, '123 appeal', 'numeric first note word is not eaten as minutes');
 });

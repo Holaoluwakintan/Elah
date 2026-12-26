@@ -2181,3 +2181,12 @@ test('§102 execution ownership, Spirit-ready raw gains, AQE probe, modal cap, S
   assert.match(server, /recentDeparted/, 'report-after-leave roster');
   assert.match(server, /next\.visibility !== room\.visibility\) resetAllReady = true/);
 });
+
+test('§103 lite clips for rank-and-file, PMREM single-entry cache', () => {
+  const game = fs.readFileSync(new URL('../js/game.js', import.meta.url), 'utf8');
+  assert.match(game, /CLIPS_LITE\[c\.name\] = lite/, 'pruned clip variants built at load');
+  assert.match(game, /\(thumb\|index\|middle\|ring\|pinky\|_leaf\)/, 'finger/leaf tracks pruned');
+  assert.match(game, /lite && CLIPS_LITE\[name\]/, 'lite kinds use pruned clips, heroes keep full');
+  assert.match(game, /_envCacheName = name \|\| null/, 'PMREM cached per env name');
+  assert.match(game, /makeEnv\(name\)/, 'setEnv passes its name to the cache');
+});

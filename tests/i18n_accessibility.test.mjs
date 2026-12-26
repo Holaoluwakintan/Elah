@@ -1250,3 +1250,10 @@ test('§93 focus occlusion, boot read-failure notices, level/defeat/delete focus
   assert.match(game, /deleteBtns\[deletedIndex\]/);
   assert.doesNotMatch(game, /querySelector\('#save-recovery-list button'\)/, 'never first-entry RESTORE');
 });
+
+test('§103 no dictionary value carries a literal redaction placeholder', () => {
+  for (const [locale, dict] of Object.entries(STRINGS))
+    for (const [key, value] of Object.entries(dict))
+      assert.ok(!String(value).includes('<' + 'redacted>'), `${locale} ${key} corrupted`);
+  assert.equal(translate('en', 'rank.50').split(' ').length, 4, 'rank.50 title intact');
+});

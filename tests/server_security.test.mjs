@@ -1312,3 +1312,20 @@ test('§101 admin loopback refuses untrusted forwarded headers', async t => {
   assert.equal((await get({ Forwarded: 'for=203.0.113.9;proto=https' })).status, 404, 'RFC Forwarded must not inherit loopback');
   assert.equal((await get({ 'X-Forwarded-Proto': 'https' })).status, 404, 'untrusted forwarded proto refuses');
 });
+
+test('§103 malformed trusted-proxy CIDR never trusts all; expanded IPv6 proxy matches exact rule', async t => {
+  // '203.0.113.0/' used to parse bits as Number('')===0 => /0 trust-all,
+  // so spoofed XFF rotated the api bucket. Now the peer stays the client.
+  const bad = await startApp(t, { apiRateLimit: 1, trustedProxies: ['203.0.113.0/'] });
+  const getBad = xff => fetch(bad.base + '/api/leaderboard', { headers: { 'X-Forwarded-For': xff } });
+  assert.equal((await getBad('198.51.100.7')).status, 200);
+  assert.equal((await getBad('198.51.100.8')).status, 429, 'malformed CIDR must not trust spoofed XFF');
+  // Same trusted proxy written expanded in the chain must match the
+  // compressed exact rule, so distinct clients keep distinct buckets.
+  const ok = await startApp(t, { apiRateLimit: 1, trustedProxies: ['127.0.0.1', '2001:db8::1'] });
+  const getOk = client => fetch(ok.base + '/api/leaderboard',
+    { headers: { 'X-Forwarded-For': `${client}, 2001:0db8:0000:0000:0000:0000:0000:0001` } });
+  assert.equal((await getOk('198.51.100.7')).status, 200);
+  assert.equal((await getOk('198.51.100.8')).status, 200, 'expanded IPv6 proxy is trusted, clients differ');
+  assert.equal((await getOk('198.51.100.8')).status, 429, 'same client still limited');
+});

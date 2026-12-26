@@ -177,7 +177,7 @@ const en = {
   "endless.extractSub": "Champion wave cleared. Extract now for +{bonus} honour, or risk the run for a greater record.",
   "menu.enterAdullam": "ENTER CAVE OF ADULLAM",
   "rank.0": "STRIPLING OF BETHLEHEM",
-  "rank.50": "ARMOUR-BEARER <redacted> THE HOST",
+  "rank.50": "ARMOUR-BEARER OF THE HOST",
   "rank.150": "CAPTAIN OF A THOUSAND",
   "rank.400": "MIGHTY MAN OF VALOUR",
   "rank.1000": "SLAYER OF THOUSANDS",

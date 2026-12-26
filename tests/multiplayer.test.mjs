@@ -964,3 +964,34 @@ test('§102 visibility flip resets ready; report after leave is recorded', async
   a.send({ type: 'report_player', targetId: idB, reason: 'chat' });
   await a.waitFor(m => m.type === 'report_received');
 });
+
+test('§103 departed roster: same-session churn cannot evict victim; departed self-report refused', async t => {
+  const ctx = await startApp(t, { ...CFG, wsConnectLimit: 1000, maxWsPerIp: 100 });
+  const host = await wsConnect(ctx, { cookie: await guestCookie(ctx) });
+  t.after(() => host.destroy());
+  host.send({ type: 'create_room', name: 'Host', mode: 'coop', level: 1, hero: 'david', visibility: 'private' });
+  const code = (await host.waitFor(m => m.type === 'room_joined')).room.code;
+  const victim = await wsConnect(ctx, { cookie: await guestCookie(ctx) });
+  victim.send({ type: 'join_room', code, name: 'Victim', hero: 'david' });
+  const victimId = (await victim.waitFor(m => m.type === 'room_joined')).playerId;
+  victim.send({ type: 'leave_room' }); await victim.waitFor(m => m.type === 'room_left'); victim.destroy();
+  const atkCookie = await guestCookie(ctx);
+  let firstAtkId = null;
+  for (let i = 0; i < 33; i++) {
+    const a = await wsConnect(ctx, { cookie: atkCookie });
+    a.send({ type: 'join_room', code, name: 'Cycler', hero: 'david' });
+    const aj = await a.waitFor(m => m.type === 'room_joined');
+    if (i === 0) firstAtkId = aj.playerId;
+    a.send({ type: 'leave_room' }); await a.waitFor(m => m.type === 'room_left'); a.destroy();
+  }
+  host.send({ type: 'report_player', targetId: victimId, reason: 'chat' });
+  const res = await host.waitFor(m => m.type === 'report_received' || m.type === 'error');
+  assert.equal(res.type, 'report_received', 'victim still reportable after same-session churn');
+  const a2 = await wsConnect(ctx, { cookie: atkCookie });
+  t.after(() => a2.destroy());
+  a2.send({ type: 'join_room', code, name: 'Cycler', hero: 'david' });
+  await a2.waitFor(m => m.type === 'room_joined');
+  a2.send({ type: 'report_player', targetId: firstAtkId, reason: 'chat' });
+  const res2 = await a2.waitFor(m => m.type === 'report_received' || m.type === 'error');
+  assert.equal(res2.type, 'error', 'reporting own departed id is self-report');
+});

@@ -3183,3 +3183,27 @@ code, not a public-online launch.
   spent on, contacted about or enabled publicly. Evidence
   bot/headless/synthetic only; not premium, 10/10 or
   launch-ready.
+
+- §103 audit (2026-12-26, delight chose to keep audits going):
+  corrupted English endless rank title repaired with dictionary
+  guard. Rank-and-file actors use finger/leaf-pruned clip variants
+  (126 of 195 tracks dropped; heroes/bosses/cinematics keep full
+  hands), and unchanged-world retry/replay reuses the PMREM
+  environment from a single-entry cache. Hidden-online: malformed
+  trusted-proxy CIDR no longer parses as trust-all, exact IPv6
+  proxy rules match any written form, same-session churn cannot
+  evict a departed report target, departed self-report refused.
+  Moderation restore fails closed to backup on malformed pending
+  intent or wrong-typed container; late-completed intent keeps
+  its idempotency replay record; CLI unmute/unblock keep leading
+  numeric note words. Dictionary 801 keys (Yorùbá draft).
+  Ceilings measured +100 bytes, code only.
+- Deferred (named): wave spawns still construct every actor
+  synchronously in one frame (queue/pool needs its own round),
+  full world rebuild on retry beyond the PMREM cache, Android
+  portrait splash removal until resource fallback is verified on
+  device, plus the §102 deferred list unchanged. Still
+  delight/human gates unchanged. Online hidden/disabled; nothing
+  merged, deployed, signed, submitted, spent on, contacted about
+  or enabled publicly. Evidence bot/headless/synthetic only; not
+  premium, 10/10 or launch-ready.
