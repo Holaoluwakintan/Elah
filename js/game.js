@@ -3392,8 +3392,8 @@ function setupInput() {
   for (const [id, k] of [['b-attack', 'attack'], ['b-sling', 'sling'], ['b-dodge', 'dodge'], ['b-parry', 'parry'], ['b-exec', 'execute']])
     holdBtn(id, (fingers) => { press(k); if (id === 'b-attack' && fingers === 1) flipSprintLatch(); }, id === 'b-attack' ? (v) => { IN.sprintBtn = v; IN.attackTouch = v; } : null);
   const bLock = $('b-lock'); if (bLock) { bLock.addEventListener('pointerdown', (e) => { if(e.pointerType==='mouse')return; toggleLockOn(); e.preventDefault(); e.stopPropagation(); }); bLock.addEventListener('click', (e) => { if (e.detail !== 0) return; toggleLockOn(); e.preventDefault(); e.stopPropagation(); }); }
-  $('story').addEventListener('pointerdown', (e) => { if (G.skipStory && !portraitCoverMq.matches) G.skipStory(); e.preventDefault(); }); // §79
-  $('story').addEventListener('click', (e) => { if (e.detail === 0 && G.skipStory && !portraitCoverMq.matches) G.skipStory(); }); // keyboard Enter/Space on the skip button; §79 portrait gate
+  $('story').addEventListener('pointerdown', (e) => { if (G.skipStory && !portraitCoverMq.matches && !anyDialogOpen()) G.skipStory(); e.preventDefault(); }); // §79/§108 never skip under cover or modal
+  $('story').addEventListener('click', (e) => { if (e.detail === 0 && G.skipStory && !portraitCoverMq.matches && !anyDialogOpen()) G.skipStory(); }); // keyboard/AT activation; §79/§108 cover+modal gate
   holdBtn('b-push', (fingers) => { audioInit(); if (fingers === 1) flipPushLatch(); }, (v) => { IN.push = v; });
   // Camera drag (touch on empty screen / mouse on canvas): the first
   // canvas finger owns it until release/cancel; a second finger, the
@@ -3613,11 +3613,11 @@ function pollGamepad(dt = 1 / 60) {
     if (root.id === 'paused' && SETTINGS.padRemap.pause !== 0 && SETTINGS.padRemap.pause !== 1 && uiPressed[SETTINGS.padRemap.pause]) { togglePause(false); return; }
     if (uiPressed[0]) {
       audioInit();
-      if (!_graphicsLost && G.skipStory && !portraitCoverMq.matches) G.skipStory(); // §79 portrait-covered story cannot be skipped unseen
+      if (!_graphicsLost && G.skipStory && !portraitCoverMq.matches && !anyDialogOpen()) G.skipStory(); // §79/§108 covered/modal story cannot be skipped unseen
       else { const cur = items.includes(document.activeElement) ? document.activeElement : null; if (cur) cur.click(); else if (ui && (root.id === 'liveops-modal' || root.id === 'feats-modal') && items[0]) focusVisible(items[0]); else if (ui) focusFirstIn(root); }
     }
     if (uiPressed[1]) {
-      if (!_graphicsLost && G.skipStory && !portraitCoverMq.matches) { G.skipStory(); return; } // §79 portrait-covered story cannot be skipped unseen
+      if (!_graphicsLost && G.skipStory && !portraitCoverMq.matches && !anyDialogOpen()) { G.skipStory(); return; } // §79/§108 covered/modal story cannot be skipped unseen
       const banner = document.activeElement?.closest?.('.pwa-banner:not(.hidden)');
       if (banner && items.includes(document.activeElement)) { banner.querySelector('[id$="-dismiss-btn"]')?.click(); return; } // §73 B dismisses the banner, not the screen behind it
       if (root.id === 'lose' || root.id === 'win' || root.id === 'horde-over-screen') { goMainMenu(root.id !== 'lose'); renderGrowthSummary(); return; } // §93/§94 pad B exits result screens to menu; endless spoils already banked, no economy rollback
@@ -7255,7 +7255,7 @@ function syncPortraitCover(){
   const coveredTop=covered&&top&&!['paused','settings','confirm-dialog','loading'].includes(top.id)?top:null;
   if(_portraitInertEl&&_portraitInertEl!==coveredTop){_portraitInertEl.inert=false;_portraitInertEl=null;}
   if(covered&&!_portraitFocusEl){const ae=document.activeElement;const host=ae&&['menu','title','hud','touch','story','cinema-overlay'].map(id=>$(id)).find(el=>el&&el.contains(ae)); /* §107 skip buttons under rotate cover leave tab order too */ if(host){_portraitFocusEl=ae;const r=$('rotate');if(r&&r.focus)r.focus({preventScroll:true});}} // §89 menu/title focus survives rotation
-  for(const id of ['menu','title','hud','touch']){const el=$(id);if(el&&'inert' in el)el.inert=covered||dialogOpen;} for(const id of ['story','cinema-overlay']){const el=$(id);if(el&&'inert' in el)el.inert=covered;} // §107 story/cinema skip under cover // §69 dialog inert survives rotation
+  for(const id of ['menu','title','hud','touch','story','cinema-overlay']){const el=$(id);if(el&&'inert' in el)el.inert=covered||dialogOpen;} // §107/§108 covered or dialog-under story/cinema skip leaves tab order; §69 dialog inert survives rotation
   if(coveredTop&&'inert' in coveredTop){
     coveredTop.inert=true;_portraitInertEl=coveredTop;
     if(coveredTop.contains(document.activeElement)){_portraitFocusEl=document.activeElement;const r=$('rotate');if(r&&r.focus)r.focus({preventScroll:true});else document.activeElement.blur();}
@@ -8701,7 +8701,7 @@ async function cinemaIntro() {
   `;
   document.body.appendChild(overlay);
 
-  const skipHandler = (e) => { if (e && isTypingTarget(e)) return; if (typeof portraitCoverMq !== 'undefined' && portraitCoverMq.matches) return; _cinemaSkipped = true; }; // §79 portrait-covered cinema cannot be skipped unseen
+  const skipHandler = (e) => { if (e && isTypingTarget(e)) return; if (typeof portraitCoverMq !== 'undefined' && portraitCoverMq.matches) return; if (typeof anyDialogOpen === 'function' && anyDialogOpen()) return; _cinemaSkipped = true; }; // §79/§108 covered/modal cinema cannot be skipped unseen
   document.addEventListener('keydown', skipHandler, { once: false });
   overlay.addEventListener('pointerdown', skipHandler, { once: false });
 

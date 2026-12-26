@@ -3264,6 +3264,17 @@ code, not a public-online launch.
   bot/headless/synthetic only; not premium, 10/10 or
   launch-ready.
 
+- §108 audit (2026-12-26, delight chose audits to §110
+  checkpoint, reports batched): maskable icons full-bleed
+  with pixel gate (was circle on transparency, 21% opaque
+  outside safe circle); story/cinema inert under modal too,
+  all skip paths dialog-checked; cross-origin GET/HEAD API
+  reads charge bad-origin bucket; invalid/capacity-refused
+  room create/join and WS handshakes no longer eat shared
+  per-IP buckets; beta seed hold cannot preserve embedded
+  phone/room code; audit/generator scripts reject mistyped
+  flags; Docker healthcheck uses assigned PORT. Dictionary
+  801 keys (Yorùbá draft).
 - §107 audit (2026-12-26, checkpoint section): delayed
   spawns defer mergeGear to first visible frame; constant
   unit-scale animation tracks dropped at boot; story/cinema

@@ -93,6 +93,12 @@ function markdown(report) {
 }
 
 if (require.main === module) {
+  // §108 strict flags: unknown args must not fall through to success,
+  // and --write (which writes docs) must be exact and alone.
+  const _a = process.argv.slice(2);
+  if (_a.length > 1 || (_a.length === 1 && !['--check', '--write'].includes(_a[0]))) {
+    console.error('usage: node scripts/audit_realism_assets.js [--check|--write]'); process.exit(2);
+  }
   const report = audit();
   if (process.argv.includes('--write')) {
     fs.writeFileSync(path.join(ROOT, 'docs/REALISM-ASSET-PROVENANCE.json'), JSON.stringify(report, null, 2) + '\n');

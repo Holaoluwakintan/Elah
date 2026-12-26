@@ -577,3 +577,15 @@ test('§105 redact seed/date label holds and prose secrets under old threshold',
   assert.equal(redact('seed: 1234567890123'), 'seed: 1234567890123');
   assert.match(redact('date/time: 2026-12-26 08:30 WAT'), /2026-12-26/);
 });
+
+test('§108 seed label hold cannot preserve embedded phone or room code', () => {
+  for (const [input, leak] of [
+    ['endless seed: call 0803 123 4567', '0803'],
+    ['endless seed: my room ABCD1234', 'ABCD1234'],
+    ['seed: 08031234567', '08031234567'],
+    ['seed: ABCD1234', 'ABCD1234'],
+  ]) assert.ok(!redact(input).includes(leak), input + ' leaked: ' + redact(input));
+  assert.equal(redact('seed: 1234567890123'), 'seed: 1234567890123');
+  assert.match(redact('endless seed: elah-daily-2026-12-24 · boss: -'), /elah-daily-2026-12-24/);
+  assert.match(redact('seed: abcdef0123456789abcdef0123456789abcdef01'), /abcdef0123456789/);
+});

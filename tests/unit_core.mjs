@@ -2232,5 +2232,18 @@ test('§107 deferred merge, unit-scale prune, portrait skip inert', () => {
   const game = fs.readFileSync(new URL('../js/game.js', import.meta.url), 'utf8');
   assert.ok(game.includes('{ deferMerge: delay > 0 }'), 'delayed spawns defer mergeGear');
   assert.ok(game.includes("t.name.endsWith('.scale')"), 'unit-scale tracks pruned at boot');
-  assert.ok(game.includes("['story','cinema-overlay']"), 'story/cinema inert under portrait cover');
+  assert.ok(game.includes("'story','cinema-overlay'"), 'story/cinema inert under portrait cover');
+});
+
+test('§108 dialog inert covers story/cinema; strict script flags; docker health port', () => {
+  const game = fs.readFileSync(new URL('../js/game.js', import.meta.url), 'utf8');
+  assert.ok(game.includes("['menu','title','hud','touch','story','cinema-overlay']"), 'story/cinema inert under cover or dialog');
+  assert.ok((game.match(/G\.skipStory && !portraitCoverMq\.matches && !anyDialogOpen\(\)/g) || []).length >= 4, 'every story skip path checks modal');
+  assert.ok(game.includes("anyDialogOpen()) return; _cinemaSkipped = true"), 'cinema skip checks modal');
+  for (const rel of ['scripts/generate_yoruba_review.mjs', 'scripts/audit_asset_compression.js', 'scripts/audit_realism_assets.js', 'scripts/history_reconciliation_dry_run.js']) {
+    const src = fs.readFileSync(new URL('../' + rel, import.meta.url), 'utf8');
+    assert.ok(src.includes('§108 strict flags'), rel + ' rejects mistyped flags');
+  }
+  const docker = fs.readFileSync(new URL('../Dockerfile', import.meta.url), 'utf8');
+  assert.ok(docker.includes('${PORT:-8791}/healthz'), 'healthcheck probes assigned PORT');
 });

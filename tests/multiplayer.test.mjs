@@ -1022,3 +1022,23 @@ test('§104 shared per-IP chat bucket refusal earns no disconnect strikes', asyn
   await sleep(60);
   assert.equal(victim.closed, false, 'innocent NAT peer must not be strike-disconnected');
 });
+
+test('§108 invalid room creates do not eat the shared per-IP create bucket', async t => {
+  const ctx = await startApp(t, { ...CFG, wsConnectLimit: 1000, maxWsPerIp: 100 });
+  const clients = [];
+  t.after(() => clients.forEach(c => c.destroy()));
+  for (let i = 0; i < 5; i++) {
+    const c = await wsConnect(ctx, { cookie: await guestCookie(ctx) });
+    clients.push(c);
+    for (let j = 0; j < 4; j++) {
+      c.send({ type: 'create_room', name: 'Bad!', mode: 'coop', level: 1, hero: 'david', visibility: 'private' });
+      const res = await c.waitFor(m => m.type === 'error');
+      assert.match(res.message, /Invalid room request/);
+    }
+  }
+  const victim = await wsConnect(ctx, { cookie: await guestCookie(ctx) });
+  clients.push(victim);
+  victim.send({ type: 'create_room', name: 'Victim', mode: 'coop', level: 1, hero: 'david', visibility: 'private' });
+  const joined = await victim.waitFor(m => m.type === 'room_joined' || m.type === 'error');
+  assert.equal(joined.type, 'room_joined', 'valid create after 20 invalid same-IP creates: ' + JSON.stringify(joined));
+});

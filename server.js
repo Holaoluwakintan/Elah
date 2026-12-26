@@ -1107,10 +1107,12 @@ function createElahServer(options = {}) {
     // and work with online off.)
     if (!config.online) return sendError(req, res, 503, 'Online features are disabled');
     if (!onlineReady()) return sendError(req, res, 503, 'Online features are unavailable');
-    // §107 cross-origin preflights/state-changing requests must not
-    // exhaust the victim IP's shared API bucket: origin is validated
-    // first and failures charge a separate bucket.
-    if ((req.method === 'OPTIONS' || (req.method !== 'GET' && req.method !== 'HEAD')) && !originAllowed(req)) {
+    // §107/§108 cross-origin requests (preflight, state-changing, and
+    // GET/HEAD carrying a present-but-disallowed Origin) must not
+    // exhaust the victim IP's shared API/board buckets: origin is
+    // validated first and failures charge a separate bucket. Absent
+    // Origin stays allowed on reads for non-browser clients.
+    if ((req.method === 'OPTIONS' || (req.method !== 'GET' && req.method !== 'HEAD') || req.headers.origin) && !originAllowed(req)) {
       if (rateLimited(req, res, `api-bad-origin:${abuseIpKey(ip)}`, config.apiRateLimit ?? 180, 60_000)) return;
       return sendError(req, res, 403, 'Origin not allowed');
     }
@@ -2063,7 +2065,6 @@ function createElahServer(options = {}) {
       : (Number.isInteger(msg.seq) && msg.seq >= 0 && msg.seq <= 1_900_000_000 ? msg.seq : null);
     if (msg.type === 'create_room') {
       if (!hasOnlyKeys(msg, ['type', 'name', 'mode', 'level', 'hero', 'visibility', 'seq']) || limited('room', 10, 60_000)) return wsError(client, 'Invalid room request');
-      if (ipLimited('room-create', 20, 60_000)) return wsRefuse(client, 'Room rate limit — please try again later'); /* §104 shared NAT bucket refusal is not this client's abuse: no strike */
       if (seqBaseline === null) return wsError(client, 'Invalid room request');
       const name = cleanDisplayName(msg.name);
       const mode = MODES.has(msg.mode) ? msg.mode : null;
@@ -2083,6 +2084,7 @@ function createElahServer(options = {}) {
       const ownGhost = existing && existing.room.players.size === 1 ? existing.room : null;
       if (rooms.size - (ownGhost ? 1 : 0) >= (config.maxRooms ?? MAX_ROOMS)) return wsRefuse(client, 'Room capacity reached');
       if ([...rooms.values()].filter(r => r !== ownGhost && [...r.players.values()].some(pl => pl.ip && abuseIpKey(pl.ip) === abuseIpKey(ip))).length >= (config.maxRoomsPerIp ?? 10)) return wsRefuse(client, 'Room capacity reached');
+      if (ipLimited('room-create', 20, 60_000)) return wsRefuse(client, 'Room rate limit — please try again later'); /* §104/§108 shared NAT bucket charged only for an otherwise-valid create; refusal is not this client's abuse: no strike */
       const code = makeRoomCode();
       if (!code) return wsError(client, 'Could not create room');
       if (existing) removePlayer(existing.room, existing.player, 'left');
@@ -2102,7 +2104,6 @@ function createElahServer(options = {}) {
     }
     if (msg.type === 'join_room' || msg.type === 'resume_room') {
       if (!hasOnlyKeys(msg, ['type', 'code', 'name', 'hero', 'seq']) || limited('room', 20, 60_000)) return wsError(client, 'Invalid join request');
-      if (ipLimited('room-join', 40, 60_000)) return wsRefuse(client, 'Join rate limit — please try again later'); /* §104 shared bucket: no strike */
       if (seqBaseline === null) return wsError(client, 'Invalid join request');
       const code = typeof msg.code === 'string' ? msg.code.trim().toUpperCase() : '';
       const name = cleanDisplayName(msg.name);
@@ -2145,6 +2146,7 @@ function createElahServer(options = {}) {
       // §77 duplicate display names make chat impersonation indistinguishable
       // (identity key also catches confusable spellings). Resume exempt above.
       if ([...room.players.values()].some(p => identityNameKey(p.name) === identityNameKey(name))) return wsError(client, 'That name is already in this room — choose another');
+      if (ipLimited('room-join', 40, 60_000)) return wsRefuse(client, 'Join rate limit — please try again later'); /* §104/§108 shared bucket charged only for an otherwise-valid join; no strike */
       if (elsewhere) removePlayer(elsewhere.room, elsewhere.player, 'left');
       leaveRoom(client);
       const player = newPlayer(client, name, hero, false, seqBaseline);
@@ -2538,12 +2540,14 @@ function createElahServer(options = {}) {
     const session = sessionFromRequest(req);
     if (!session) return reject(401, 'Unauthorized');
     const ip = clientIp(req);
-    if (!limiter.hit(`ws-connect:${abuseIpKey(ip)}`, config.wsConnectLimit ?? 30, 60_000).ok) return reject(429, 'Too Many Requests');
-    if (wsClients.size >= (config.maxWsClients ?? MAX_WS_CLIENTS)) return reject(503, 'Service Unavailable');
-    if ([...wsClients].filter(c => abuseIpKey(c.ip) === abuseIpKey(ip)).length >= (config.maxWsPerIp ?? MAX_WS_PER_IP)) return reject(429, 'Too Many Requests');
     const key = req.headers['sec-websocket-key'];
     if (typeof key !== 'string' || !/^[A-Za-z0-9+/]{22}==$/.test(key)) return reject(400, 'Bad Request');
     if (String(req.headers['sec-websocket-version']) !== '13') return reject(426, 'Upgrade Required');
+    if (wsClients.size >= (config.maxWsClients ?? MAX_WS_CLIENTS)) return reject(503, 'Service Unavailable');
+    if ([...wsClients].filter(c => abuseIpKey(c.ip) === abuseIpKey(ip)).length >= (config.maxWsPerIp ?? MAX_WS_PER_IP)) return reject(429, 'Too Many Requests');
+    /* §108 invalid/capacity-refused handshakes must not eat the shared
+       per-IP connect bucket a NAT peer needs. */
+    if (!limiter.hit(`ws-connect:${abuseIpKey(ip)}`, config.wsConnectLimit ?? 30, 60_000).ok) return reject(429, 'Too Many Requests');
 
     const accept = crypto.createHash('sha1')
       .update(key + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11')

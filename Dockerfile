@@ -24,5 +24,5 @@ COPY --from=build /app/dist-web ./dist-web
 RUN mkdir -p /data && chown -R node:node /data # bundle/server stay root-owned read-only to the runtime user
 USER node
 EXPOSE 8791
-HEALTHCHECK --interval=30s --timeout=5s --start-period=10s CMD wget -qO- http://127.0.0.1:8791/healthz || exit 1
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s CMD wget -qO- "http://127.0.0.1:${PORT:-8791}/healthz" || exit 1 # §108 probe the assigned port, not the default
 CMD ["node", "server.js"]

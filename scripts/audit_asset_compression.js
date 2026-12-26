@@ -39,6 +39,11 @@ const bundleExclusions = require('./bundle_exclusions.js');
 
 const ROOT = path.join(__dirname, '..');
 const args = process.argv.slice(2);
+// §108 strict flags: a mistyped --chek must not silently skip the gate.
+for (let i = 0; i < args.length; i++) {
+  if (args[i] === '--top') { if (!/^\d+$/.test(args[i + 1] || '')) { console.error('usage: audit_asset_compression.js [--check] [--json] [--top N]'); process.exit(2); } i++; }
+  else if (args[i] !== '--check' && args[i] !== '--json') { console.error('usage: audit_asset_compression.js [--check] [--json] [--top N]'); process.exit(2); }
+}
 const CHECK = args.includes('--check');
 const JSON_OUT = args.includes('--json');
 const topIdx = args.indexOf('--top');

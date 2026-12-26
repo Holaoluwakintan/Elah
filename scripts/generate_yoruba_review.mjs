@@ -3,6 +3,11 @@
 // Usage: node scripts/generate_yoruba_review.mjs [--check]
 import fs from 'node:fs';
 import { STRINGS } from '../js/core/i18n.js';
+// §108 strict flags: a mistyped --chek must not fall through to writing.
+const _args = process.argv.slice(2);
+if (_args.length > 1 || (_args.length === 1 && _args[0] !== '--check')) {
+  console.error('usage: node scripts/generate_yoruba_review.mjs [--check]'); process.exit(2);
+}
 const keys = Object.keys(STRINGS.en).sort();
 const esc = s => String(s).replace(/\|/g, '\\|').replace(/\n/g, ' ');
 const lines = [

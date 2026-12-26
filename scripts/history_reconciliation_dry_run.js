@@ -132,6 +132,13 @@ function markdown(report) {
 }
 if (require.main === module) {
   const args = process.argv.slice(2);
+  // §108 strict flags: a mistyped flag must not fall through (and
+  // --write, which writes docs, must be exact).
+  for (let i = 0; i < args.length; i++) {
+    if (args[i] === '--base' || args[i] === '--head') { if (!args[i + 1] || args[i + 1].startsWith('--')) { console.error('usage: history_reconciliation_dry_run.js [--base REF] [--head REF] [--markdown|--write]'); process.exit(2); } i++; }
+    else if (args[i] !== '--markdown' && args[i] !== '--write') { console.error('usage: history_reconciliation_dry_run.js [--base REF] [--head REF] [--markdown|--write]'); process.exit(2); }
+  }
+  if (args.includes('--markdown') && args.includes('--write')) { console.error('usage: --markdown and --write are mutually exclusive'); process.exit(2); }
   const value = flag => { const i = args.indexOf(flag); return i >= 0 ? args[i + 1] : undefined; };
   const report = analyse(value('--base') || 'main', value('--head') || 'roadmap/phase-0-10');
   if (args.includes('--write')) {

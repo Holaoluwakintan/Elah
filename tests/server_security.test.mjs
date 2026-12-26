@@ -1393,3 +1393,19 @@ test('§106 server gate applies full patterns to normalised JS; GLB uri and hide
   assert.equal(restored.hidden, false);
   assert.ok(store.getScore('target'), 'restore must not silently delete its target');
 });
+
+test('§108 cross-origin GET API flood charges bad-origin bucket, not victim buckets', async t => {
+  const ctx = await startApp(t);
+  for (let i = 0; i < 95; i++) {
+    const r = await api(ctx, 'GET', '/api/leaderboard', { origin: 'https://evil.example' });
+    assert.equal(r.res.status, 403, 'disallowed-origin read refused');
+  }
+  for (let i = 0; i < 50; i++) {
+    const r = await api(ctx, 'GET', '/api/nope', { origin: 'https://evil.example' });
+    assert.equal(r.res.status, 403);
+  }
+  const legit = await api(ctx, 'GET', '/api/leaderboard');
+  assert.equal(legit.res.status, 200, 'victim board/api buckets untouched by evil-origin reads');
+  const noOrigin = await api(ctx, 'GET', '/api/leaderboard', { origin: null });
+  assert.equal(noOrigin.res.status, 200, 'absent Origin read stays allowed for non-browser clients');
+});

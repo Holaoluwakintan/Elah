@@ -473,6 +473,55 @@ check('save upgrade tracks clamped to panel caps; stale execute press cannot fir
     && manifest.icons.some(i => i.purpose === 'maskable' && i.sizes === '512x512' && exists(i.src))
     && manifest.icons.some(i => i.purpose === 'any' && i.sizes === '192x192' && exists(i.src))
     && !manifest.screenshots); // no fake screenshots; real captures pending
+  // §108 maskable icons must be full-bleed: the old art was a brown
+  // circle on transparency (21% of opaque pixels outside the safe
+  // circle, transparent corners/edges), so squircle masks showed gaps.
+  // Sample decoded pixels: corners + edge midpoints opaque, centre gold.
+  const zlib108 = require('zlib');
+  const sampleIcon = (rel, pts) => {
+    const buf = fs.readFileSync(path.join(ROOT, rel));
+    let off = 8, w = 0, h = 0, type = 0; const idat = []; let palette = null;
+    while (off + 12 <= buf.length) {
+      const len = buf.readUInt32BE(off), kind = buf.toString('ascii', off + 4, off + 8);
+      const data = buf.subarray(off + 8, off + 8 + len);
+      if (kind === 'IHDR') { w = data.readUInt32BE(0); h = data.readUInt32BE(4); type = data[9]; }
+      else if (kind === 'PLTE') palette = data;
+      else if (kind === 'IDAT') idat.push(data);
+      else if (kind === 'IEND') break;
+      off += 12 + len;
+    }
+    const ch = type === 6 ? 4 : type === 2 ? 3 : type === 3 ? 1 : 0;
+    if (!w || w !== h || !ch) return null;
+    const raw = zlib108.inflateSync(Buffer.concat(idat), { maxOutputLength: h * (1 + w * ch) });
+    const stride = w * ch; let prev = Buffer.alloc(stride); const rows = [];
+    for (let y = 0; y < h; y++) {
+      const start = y * (stride + 1), filter = raw[start], cur = Buffer.from(raw.subarray(start + 1, start + 1 + stride));
+      for (let i = 0; i < stride; i++) {
+        const a = i >= ch ? cur[i - ch] : 0, b = prev[i], c = i >= ch ? prev[i - ch] : 0;
+        let v = cur[i];
+        if (filter === 1) v += a; else if (filter === 2) v += b;
+        else if (filter === 3) v += Math.floor((a + b) / 2);
+        else if (filter === 4) { const pp = a + b - c, pa = Math.abs(pp - a), pb = Math.abs(pp - b), pc = Math.abs(pp - c); v += pa <= pb && pa <= pc ? a : pb <= pc ? b : c; }
+        else if (filter !== 0) return null;
+        cur[i] = v & 255;
+      }
+      rows.push(cur); prev = cur;
+    }
+    return pts.map(([xr, yr]) => {
+      const x = Math.min(w - 1, Math.floor(w * xr)), y = Math.min(h - 1, Math.floor(h * yr)), i = x * ch;
+      if (ch === 1) { const pi = rows[y][i] * 3; return [palette[pi], palette[pi + 1], palette[pi + 2], 255]; }
+      return [rows[y][i], rows[y][i + 1], rows[y][i + 2], ch === 4 ? rows[y][i + 3] : 255];
+    });
+  };
+  const iconPts = [[0, 0], [0.999, 0], [0, 0.999], [0.999, 0.999], [0.5, 0], [0, 0.5], [0.999, 0.5], [0.5, 0.999]];
+  const iconOk = rel => {
+    try {
+      const edge = sampleIcon(rel, iconPts), centre = sampleIcon(rel, [[0.5, 0.5]])[0];
+      return edge.every(px => px[3] >= 250) && centre[3] >= 250 && centre[0] > 180 && centre[1] > 130;
+    } catch { return false; }
+  };
+  check('maskable icons full-bleed opaque with gold centre (192+512)',
+    iconOk('assets/icon-192.png') && iconOk('assets/icon-512.png'));
   check('no inline boot/gate scripts; CSP script-src has no unsafe-inline, importmap hash exact',
     !/<script>\s/.test(indexHtml) && !/<script>\s/.test(read('realism.html'))
     && /js\/pwa\.js/.test(indexHtml) && /js\/realism-gate\.js/.test(read('realism.html'))

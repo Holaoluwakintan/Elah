@@ -35,13 +35,29 @@ export function redact(text) {
   const held = [];
   const hold = (value) => { held.push(value); return `\uE000${held.length - 1}\uE001`; };
   const secretish = /password|passwd|token|secret|api[-_ ]?key|invite|room code|@|https?:/i;
+  // §108 a seed label must not hold a phone or room code embedded after
+  // words ('seed: call 0803 123 4567', 'seed: my room ABCD1234', bare
+  // 11-digit 'seed: 08031234567'). Known seed shapes survive: epoch-ms
+  // (13 digits), laststand-<epoch>, elah-daily-<date>, elah-week-<n>,
+  // long hex, and short custom seeds.
+  const seedUnsafe = (v) => {
+    if (secretish.test(v) || /\b(?:room|invite)\b/i.test(v)) return true;
+    if (v.split(/[^A-Za-z0-9]+/).some(tok => /^[A-Z0-9]{8}$/.test(tok) && /[A-Z]/.test(tok) && /\d/.test(tok))) return true;
+    if (/^(?:laststand-\d{13}|elah-daily-\d{4}-\d{2}-\d{2}|elah-week-\d+|\d{13}|[A-Fa-f0-9]{32,})$/.test(v)) return false;
+    for (const m of v.matchAll(/\+?\(?\d[\d\s().-]{7,}\d/g)) {
+      const digits = m[0].replace(/\D/g, '');
+      if (digits.length >= 10 && digits.length !== 13) return true;
+      if (digits.length === 13 && m[0].trim() !== v) return true;
+    }
+    return false;
+  };
   let out = String(text ?? '').replace(/[\uE000\uE001]/g, '')
     // Structured seed segment: value may contain spaces, ends at the next
     // diagnostics segment (boss) or end of line.
     .replace(/(\bendless[ _-]?seed\s*[:=]\s*)([^\n·]{1,128}?)(?=\s*·|\s*$)/gim,
       (m, label, value) => {
         const v = value.trim();
-        if (v && v !== '-' && (secretish.test(v) || (/^[+\d][\d().-]*\s[\d\s().-]*$/.test(v) && v.replace(/\D/g, '').length >= 10))) return label + '[redacted]'; /* §105 secret under a seed label is still a secret */
+        if (v && v !== '-' && seedUnsafe(v)) return label + '[redacted]'; /* §105/§108 secret/phone/room-code under a seed label is still a secret */
         return v && v !== '-' && /^[A-Za-z0-9][A-Za-z0-9 ._~+/-]*$/.test(v)
           ? label + hold(v) : m;
       })
@@ -49,7 +65,7 @@ export function redact(text) {
       (m, label, value) => value.replace(/\D/g, '').length >= 10 ? label + '[redacted]' : m) /* §105 phone under a seed label, spaces included */
     // Generic labelled seed: single token only.
     .replace(/(\b(?:endless[ _-]?seed|seed)\s*[:=]\s*)([A-Za-z0-9][A-Za-z0-9._~+/-]{0,127})/gi,
-      (m, label, value) => value === '-' ? m : (secretish.test(value) || (/^[+\d][\d().-]*\s[\d\s().-]*$/.test(value) && value.replace(/\D/g, '').length >= 10)) ? label + '[redacted]' : label + hold(value)) /* §105 generic seed re-held secrets the structured hold refused */
+      (m, label, value) => value === '-' ? m : seedUnsafe(value) ? label + '[redacted]' : label + hold(value)) /* §105/§108 generic seed must not re-hold what the structured hold refused */
     // Labelled date/time/local segment (ISO, locale with spaces/commas,
     // timezone names): digits + date punctuation only, no secrets.
     .replace(/(\b(?:date\/time|timestamp|reported at|date|time|local)\s*[:=]\s*)([^\n·]{1,80}?)(?=\s*·|\s*$)/gim,

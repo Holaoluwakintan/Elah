@@ -1140,7 +1140,7 @@ test('§79 share fallback, portrait pause note/skip gates, beta tombstone, modal
   assert.match(game, /pause-rotate-note/);
   // Story/cinema cannot be skipped unseen under the rotate cover.
   assert.ok((game.match(/G\.skipStory && !portraitCoverMq\.matches/g) || []).length >= 4);
-  assert.match(game, /portrait-covered cinema cannot be skipped unseen/);
+  assert.match(game, /covered\/modal cinema cannot be skipped unseen/);
   // Beta tombstone while editing: export does not republish cleared fields.
   assert.match(game, /_betaClearedWhileEditing=true/);
   assert.match(game, /clearedWhileEditing:_betaClearedWhileEditing/);
