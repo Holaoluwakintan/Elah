@@ -89,6 +89,16 @@ const FORBIDDEN = [
   /\bimportScripts\s*\(\s*['"`]\s*(?:[a-z][a-z0-9+.-]*:|[\\/]{2})/i,
   /\bnew\s+(?:EventSource|Request)\s*\(\s*['"`]\s*(?!(?:data|blob):)(?:[a-z][a-z0-9+.-]*:|[\\/]{2})/i,
   /\.\s*(?:add|addAll)\s*\(\s*\[?\s*['"`]\s*(?:[a-z][a-z0-9+.-]*:|[\\/]{2})/i, // cache.add/addAll literal absolute (addAll array form too)
+  // §107 ordinary-syntax spellings: parenthesised literals fold in the
+  // normalised scan below; these cover split-slash concat, tagged
+  // templates, Object.assign/defineProperty load props, and WebRTC
+  // (zero shipped uses; STUN is an off-origin load CSP does not govern).
+  /\b(?:fetch|sendBeacon|import)\s*\(\s*['"`]\/[\/"'`]*['"`]\s*\+\s*['"`]\//i,
+  /\.\s*(?:src|href|action|formaction|poster|srcset)\s*=\s*['"`]\/[\/"'`]*['"`]\s*\+\s*['"`]\//i,
+  /\b(?:fetch|sendBeacon)\s*`\s*(?:[a-z][a-z0-9+.-]*:|[\\/]{2})/i,
+  /\bObject\s*\.\s*assign\s*\([^)]{0,256}?\b(?:src|href|action|formaction|poster|srcset)\s*:\s*['"`]\s*(?!(?:data|blob):)(?:[a-z][a-z0-9+.-]*:|[\\/]{2})/i,
+  /\bObject\s*\.\s*defineProperty\s*\([^)]{0,256}?['"`](?:src|href|action|formaction|poster|srcset)['"`][^)]{0,128}?\bvalue\s*:\s*['"`]\s*(?!(?:data|blob):)(?:[a-z][a-z0-9+.-]*:|[\\/]{2})/i,
+  /\bRTCPeerConnection\b|\biceServers\b/,
 ];
 const QUERY_ALLOWLIST = new Set(['js/game.js', 'js/features.js']);
 // §90 normalised gate scan: spelling accumulation kept missing equivalent
@@ -104,7 +114,9 @@ function normalizeGateScan(src) {
   out = out.replace(/\[\s*['"`]([A-Za-z_$][A-Za-z0-9_$]*)['"`]\s*\]/g, '.$1');
   // §91 ordinary spellings the §90 scan missed: optional chaining,
   // parenthesised receiver, template-interpolated member, href alias.
-  out = out.replace(/\?\./g, '.')
+  out = out.replace(/\?\.\s*\(/g, '(') // §107 fetch?.('https://…') optional call
+    .replace(/\(\s*\(\s*(['"`][^'"`\n]{0,512}['"`])\s*\)/g, '($1').replace(/=\s*\(\s*(['"`][^'"`\n]{0,512}['"`])\s*\)/g, '=$1') // §107 fetch(('https://…')) parenthesised literal
+    .replace(/\?\./g, '.')
     .replace(/\(\s*((?:window|document|self|top|parent|globalThis)\s*\.\s*location|location)\s*\)/g, ' $1 ') /* §105 keep token boundary: new URL(location) must not fold to URLlocation */
     .replace(/\[\s*`([A-Za-z_$][A-Za-z0-9_$]*)?\$\{\s*['"`]([A-Za-z0-9_$]*)['"`]\s*\}([A-Za-z0-9_$]*)`\s*\]/g,
       (_, a, b, c) => '.' + (a || '') + b + (c || ''));
@@ -326,9 +338,10 @@ function manifestHasExternal(m) {
   // off-origin install prompt the recursive walk skipped entirely.
   if (m && m.prefer_related_applications === true && Array.isArray(m.related_applications) &&
       m.related_applications.some(a => a && typeof a.url === 'string' && urlIsExternal(a.url, false))) return true;
-  const urls = [];
+  const urls = []; let overflow = false; // §107 cap truncation failed open: later external URLs were never examined
   const walk = (v, depth) => {
-    if (!v || typeof v !== 'object' || depth > 8 || urls.length > 512) return;
+    if (!v || typeof v !== 'object') return;
+    if (depth > 8 || urls.length > 512) { overflow = true; return; }
     if (Array.isArray(v)) { for (const x of v) walk(x, depth + 1); return; }
     for (const [k, val] of Object.entries(v)) {
       if (k === 'related_applications') continue;
@@ -337,6 +350,7 @@ function manifestHasExternal(m) {
     }
   };
   walk(m, 0);
+  if (overflow) return true;
   return urls.some(u => {
     const t = u.replace(/[\t\r\n]/g, '').replace(/^[\u0000-\u0020]+|[\u0000-\u0020]+$/g, '');
     return t.includes('\\') || /^(?:[a-z][a-z0-9+.-]*:)?\/\//i.test(t) || /^[a-z][a-z0-9+.-]*:/i.test(t);
@@ -438,7 +452,7 @@ const LOAD_BEARING_ATTRS = { link: ['href', 'src', 'imagesrcset'], img: ['src', 
   video: ['src', 'poster'], audio: ['src'], source: ['src', 'srcset'], track: ['src'],
   input: ['src', 'formaction'], button: ['formaction'], frame: ['src'], form: ['action'],
   body: ['background'], table: ['background'], td: ['background'], th: ['background'],
-  use: ['href', 'xlink:href'], image: ['href', 'xlink:href'], a: ['ping'],
+  use: ['href', 'xlink:href'], image: ['href', 'xlink:href', 'src', 'srcset'], mglyph: ['src'], a: ['ping'], // §107 <image src> parses as <img>; MathML mglyph loads
   feimage: ['href', 'xlink:href'], area: ['ping'], tr: ['background'] }; /* §104 frame/background/formaction parity */
 
 function hasPinnedCspMeta(src, label) {
@@ -568,6 +582,16 @@ function assertNoQa(label, src) {
     }
     for (const m of String(src).matchAll(/\bstyle\s*=\s*(?:\"([^\"]*)\"|'([^']*)'|([^\s>]+))/gi))
       if (cssHasExternal(decodeEntities(m[1] ?? m[2] ?? m[3] ?? ''))) throw new Error(`strip_qa: external CSS reference in ${label}`); // §99 unquoted style= too
+    for (const tag of ['animate', 'set']) // §107 SMIL can retarget href/src to an external URL
+      for (const attrs of scanTagAttrs(String(src).replace(/[\t\r\n]/g, ' '), tag, label)) {
+        const an = htmlAttrUrl(attrs, 'attributeName').toLowerCase();
+        if (!['href', 'xlink:href', 'src'].includes(an)) continue;
+        for (const name of ['values', 'to', 'from', 'by']) {
+          const u = htmlAttrUrl(attrs, name);
+          if (u && u.split(';').some(part => urlIsExternal(part.trim(), false)))
+            throw new Error(`strip_qa: external SMIL ${tag} reference in ${label}`);
+        }
+      }
     if (/\.svg$/i.test(label)) {
       if (/online=1|__elah|qaSpeed|botMenu/.test(src)) throw new Error(`strip_qa: forbidden QA pattern in ${label}`);
       return;

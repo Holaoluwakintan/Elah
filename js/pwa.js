@@ -412,7 +412,12 @@
     if (!registerDeferStarted) registerDeferStarted = Date.now();
     var attempt = function () {
       if (registration || registering) return;
-      if (!updateCheckEligible() && Date.now() - registerDeferStarted < 60000) { setTimeout(attempt, 5000); return; }
+      var metered = navigator.connection && (navigator.connection.saveData || /(^|-)2g$/.test(navigator.connection.effectiveType || ''));
+      var hudEl = document.getElementById('hud');
+      var busy = metered || (hudEl && !hudEl.classList.contains('hidden')) || document.querySelector('.screen.show:not(#menu):not(#title), #cinema-overlay, #mp-modal:not(.hidden), #lb-modal:not(.hidden)');
+      // §107 the 60s fallback overrides only hidden/idle waits; it must
+      // not precache ~4MB mid-battle or on metered data (the §106 guard).
+      if (!updateCheckEligible() && (busy || Date.now() - registerDeferStarted < 60000)) { setTimeout(attempt, 5000); return; }
       register();
     };
     if (window.requestIdleCallback) requestIdleCallback(attempt, { timeout: 5000 });

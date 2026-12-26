@@ -554,3 +554,29 @@ test('§106 literal off-origin load APIs refused; variable cache add stays allow
   ]) assert.throws(() => stripQa.assertNoQa('js/other.js', src), /forbidden/, src);
   stripQa.assertNoQa('js/other.js', "cache.add(new Request(path)); cache.addAll(list);");
 });
+
+test('§107 ordinary-syntax load spellings, image/mglyph/SMIL, manifest cap fail-closed', () => {
+  for (const src of [
+    "fetch(('https://evil.example/x'));",
+    "el.src = ('https://evil.example/x');",
+    "new WebSocket(('wss://evil.example'));",
+    "cache.add(('https://evil.example/x'));",
+    "fetch('/' + '/evil.example/x');",
+    "el.src = '/' + '/evil.example/x';",
+    "Object.assign(img, { src: 'https://evil.example/x' });",
+    "Object.defineProperty(img, 'src', { value: 'https://evil.example/x' });",
+    "new RTCPeerConnection({ iceServers: [{ urls: 'stun:evil.example' }] });",
+    "fetch?.('https://evil.example/x');",
+    'fetch`https://evil.example/x`;',
+  ]) assert.throws(() => stripQa.assertNoQa('js/other.js', src), /forbidden/, src);
+  stripQa.assertNoQa('js/other.js', "fetch('./local.json'); Object.assign(a, { href: url, download: f }); x?.y?.();");
+  for (const html of [
+    '<image src="https://evil.example/x.png">',
+    '<math><mglyph src="https://evil.example/y.png"/></math>',
+    '<svg><image><animate attributeName="href" values="https://evil.example/y.png"/></image></svg>',
+    '<svg><image><set attributeName="href" to="https://evil.example/y.png"/></image></svg>',
+  ]) assert.throws(() => stripQa.assertNoQa('index.html', html), /strip_qa/, html);
+  const manifest = JSON.stringify({ icons: Array.from({ length: 513 }, () => ({ src: 'i.png' }))
+    .concat([{ src: 'https://evil.example/i.png', sizes: '512x512' }]) });
+  assert.throws(() => stripQa.assertNoQa('manifest.webmanifest', manifest), /external/);
+});

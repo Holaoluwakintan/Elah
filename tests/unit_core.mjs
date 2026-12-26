@@ -1008,7 +1008,7 @@ test('§53 Daniel non-combat, display levels, labels, teardown, endless', () => 
 
 test('§54 invisible spawn, Jericho/Adullam spawns, results spoils, dialog guards', () => {
   const game = fs.readFileSync(new URL('../js/game.js', import.meta.url), 'utf8');
-  assert.match(game, /if \(e\.alive && !\(e\.state === 'spawn' && e\.st < 0\)\) e\.obj\.visible = true/);
+  assert.match(game, /if \(e\.alive && !\(e\.state === 'spawn' && e\.st < 0\)\) \{ if \(e\._mergePending\) \{ e\._mergePending = false; mergeGear\(e\); \} e\.obj\.visible = true; \}/);
   assert.match(game, /function updateSpoils\(dt\) \{\s*if \(G\.phase !== 'play'\) return;/);
   assert.match(game, /if \(G\.phase === 'play' && e\.st > 0\.7 && !e\.dropped\)/);
   assert.match(game, /G\.paused && root\.id === 'paused'/);
@@ -2225,5 +2225,12 @@ test('§106 name caps never split a surrogate pair', () => {
     assert.ok(game.includes(n), n);
   assert.ok(game.includes("s.setAttribute('aria-label',cv.name)") && game.includes("s.setAttribute('aria-label',r.name)"), 'relic HUD accessible names');
   const pwa = fs.readFileSync(new URL('../js/pwa.js', import.meta.url), 'utf8');
-  assert.ok(pwa.includes('registerDeferStarted') && pwa.includes('updateCheckEligible() && Date.now() - registerDeferStarted < 60000'), 'initial SW registration defers off safe surface');
+  assert.ok(pwa.includes('registerDeferStarted') && pwa.includes('busy || Date.now() - registerDeferStarted < 60000'), 'initial SW registration defers off safe surface');
+});
+
+test('§107 deferred merge, unit-scale prune, portrait skip inert', () => {
+  const game = fs.readFileSync(new URL('../js/game.js', import.meta.url), 'utf8');
+  assert.ok(game.includes('{ deferMerge: delay > 0 }'), 'delayed spawns defer mergeGear');
+  assert.ok(game.includes("t.name.endsWith('.scale')"), 'unit-scale tracks pruned at boot');
+  assert.ok(game.includes("['story','cinema-overlay']"), 'story/cinema inert under portrait cover');
 });

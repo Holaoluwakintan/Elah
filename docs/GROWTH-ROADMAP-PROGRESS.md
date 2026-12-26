@@ -3264,6 +3264,19 @@ code, not a public-online launch.
   bot/headless/synthetic only; not premium, 10/10 or
   launch-ready.
 
+- §107 audit (2026-12-26, checkpoint section): delayed
+  spawns defer mergeGear to first visible frame; constant
+  unit-scale animation tracks dropped at boot; story/cinema
+  skip buttons inert under portrait cover; SW registration
+  fallback no longer overrides battle/metered guards.
+  Bundle gate refuses parenthesised/optional-call/split-
+  slash/tagged-template/Object.assign/defineProperty/
+  RTCPeerConnection load spellings, image/mglyph src and
+  SMIL href/src, builder+server; manifest scan fails
+  closed past its cap. Bad-origin API requests charge a
+  separate bucket; muted chat and report persist failures
+  earn no strikes; malformed score flag past cap fails
+  restore closed. Dictionary 801 keys (Yorùbá draft).
 - §106 audit (2026-12-26, delight said continue; checkpoint
   §107, reports batched): server bundle gate applies full
   patterns to normalised JS (builder parity restored);

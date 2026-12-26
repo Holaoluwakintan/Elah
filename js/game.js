@@ -2506,7 +2506,7 @@ function disposeOwned(root){
   if(root.parent)root.parent.remove(root);else scene.remove(root);
 }
 class Actor {
-  constructor(kind, scale = 1, look) {
+  constructor(kind, scale = 1, look, opts = {}) { this._deferMerge = !!opts.deferMerge;
     this.kind = kind; this.look = look || kind; this.hp = this.maxHp = 100; // never hp-less (NaN = immortal)
     const root = SkeletonUtils.clone(BASE);
     root.updateMatrixWorld(true);
@@ -2710,7 +2710,7 @@ class Actor {
     this.actions = {}; this.cur = null; this.curName = '';
     this.pos = this.obj.position; this.yaw = 0; this.vel = new THREE.Vector3();
     this.state = 'idle'; this.st = 0; this.flash = 0; this.alive = true; this.maxPoise = (kind === 'joshua') ? 140 : (kind === 'captain' || kind === 'shield') ? 80 : 50; this.poise = this.maxPoise; this.stagger = 0;
-    if (!Q.has('nomerge')) mergeGear(this); this.obj.userData.actor = true;
+    this._mergePending = this._deferMerge && !Q.has('nomerge'); if (!Q.has('nomerge') && !this._deferMerge) mergeGear(this); /* §107 delayed spawns merge gear just before first visible frame, spreading wave-start cost */ this.obj.userData.actor = true;
   }
   act(name) {
     let a = this.actions[name];
@@ -2742,7 +2742,7 @@ class Actor {
   }
   headPos(out) { return this.head.getWorldPosition(out).add(tmpV2.set(0, 0.12 * this.scale, 0)); }
   handPos(out) { return this.handR.getWorldPosition(out); }
-  remove() { if(this._disposed)return; this._disposed=true; if(this.mixer){this.mixer.stopAllAction();this.mixer.uncacheRoot(this.root);} disposeOwned(this.obj); disposeOwned(this.bar); disposeOwned(this.marker); this.bar=null; this.marker=null; }
+  remove() { if(this._disposed)return; this._disposed=true; this._mergePending=false; if(this.mixer){this.mixer.stopAllAction();this.mixer.uncacheRoot(this.root);} disposeOwned(this.obj); disposeOwned(this.bar); disposeOwned(this.marker); this.bar=null; this.marker=null; }
 }
 
 // ------------------------------------------------------------------ effects
@@ -4486,7 +4486,7 @@ function releaseAttackToken(e) { if (e && e.attacking) { attackers = Math.max(0,
 const TELL_GEO=[];function tellGeo(k){if(!TELL_GEO[k]){const g=new THREE.RingGeometry(.62,.78,k>1?4:28,1,0,k===1?4.71:6.29).rotateX(-Math.PI/2);if(!k){const a=g.index.array,b=[];for(let i=0;i<a.length;i+=12)b.push(...a.slice(i,i+6));g.setIndex(b);}TELL_GEO[k]=g;}return TELL_GEO[k];}
 function spawnEnemy(kind, x, z, delay = 0) {
   const LM = kind === 'lionman', ak = LM ? 'captain' : kind;   // the two lionlike men of Moab fight like captains, bigger and tougher
-  const e = new Actor(ak, LM ? STORY_L4.lionman.scale : kind === 'captain' || kind === 'shield' ? 1.07 : 0.98 + Math.random() * 0.06, LM ? 'lionman' : LEVEL === 3 ? 'e_' + kind : LEVEL === 4 ? 'm_' + kind : LEVEL === 5 ? 'k_' + kind : undefined);
+  const e = new Actor(ak, LM ? STORY_L4.lionman.scale : kind === 'captain' || kind === 'shield' ? 1.07 : 0.98 + Math.random() * 0.06, LM ? 'lionman' : LEVEL === 3 ? 'e_' + kind : LEVEL === 4 ? 'm_' + kind : LEVEL === 5 ? 'k_' + kind : undefined, { deferMerge: delay > 0 }); // §107 invisible staggered spawns defer mergeGear
   e.pos.set(x, hgt(x, z), z); e.yaw = Math.atan2(-x, 6 - z);
   const B = { phil: [66, 11, 2.7], captain: [130, 17, 3.1], archer: [50, 9, 2.9], shield: [150, 18, 2.5] }[kind] || [66, 11, 2.7];
   const L2 = LEVEL === 2, L3 = LEVEL === 3, L4 = LEVEL >= 4, w3 = G.wave >= 3 ? 1.15 : 1;
@@ -4563,7 +4563,7 @@ function killServerBoss() {
 }
 const sepV = new THREE.Vector3();
 function updateEnemy(e, dt) {
-  if (e.alive && !(e.state === 'spawn' && e.st < 0)) e.obj.visible = true; // effects may force delayed spawns into hit/chase
+  if (e.alive && !(e.state === 'spawn' && e.st < 0)) { if (e._mergePending) { e._mergePending = false; mergeGear(e); } e.obj.visible = true; } // effects may force delayed spawns into hit/chase; §107 merge before first visible frame
   if (e.state !== 'attack') releaseAttackToken(e); // token safety net: no path can leak a slot
   if (attackers < 0) attackers = 0;
   if (e.stagger > 0) { e.stagger -= dt / ((G.relics || []).includes('ten_strings') ? 1.2 : 1); e.st += dt; e.atkCd -= dt; if (e.stagger > 0) { e.update(dt); return; } } // §70 stagger/stun concurrent (max, not sum); Ten-Stringed Harp: stagger lasts 20% longer
@@ -7254,8 +7254,8 @@ function syncPortraitCover(){
   const dialogOpen=!!top;
   const coveredTop=covered&&top&&!['paused','settings','confirm-dialog','loading'].includes(top.id)?top:null;
   if(_portraitInertEl&&_portraitInertEl!==coveredTop){_portraitInertEl.inert=false;_portraitInertEl=null;}
-  if(covered&&!_portraitFocusEl){const ae=document.activeElement;const host=ae&&['menu','title','hud','touch'].map(id=>$(id)).find(el=>el&&el.contains(ae));if(host){_portraitFocusEl=ae;const r=$('rotate');if(r&&r.focus)r.focus({preventScroll:true});}} // §89 menu/title focus survives rotation
-  for(const id of ['menu','title','hud','touch']){const el=$(id);if(el&&'inert' in el)el.inert=covered||dialogOpen;} // §69 dialog inert survives rotation
+  if(covered&&!_portraitFocusEl){const ae=document.activeElement;const host=ae&&['menu','title','hud','touch','story','cinema-overlay'].map(id=>$(id)).find(el=>el&&el.contains(ae)); /* §107 skip buttons under rotate cover leave tab order too */ if(host){_portraitFocusEl=ae;const r=$('rotate');if(r&&r.focus)r.focus({preventScroll:true});}} // §89 menu/title focus survives rotation
+  for(const id of ['menu','title','hud','touch']){const el=$(id);if(el&&'inert' in el)el.inert=covered||dialogOpen;} for(const id of ['story','cinema-overlay']){const el=$(id);if(el&&'inert' in el)el.inert=covered;} // §107 story/cinema skip under cover // §69 dialog inert survives rotation
   if(coveredTop&&'inert' in coveredTop){
     coveredTop.inert=true;_portraitInertEl=coveredTop;
     if(coveredTop.contains(document.activeElement)){_portraitFocusEl=document.activeElement;const r=$('rotate');if(r&&r.focus)r.focus({preventScroll:true});else document.activeElement.blur();}
@@ -8622,7 +8622,9 @@ async function boot() {
   buildWorld(WORLD_OF(LEVEL));
   const loader = new GLTFLoader();
   const gltf = await loader.loadAsync('assets/hero2.glb', (e) => { if (e.total) $('lfill').style.width = (e.loaded / e.total * 100).toFixed(0) + '%'; });
-  BASE = gltf.scene; gltf.animations.forEach(c => { CLIPS[c.name] = c;
+  BASE = gltf.scene; gltf.animations.forEach(c => { // §107 drop constant unit-scale tracks (23 of 69 lite tracks): mixer re-applied (1,1,1) every frame
+    const unitScale = t => t.name.endsWith('.scale') && t.values.length && [...t.values].every(v => Math.abs(v - 1) < 1e-6);
+    c.tracks = c.tracks.filter(t => !unitScale(t)); CLIPS[c.name] = c;
     const lite = c.clone(); lite.tracks = c.tracks.filter(t => !/(thumb|index|middle|ring|pinky|_leaf)/i.test(t.name)); CLIPS_LITE[c.name] = lite; });
   BASE.updateMatrixWorld(true);
   BASE.traverse(o => {

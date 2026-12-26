@@ -576,9 +576,11 @@ class ModerationStore {
       data.actions = trimActions(_acts);
       if (data.actions.length < _acts.length && !_trimPreservesState(_acts, data.actions, Date.now()))
         throw new Error('moderation store actions exceed cap and trim would lift a sanction'); /* §85 fail closed to backup, never silently unmute on restore */ }
-    { const _flagCount = Object.keys(data.scoreFlags).length; data.scoreFlags = trimScoreFlags(data.scoreFlags);
-      if (Object.keys(data.scoreFlags).length < Math.min(_flagCount, MAX_SCORE_FLAGS) && _flagCount <= MAX_SCORE_FLAGS)
-        throw new Error('moderation store has a malformed score flag'); } /* §104 corrupt flag fails closed; cap trim of valid flags stays allowed */
+    { const _now = Date.now(); /* §107 validate every flag before cap trim: a malformed flag past the cap was silently dropped */
+      for (const [id, f] of Object.entries(data.scoreFlags))
+        if (!(id.length >= 1 && id.length <= 64 && !/[\u0000-\u001f\u007f]/.test(id) && f && typeof f === 'object' && Number.isFinite(f.flaggedAt) && f.flaggedAt <= _now + 5 * 60 * 1000))
+          throw new Error('moderation store has a malformed score flag');
+      data.scoreFlags = trimScoreFlags(data.scoreFlags); } /* §104 corrupt flag fails closed; cap trim of valid flags stays allowed */
     // §103 present-but-wrong-typed containers are corruption, not a
     // legacy store: fail closed to backup instead of silently
     // dropping audit/intents/idempotency and overwriting the backup

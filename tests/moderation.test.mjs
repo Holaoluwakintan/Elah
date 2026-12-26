@@ -1470,3 +1470,15 @@ test('§105 restored nonces bounded, implausible rows dropped, restore retains, 
   assert.ok(!/[\u202e\u0001]/.test(audit.action || ''), 'audit action spoof survived: ' + JSON.stringify(audit));
   assert.ok(!/[\u202e\u0001]/.test(audit.id || ''), 'audit id spoof survived');
 });
+
+test('§107 malformed score flag past the cap fails closed, not silently dropped', t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'elah-mod107-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const flags = {};
+  for (let i = 0; i < 1000; i++) flags['s' + i] = { flaggedAt: 1000 + i, note: '' };
+  flags.bad = { flaggedAt: 'tomorrow', note: '' };
+  fs.writeFileSync(path.join(dir, 'moderation.json'),
+    JSON.stringify({ version: 1, reports: [], actions: [], scoreFlags: flags }));
+  const moderation = new ModerationStore(dir);
+  assert.equal(moderation.healthy, false, 'malformed flag past cap must fail closed to backup');
+});
