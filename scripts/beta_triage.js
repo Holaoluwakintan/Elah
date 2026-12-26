@@ -41,35 +41,38 @@ export function redact(text) {
     .replace(/(\bendless[ _-]?seed\s*[:=]\s*)([^\n·]{1,128}?)(?=\s*·|\s*$)/gim,
       (m, label, value) => {
         const v = value.trim();
-        return v && v !== '-' && !secretish.test(v) && /^[A-Za-z0-9][A-Za-z0-9 ._~+/-]*$/.test(v)
+        if (v && v !== '-' && (secretish.test(v) || (/^[+\d][\d().-]*\s[\d\s().-]*$/.test(v) && v.replace(/\D/g, '').length >= 10))) return label + '[redacted]'; /* §105 secret under a seed label is still a secret */
+        return v && v !== '-' && /^[A-Za-z0-9][A-Za-z0-9 ._~+/-]*$/.test(v)
           ? label + hold(v) : m;
       })
+    .replace(/(\b(?:endless[ _-]?seed|seed)\s*[:=]\s*)(\+?\d[\d().-]*\s[\d\s().-]*\d)/gi,
+      (m, label, value) => value.replace(/\D/g, '').length >= 10 ? label + '[redacted]' : m) /* §105 phone under a seed label, spaces included */
     // Generic labelled seed: single token only.
     .replace(/(\b(?:endless[ _-]?seed|seed)\s*[:=]\s*)([A-Za-z0-9][A-Za-z0-9._~+/-]{0,127})/gi,
-      (m, label, value) => (value === '-' ? m : label + hold(value)))
+      (m, label, value) => value === '-' ? m : (secretish.test(value) || (/^[+\d][\d().-]*\s[\d\s().-]*$/.test(value) && value.replace(/\D/g, '').length >= 10)) ? label + '[redacted]' : label + hold(value)) /* §105 generic seed re-held secrets the structured hold refused */
     // Labelled date/time/local segment (ISO, locale with spaces/commas,
     // timezone names): digits + date punctuation only, no secrets.
     .replace(/(\b(?:date\/time|timestamp|reported at|date|time|local)\s*[:=]\s*)([^\n·]{1,80}?)(?=\s*·|\s*$)/gim,
       (m, label, value) => {
         const v = value.trim();
-        return /\d/.test(v) && !secretish.test(v) && /^[A-Za-z0-9 ,.:/+\-()]+$/.test(v) && /(?:(?:19|20)\d{2}|\d{1,2}[:/.-]\d{1,2}|\b(?:am|pm|utc|gmt|wat)\b|[A-Za-z]{3,})/i.test(v) /* §104 'time: 0803 123 4567' is a phone, not a held timestamp */
+        return /\d/.test(v) && !secretish.test(v) && v.replace(/\D/g, '').length < 10 && /^[A-Za-z0-9 ,.:/+\-()]+$/.test(v) && /(?:(?:19|20)\d{2}|\d{1,2}[:/.-]\d{1,2}|\b(?:am|pm|utc|gmt|wat)\b|\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b)/i.test(v) /* §104/§105 'time: call 0803 123 4567' is a phone, not a held timestamp; bare-word alternative re-held it */
           ? label + hold(v) : m;
       });
   const proseCommon = /^(?:wrong|broken|missing|invalid|needed|required|screen|field|prompt|reset|expired|empty|blank|hidden|visible|shared|leaked|exposed)$/i;
   const proseSecret = (label, value) => {
     if (!value || proseCommon.test(value)) return false;
     if (/code$/i.test(label)) return value.length >= 4;
-    return /\d/.test(value) || (/[a-z]/.test(value) && /[A-Z]/.test(value)) || value.length >= 8;
+    return true; /* §105 'password is hunter' / passphrase leaked under the digit/case/length threshold; common UI words above still survive */
   };
   out = out
     // Prose secrets ("my password is hunter2", "room code ABCD1234") are
     // just as sensitive in a shared log as labelled ones. Common UI words
     // survive so "password is wrong" / "invite code screen is broken"
     // stay readable triage text.
-    .replace(/\b(password|passwd|pwd|token|api[-_ ]?key|secret|invite code|room code)\s+(?:is|was)\s+["'!@#$%^&*]*([A-Za-z0-9][A-Za-z0-9._~+\/-]{2,199})["']?/gi,
-      (m, label, value) => proseSecret(label, value) ? `${label} [redacted]` : m) /* §104 quoted/! password prose */
-    .replace(/\b(invite code|room code)\s+([A-Za-z0-9][A-Za-z0-9._~+\/-]{3,199})/gi,
-      (m, label, value) => proseSecret(label, value) ? `${label} [redacted]` : m)
+    .replace(/\b(password|passwd|pwd|token|api[-_ ]?key|secret|invite code|room code|(?:join |room |invite )?code)\s+(?:is|was)\s+["'!@#$%^&*]*([A-Za-z0-9][A-Za-z0-9._~+\/-]{2,199}(?: [A-Za-z0-9][A-Za-z0-9._~+\/-]{1,63}){0,7})["']?/gi,
+      (m, label, value) => proseSecret(label, value.split(' ')[0]) ? `${label} [redacted]` : m) /* §104/§105 quoted/! password prose, passphrases, bare code is … */
+    .replace(/\b(invite code|room code|join code|invite|room)\s+([A-Za-z0-9][A-Za-z0-9._~+\/-]{3,199})/gi,
+      (m, label, value) => (/^(?:invite|room)$/i.test(label) && !(/\d/.test(value) && /[A-Za-z]/.test(value))) ? m : proseSecret(label, value) ? `${label} [redacted]` : m) /* §105 bare invite/room <code-shaped> */
     // §67 exported saves + bare prose secrets ("password hunter2",
     // "invite: AB12CD", "token abcdefghij") and long base64 blobs.
     .replace(/\b(save|export(?:ed)? save|save (?:text|code|data))\s*[:=]\s*\S{8,}/gi, '$1: [redacted]') // §101 bounded caps leaked the tail

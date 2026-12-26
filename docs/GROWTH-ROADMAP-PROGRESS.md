@@ -3236,3 +3236,30 @@ code, not a public-online launch.
   contacted about or enabled publicly. Evidence
   bot/headless/synthetic only; not premium, 10/10 or
   launch-ready.
+
+- §105 audit (2026-12-26, delight said continue): Books II–III
+  Spirit upgrade applied once, not squared (§104 regression).
+  Bundle gate refuses aliased URL href/String/destructure,
+  arrow/yield location alias, aliased nav-entry name,
+  eval/Function/constructor, non-literal/data:/blob: import,
+  innerHTML/split-scheme/property-assignment external loads,
+  srcdoc, feImage/area-ping/tr-background and
+  prefer_related_applications, builder and server. Beta
+  redaction label holds cannot re-hold secrets/phones; prose
+  secrets redact at any shape incl. passphrases. Leaderboard
+  restore bounds nonces to live hex/TTL shape, drops
+  per-level-implausible rows, restore-all re-retains;
+  moderation audit action/ids strip spoof chars. SW precache
+  concurrency bounded to 4. Dictionary 801 keys (Yorùbá draft).
+- Deferred (named): §104 deferred list unchanged, plus
+  deferred mergeGear for delayed spawns and idle-sliced boot
+  warm-up (measured §105, behaviour-preserving but its own
+  round), invalid-WS-intent room idle stamping (low, absolute
+  caps bound it), navigation-spelling external loads
+  (a.href click/location.assign/window.open — credits links
+  out legitimately, needs explicit scope decision). Still
+  delight/human gates unchanged. Online hidden/disabled;
+  nothing merged, deployed, signed, submitted, spent on,
+  contacted about or enabled publicly. Evidence
+  bot/headless/synthetic only; not premium, 10/10 or
+  launch-ready.

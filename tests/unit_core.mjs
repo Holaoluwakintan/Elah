@@ -2202,3 +2202,14 @@ test('§104 execution softlock guard, growth sword/bow stats, undropped spoil ba
   assert.match(game, /LEVEL >= 13[\s\S]{0,400}G\.up\.sword[\s\S]{0,200}G\.up\.bow[\s\S]{0,300}allyHp: 120/);
   assert.match(game, /for \(const e of G\.enemies\) \{ if \(e\.alive \|\| e\.state !== 'dead' \|\| e\.dropped/);
 });
+
+
+test('§105 Books II-III spirit upgrade applied once, not squared', () => {
+  const fs = require('node:fs');
+  const game = fs.readFileSync(new URL('../js/game.js', import.meta.url), 'utf8');
+  // Base branch carries no spirit factor; applyCovenantStats wrapper adds
+  // 25% per level exactly once (UPG13 promise), so lvl3 = 0.7 * 1.75.
+  assert.match(game, /LEVEL >= 13[\s\S]{0,400}?spiritGain: 0\.7, wave: 38/);
+  assert.doesNotMatch(game, /spiritGain: 0\.7 \* \(1 \+ 0\.25/);
+  assert.match(game, /LEVEL !== 2 && !dagonSamson\(\) && G\.up && G\.up\.spirit\) S\.spiritGain = \(S\.spiritGain \|\| 1\) \* \(1 \+ 0\.25 \* G\.up\.spirit\)/);
+});

@@ -414,7 +414,7 @@ function _pruneIdempotency(map, now = Date.now()) {
   return Object.fromEntries(entries.slice(-MAX_IDEMPOTENCY));
 }
 function _validIntent(a) {
-  return a && typeof a.id === 'string' && a.id.length >= 1 && a.id.length <= 64 &&
+  return a && typeof a.id === 'string' && a.id.length >= 1 && a.id.length <= 64 && !/[\u0000-\u001f\u007f]/.test(a.id) && stripSpoof(a.id) === a.id && /* §105 control/bidi ids spoof admin snapshots */
     (a.action === 'hide_score' || a.action === 'restore_score') &&
     typeof a.scoreId === 'string' && a.scoreId.length >= 1 && a.scoreId.length <= 64 &&
     typeof a.hidden === 'boolean' && a.hidden === (a.action === 'hide_score') && Number.isFinite(a.at) && a.at <= Date.now() + 5 * 60 * 1000 && // §67; §94 future intent idempotency pruned instantly, replay could re-apply
@@ -433,7 +433,7 @@ function _normalizeIntent(a) {
 const _boundedField = (v, max) => (typeof v === 'string' ? stripSpoof(v).replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, max) : '');
 const _hashOrEmpty = v => (typeof v === 'string' && /^[a-f0-9]{64}$/.test(v) ? v : '');
 function _normalizeReport(r) {
-  if (!r || typeof r.id !== 'string' || !r.id || r.id.length > 64 ||
+  if (!r || typeof r.id !== 'string' || !r.id || r.id.length > 64 || /[\u0000-\u001f\u007f]/.test(r.id) || stripSpoof(r.id) !== r.id ||
       !['open', 'resolved', 'dismissed'].includes(r.status) || !Number.isFinite(r.at) ||
       r.at > Date.now() + 5 * 60 * 1000) return null; // §94 future report must not pin the queue head
   return { id: r.id, status: r.status, roomCode: _boundedField(r.roomCode, 16),
@@ -445,7 +445,7 @@ function _normalizeReport(r) {
     resolution: _boundedField(r.resolution, 240) };
 }
 function _normalizeAction(a, now = Date.now()) {
-  if (!a || typeof a.id !== 'string' || !a.id || a.id.length > 64 ||
+  if (!a || typeof a.id !== 'string' || !a.id || a.id.length > 64 || /[\u0000-\u001f\u007f]/.test(a.id) || stripSpoof(a.id) !== a.id ||
       !['mute', 'unmute', 'block', 'unblock'].includes(a.action) || !Number.isFinite(a.at)) return null;
   // §93 a restored sanction must carry the same validated minutes the
   // live path requires (§88): malformed values (-5, null, "abc",
@@ -472,8 +472,8 @@ function _normalizeAction(a, now = Date.now()) {
 }
 function _normalizeAudit(a) {
   if (!a || typeof a.action !== 'string' || !Number.isFinite(a.at) || a.at > Date.now() + 5 * 60 * 1000) return null; // §94
-  return { id: typeof a.id === 'string' ? a.id.slice(0, 64) : '',
-    action: a.action.slice(0, 40), actor: stripSpoof(a.actor).slice(0, 40) || 'local-admin',
+  return { id: _boundedField(a.id, 64),
+    action: _boundedField(a.action, 40), /* §105 audit action stripped like detail/note/actor */ actor: stripSpoof(a.actor).slice(0, 40) || 'local-admin',
     detail: stripSpoof(a.detail).replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, 160), // §94 bidi controls in detail too
     note: stripSpoof(a.note).replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, 240), at: a.at };
 }

@@ -3,7 +3,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { isDeepStrictEqual } = require('util');
-const { cleanDisplayName, HEROES } = require('./security'); // §94/§96 restored rows meet creation rules (name, hero, date)
+const { cleanDisplayName, HEROES, MAX_KILLS_BY_LEVEL, MIN_TIME_BY_LEVEL } = require('./security'); // §94/§96/§105 restored rows meet creation rules (name, hero, date, kills/time plausibility)
 
 // Atomic JSON leaderboard store (Phase 7 foundation).
 //
@@ -79,8 +79,8 @@ class LeaderboardStore {
         typeof s.name !== 'string' || (cleanDisplayName(s.name, null) !== s.name && !/^\p{L}$/u.test(s.name)) || // §94 Admin<bidi><script> restored verbatim; legacy single letter stays
         typeof s.hero !== 'string' || !HEROES.has(s.hero) || // §96 restored hero 'admin'/profanity loaded healthy onto the public board
         !Number.isInteger(s.level) || s.level < 1 || s.level > 36 ||
-        !Number.isInteger(s.kills) || s.kills < 0 || s.kills > 1000 ||
-        !Number.isInteger(s.time) || s.time < 0 || s.time > 7200 ||
+        !Number.isInteger(s.kills) || s.kills < 0 || s.kills > (MAX_KILLS_BY_LEVEL[s.level] ?? 1000) || /* §105 restored row must meet per-level plausibility, not just global caps */
+        !Number.isInteger(s.time) || s.time < (MIN_TIME_BY_LEVEL[s.level] ?? 0) || s.time > 7200 ||
         typeof s.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(s.date) ||
         !(() => { const d = new Date(s.date + 'T00:00:00Z'); return !Number.isNaN(d) && d.toISOString().slice(0, 10) === s.date && d.getTime() <= Date.now() + 86400000; })() || // §96 rollover (2026-02-31) and far-future (2999) dates restored verbatim
         (s.hidden !== undefined && typeof s.hidden !== 'boolean')) return []; // §104 deliberate: a corrupt leaderboard row is dropped, not evidence; moderation records fail closed instead
@@ -95,8 +95,11 @@ class LeaderboardStore {
     // (backup fallback) instead of slicing some away and making their
     // run tokens replayable before expiry.
     const nowMs = Date.now();
+    // §105 live nonces are SHA-256 hex expiring within the 2h run TTL;
+    // a far-future or non-hex restored nonce pinned capacity forever
+    // (prune only drops expired), permanently refusing submissions.
     const liveNonces = Object.entries(data.usedNonces)
-      .filter(([k, exp]) => k.length <= 128 && Number.isFinite(exp) && exp > nowMs);
+      .filter(([k, exp]) => /^[a-f0-9]{64}$/.test(k) && Number.isFinite(exp) && exp > nowMs && exp <= nowMs + 2 * 60 * 60 * 1000 + 5 * 60 * 1000);
     if (liveNonces.length > MAX_NONCES) throw new Error('leaderboard store has too many unexpired nonces');
     data.usedNonces = Object.fromEntries(liveNonces);
     return data;
@@ -282,7 +285,9 @@ class LeaderboardStore {
     return this._mutate(() => {
       const score = this.data.scores.find(s => s.id === id);
       score.hidden = !!hidden;
-      return { ...score };
+      this.data.scores = retainScores(this.data.scores); /* §105 restore-all could exceed the retention union until next submission */
+      const kept = this.data.scores.find(s => s.id === id);
+      return kept ? { ...kept } : { ...score };
     });
   }
 }

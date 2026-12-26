@@ -401,8 +401,9 @@ test('store: atomic persist, backup fallback, corrupt fails closed', async t => 
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const store = new LeaderboardStore(dir);
   assert.equal(store.healthy, true);
-  assert.equal(store.consumeNonce('abc', Date.now() + 60000, Date.now()), true);
-  assert.equal(store.consumeNonce('abc', Date.now() + 60000, Date.now()), false);
+  const nonceHash = require('node:crypto').createHash('sha256').update('abc').digest('hex'); // §105 restored nonces are live-shaped hex
+  assert.equal(store.consumeNonce(nonceHash, Date.now() + 60000, Date.now()), true);
+  assert.equal(store.consumeNonce(nonceHash, Date.now() + 60000, Date.now()), false);
   const rank = store.addScore({ id: 'x1', name: 'A', hero: 'david', level: 1, kills: 5, time: 60, verified: true, date: '2026-12-22' });
   assert.equal(rank, 1);
   // Corrupt main, backup from previous persist still loads.
@@ -414,7 +415,7 @@ test('store: atomic persist, backup fallback, corrupt fails closed', async t => 
   fs.rmSync(path.join(dir, 'leaderboard.json'));
   const recovered2 = new LeaderboardStore(dir);
   assert.equal(recovered2.healthy, true);
-  assert.ok(recovered2.data.usedNonces.abc, 'backup state recovered when main is missing');
+  assert.ok(recovered2.data.usedNonces[nonceHash], 'backup state recovered when main is missing');
   const bakBefore = fs.readFileSync(path.join(dir, 'leaderboard.json.bak'), 'utf8');
   recovered2.addScore({ id: 'x2', name: 'B', hero: 'david', level: 1, kills: 6, time: 60, verified: true, date: '2026-12-22' });
   assert.equal(fs.readFileSync(path.join(dir, 'leaderboard.json.bak'), 'utf8'), bakBefore, 'good backup preserved on first persist after recovery');
@@ -624,14 +625,14 @@ test('store: submitScore is atomic (nonce + row, one persist, replay refused)', 
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const store = new LeaderboardStore(dir);
   const entry = { id: 'atomic-1', name: 'A', hero: 'david', level: 1, kills: 5, time: 60, verified: true, date: '2026-12-24' };
-  assert.equal(store.submitScore(entry, 'nonce-a', Date.now() + 60000, Date.now()), 1);
-  assert.equal(store.submitScore({ ...entry, id: 'atomic-2' }, 'nonce-a', Date.now() + 60000, Date.now()), false, 'replay refused');
+  assert.equal(store.submitScore(entry, 'a'.repeat(64), Date.now() + 60000, Date.now()), 1);
+  assert.equal(store.submitScore({ ...entry, id: 'atomic-2' }, 'a'.repeat(64), Date.now() + 60000, Date.now()), false, 'replay refused');
   assert.equal(store.listScores({}).length, 1);
   // Persist failure: neither the row nor the nonce may survive in memory.
   fs.rmSync(path.join(dir, 'leaderboard.json'));
   fs.mkdirSync(path.join(dir, 'leaderboard.json'));
-  assert.throws(() => store.submitScore({ ...entry, id: 'atomic-3' }, 'nonce-b', Date.now() + 60000, Date.now()));
-  assert.equal(store.data.usedNonces['nonce-b'], undefined, 'token not burned by failed submit');
+  assert.throws(() => store.submitScore({ ...entry, id: 'atomic-3' }, 'b'.repeat(64), Date.now() + 60000, Date.now()));
+  assert.equal(store.data.usedNonces['b'.repeat(64)], undefined, 'token not burned by failed submit');
   assert.ok(!store.listScores({}).some(s => s.id === 'atomic-3'));
 });
 
@@ -909,23 +910,23 @@ test('§58 nonce cap refuses instead of evicting; IPv6 /64 sub-limits; uppercase
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const nowMs = Date.now();
   const usedNonces = {};
-  for (let i = 0; i < MAX_NONCES - 1; i++) usedNonces['filler-' + i] = nowMs + 3600000;
+  for (let i = 0; i < MAX_NONCES - 1; i++) usedNonces[i.toString(16).padStart(64, '0')] = nowMs + 3600000; // §105 live-shaped hex nonce keys
   fs.writeFileSync(path.join(dir, 'leaderboard.json'), JSON.stringify({ version: 1, scores: [], usedNonces }));
   const store = new LeaderboardStore(dir);
   const entry = { id: 'cap-1', name: 'A', hero: 'david', level: 1, kills: 5, time: 60, verified: true, date: '2026-12-25' };
-  assert.equal(store.submitScore(entry, 'nonce-a', nowMs + 3600000, nowMs), 1);
-  assert.equal(store.submitScore({ ...entry, id: 'cap-2' }, 'nonce-a', nowMs + 3600000, nowMs), false, 'replay still refused at cap');
-  assert.equal(store.submitScore({ ...entry, id: 'cap-3' }, 'nonce-b', nowMs + 3600000, nowMs), 'capacity');
-  assert.equal(store.consumeNonce('nonce-c', nowMs + 3600000, nowMs), 'capacity');
-  assert.ok(store.data.usedNonces['nonce-a'], 'unexpired nonce never evicted');
+  assert.equal(store.submitScore(entry, 'a'.repeat(64), nowMs + 3600000, nowMs), 1);
+  assert.equal(store.submitScore({ ...entry, id: 'cap-2' }, 'a'.repeat(64), nowMs + 3600000, nowMs), false, 'replay still refused at cap');
+  assert.equal(store.submitScore({ ...entry, id: 'cap-3' }, 'b'.repeat(64), nowMs + 3600000, nowMs), 'capacity');
+  assert.equal(store.consumeNonce('c'.repeat(64), nowMs + 3600000, nowMs), 'capacity');
+  assert.ok(store.data.usedNonces['a'.repeat(64)], 'unexpired nonce never evicted');
   assert.equal(store.listScores({}).length, 1, 'capacity refusal records no row');
   // After expiry the same submission succeeds.
-  assert.equal(store.submitScore({ ...entry, id: 'cap-3' }, 'nonce-b', nowMs + 7200000, nowMs + 3600001), 2);
+  assert.equal(store.submitScore({ ...entry, id: 'cap-3' }, 'b'.repeat(64), nowMs + 7200000, nowMs + 3600001), 2);
   // A store already over the unexpired cap fails closed, never slices.
   const overDir = fs.mkdtempSync(path.join(os.tmpdir(), 'elah-nonce-over-'));
   t.after(() => fs.rmSync(overDir, { recursive: true, force: true }));
   const over = {};
-  for (let i = 0; i < MAX_NONCES + 1; i++) over['n-' + i] = nowMs + 3600000;
+  for (let i = 0; i < MAX_NONCES + 1; i++) over[i.toString(16).padStart(64, '0')] = nowMs + 3600000;
   fs.writeFileSync(path.join(overDir, 'leaderboard.json'), JSON.stringify({ version: 1, scores: [], usedNonces: over }));
   assert.equal(new LeaderboardStore(overDir).healthy, false);
 
@@ -1341,4 +1342,19 @@ test('§104 hiding a score backfills the board from the retained buffer', t => {
   const board = store.listScores({ limit: 100, level: 1 });
   assert.equal(board.length, 100, 'former 101st promoted into the board');
   assert.equal(board[99].kills, 100);
+});
+
+test('§105 server parity: aliased URL href/dynamic code refused, function() allowed', async t => {
+  for (const src of [
+    "const u = new URL(location.href); const h = u.href;\n",
+    "const u = new URL(location); const s = String(u);\n",
+    "eval('x');\n",
+    "const F = Function('return 1');\n",
+    "el.innerHTML = '<img src=\"https://evil.example/x.png\">';\n",
+  ]) {
+    const ctx = await startApp(t, { staticDir: makeBundle(t, { extraFiles: { 'js/extra.js': src } }) });
+    assert.equal((await fetch(ctx.base + '/index.html')).status, 503, src.trim());
+  }
+  const ctx = await startApp(t, { staticDir: makeBundle(t, { extraFiles: { 'js/extra.js': "const f = function() { return 1; };\n" } }) });
+  assert.equal((await fetch(ctx.base + '/index.html')).status, 200, 'ordinary function() stays allowed');
 });

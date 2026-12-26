@@ -117,8 +117,12 @@ async function verifiedAdd(cache, path, hashes) {
 }
 async function addPrecache(cache, paths, hashes, required) {
   if (hashes && self.crypto && self.crypto.subtle) {
-    await Promise.all(paths.map(path => verifiedAdd(cache, path, hashes)
-      .catch(err => { if (required) throw err; })));
+    // §105 bound concurrency: 33 unbounded verified fetches buffered the
+    // whole precache at once and competed with gameplay/music on update.
+    let next = 0;
+    await Promise.all(Array.from({ length: Math.min(4, paths.length) }, async () => {
+      while (next < paths.length) { const path = paths[next++]; await verifiedAdd(cache, path, hashes).catch(err => { if (required) throw err; }); }
+    }));
   } else if (CACHE_HASH && required) {
     // Stamped build but no verifiable manifest: installing unverified
     // bytes risks the mixed shell; fail install, old worker serves.
@@ -127,7 +131,7 @@ async function addPrecache(cache, paths, hashes, required) {
   } else if (required) {
     await cache.addAll(paths.map(path => new Request(path, { cache: 'no-cache' })));
   } else {
-    await Promise.all(paths.map(path => cache.add(new Request(path, { cache: 'no-cache' })).catch(() => {})));
+    let nextOpt = 0; await Promise.all(Array.from({ length: Math.min(4, paths.length) }, async () => { while (nextOpt < paths.length) await cache.add(new Request(paths[nextOpt++], { cache: 'no-cache' })).catch(() => {}); })); /* §105 same bound, optional path */
   }
 }
 self.addEventListener('install', e => {

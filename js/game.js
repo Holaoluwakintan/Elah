@@ -3282,7 +3282,7 @@ let STATS = () => dagonSamson()
   : lionsDaniel()
   ? ({ maxHp: 100 + 30 * G.up.bronze, staff: 18, sling: 0, slingCd: 1, spiritGain: 1.2, wave: 35 })
   : LEVEL >= 13 /* §104 Books II-III labels promise sword/bow/men; David staff/sling tracks silently applied before */
-  ? ({ maxHp: 100 + 30 * G.up.bronze, staff: 24 * (1 + 0.3 * (G.up.sword || 0)), sling: 30 * (1 + 0.4 * (G.up.bow || 0)), slingCd: Math.max(0.45, 0.95 - 0.17 * (G.up.bow || 0)), spiritGain: 0.7 * (1 + 0.25 * (G.up.spirit || 0)), wave: 38, ally: 13 * (1 + 0.3 * (G.up.men || 0)), allyHp: 120 * (1 + 0.3 * (G.up.men || 0)) })
+  ? ({ maxHp: 100 + 30 * G.up.bronze, staff: 24 * (1 + 0.3 * (G.up.sword || 0)), sling: 30 * (1 + 0.4 * (G.up.bow || 0)), slingCd: Math.max(0.45, 0.95 - 0.17 * (G.up.bow || 0)), spiritGain: 0.7, wave: 38 /* §105 covenant wrapper applies the spirit factor once, like every other branch */, ally: 13 * (1 + 0.3 * (G.up.men || 0)), allyHp: 120 * (1 + 0.3 * (G.up.men || 0)) })
   : LEVEL === 11
   ? ({ maxHp: 150 + 30 * G.up.bronze, staff: 32 * (1 + 0.3 * (G.up.sword || 0)), sling: 28 * (1 + 0.4 * (G.up.bow || 0)), slingCd: Math.max(0.4, 0.75 - 0.1 * (G.up.bow || 0)), spiritGain: 1.15, wave: 55, ally: 16 * (1 + 0.3 * (G.up.men || 0)), allyHp: 160 * (1 + 0.3 * (G.up.men || 0)) })
   : LEVEL === 12

@@ -677,7 +677,7 @@ test('§62 cap fail-closed, restored bounds, proto flag, filter compounds', t =>
   fs.writeFileSync(path.join(dir, 'leaderboard.json'), JSON.stringify({
     version: 1,
     scores: [
-      { id: 'ok', name: 'A', hero: 'david', level: 1, kills: 1, time: 1, date: '2026-12-25', extra: 'x'.repeat(10000) },
+      { id: 'ok', name: 'A', hero: 'david', level: 1, kills: 1, time: 60, date: '2026-12-25', extra: 'x'.repeat(10000) }, // §105 restored row meets per-level plausibility
       { id: 'bad', name: 'B', hero: 'x'.repeat(100000), level: 1, kills: 2, time: 1, date: { x: 1 } },
     ],
     usedNonces: {},
@@ -748,7 +748,7 @@ test('§64 small-caps/lookalike evasion, spoof chars, audit notes, orphan unflag
   const report = { id:'dup', status:'open', roomCode:'', reporterId:'', reporterName:'A', reporterSessionHash:'', targetId:'', targetName:'B', targetSessionHash:'', reason:'chat', at:1, resolvedAt:null, resolution:'' };
   const intent = { id:'intent-dup', action:'hide_score', scoreId:'s1', hidden:true, actor:'x', at:1, fingerprint:'', idempotencyKeyHash:'', note:'evidence note' };
   fs.writeFileSync(path.join(dir,'moderation.json'), JSON.stringify({version:1,reports:[report,{...report}],actions:[],scoreFlags:{gone:{flaggedAt:1,note:'old'}},audit:[],adminIntents:[intent,{...intent}],idempotency:{}}));
-  fs.writeFileSync(path.join(dir,'leaderboard.json'), JSON.stringify({version:1,scores:[{id:'s1',name:'A',hero:'david',level:1,kills:1,time:1,date:'2026-12-25'}],usedNonces:{}}));
+  fs.writeFileSync(path.join(dir,'leaderboard.json'), JSON.stringify({version:1,scores:[{id:'s1',name:'A',hero:'david',level:1,kills:1,time:60,date:'2026-12-25'}],usedNonces:{}}));
   const moderation = new ModerationStore(dir);
   const store = new LeaderboardStore(dir);
   assert.equal(moderation.data.reports.length, 1);
@@ -1436,4 +1436,37 @@ test('§104 malformed individual records fail closed to backup', t => {
     fs.writeFileSync(path.join(dir, 'moderation.json.bak'), JSON.stringify(base));
     assert.equal(new ModerationStore(dir).healthy, true, `variant ${i} recovers from backup`);
   }
+});
+
+test('§105 restored nonces bounded, implausible rows dropped, restore retains, audit stripped', t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'elah-mod105-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const now = Date.now();
+  const nonces = {};
+  for (let i = 0; i < 15000; i++) nonces['k' + i] = now + 100 * 365 * 86400e3;
+  fs.writeFileSync(path.join(dir, 'leaderboard.json'), JSON.stringify({ version: 1, usedNonces: nonces, scores: [
+    { id: 'bad', name: 'Bob', hero: 'david', level: 1, kills: 1000, time: 0, date: '2026-12-26' },
+    { id: 'good', name: 'Bob', hero: 'david', level: 1, kills: 10, time: 60, date: '2026-12-26' },
+  ] }));
+  const store = new LeaderboardStore(dir);
+  assert.equal(store.healthy, true);
+  assert.deepEqual(store.listScores({ level: 1 }).map(s => s.kills), [10], 'implausible restored row must not top the board');
+  assert.equal(Object.keys(store.data.usedNonces).length, 0, 'far-future non-hex nonces must not pin capacity');
+  // Restore-all stays within the retention union.
+  for (let i = 0; i < 130; i++) store.addScore({ id: 'a' + i, name: 'Bob', hero: 'david', level: 2, kills: i % 100, time: 60 + i, date: '2026-12-26' });
+  for (let i = 0; i < 100; i++) store.setScoreHidden('a' + i, true);
+  for (let i = 0; i < 130; i++) store.addScore({ id: 'b' + i, name: 'Bob', hero: 'david', level: 2, kills: i % 100, time: 60 + i, date: '2026-12-26' });
+  for (let i = 0; i < 100; i++) store.setScoreHidden('a' + i, false);
+  assert.ok(store.data.scores.filter(s => s.level === 2 && !s.hidden).length <= 240, 'restore-all exceeded retention union');
+  // Audit action/id spoof characters stripped on restore.
+  const mdir = fs.mkdtempSync(path.join(os.tmpdir(), 'elah-mod105b-'));
+  t.after(() => fs.rmSync(mdir, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(mdir, 'moderation.json'), JSON.stringify({ version: 1, reports: [], actions: [], scoreFlags: {}, adminIntents: [], idempotency: {},
+    audit: [{ id: 'r\u202e1\u0001', action: 'mute\u202e<script>\u0001', actor: 'admin', detail: 'x', note: '', at: now }] }));
+  const moderation = new ModerationStore(mdir);
+  assert.equal(moderation.healthy, true);
+  assert.equal(moderation.data.audit.length, 1);
+  const audit = moderation.data.audit[0];
+  assert.ok(!/[\u202e\u0001]/.test(audit.action || ''), 'audit action spoof survived: ' + JSON.stringify(audit));
+  assert.ok(!/[\u202e\u0001]/.test(audit.id || ''), 'audit id spoof survived');
 });

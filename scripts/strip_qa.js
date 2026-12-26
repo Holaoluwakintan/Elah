@@ -67,6 +67,23 @@ const FORBIDDEN = [
   /\.setAttribute\s*\(\s*['"`](?:src|href|action|formaction|poster|background)['"`]\s*,\s*['"`]\s*(?!(?:data|blob):)(?:[a-z][a-z0-9+.-]*:|[\\/]{2})/i, // §104 setAttribute('src', absolute)
   /\b(?:insertAdjacentHTML|document\s*\.\s*write|document\s*\.\s*writeln)\s*\([^)]{0,512}?(?:src|href|action|formaction)\s*=\s*['"]?\s*(?:[a-z][a-z0-9+.-]*:)?[\\/]{2}/i, // §104 injected markup load
   /\bserviceWorker\s*\.\s*register\s*\(\s*['"`]\s*(?:[a-z][a-z0-9+.-]*:|[\\/]{2})/i, // §104 off-origin SW register
+  // §105 aliased/dynamic-code gate probes + external-load spellings one
+  // step past §104. Shipped JS has no eval/Function/string timers and
+  // every dynamic import is a literal relative/bare specifier.
+  /\beval\b|\bFunction\s*\(|[)\]]\s*\.\s*constructor\b|\b(?:setTimeout|setInterval)\s*\(\s*['"`]/,
+  /\bimport\s*\(\s*(?!['"`])/, // non-literal dynamic import
+  /\bimport\s*\(\s*['"`]\s*(?:[a-z][a-z0-9+.-]*:|[\\/]{2})/i, // data:/blob: import too (was excepted)
+  /\.\s*(?:innerHTML|outerHTML)\s*\+?=\s*[^;]{0,512}?(?:src|href|action|formaction)\s*=\s*['"]?\s*(?:[a-z][a-z0-9+.-]*:)?[\\/]{2}/i, // §105 innerHTML markup load
+  /\b(?:fetch|sendBeacon|import)\s*\(\s*['"`][^'"`]{0,32}['"`]\s*\+\s*['"`][^'"`]{0,64}?(?:[a-z][a-z0-9+.-]*:)?[\\/]{2}/i, // split-scheme concat
+  /\b(?:fetch|sendBeacon|import)\s*\(\s*`[^`]{0,32}\$\{/i, // template-interpolated load URL
+  /\bnew\s+URL\s*\(\s*['"`]\s*(?:[a-z][a-z0-9+.-]*:|[\\/]{2})/i, // fetch(new URL('https://...'))
+  /\.\s*(?:action|formaction|srcset|poster|data|href)\s*=\s*['"`]\s*(?:[a-z][a-z0-9+.-]*:|[\\/]{2})/i, // property-assignment loads
+  /\.setAttribute(?:NS)?\s*\([^)]{0,128}?['"\`]\s*(?:[a-z][a-z0-9+.-]*:[\\/]{2}|[\\/]{2}|(?:javascript|data|vbscript):)/i, // split attr name / NS variant
+  /\bReflect\s*\.\s*set\s*\([^)]{0,128}?['"`](?:src|href|action|formaction|poster|srcset)['"`]/,
+  /\.style\s*\.\s*setProperty\s*\([^)]{0,256}?(?:url\s*\(\s*['"]?\s*(?:[a-z][a-z0-9+.-]*:)?[\\/]{2}|@import)/i,
+  /\b(?:insertRule|replaceSync)\s*\([^)]{0,256}?(?:url\s*\(\s*['"]?\s*(?:[a-z][a-z0-9+.-]*:)?[\\/]{2}|@import)/i,
+  /\bnew\s+(?:FontFace|Audio)\s*\([^)]{0,128}?['"`]\s*(?:[a-z][a-z0-9+.-]*:|[\\/]{2})/i,
+  /\.\s*srcdoc\b/, // iframe srcdoc script surface
 ];
 const QUERY_ALLOWLIST = new Set(['js/game.js', 'js/features.js']);
 // §90 normalised gate scan: spelling accumulation kept missing equivalent
@@ -83,13 +100,15 @@ function normalizeGateScan(src) {
   // §91 ordinary spellings the §90 scan missed: optional chaining,
   // parenthesised receiver, template-interpolated member, href alias.
   out = out.replace(/\?\./g, '.')
-    .replace(/\(\s*((?:window|document|self|top|parent|globalThis)\s*\.\s*location|location)\s*\)/g, '$1')
+    .replace(/\(\s*((?:window|document|self|top|parent|globalThis)\s*\.\s*location|location)\s*\)/g, ' $1 ') /* §105 keep token boundary: new URL(location) must not fold to URLlocation */
     .replace(/\[\s*`([A-Za-z_$][A-Za-z0-9_$]*)?\$\{\s*['"`]([A-Za-z0-9_$]*)['"`]\s*\}([A-Za-z0-9_$]*)`\s*\]/g,
       (_, a, b, c) => '.' + (a || '') + b + (c || ''));
   // Exact shipped href uses stay allowed; any other href read is an
   // aliasable raw-query probe (const h = location.href; h.split('?')).
-  out = out.replace(/new URL\(\s*(?:'\.'\s*,\s*)?location\.href\s*\)(?!\s*\.\s*(?:search|searchParams)\b)/g, 'new URL()')
-    .replace(/\blocation\.href\s*=(?!=)/g, 'location.assign=');
+  // §105 deleting every new URL(location.href) let u.href/String(u)/
+  // {href}=u read the raw query; exact shipped constructions are
+  // removed per-label in assertNoQa, everything else refuses below.
+  out = out.replace(/\blocation\.href\s*=(?!=)/g, 'location.assign=');
   return out;
 }
 const EXTRA_FORBIDDEN = [
@@ -124,6 +143,10 @@ const EXTRA_FORBIDDEN = [
   /\.search\b(?!\s*(?:=(?!=)|\())/, // §104 bare .search read on an aliased URL (u.search='' write and uri.search() call stay allowed; exact game.js reads removed by caller)
   /Reflect\s*\.\s*get\s*\([^)]{0,256}['"`](?:search|href|searchParams)['"`]/, // §104 Reflect.get(u,'search')
   /\.toString\s*\(\s*\)\s*\.\s*split\s*\(\s*['"`]\?/, // §104 u.toString().split('?')[1] raw query
+  /new\s+URL\b[^;]{0,256}?\blocation\b/, // §105 URL built from location outside exact shipped shapes
+  /(?:=>|\byield)\s*(?:window\s*\.\s*|document\s*\.\s*|self\s*\.\s*|top\s*\.\s*|parent\s*\.\s*|globalThis\s*\.\s*)?location\s*(?=[;,)\]}]|\|\||&&|\?)/, // §105 ()=>location alias
+  /getEntries(?:ByType)?\s*\([^)]{0,128}\)[\s\S]{0,256}?\.\s*name\b/, // §105 aliased nav entry .name
+  /\{[^}]{0,256}\bname\b[^}]{0,256}\}\s*=\s*[^;]{0,128}?getEntries/, // §105 {name:n}=navEntry
 ];
 // §87 destructured-location gate as a linear brace-segment scan: the
 // regex backtracked quadratically on '{search search search…' with no
@@ -138,6 +161,7 @@ function hasDestructuredLocation(src) {
       if (/\b(?:search|searchParams|href)\b/.test(seg) &&
           /^\s*=\s*(?:window\.|document\.)?location\b/.test(text.slice(i + 1, i + 65))) return true;
       if (/\bsearch\b/.test(seg) && /^\s*=(?!\s*(?:params|Q)\b)/.test(text.slice(i + 1, i + 65))) return true; /* §104 const {search:s}=urlObject */
+      if (/\b(?:href|toString)\b/.test(seg) && /^\s*=/.test(text.slice(i + 1, i + 65))) return true; /* §105 {href:h}=urlObject */
       if (/\b(?:location|document)\b/.test(seg) &&
           /^\s*=\s*(?:window|globalThis|self|parent)\b/.test(text.slice(i + 1, i + 65))) return true; /* §102 const {location:l}=window */
     }
@@ -293,6 +317,10 @@ function cssHasExternal(src) {
     || /(?:-webkit-)?image-set\(\s*['"]\s*(?:(?:[a-z][a-z0-9+.-]*:)?[\\/]{2}|(?!data:)[a-z][a-z0-9+.-]*:)/i.test(css);
 }
 function manifestHasExternal(m) {
+  // §105 prefer_related_applications + external related app is an
+  // off-origin install prompt the recursive walk skipped entirely.
+  if (m && m.prefer_related_applications === true && Array.isArray(m.related_applications) &&
+      m.related_applications.some(a => a && typeof a.url === 'string' && urlIsExternal(a.url, false))) return true;
   const urls = [];
   const walk = (v, depth) => {
     if (!v || typeof v !== 'object' || depth > 8 || urls.length > 512) return;
@@ -405,7 +433,8 @@ const LOAD_BEARING_ATTRS = { link: ['href', 'src', 'imagesrcset'], img: ['src', 
   video: ['src', 'poster'], audio: ['src'], source: ['src', 'srcset'], track: ['src'],
   input: ['src', 'formaction'], button: ['formaction'], frame: ['src'], form: ['action'],
   body: ['background'], table: ['background'], td: ['background'], th: ['background'],
-  use: ['href', 'xlink:href'], image: ['href', 'xlink:href'], a: ['ping'] }; /* §104 frame/background/formaction parity */
+  use: ['href', 'xlink:href'], image: ['href', 'xlink:href'], a: ['ping'],
+  feimage: ['href', 'xlink:href'], area: ['ping'], tr: ['background'] }; /* §104 frame/background/formaction parity */
 
 function hasPinnedCspMeta(src, label) {
   const text = blankHtmlComments(String(src)).replace(/[\t\r\n]/g, ' ');
@@ -601,7 +630,9 @@ function assertNoQa(label, src) {
     // game.js is removed first (count asserted below), everything else
     // touching location.search in any spelling refuses.
     let norm = normalizeGateScan(text).replace(/\bif\s*\(\s*(?:window|globalThis|self|parent)\s*\)/g, 'if(true)').replace(/\.setContext\(self\)/g, '.setContext(x)'); /* §102 condition check / Three setContext(self) are not alias captures */
-    if (String(label).replace(/\\/g, '/') === 'js/game.js') norm = norm.replace('new URLSearchParams(location.search)', 'new URLSearchParams()').split('location.pathname + location.search').join('location.pathname'); // §90 exact history-preserve reads
+    if (String(label).replace(/\\/g, '/') === 'js/game.js') norm = norm.replace('new URLSearchParams(location.search)', 'new URLSearchParams()').split('location.pathname + location.search').join('location.pathname')
+      .replace(/const u\s*=\s*new URL\(location\.href\);\s*(?:u\.(?:searchParams\.(?:delete|set|has)\([^)]{0,64}\)|search\s*=\s*'')|if\(u\.searchParams\.has\([^)]{0,64}\)\))/g, 'const u = new URL(); u.searchParams.delete()'); // exact challenge-link constructions only
+    if (String(label).replace(/\\/g, '/') === 'js/pwa.js') norm = norm.replace("new URL('.', location.href).pathname", 'new URL().pathname'); // §105 exact scope construction
     for (const re of [...FORBIDDEN, ...EXTRA_FORBIDDEN]) {
       if (re.test(norm)) throw new Error(`strip_qa: forbidden QA pattern ${re} still present in ${label}`);
     }

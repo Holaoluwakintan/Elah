@@ -559,3 +559,21 @@ test('§104 redact quoted prose passwords, URL userinfo, phone after time:', () 
   assert.equal(redact('password is wrong'), 'password is wrong');
   assert.match(redact('date/time: 2026-12-26 01:30 WAT'), /2026-12-26/);
 });
+
+test('§105 redact seed/date label holds and prose secrets under old threshold', () => {
+  for (const [input, leak] of [
+    ['endless seed: token-abcdef123456', 'abcdef123456'],
+    ['seed: password123', 'password123'],
+    ['seed: 0803 123 4567', '0803'],
+    ['time: call 0803 123 4567', '0803'],
+    ['date: phone 08031234567', '08031234567'],
+    ['my password is hunter', 'hunter'],
+    ['password is correct horse battery staple', 'horse'],
+    ['the code is ABCD1234', 'ABCD1234'],
+    ['invite ABCD1234', 'ABCD1234'],
+    ['token is abcdef', 'abcdef'],
+  ]) assert.ok(!redact(input).includes(leak), input + ' leaked: ' + redact(input));
+  assert.equal(redact('password is wrong'), 'password is wrong');
+  assert.equal(redact('seed: 1234567890123'), 'seed: 1234567890123');
+  assert.match(redact('date/time: 2026-12-26 08:30 WAT'), /2026-12-26/);
+});

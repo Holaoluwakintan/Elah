@@ -54,7 +54,7 @@ test('§67 strip rejects alternate QA spellings', () => {
   for (const src of ["location.href.includes('online=1')","location['search']","Q['get']('bot')",
     "Q.get('bo' + 't')","document.URL.includes('bot')","globalThis.__elah = {}"])
     assert.throws(()=>stripQa.assertNoQa('js/extra.js',src),/forbidden/,src);
-  stripQa.assertNoQa('js/extra.js',"location.href = location.pathname; const u=new URL(location.href);");
+  stripQa.assertNoQa('js/extra.js',"location.href = location.pathname;"); // §105 bare new URL(location.href) alias now refused
 });
 
 test('§70 strip rejects search/searchParams/destructured-location spellings', () => {
@@ -65,7 +65,7 @@ test('§70 strip rejects search/searchParams/destructured-location spellings', (
     "const { searchParams } = new URL(location.href); searchParams.has?.('dev');",
   ]) assert.throws(() => stripQa.assertNoQa('js/net.js', src), /forbidden/, src);
   // Ordinary navigation / String.search stay allowed.
-  stripQa.assertNoQa('js/extra.js', "location.href = location.pathname; const u = new URL(location.href); const ok = uri.search(/x/);");
+  stripQa.assertNoQa('js/extra.js', "location.href = location.pathname; const ok = uri.search(/x/);");
 });
 
 test('§71 strip rejects alias/escaped/HTML QA spellings', () => {
@@ -294,7 +294,7 @@ test('§90 normalised gate scan rejects equivalent query spellings', () => {
     "const x = performance.getEntriesByType('navigation')[0]['name'];",
     "const {searchParams: sp} = new URL(location.href); const y = sp.toString();",
   ]) assert.throws(() => stripQa.assertNoQa('js/other.js', src), /forbidden/, src);
-  stripQa.assertNoQa('js/other.js', "location.href = location.pathname; const u = new URL(location.href); const ok = uri.search(/x/);");
+  stripQa.assertNoQa('js/other.js', "location.href = location.pathname; const ok = uri.search(/x/);");
 });
 
 test('§91 optional-chaining/parenthesised/template/href-alias gate spellings refused', () => {
@@ -307,8 +307,7 @@ test('§91 optional-chaining/parenthesised/template/href-alias gate spellings re
     "const s = (window.location)?.search;",
   ]) assert.throws(() => stripQa.assertNoQa('js/other.js', src), /forbidden/, src);
   // Exact shipped href constructions stay allowed.
-  stripQa.assertNoQa('js/other.js',
-    "const u = new URL(location.href); const v = new URL('.', location.href); location.href = location.pathname; const ok = a?.b;");
+  stripQa.assertNoQa('js/pwa.js', "const scope = new URL('.', location.href).pathname; location.href = location.pathname; const ok = a?.b;"); // §105 exact shipped scope construction only
 });
 
 test('§92 two-step alias, import.meta, hash/nav gate probes refused; whitespace cannot hang scan', () => {
@@ -511,4 +510,33 @@ test('§104 aliased URL .search gate + setAttribute/injected external loads refu
     '<body background="https://evil.example/x.png">',
     '<button formaction="https://evil.example">go</button>',
   ]) assert.throws(() => stripQa.assertNoQa('index.html', html), /strip_qa/, html);
+});
+
+test('§105 aliased URL href/nav/dynamic-code + external-load spellings refused', () => {
+  for (const src of [
+    "const u = new URL(location.href); const h = u.href;",
+    "const u = new URL(location); const h = u.href;",
+    "const u = new URL(location.href); const s = String(u);",
+    "const u = new URL(location.href); const { href: h } = u;",
+    "const f = () => location; const h = f().href;",
+    "const e = performance.getEntriesByType('navigation')[0]; const n = e.name;",
+    "eval('loc' + 'ation');",
+    "Function('return 1')();",
+    "const F = (() => {}).constructor; F('return 1')();",
+    "import('data:text/javascript,export const q=1');",
+    "el.innerHTML = '<img src=\"https://evil.example/x.png\">';",
+    "fetch('ht' + 'tps://evil.example/');",
+    "fetch(new URL('https://evil.example/'));",
+    "form.action = 'https://evil.example/';",
+    "el.setAttributeNS(null, 'href', 'https://evil.example/');",
+    "frame.srcdoc = '<p>x</p>';",
+  ]) assert.throws(() => stripQa.assertNoQa('js/other.js', src), /forbidden/, src);
+  for (const html of [
+    '<svg><filter><feImage href="https://evil.example/x.png"/></filter></svg>',
+    '<area ping="https://evil.example/p">',
+    '<tr background="https://evil.example/x.png"></tr>',
+  ]) assert.throws(() => stripQa.assertNoQa('index.html', html), /strip_qa/, html);
+  assert.throws(() => stripQa.assertNoQa('manifest.webmanifest',
+    JSON.stringify({ prefer_related_applications: true, related_applications: [{ url: 'https://evil.example/' }] })), /external/);
+  stripQa.assertNoQa('js/other.js', "fetch('/api/scores'); const u = new URL('./x', base); el.innerHTML = '<b>hi</b>';");
 });
