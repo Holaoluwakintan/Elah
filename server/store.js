@@ -21,8 +21,9 @@ const { cleanDisplayName, HEROES } = require('./security'); // §94/§96 restore
 // Retention is per chapter, not one global top-500: boards are queried
 // per level, and a global kills-sorted cap would evict every low-kill
 // chapter (e.g. Stephen's non-combat endurance) once 500 high-kill
-// scores exist. 36 chapters x 100 = 3600 rows worst case, still bounded.
-const MAX_PER_LEVEL = 100;
+// scores exist. 36 chapters x 120 retained (100 board + 20 backfill) worst case.
+const MAX_PER_LEVEL = 100; // visible board size per chapter
+const RETAIN_PER_LEVEL = 120; // §104 buffer rows so hiding a score backfills the board
 const MAX_STORE_BYTES = 8 * 1024 * 1024;
 const MAX_NONCES = 15000; // §73 > 120/min budget x 120min token TTL (14,400), no sustained-load blackout
 function compareScores(a, b) {
@@ -33,7 +34,7 @@ const compareSpeed = (a, b) => a.time - b.time || b.kills - a.kills || String(a.
 // speed board cannot be starved by high-kill rows (Stephen/Daniel clears).
 // Hidden rows have their own bounded retention pool and cannot starve the
 // visible board while awaiting possible restoration.
-function retainScores(scores, perLevel = MAX_PER_LEVEL) {
+function retainScores(scores, perLevel = RETAIN_PER_LEVEL) {
   const kept = new Map();
   for (const cmp of [compareScores, compareSpeed]) {
     const counts = new Map();
@@ -82,7 +83,7 @@ class LeaderboardStore {
         !Number.isInteger(s.time) || s.time < 0 || s.time > 7200 ||
         typeof s.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(s.date) ||
         !(() => { const d = new Date(s.date + 'T00:00:00Z'); return !Number.isNaN(d) && d.toISOString().slice(0, 10) === s.date && d.getTime() <= Date.now() + 86400000; })() || // §96 rollover (2026-02-31) and far-future (2999) dates restored verbatim
-        (s.hidden !== undefined && typeof s.hidden !== 'boolean')) return [];
+        (s.hidden !== undefined && typeof s.hidden !== 'boolean')) return []; // §104 deliberate: a corrupt leaderboard row is dropped, not evidence; moderation records fail closed instead
       if (seenIds.has(s.id)) return []; // duplicate ids corrupt rank/hide lookups
       seenIds.add(s.id);
       return [{ id: s.id, name: s.name, hero: s.hero, level: s.level, kills: s.kills,
@@ -224,7 +225,7 @@ class LeaderboardStore {
       if (!row || row.hidden) return null;
       const board = this.data.scores.filter(s => s.level === row.level && !s.hidden).sort(compareScores);
       const i = board.findIndex(s => s.id === entry.id);
-      return i === -1 ? null : i + 1;
+      return i === -1 || i >= MAX_PER_LEVEL ? null : i + 1; /* §104 buffer rows retained, not ranked */
     });
   }
 
@@ -237,7 +238,7 @@ class LeaderboardStore {
       if (!row || row.hidden) return null;
       const board = this.data.scores.filter(s => s.level === row.level && !s.hidden).sort(compareScores);
       const i = board.findIndex(s => s.id === id);
-      return i === -1 ? null : i + 1;
+      return i === -1 || i >= MAX_PER_LEVEL ? null : i + 1; /* §104 buffer rows retained, not ranked */
     };
     if (this.data.scores.some(s => s.id === entry.id)) return rankOf(entry.id);
     return this._mutate(() => {
@@ -286,4 +287,4 @@ class LeaderboardStore {
   }
 }
 
-module.exports = { LeaderboardStore, retainScores, compareScores, compareSpeed, MAX_PER_LEVEL, MAX_NONCES };
+module.exports = { LeaderboardStore, retainScores, compareScores, compareSpeed, MAX_PER_LEVEL, RETAIN_PER_LEVEL, MAX_NONCES };

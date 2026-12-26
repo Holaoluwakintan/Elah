@@ -64,6 +64,9 @@ const FORBIDDEN = [
   /\bnew\s+(?:WebSocket|Worker|SharedWorker)\s*\(\s*['\"`]\s*(?!(?:data|blob):)(?:[a-z][a-z0-9+.-]*:|[\\/]{2})/i, // §99 literal off-origin socket/worker (shipped ws URL is a variable)
   /\b(?:fetch|sendBeacon|import)\s*\(\s*['\"`](?!(?:data|blob):)[a-z][a-z0-9+.-]*:['\"`]\s*\+/i, // §99 'https:' + '//evil' concatenation
   /\.open\s*\(\s*['\"`][A-Za-z]+['\"`]\s*,\s*['\"`]\s*(?!(?:data|blob):)(?:[a-z][a-z0-9+.-]*:|[\\/]{2})/i, // §99 xhr.open off-origin
+  /\.setAttribute\s*\(\s*['"`](?:src|href|action|formaction|poster|background)['"`]\s*,\s*['"`]\s*(?!(?:data|blob):)(?:[a-z][a-z0-9+.-]*:|[\\/]{2})/i, // §104 setAttribute('src', absolute)
+  /\b(?:insertAdjacentHTML|document\s*\.\s*write|document\s*\.\s*writeln)\s*\([^)]{0,512}?(?:src|href|action|formaction)\s*=\s*['"]?\s*(?:[a-z][a-z0-9+.-]*:)?[\\/]{2}/i, // §104 injected markup load
+  /\bserviceWorker\s*\.\s*register\s*\(\s*['"`]\s*(?:[a-z][a-z0-9+.-]*:|[\\/]{2})/i, // §104 off-origin SW register
 ];
 const QUERY_ALLOWLIST = new Set(['js/game.js', 'js/features.js']);
 // §90 normalised gate scan: spelling accumulation kept missing equivalent
@@ -118,6 +121,9 @@ const EXTRA_FORBIDDEN = [
   /(?:^|[=(:,;]|\breturn\s+|\bcase\s+|=>\s*)\s*(?:window|globalThis|self|parent)\s*(?=[;,)\]}]|\|\||&&|\?)/,
   /(?:&&|\|\||\?\?|\?|\[)\s*(?:window|globalThis|self|parent)\s*(?=[;,)\]}?:]|&&|\|\|)/,
   /\b(?:window|globalThis|self|parent)\s*\.\s*(?:location|document)\s*(?=[;,)\]}]|\|\||&&|\?)/, // const l=window.location / const d=window.document
+  /\.search\b(?!\s*(?:=(?!=)|\())/, // §104 bare .search read on an aliased URL (u.search='' write and uri.search() call stay allowed; exact game.js reads removed by caller)
+  /Reflect\s*\.\s*get\s*\([^)]{0,256}['"`](?:search|href|searchParams)['"`]/, // §104 Reflect.get(u,'search')
+  /\.toString\s*\(\s*\)\s*\.\s*split\s*\(\s*['"`]\?/, // §104 u.toString().split('?')[1] raw query
 ];
 // §87 destructured-location gate as a linear brace-segment scan: the
 // regex backtracked quadratically on '{search search search…' with no
@@ -131,6 +137,7 @@ function hasDestructuredLocation(src) {
       const seg = text.slice(segStart, i); segStart = -1;
       if (/\b(?:search|searchParams|href)\b/.test(seg) &&
           /^\s*=\s*(?:window\.|document\.)?location\b/.test(text.slice(i + 1, i + 65))) return true;
+      if (/\bsearch\b/.test(seg) && /^\s*=(?!\s*(?:params|Q)\b)/.test(text.slice(i + 1, i + 65))) return true; /* §104 const {search:s}=urlObject */
       if (/\b(?:location|document)\b/.test(seg) &&
           /^\s*=\s*(?:window|globalThis|self|parent)\b/.test(text.slice(i + 1, i + 65))) return true; /* §102 const {location:l}=window */
     }
@@ -396,7 +403,9 @@ function multiUrlHasExternal(v, allowData) {
 }
 const LOAD_BEARING_ATTRS = { link: ['href', 'src', 'imagesrcset'], img: ['src', 'srcset'],
   video: ['src', 'poster'], audio: ['src'], source: ['src', 'srcset'], track: ['src'],
-  input: ['src'], use: ['href', 'xlink:href'], image: ['href', 'xlink:href'], a: ['ping'] };
+  input: ['src', 'formaction'], button: ['formaction'], frame: ['src'], form: ['action'],
+  body: ['background'], table: ['background'], td: ['background'], th: ['background'],
+  use: ['href', 'xlink:href'], image: ['href', 'xlink:href'], a: ['ping'] }; /* §104 frame/background/formaction parity */
 
 function hasPinnedCspMeta(src, label) {
   const text = blankHtmlComments(String(src)).replace(/[\t\r\n]/g, ' ');
@@ -499,7 +508,7 @@ function assertNoQa(label, src) {
     if ((/\.svg$/i.test(label) && bad(/<script\b/i)) || bad(/[\s/]on[a-z]+\s*=/i)
       || bad(/(?:href|src|action)\s*=\s*['"]?\s*javascript:/i)
       || metaRefresh
-      || bad(/<(?:iframe|form|object|embed)\b/i)
+      || bad(/<(?:iframe|frameset|frame|form|object|embed)\b/i)
       || (/\.svg$/i.test(label) && bad(/(?:href|xlink:href)\s*=\s*['"]?\s*(?:[a-z][a-z0-9+.-]*:)?\/\//i)))
       throw new Error(`strip_qa: inline handler/javascript:/refresh/frame/form or scripted SVG in ${label}`);
     // §97 load-bearing HTML/SVG references were unscanned in plain

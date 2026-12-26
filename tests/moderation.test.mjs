@@ -1417,3 +1417,23 @@ test('§103 CLI unmute keeps a leading numeric note word', async t => {
   const unmute = data.actions.find(a => a.action === 'unmute');
   assert.equal(unmute.note, '123 appeal', 'numeric first note word is not eaten as minutes');
 });
+
+test('§104 malformed individual records fail closed to backup', t => {
+  const base = { version: 1, reports: [], actions: [], scoreFlags: {}, audit: [], adminIntents: [], idempotency: {} };
+  const variants = [
+    { ...base, reports: [{ id: 'r1', status: 'opem', at: 1000 }] },
+    { ...base, actions: [{ id: 'a1', action: 'blok', at: 1000, minutes: 60, targetName: 'Bob' }] },
+    { ...base, actions: [{ id: 'a1', action: 'block', at: 1000, minutes: 60, targetSessionHash: 'zz', targetName: '' }] },
+    { ...base, audit: [{ action: 42, at: 1000 }] },
+    { ...base, scoreFlags: { s1: { flaggedAt: 'soon' } } },
+    { ...base, idempotency: { ['a'.repeat(64)]: { fingerprint: 'zz', at: Date.now(), status: 200, result: null } } },
+  ];
+  for (const [i, data] of variants.entries()) {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'elah-mod104-'));
+    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+    fs.writeFileSync(path.join(dir, 'moderation.json'), JSON.stringify(data));
+    assert.equal(new ModerationStore(dir).healthy, false, `variant ${i} must not silently drop the record`);
+    fs.writeFileSync(path.join(dir, 'moderation.json.bak'), JSON.stringify(base));
+    assert.equal(new ModerationStore(dir).healthy, true, `variant ${i} recovers from backup`);
+  }
+});

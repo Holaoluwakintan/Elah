@@ -231,6 +231,8 @@ test('upgrade/wave tables: run mapping preserved, runs 7-12 have no waves', () =
   }
   assert.equal(upgradeTableForRun(4), UPG1); // Benaiah fallback, as before
   assert.equal(upgradeTableForRun(7), UPG7);
+  // §104 Books II-III sell sword/bow/men/spirit, the tracks STATS reads there.
+  for (const run of [13, 20, 26, 36]) assert.deepEqual(upgradeTableForRun(run).map(u => u.k), ['sword', 'bow', 'men', 'spirit', 'bronze'], `run ${run}`);
   assert.equal(wavesForRun(1), WAVES);
   for (let run = 7; run <= 12; run++) assert.deepEqual(wavesForRun(run), []);
   for (let run = 1; run <= 6; run++) assert.ok(wavesForRun(run).length >= 2);
@@ -1416,7 +1418,7 @@ test('§70 stagger/stun concurrent, champion hard-control, Joshua/Goliath/input/
   assert.match(game, /if\(_storageWarned\.has\(kind\)\)return;/);
   assert.match(game, /initialFocus:'ok'/);
   assert.match(game, /const nonCombatHint = LEVEL === 9/);
-  assert.match(game, /LEVEL !== 9 && LEVEL !== 12/);
+  assert.match(game, /LEVEL !== 9 && LEVEL !== 10 && LEVEL !== 12/);
   assert.match(game, /witness: tx\('hud\.btnWitness'/);
   assert.match(css, /font-size:max\(16px,calc\(13px\*var\(--text-scale\)\)\)/);
   assert.match(pwa, /reg\.update\(\)\.then\(function \(\) \{[\s\S]*?maybeHealPrecache\(reg\)/); // §96 heal helper after update recheck
@@ -1768,7 +1770,7 @@ test('§85 shrine dead-vow preservation, panel tap-through, BFCache, beta tombst
   assert.match(game, /_shareResult==='shared'\|\|_shareResult==='downloaded'\)trackGrowth\('share_record'/);
   assert.match(game, /_clipResult==='shared'\|\|_clipResult==='downloaded'\)trackGrowth\('record_clip'/);
   assert.doesNotMatch(game, /trackGrowth\('share_record',\{score\}\);\s*await shareFileOrDownload/);
-  assert.match(game, /LEVEL !== 9 && LEVEL !== 34/);
+  assert.match(game, /LEVEL !== 9 && LEVEL !== 10 && LEVEL !== 34/); // §104 Elijah staff/sling labels too
 });
 
 test('§86 rollover AGAIN, confirm tap-through, escape stamina, precache contract, Android branding', () => {
@@ -2189,4 +2191,14 @@ test('§103 lite clips for rank-and-file, PMREM single-entry cache', () => {
   assert.match(game, /lite && CLIPS_LITE\[name\]/, 'lite kinds use pruned clips, heroes keep full');
   assert.match(game, /_envCacheName = name \|\| null/, 'PMREM cached per env name');
   assert.match(game, /makeEnv\(name\)/, 'setEnv passes its name to the cache');
+});
+
+test('§104 execution softlock guard, growth sword/bow stats, undropped spoil banking', () => {
+  const fs = require('node:fs');
+  const game = fs.readFileSync(new URL('../js/game.js', import.meta.url), 'utf8');
+  assert.match(game, /while\(\(G\.flowId\|\|0\)===flow&&G\.phase!=='lost'&&P\.state!=='dead'&&\(G\._executionActive\|\|0\)>0\)await sleep\(120\);/);
+  assert.match(game, /if\(!reducedMotion\(\)&&G\.phase!=='cine'\)/);
+  assert.match(game, /if\(G\.cine===introCine\)G\.cine=null;/);
+  assert.match(game, /LEVEL >= 13[\s\S]{0,400}G\.up\.sword[\s\S]{0,200}G\.up\.bow[\s\S]{0,300}allyHp: 120/);
+  assert.match(game, /for \(const e of G\.enemies\) \{ if \(e\.alive \|\| e\.state !== 'dead' \|\| e\.dropped/);
 });

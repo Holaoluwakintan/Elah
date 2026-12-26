@@ -52,7 +52,7 @@ export function redact(text) {
     .replace(/(\b(?:date\/time|timestamp|reported at|date|time|local)\s*[:=]\s*)([^\n·]{1,80}?)(?=\s*·|\s*$)/gim,
       (m, label, value) => {
         const v = value.trim();
-        return /\d/.test(v) && !secretish.test(v) && /^[A-Za-z0-9 ,.:/+\-()]+$/.test(v)
+        return /\d/.test(v) && !secretish.test(v) && /^[A-Za-z0-9 ,.:/+\-()]+$/.test(v) && /(?:(?:19|20)\d{2}|\d{1,2}[:/.-]\d{1,2}|\b(?:am|pm|utc|gmt|wat)\b|[A-Za-z]{3,})/i.test(v) /* §104 'time: 0803 123 4567' is a phone, not a held timestamp */
           ? label + hold(v) : m;
       });
   const proseCommon = /^(?:wrong|broken|missing|invalid|needed|required|screen|field|prompt|reset|expired|empty|blank|hidden|visible|shared|leaked|exposed)$/i;
@@ -66,8 +66,8 @@ export function redact(text) {
     // just as sensitive in a shared log as labelled ones. Common UI words
     // survive so "password is wrong" / "invite code screen is broken"
     // stay readable triage text.
-    .replace(/\b(password|passwd|pwd|token|api[-_ ]?key|secret|invite code|room code)\s+(?:is|was)\s+([A-Za-z0-9][A-Za-z0-9._~+\/-]{2,199})/gi,
-      (m, label, value) => proseSecret(label, value) ? `${label} [redacted]` : m)
+    .replace(/\b(password|passwd|pwd|token|api[-_ ]?key|secret|invite code|room code)\s+(?:is|was)\s+["'!@#$%^&*]*([A-Za-z0-9][A-Za-z0-9._~+\/-]{2,199})["']?/gi,
+      (m, label, value) => proseSecret(label, value) ? `${label} [redacted]` : m) /* §104 quoted/! password prose */
     .replace(/\b(invite code|room code)\s+([A-Za-z0-9][A-Za-z0-9._~+\/-]{3,199})/gi,
       (m, label, value) => proseSecret(label, value) ? `${label} [redacted]` : m)
     // §67 exported saves + bare prose secrets ("password hunter2",
@@ -75,8 +75,8 @@ export function redact(text) {
     .replace(/\b(save|export(?:ed)? save|save (?:text|code|data))\s*[:=]\s*\S{8,}/gi, '$1: [redacted]') // §101 bounded caps leaked the tail
     .replace(/\b(password|passwd|pwd|token|api[-_ ]?key|secret|invite)\s*[:=]\s*([A-Za-z0-9][A-Za-z0-9._~+\/-]{2,199})/gi,
       (m,label,value)=>proseSecret(label,value)?`${label}: [redacted]`:m)
-    .replace(/\b(password|passwd|pwd|token|api[-_ ]?key|secret)\s+([A-Za-z0-9][A-Za-z0-9._~+\/-]{2,199})/gi,
-      (m,label,value)=>proseSecret(label,value)?`${label} [redacted]`:m)
+    .replace(/\b(password|passwd|pwd|token|api[-_ ]?key|secret)\s+["'!@#$%^&*]*([A-Za-z0-9][A-Za-z0-9._~+\/-]{2,199})["']?/gi,
+      (m,label,value)=>proseSecret(label,value)?`${label} [redacted]`:m) /* §104 quoted bare prose secret */
     .replace(/\b[A-Za-z0-9+\/_-]{32,}={0,2}\b/g, m =>
       (/[a-z]/.test(m)&&/[A-Z]/.test(m)&&/\d/.test(m))||/==$/.test(m) ? '[blob redacted]' : m)
     // Labelled secrets first: passwords, tokens, API keys, room/invite codes
@@ -88,6 +88,7 @@ export function redact(text) {
     .replace(/\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g, '[token redacted]')
     .replace(/\b[A-Fa-f0-9]{32,}\b/g, '[hex redacted]')
     // URLs carrying a query string may embed tokens/codes; keep the host path.
+    .replace(/([a-z][a-z0-9+.-]*:\/\/)[^\s/@]+(?::[^\s/@]*)?@/gi, '$1[redacted]@') // §104 URL userinfo credentials
     .replace(/(https?:\/\/[^\s?#]+)\?\S*/gi, '$1?[redacted]')
     .replace(/(https?:\/\/[^\s#]+)#\S*/gi, '$1#[redacted]')
     .replace(/\bELAHG?1\.[A-Za-z0-9._~+/-]{4,}/g, '[code redacted]')

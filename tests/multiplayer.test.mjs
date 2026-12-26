@@ -995,3 +995,30 @@ test('§103 departed roster: same-session churn cannot evict victim; departed se
   const res2 = await a2.waitFor(m => m.type === 'report_received' || m.type === 'error');
   assert.equal(res2.type, 'error', 'reporting own departed id is self-report');
 });
+
+test('§104 shared per-IP chat bucket refusal earns no disconnect strikes', async t => {
+  const ctx = await startApp(t, { ...CFG, wsConnectLimit: 1000, maxWsPerIp: 100 });
+  const clients = [];
+  t.after(() => clients.forEach(c => c.destroy()));
+  const mk = async name => {
+    const c = await wsConnect(ctx, { cookie: await guestCookie(ctx) });
+    clients.push(c);
+    c.send({ type: 'create_room', name, mode: 'coop', level: 1, hero: 'david', visibility: 'private' });
+    await c.waitFor(m => m.type === 'room_joined');
+    return c;
+  };
+  // Four same-IP sessions fill the shared chat bucket (4 x own limit 10).
+  for (let i = 0; i < 4; i++) {
+    const c = await mk('Filler' + i);
+    for (let j = 0; j < 10; j++) c.send({ type: 'chat', text: `fill ${i} ${j}` });
+    await sleep(60);
+  }
+  const victim = await mk('Victim');
+  for (let j = 0; j < 6; j++) {
+    victim.send({ type: 'chat', text: 'hello ' + j });
+    const res = await victim.waitFor(m => m.type === 'error' || m.type === 'chat');
+    assert.equal(res.type, 'error', 'shared bucket refuses');
+  }
+  await sleep(60);
+  assert.equal(victim.closed, false, 'innocent NAT peer must not be strike-disconnected');
+});

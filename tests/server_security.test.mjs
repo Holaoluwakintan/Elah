@@ -587,7 +587,7 @@ test('store: per-chapter retention, duplicate-id idempotence, persist-failure ro
   const rows = Array.from({ length: 600 }, (_, i) => ({ id: `c1-${i}`, level: 1, kills: 100, time: 60, date: '2026-12-23' }));
   rows.push({ id: 'stephen-1', level: 34, kills: 0, time: 55, date: '2026-12-23' });
   const kept = retainScores(rows);
-  assert.equal(kept.filter(r => r.level === 1).length, 100);
+  assert.equal(kept.filter(r => r.level === 1).length, 120, '§104 board 100 + backfill buffer 20');
   assert.ok(kept.some(r => r.id === 'stephen-1'));
   const speedRows = Array.from({ length: 150 }, (_, i) => ({ id: `slow-${i}`, level: 1, kills: 100, time: 600, date: '2026-12-23' }));
   speedRows.push({ id: 'fast-lowkill', level: 1, kills: 1, time: 30, date: '2026-12-23' });
@@ -1328,4 +1328,17 @@ test('§103 malformed trusted-proxy CIDR never trusts all; expanded IPv6 proxy m
   assert.equal((await getOk('198.51.100.7')).status, 200);
   assert.equal((await getOk('198.51.100.8')).status, 200, 'expanded IPv6 proxy is trusted, clients differ');
   assert.equal((await getOk('198.51.100.8')).status, 429, 'same client still limited');
+});
+
+test('§104 hiding a score backfills the board from the retained buffer', t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'elah-store104-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const store = new LeaderboardStore(dir);
+  for (let i = 0; i < 101; i++)
+    store.addScore({ id: 's' + i, name: 'A', hero: 'david', level: 1, kills: 200 - i, time: 60, date: '2026-12-23' });
+  assert.equal(store.listScores({ limit: 100, level: 1 }).length, 100);
+  store.setScoreHidden('s0', true);
+  const board = store.listScores({ limit: 100, level: 1 });
+  assert.equal(board.length, 100, 'former 101st promoted into the board');
+  assert.equal(board[99].kills, 100);
 });

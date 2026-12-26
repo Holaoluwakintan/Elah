@@ -565,16 +565,20 @@ class ModerationStore {
         !data.scoreFlags || typeof data.scoreFlags !== 'object' || Array.isArray(data.scoreFlags)) {
       throw new Error('moderation store has unexpected shape');
     }
-    { const _reports = firstWins(data.reports.map(_normalizeReport).filter(Boolean)); // duplicate IDs: first wins (§68; Map was last-wins)
+    { const _normReports = data.reports.map(_normalizeReport); if (_normReports.some(r => !r)) throw new Error('moderation store has a malformed report record'); /* §104 present-but-corrupt evidence must fail closed to backup, not drop then overwrite it */
+      const _reports = firstWins(_normReports); // duplicate IDs: first wins (§68; Map was last-wins)
       data.reports = trimReports(_reports);
       const _kept = new Set(data.reports.map(r => r.id));
       if (_reports.some(r => r.status === 'open' && !_kept.has(r.id)))
         throw new Error('moderation store open reports exceed cap and trim would drop evidence'); /* §102 fail closed to backup; closed-only trim stays allowed */ }
-    { const _acts = firstWins(data.actions.map(a => _normalizeAction(a)).filter(Boolean)); // §93 duplicate action IDs first-wins like reports/intents
+    { const _normActs = data.actions.map(a => _normalizeAction(a)); if (_normActs.some(a => !a)) throw new Error('moderation store has a malformed action record'); /* §104 corrupt sanction record fails closed */
+      const _acts = firstWins(_normActs); // §93 duplicate action IDs first-wins like reports/intents
       data.actions = trimActions(_acts);
       if (data.actions.length < _acts.length && !_trimPreservesState(_acts, data.actions, Date.now()))
         throw new Error('moderation store actions exceed cap and trim would lift a sanction'); /* §85 fail closed to backup, never silently unmute on restore */ }
-    data.scoreFlags = trimScoreFlags(data.scoreFlags);
+    { const _flagCount = Object.keys(data.scoreFlags).length; data.scoreFlags = trimScoreFlags(data.scoreFlags);
+      if (Object.keys(data.scoreFlags).length < Math.min(_flagCount, MAX_SCORE_FLAGS) && _flagCount <= MAX_SCORE_FLAGS)
+        throw new Error('moderation store has a malformed score flag'); } /* §104 corrupt flag fails closed; cap trim of valid flags stays allowed */
     // §103 present-but-wrong-typed containers are corruption, not a
     // legacy store: fail closed to backup instead of silently
     // dropping audit/intents/idempotency and overwriting the backup
@@ -584,8 +588,9 @@ class ModerationStore {
     if ('idempotency' in data && (!data.idempotency || typeof data.idempotency !== 'object' || Array.isArray(data.idempotency)))
       throw new Error('moderation store idempotency has unexpected shape');
     // Audit trail added after v1 shipped: older stores have no audit key.
-    data.audit = (Array.isArray(data.audit) ? data.audit : [])
-      .map(_normalizeAudit).filter(Boolean).slice(-MAX_AUDIT);
+    { const _normAudit = (Array.isArray(data.audit) ? data.audit : []).map(_normalizeAudit);
+      if (_normAudit.some(a => !a)) throw new Error('moderation store has a malformed audit record'); /* §104 corrupt audit entry fails closed */
+      data.audit = _normAudit.slice(-MAX_AUDIT); }
     // Pending cross-store intents + idempotency records (added after v1
     // shipped; older stores have neither key). Pending intents are never
     // evicted by the cap on load: a store with more than the cap is
@@ -598,9 +603,17 @@ class ModerationStore {
       throw new Error('moderation store has a malformed pending admin intent');
     data.adminIntents = Array.isArray(data.adminIntents) ? firstWins(data.adminIntents.map(_normalizeIntent)) : [];
     if (data.adminIntents.length > MAX_ADMIN_INTENTS) throw new Error('moderation store has too many pending admin intents');
-    data.idempotency = _pruneIdempotency(
-      data.idempotency && typeof data.idempotency === 'object' && !Array.isArray(data.idempotency)
-        ? data.idempotency : {});
+    { const _idem = data.idempotency && typeof data.idempotency === 'object' && !Array.isArray(data.idempotency) ? data.idempotency : {};
+      const _now = Date.now();
+      for (const [k, v] of Object.entries(_idem)) { // §104 unexpired-but-malformed replay record fails closed; expired pruning stays
+        const expired = v && typeof v === 'object' && Number.isFinite(v.at) && v.at + IDEMPOTENCY_TTL_MS <= _now;
+        if (!expired && !(/^[a-f0-9]{64}$/.test(k) && v && typeof v === 'object' && /^[a-f0-9]{64}$/.test(v.fingerprint || '') &&
+          Number.isFinite(v.at) && v.at <= _now && Number.isInteger(v.status) && v.status >= 100 && v.status <= 599 &&
+          (v.result === null || (typeof v.result === 'object' && !Array.isArray(v.result))) &&
+          JSON.stringify(v.result ?? null).length <= 16384))
+          throw new Error('moderation store has a malformed idempotency record');
+      }
+      data.idempotency = _pruneIdempotency(_idem); }
     return data;
   }
   _readBounded(file) {

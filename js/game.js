@@ -3124,7 +3124,7 @@ function bossIntro(e,name){
   if(!e)return; $('bname').textContent=String(name||e.bossName||e.kind||'BOSS').toUpperCase(); $('boss-wrap').classList.remove('hidden','house'); const bb=$('boss-badge'); if(bb){bb.textContent=tx('boss.phaseArmoured',`👑 PHASE 1 · ARMOURED [${Math.round(e.hp)}/${e.maxHp}]`,{hp:Math.round(e.hp),max:e.maxHp});bb.className='boss-badge';} lastHud='';SFX.horn&&SFX.horn();shake(reducedMotion()?0.12:0.45);
   announceSr('announce.bossIntro',{name},true); soundCaption('caption.horn'); soundCaption('caption.bossTell',{name}); promptKey('objective.bossIncoming',{name},name+' approaches — watch the tell, dodge or parry!'); toast(`<b>⚔ ${name.toUpperCase()}</b><br><i>${tx('boss.introTell','Watch the dashed ring close — dodge or parry the committed strike.')}</i>`,3400);
   flashAt(e.pos.clone().setY(e.pos.y+2.2),3.2,0.5,0xffd98a);
-  if(!reducedMotion()){const hp=e.headPos(new THREE.Vector3());G.cine={pos:new THREE.Vector3(e.pos.x+2.6,e.pos.y+2.1,e.pos.z+5.2),look:hp,snap:false};after(1500,()=>{if(G.phase==='play')G.cine=null;});}
+  if(!reducedMotion()&&G.phase!=='cine'){const hp=e.headPos(new THREE.Vector3());const introCine={pos:new THREE.Vector3(e.pos.x+2.6,e.pos.y+2.1,e.pos.z+5.2),look:hp,snap:false};G.cine=introCine;after(1500,()=>{if(G.cine===introCine)G.cine=null;});} /* §104 clear only own camera; never steal an execution cine */
 }
 function musicSchedule(cfg, st, until) {
   while (MUSIC.next < until) {
@@ -3281,6 +3281,8 @@ let STATS = () => dagonSamson()
   ? ({ maxHp: 135 + 30 * G.up.bronze, staff: 29 * (1 + 0.3 * (G.up.sword || 0)), sling: 26 * (1 + 0.4 * (G.up.bow || 0)), slingCd: Math.max(0.4, 0.85 - 0.14 * (G.up.bow || 0)), spiritGain: 0.8, wave: 44, ally: 13 * (1 + 0.3 * (G.up.men || 0)), allyHp: 120 * (1 + 0.3 * (G.up.men || 0)) })
   : lionsDaniel()
   ? ({ maxHp: 100 + 30 * G.up.bronze, staff: 18, sling: 0, slingCd: 1, spiritGain: 1.2, wave: 35 })
+  : LEVEL >= 13 /* §104 Books II-III labels promise sword/bow/men; David staff/sling tracks silently applied before */
+  ? ({ maxHp: 100 + 30 * G.up.bronze, staff: 24 * (1 + 0.3 * (G.up.sword || 0)), sling: 30 * (1 + 0.4 * (G.up.bow || 0)), slingCd: Math.max(0.45, 0.95 - 0.17 * (G.up.bow || 0)), spiritGain: 0.7 * (1 + 0.25 * (G.up.spirit || 0)), wave: 38, ally: 13 * (1 + 0.3 * (G.up.men || 0)), allyHp: 120 * (1 + 0.3 * (G.up.men || 0)) })
   : LEVEL === 11
   ? ({ maxHp: 150 + 30 * G.up.bronze, staff: 32 * (1 + 0.3 * (G.up.sword || 0)), sling: 28 * (1 + 0.4 * (G.up.bow || 0)), slingCd: Math.max(0.4, 0.75 - 0.1 * (G.up.bow || 0)), spiritGain: 1.15, wave: 55, ally: 16 * (1 + 0.3 * (G.up.men || 0)), allyHp: 160 * (1 + 0.3 * (G.up.men || 0)) })
   : LEVEL === 12
@@ -5734,6 +5736,7 @@ function winGame() {
   if (G._winFlow === (G.flowId || 0)) return; G._winFlow = G.flowId || 0;
   // §79 fresh spoils from adds killed beside the boss are banked, not
   // stranded uncollected when the phase leaves play (Jericho/Gideon).
+  for (const e of G.enemies) { if (e.alive || e.state !== 'dead' || e.dropped || e.escaped || e.routed) continue; e.dropped = true; const big = e.kind === 'captain' || e.kind === 'shield'; const base = big ? 5 : 3; G.coins += (G.relics || []).includes('samuels_oil') ? base + Math.round(base * 0.4) : base; if (big || Math.random() < 0.55) G.armour += 1; } /* §104 corpse killed <0.7s before boss had not dropped when the modal froze simulation */
   for (const s of spoils) { if (!s.live) continue; const n = Math.max(1, s.count || 1); if (s.type === 'coin') G.coins += n; else G.armour += n; s.live = false; s.count = 0; s.m.visible = false; }
   haptic && haptic('win');
   G.phase = 'won'; $('boss-wrap').classList.add('hidden'); SFX.win(); if(P&&P.alive)P.play('Dance_Loop',{ts:0.85}); for(const a of ALLIES)if(!a.down)a.play('Dance_Loop',{ts:0.8}); LOG('win', { level: LEVEL }); SESSION.won.add(LEVEL);
@@ -8895,7 +8898,8 @@ async function flowGrowthChapter(retry=false){
         const standing=ALLIES.filter(a=>!a.down).length;
         if(standing){const reward=spec.standingReward*standing;G.coins+=reward;toastText(tx('toast.companionsProtected',`Companions protected · +${reward} spoils`,{reward}),2200);}
       }
-      prompt('');await sleep(500);
+      prompt('');while((G.flowId||0)===flow&&G.phase!=='lost'&&P.state!=='dead'&&(G._executionActive||0)>0)await sleep(120); /* §104 bossIntro must not overwrite the execution camera/phase: its clear only runs in play, stranding phase=cine/P.state=execute */
+      await sleep(500);
     }
   }
   G.objective=null;clearObjectiveRing();
@@ -9026,7 +9030,7 @@ const ICONS = {
 // hold for a button that does something else.
 function actionLabelKey(action) {
   const jael = typeof P !== 'undefined' && P && P.look === 'jael';
-  const arms = jerichoJoshua() || ((LEVEL === 3 || LEVEL >= 5) && LEVEL !== 12 && LEVEL !== 9 && LEVEL !== 34 && !G.isEndless) /* §85 Daniel/Stephen witness chapters carry no sword/bow */; // Jonah: bone blade + Spirit, no bow (§68); §78 endless Joshua sword/bow, endless others staff/sling or jawbone
+  const arms = jerichoJoshua() || ((LEVEL === 3 || LEVEL >= 5) && LEVEL !== 12 && LEVEL !== 9 && LEVEL !== 10 && LEVEL !== 34 && !G.isEndless) /* §85 Daniel/Stephen witness chapters carry no sword/bow */; // Jonah: bone blade + Spirit, no bow (§68); §78 endless Joshua sword/bow, endless others staff/sling or jawbone
   if (action === 'attack') return jael ? 'action.tentpeg' : arms ? 'action.sword' : (LEVEL === 2 || dagonSamson()) ? 'action.jawbone' : 'action.staff';
   if (action === 'sling') return jael ? 'action.milk' : arms ? 'action.bow' : (LEVEL === 2 || LEVEL === 12 || LEVEL === 9 || LEVEL === 34 || dagonSamson()) ? 'action.spirit' : 'action.sling';
   if (action === 'push') return SETTINGS.pushMode === 'toggle' ? 'action.pushPillarsToggle' : 'action.pushPillars';
@@ -9045,7 +9049,7 @@ const ACTION_LABEL_EN = { 'action.tentpeg':'Tent peg strike', 'action.sword':'Sw
 function syncCombatLabels() {
   const esc = typeof G !== 'undefined' && G.stage === 'escape';
   const jael = typeof P !== 'undefined' && P && P.look === 'jael';
-  const arms = jerichoJoshua() || ((LEVEL === 3 || LEVEL >= 5) && LEVEL !== 12 && LEVEL !== 9 && LEVEL !== 34 && !G.isEndless) /* §85 Daniel/Stephen witness chapters carry no sword/bow */; const samson = LEVEL === 2 || dagonSamson();
+  const arms = jerichoJoshua() || ((LEVEL === 3 || LEVEL >= 5) && LEVEL !== 12 && LEVEL !== 9 && LEVEL !== 10 && LEVEL !== 34 && !G.isEndless) /* §85 Daniel/Stephen witness chapters carry no sword/bow */; const samson = LEVEL === 2 || dagonSamson();
   const set = (id, key, fb) => { const s = $(id) && $(id).querySelector('span'); if (s) s.textContent = tx(key, fb); };
   const ariaTx = (id, key, fb) => { const el = $(id); if (el) el.setAttribute('aria-label', tx(key, fb)); };
   const nonCombat = typeof G !== 'undefined' && !!G.nonCombat;
@@ -9077,7 +9081,7 @@ function syncCombatLabels() {
 function setLevelUI() {
   UPG = dagonSamson() ? UPG2 : jerichoJoshua() ? UPG7 : lionsDaniel() ? UPG9 : upgradeTableForRun(LEVEL); stoneLook(); // §78 endless upgrade tables follow the hero
   $('who-name').textContent = lionsDaniel() ? 'DANIEL' : LEVEL === 11 ? 'HEZEKIAH' : LEVEL === 12 ? 'JONAH' : LEVEL === 10 ? 'ELIJAH' : LEVEL === 9 ? 'DANIEL' : LEVEL === 8 ? 'GIDEON' : LEVEL === 7 ? 'JOSHUA' : LEVEL === 6 ? 'DAVID' : LEVEL === 5 ? 'BARAK' : LEVEL === 4 ? 'BENAIAH' : LEVEL === 3 ? 'ABRAM' : LEVEL === 2 ? 'SAMSON' : 'DAVID';
-  const B2UI=growthChapter(LEVEL); if(B2UI){$('who-name').textContent=B2UI.name.toUpperCase();$('bname').textContent=B2UI.bossName.toUpperCase();} const ARMS = jerichoJoshua() || ((LEVEL === 3 || LEVEL >= 5) && LEVEL !== 12 && LEVEL !== 9 && LEVEL !== 34 && !G.isEndless) /* §85 Daniel/Stephen witness chapters carry no sword/bow */; const SAMSON = LEVEL === 2 || dagonSamson(); $('b-attack').innerHTML = ARMS ? ICONS.sword : SAMSON ? ICONS.jaw : ICONS.staff; $('b-sling').innerHTML = ARMS ? ICONS.bow : (SAMSON || LEVEL === 12 || LEVEL === 9 || LEVEL === 34 || lionsDaniel()) ? ICONS.spirit : ICONS.sling; hud.cd = $('sling-cd');
+  const B2UI=growthChapter(LEVEL); if(B2UI){$('who-name').textContent=B2UI.name.toUpperCase();$('bname').textContent=B2UI.bossName.toUpperCase();} const ARMS = jerichoJoshua() || ((LEVEL === 3 || LEVEL >= 5) && LEVEL !== 12 && LEVEL !== 9 && LEVEL !== 10 && LEVEL !== 34 && !G.isEndless) /* §85 Daniel/Stephen witness chapters carry no sword/bow */; const SAMSON = LEVEL === 2 || dagonSamson(); $('b-attack').innerHTML = ARMS ? ICONS.sword : SAMSON ? ICONS.jaw : ICONS.staff; $('b-sling').innerHTML = ARMS ? ICONS.bow : (SAMSON || LEVEL === 12 || LEVEL === 9 || LEVEL === 34 || lionsDaniel()) ? ICONS.spirit : ICONS.sling; hud.cd = $('sling-cd');
   $('sp-wrap').classList.remove('hidden'); if(!B2UI)$('bname').textContent = LEVEL === 11 ? 'RABSHAKEH & ASSYRIAN HOST' : LEVEL === 12 ? 'CARNIVOROUS FISH SWARM' : LEVEL === 10 ? 'PROPHETS OF BAAL' : LEVEL === 9 ? 'THE LIONS' : LEVEL === 8 ? 'ZEBAH & ZALMUNNA' : LEVEL === 7 ? 'KING OF JERICHO' : LEVEL === 6 ? 'THE HOST' : LEVEL === 5 ? 'SISERA' : LEVEL === 4 ? 'THE LION' : LEVEL === 3 ? 'CHEDORLAOMER' : 'GOLIATH OF GATH'; $('boss-wrap').classList.remove('house');
   if (P && P.look === 'jael') {
     $('who-name').textContent = 'JAEL';
@@ -9120,7 +9124,7 @@ function renderTitle() {
   // sprint mode, language (Yorùbá DRAFT via title.hint* keys).
   const chHint = growthChapter(LEVEL);
   const nonCombatHint = LEVEL === 9 || !!(chHint && chHint.nonCombat); // §70 Daniel is non-combat too
-  const armsHint = (LEVEL === 3 || LEVEL >= 5) && LEVEL !== 9 && LEVEL !== 12; // §70 Jonah: staff + Spirit, never sword/bow
+  const armsHint = (LEVEL === 3 || LEVEL >= 5) && LEVEL !== 9 && LEVEL !== 10 && LEVEL !== 12; /* §104 Elijah: staff + fixed sling, no sword/bow */ // §70 Jonah: staff + Spirit, never sword/bow
   const weaponKey = armsHint ? 'hud.btnSword' : LEVEL === 2 ? 'hud.btnJawbone' : 'hud.btnStaff';
   const rangedKey = armsHint ? 'hud.btnBow' : (LEVEL === 2 || LEVEL === 12) ? 'hud.spirit' : 'hud.btnSling';
   const keyName = c => String(c || '').replace('Key', '').replace('Space', 'SPACE').replace('Arrow', '');

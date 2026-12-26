@@ -547,3 +547,15 @@ test('§100 redact whole Authorization/Cookie header values', () => {
   assert.ok(!long.includes('URLTAIL456'), 'long URL query tail leaked');
   assert.match(long, /feedback: ok/);
 });
+
+test('§104 redact quoted prose passwords, URL userinfo, phone after time:', () => {
+  for (const [input, leak] of [
+    ['my password is "hunter2secret"', 'hunter2secret'],
+    ["my password is 'hunter2secret'", 'hunter2secret'],
+    ['password is !hunter2secret', 'hunter2secret'],
+    ['see https://user:hunter2secret@localhost/path', 'hunter2secret'],
+    ['time: 0803 123 4567', '0803'],
+  ]) assert.ok(!redact(input).includes(leak), input + ' leaked: ' + redact(input));
+  assert.equal(redact('password is wrong'), 'password is wrong');
+  assert.match(redact('date/time: 2026-12-26 01:30 WAT'), /2026-12-26/);
+});

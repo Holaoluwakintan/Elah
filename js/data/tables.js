@@ -93,10 +93,18 @@ export const UPG11 = [
   { k: 'bronze', ic: '🛡️', nm: 'BRONZE OF THE TEMPLE', ds: '+30 max health, full heal', dsKey: 'upgrade.desc.bronzeHeal', cost: { armour: 3 }, max: 5 },
 ];
 
+export const UPG13 = [ /* §104 Books II-III: generic host names, sword/bow/men/spirit tracks STATS reads */
+  { k: 'sword', ic: '⚔️', nm: 'SWORD OF THE HOST', ds: '+30% sword damage', dsKey: 'upgrade.desc.swordDamage', cost: { coin: 6 }, max: 3 },
+  { k: 'bow', ic: '🏹', nm: 'THE BOW', ds: '+40% arrow damage, faster draw', dsKey: 'upgrade.desc.bowDamage', cost: { coin: 6 }, max: 3 },
+  { k: 'men', ic: '🛡️', nm: 'MEN OF THE HOST', ds: 'Your men hit harder and stand longer', dsKey: 'upgrade.desc.men', cost: { coin: 7 }, max: 3 },
+  { k: 'spirit', ic: '🔥', nm: 'ZEAL OF THE LORD OF HOSTS', ds: 'Spirit fills 25% faster per level', dsKey: 'upgrade.desc.spiritFaster', cost: { coin: 8 }, max: 3 },
+  { k: 'bronze', ic: '🛡️', nm: 'BRONZE OF THE HOST', ds: '+30 max health, full heal', dsKey: 'upgrade.desc.bronzeHeal', cost: { armour: 3 }, max: 5 },
+];
 // Run -> upgrade table. Run 4 (Benaiah) intentionally falls back to UPG1,
 // matching the previous setLevelUI ternary exactly.
 export function upgradeTableForRun(run) {
-  return run === 11 ? UPG11 : run === 12 ? UPG12 : run === 10 ? UPG10
+  return run >= 13 ? UPG13 /* §104 Books II-III sell the sword/bow/men tracks their labels and STATS use */
+    : run === 11 ? UPG11 : run === 12 ? UPG12 : run === 10 ? UPG10
     : run === 9 ? UPG9 : run === 8 ? UPG8 : run === 7 ? UPG7 : run === 6 ? UPG6
     : run === 5 ? UPG5 : run === 3 ? UPG3 : run === 2 ? UPG2 : UPG1;
 }

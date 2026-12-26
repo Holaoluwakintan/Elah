@@ -491,3 +491,24 @@ test('§102 bare-global alias gate refused; condition/typeof allowed', () => {
   ]) assert.throws(() => stripQa.assertNoQa('js/other.js', src), /forbidden/, src);
   stripQa.assertNoQa('js/other.js', 'if (window) window.x = 1; const t = typeof window;');
 });
+
+test('§104 aliased URL .search gate + setAttribute/injected external loads refused', () => {
+  for (const src of [
+    "const u = new URL('.', location.href); const p = new URLSearchParams(u.search);",
+    "const u = new URL(location.href); const s = u.search; if (s.split('=')[0] === '?online') enable();",
+    'const { search: s } = u;',
+    "Reflect.get(u, 'search');",
+    "u['search'];",
+    "u.toString().split('?')[1];",
+    "img.setAttribute('src', 'https://evil.example/x.png');",
+    "script.setAttribute('src', 'https://evil.example/x.js');",
+    "el.insertAdjacentHTML('beforeend', '<img src=https://evil.example/x.png>');",
+    "navigator.serviceWorker.register('https://evil.example/sw.js');",
+  ]) assert.throws(() => stripQa.assertNoQa('js/other.js', src), /forbidden/, src);
+  stripQa.assertNoQa('js/other.js', "u.search = ''; uri.search(/x/); bar.setAttribute('role', 'alert'); img.setAttribute('src', 'og.jpg');");
+  for (const html of [
+    '<frameset><frame src="https://evil.example/x"></frameset>',
+    '<body background="https://evil.example/x.png">',
+    '<button formaction="https://evil.example">go</button>',
+  ]) assert.throws(() => stripQa.assertNoQa('index.html', html), /strip_qa/, html);
+});

@@ -3207,3 +3207,32 @@ code, not a public-online launch.
   merged, deployed, signed, submitted, spent on, contacted about
   or enabled publicly. Evidence bot/headless/synthetic only; not
   premium, 10/10 or launch-ready.
+
+- §104 audit (2026-12-26, delight chose to keep audits going):
+  growth stage-2 execution softlock closed (stage loop waits for
+  the execution; boss intro clears only its own camera). Books
+  II–III use sword/bow/men/spirit tracks with matching upgrade
+  table and men-scaled allies; Elijah labelled staff/sling.
+  Undropped fresh corpse spoils banked at victory. Bundle gate
+  refuses aliased URL .search, Reflect/toString query probes,
+  setAttribute/injected-markup/SW-register off-origin loads and
+  frame/background/formaction, builder and server. Shared per-IP
+  bucket refusals earn no disconnect strikes. Malformed
+  individual moderation records fail closed to backup.
+  Leaderboard 20-row backfill buffer. Beta redaction: quoted
+  prose passwords, URL userinfo, phone after time:. Dictionary
+  801 keys (Yorùbá draft).
+- Deferred (named): §103 deferred list unchanged (wave-spawn
+  queue/pool, full world rebuild on retry, Android splash,
+  first-session SW warm-up, mobile web-only files, perf
+  heuristics, per-chapter leaderboard UI, Yorùbá batch, subpath
+  hosting, compression, parity remainder, Adullam arena, Goliath
+  throws, growth Spirit redesign, native plugins, PWA icons, doc
+  refresh, hidden-online capacity, Android supply chain, native
+  bars, boot weight, endless mastery crediting, Vercel sw.js
+  header check, Sybil aggregation, co-op kiting/revive caps).
+  Still delight/human gates unchanged. Online hidden/disabled;
+  nothing merged, deployed, signed, submitted, spent on,
+  contacted about or enabled publicly. Evidence
+  bot/headless/synthetic only; not premium, 10/10 or
+  launch-ready.
